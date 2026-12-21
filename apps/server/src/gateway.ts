@@ -11,6 +11,7 @@
 
 import type { Env, JsonRecord } from "./cf-types.ts";
 import { OAuthServer } from "./auth/oauth.ts";
+import { handleDevAiChatCompletions } from "./dev-ai-proxy.ts";
 import { handleMcpRequest, type McpSectorBridge } from "./mcp/handler.ts";
 import { SNAPSHOT_CACHE_CONTROL, snapshotKey } from "./sector/snapshots.ts";
 import { formatStructuredLog, isRecord, jsonResponse, parseJson, readString } from "./util.ts";
@@ -166,7 +167,14 @@ export async function handleGatewayRequest(request: Request, env: Env, deps: Gat
   const oauth = new OAuthServer(env.DB, env.PUBLIC_ORIGIN, deps.now);
 
   if (url.pathname === "/healthz") {
-    return jsonResponse({ ok: true, version: env.CF_VERSION_METADATA.id });
+    return jsonResponse({ ok: true, version: env.CF_VERSION_METADATA?.id ?? "dev" });
+  }
+  if (url.pathname === "/api/dev/ai/chat/completions" && request.method === "POST") {
+    return handleDevAiChatCompletions(request, env);
+  }
+  if (url.pathname === "/api/sector/status" && request.method === "GET") {
+    const sectorId = url.searchParams.get("sector") ?? env.DEFAULT_SECTOR_ID;
+    return env.SECTOR_DO.getByName(sectorId).fetch(new Request("https://sector.internal/status"));
   }
   if (url.pathname === "/.well-known/oauth-protected-resource") {
     return oauth.protectedResourceMetadata();

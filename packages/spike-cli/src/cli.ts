@@ -16,6 +16,7 @@ export interface CliOptions {
   readonly apiKey?: string;
   readonly seed: number;
   readonly maxTokens: number;
+  readonly maxTurns?: number;
   readonly concurrency: number;
   readonly outDir?: string;
   readonly evaluatePath?: string;
@@ -40,6 +41,9 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
   const hours = Number(readArgValue(argv, "--hours") ?? "48");
   const seed = Number(readArgValue(argv, "--seed") ?? "2427");
   const maxTokens = Number(readArgValue(argv, "--max-tokens") ?? "1024");
+  const maxTurnsRaw = readArgValue(argv, "--max-turns");
+  const maxTurnsNum = maxTurnsRaw !== undefined ? Number(maxTurnsRaw) : undefined;
+  const maxTurns = maxTurnsNum !== undefined && Number.isFinite(maxTurnsNum) && maxTurnsNum > 0 ? Math.floor(maxTurnsNum) : undefined;
   const concurrency = Number(readArgValue(argv, "--concurrency") ?? "2");
   return {
     hours: Number.isFinite(hours) && hours > 0 ? hours : 48,
@@ -50,6 +54,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     apiKey: readArgValue(argv, "--api-key") ?? process.env["REVIRRA_LLM_API_KEY"],
     seed: Number.isFinite(seed) ? seed : 2427,
     maxTokens: Number.isFinite(maxTokens) && maxTokens > 0 ? maxTokens : 1024,
+    maxTurns,
     concurrency: Number.isFinite(concurrency) && concurrency > 0 ? concurrency : 2,
     outDir: readArgValue(argv, "--out"),
     evaluatePath: readArgValue(argv, "--evaluate"),
@@ -92,6 +97,7 @@ export async function runCli(argv: readonly string[]): Promise<string> {
     seed: opts.seed,
     provider: createProvider(opts),
     maxTokens: opts.maxTokens,
+    maxTurns: opts.maxTurns,
     maxConcurrency: opts.concurrency,
     outDir: opts.outDir,
   });

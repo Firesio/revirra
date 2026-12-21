@@ -23,6 +23,7 @@ export interface SpikeRunConfig {
   readonly provider: LLMProviderPort;
   readonly kernel?: KernelPort;
   readonly maxTokens?: number;
+  readonly maxTurns?: number;
   readonly maxConcurrency?: number;
   readonly outDir?: string;
   readonly pricing?: PricingModel;
@@ -71,12 +72,22 @@ function recordDeliveredDirectives(
   }
 }
 
+function recordTurnOutcomes(
+  unitId: string,
+  toolResults: readonly { readonly name: string; readonly ok: boolean; readonly message: string }[],
+  lastOutcomes: Map<string, string[]>,
+): void {
+  const outcomeLines = toolResults.map((r) => `LAST_CMD ${r.name}: ${r.ok ? "OK" : "ERR"} ${r.message}`);
+  lastOutcomes.set(unitId, outcomeLines.slice(-4));
+}
+
 function applyTurnResult(
   state: SpikeWorldState,
   wake: WakeRequest,
   response: LLMCompletionResponse,
   kernel: KernelPort,
   logs: SpikeLogEntry[],
+  lastOutcomes: Map<string, string[]>,
 ): void {
   const unit = state.units[wake.unitId];
   if (unit === undefined) return;
@@ -87,6 +98,7 @@ function applyTurnResult(
     thought: response.thought,
     toolCalls: response.toolCalls,
   });
+  recordTurnOutcomes(unit.unitId, applied.toolResults, lastOutcomes);
   const turnEntry: SpikeTurnLogEntry = {
     entryType: "turn",
     subtick: state.subtick,
@@ -116,6 +128,7 @@ async function processWakeBatch(
   kernel: KernelPort,
   config: SpikeRunConfig,
   logs: SpikeLogEntry[],
+  lastOutcomes: Map<string, string[]>,
 ): Promise<void> {
   const tools = getToolSchemas(config.preset);
   const maxTokens = config.maxTokens ?? 1024;
@@ -125,7 +138,12 @@ async function processWakeBatch(
     async (wake): Promise<{ wake: WakeRequest; response: LLMCompletionResponse } | null> => {
       const unit = state.units[wake.unitId];
       if (unit === undefined) return null;
-      const prompt = assemblePromptBundle(state, unit, wake, config.preset);
+      const priorLines = lastOutcomes.get(unit.unitId) ?? [];
+      const enrichedWake: WakeRequest =
+        priorLines.length > 0
+          ? { ...wake, deltaEvents: [...priorLines, ...wake.deltaEvents] }
+          : wake;
+      const prompt = assemblePromptBundle(state, unit, enrichedWake, config.preset);
       const response = await config.provider.complete({
         unitId: unit.unitId,
         callsign: unit.callsign,
@@ -140,7 +158,7 @@ async function processWakeBatch(
   );
   for (const item of completions) {
     if (item !== null) {
-      applyTurnResult(state, item.wake, item.response, kernel, logs);
+      applyTurnResult(state, item.wake, item.response, kernel, logs, lastOutcomes);
     }
   }
 }
@@ -157,6 +175,9 @@ export async function runSpike(config: SpikeRunConfig): Promise<SpikeRunOutput> 
   const totalSubticks = Math.round(config.durationHours * SUBTICKS_PER_HOUR);
   const logs: SpikeLogEntry[] = [];
   const loggedDirectives = new Set<string>();
+  const lastOutcomes = new Map<string, string[]>();
+  let turnsUsed = 0;
+  const maxTurns = config.maxTurns ?? Number.POSITIVE_INFINITY;
   while (state.subtick < totalSubticks) {
     const stepSize = Math.min(STEP_BATCH_SUBTICKS, totalSubticks - state.subtick);
     const ticked = kernel.step(state, { type: "SUBTICK", subticks: stepSize });
@@ -164,9 +185,12 @@ export async function runSpike(config: SpikeRunConfig): Promise<SpikeRunOutput> 
     for (const ev of ticked.events) {
       logs.push({ entryType: "domain_event", event: ev });
     }
-    if (ticked.wakeRequests.length > 0) {
-      await processWakeBatch(state, ticked.wakeRequests, kernel, config, logs);
+    if (ticked.wakeRequests.length > 0 && turnsUsed < maxTurns) {
+      const allowed = ticked.wakeRequests.slice(0, maxTurns - turnsUsed);
+      turnsUsed += allowed.length;
+      await processWakeBatch(state, allowed, kernel, config, logs, lastOutcomes);
     }
+    if (turnsUsed >= maxTurns) break;
   }
   const jsonl = logs.map((entry) => JSON.stringify(entry)).join("\n") + "\n";
   const metrics = evaluateSpikeMetrics(logs, {

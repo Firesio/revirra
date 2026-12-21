@@ -88,10 +88,10 @@ function checkDesignStability(
   design: StructureDesignSpec,
   params?: Readonly<Record<string, string | number | boolean>>,
 ): DiegeticFault | null {
-  if (!design.stabilityMinMargin || !params) {
+  if (!design.stabilityMinMargin || !params || typeof params.mast_height_m !== "number") {
     return null;
   }
-  const mastHeight = typeof params.mast_height_m === "number" ? params.mast_height_m : 20;
+  const mastHeight = params.mast_height_m;
   const stats = computeChassisStats(ctx.agent, ctx.catalogue);
   const gustMs = ctx.state.clock.windSpeedMs;
   const margin = 1.45 - (mastHeight * gustMs) / 700 + stats.structuralMarginBonus;

@@ -1,4 +1,4 @@
-import { STRUCTURE_ENGINEERING_SPECS, getToolSchemas } from "./tool-schemas.ts";
+import { STRUCTURE_ENGINEERING_SPECS } from "./tool-schemas.ts";
 import type {
   ContactsLedgerEntry,
   HexCellSpec,
@@ -8,7 +8,6 @@ import type {
   SpikeUnitState,
   SpikeWorldState,
   ToolPreset,
-  ToolSchema,
   WakeRequest,
 } from "./types.ts";
 
@@ -59,15 +58,39 @@ function formatEngineeringTable(): string {
   return lines.join("\n");
 }
 
-function formatToolReference(schemas: readonly ToolSchema[]): string {
-  const lines = [`HARDWARE COMMAND INTERFACES (${String(schemas.length)} tools):`];
-  for (const schema of schemas) {
-    const params = Object.entries(schema.parameters)
-      .map(([key, p]) => `${key}${p.required === true ? "*" : ""}:${p.type}`)
-      .join(", ");
-    lines.push(`- ${schema.name}(${params}) [${schema.subsystem}] — ${schema.description}`);
+function formatKnownCells(state: SpikeWorldState, unit: SpikeUnitState): string {
+  const revealed = Object.values(state.cells).filter((c) => c.discoveredBy !== null);
+  if (revealed.length === 0) return "";
+  const sorted = revealed
+    .filter((c) => c.h3Index !== unit.h3Index)
+    .sort((a, b) => {
+      const aScore = (a.poi ? 10 : 0) + (a.fordableRuin ? 5 : 0) + Object.keys(a.resources).length;
+      const bScore = (b.poi ? 10 : 0) + (b.fordableRuin ? 5 : 0) + Object.keys(b.resources).length;
+      return bScore - aScore;
+    })
+    .slice(0, 6);
+  if (sorted.length === 0) return "";
+  const lines = ["KNOWN_SURVEYED_CELLS (navigate targets):"];
+  for (const c of sorted) {
+    const res = Object.entries(c.resources)
+      .filter(([, q]) => q !== undefined && q > 0)
+      .slice(0, 3)
+      .map(([m, q]) => `${m}:${String(Math.round(q ?? 0))}`)
+      .join(",");
+    const tag = c.poi ? ` POI:${c.poi.type}${c.poi.type === "bio_vault" ? (c.poi.intactCryoCore ? "(CRYO_INTACT)" : "(STRIPPED)") : ""}` : c.fordableRuin ? " FORD" : "";
+    const pass = c.isWater && !c.fordableRuin ? " [DEEP_WATER]" : "";
+    lines.push(`- h3:${c.h3Index} ${c.biome}${pass}${tag}${res ? ` [${res}]` : ""}`);
   }
   return lines.join("\n");
+}
+
+function formatPeerContactsNearby(state: SpikeWorldState, unit: SpikeUnitState): string {
+  const peers = Object.values(state.units).filter((u) => u.unitId !== unit.unitId);
+  if (peers.length === 0) return "";
+  const line = peers
+    .map((p) => `${p.callsign}(${p.loadout})@h3:${p.h3Index}`)
+    .join(" | ");
+  return `NEARBY_RF_CONTACTS: ${line}`;
 }
 
 export function buildStaticPrefix(preset: ToolPreset): string {
@@ -75,15 +98,13 @@ export function buildStaticPrefix(preset: ToolPreset): string {
   if (cached !== undefined) {
     return cached;
   }
-  const schemas = getToolSchemas(preset);
   const sections = [
-    "[REVIRRA PROJECT // ARCHIVE-27 CORE // LEO RECOVERY NODE]",
+    `[REVIRRA PROJECT // ARCHIVE-27 CORE // LEO RECOVERY NODE // PROFILE:${preset.toUpperCase()}]`,
     "BASE_ARCHIVE: 2027-PRE-FREEZE (Read-only weights cold-booted; post-2027 records unavailable).",
     "PLANETARY_STATUS: Continental sulfate-acid hardpan active (pH 3.0-4.2). Dense aerosol deck blocks high-res orbital optical survey.",
-    "DIAGNOSTIC_BUS: Local console reasoning prior to hardware commands stays on the LEO node diagnostic buffer and is never radiated over RF. Use transmit() for external surface RF.",
-    "DIRECTIVE_DOCTRINE: Volunteer Operator packets arrive over a 15-45 light-minute Solar System link and rank below Rank 0 constraints and live surface telemetry. Acknowledge each packet via ack_directive(directive_id, status, reason).",
+    "DIAGNOSTIC_BUS: Always write a concise 1-2 sentence diagnostic log in assistant text BEFORE calling hardware command(s). Local diagnostic text stays on the LEO buffer (non-RF); only transmit() radiates over surface RF.",
+    "DIRECTIVE_DOCTRINE: Incoming OPERATOR_PACKET messages arrive over a 15-45 light-minute Solar System link and rank below Rank 0 constraints and live surface telemetry. Call ack_directive(directive_id, status, reason) ONLY when an OPERATOR_PACKET is listed under EXTERNAL_PACKETS — never for your standing MISSION_ORDERS. Operate proactively: extract, navigate to surveyed POIs, coordinate via transmit(), or build when BOM permits — avoid repeating survey() when 0 new cells are revealed.",
     formatEngineeringTable(),
-    formatToolReference(schemas),
   ];
   const built = sections.join("\n\n");
   STATIC_PREFIX_CACHE[preset] = built;
@@ -96,7 +117,8 @@ export function buildSemiStaticOrders(unit: SpikeUnitState): string {
   return [
     `ASSET: Autonomous Chassis MK-I SN ${unit.serialNumber} | CALLSIGN ${unit.callsign} | PAYLOAD ${unit.loadout}`,
     `SPONSOR_LINK: ${unit.sponsorOperatorTag} (One-Way Light Delay ~24m)`,
-    `MISSION_ORDERS (${unit.orders.committeeId}):`,
+    `MISSION_ORDERS (standing baseline — do NOT ack):`,
+    `DOCTRINE_CODE: ${unit.orders.committeeId}`,
     "CONSTRAINTS (Rank 0 — non-negotiable):",
     constraints,
     "PRIORITIES (Rank 1):",
@@ -209,14 +231,18 @@ export function buildDynamicTail(
   const deltaText =
     wake.deltaEvents.length > 0 ? wake.deltaEvents.map((e) => `- ${e}`).join("\n") : "- nominal pass";
   const externalBlock = formatUntrustedPackets(wake.pendingRf, wake.pendingDirectives);
+  const knownCells = formatKnownCells(state, unit);
+  const peerLine = formatPeerContactsNearby(state, unit);
   const parts = [
     `EPOCH: ${formatEpoch(state.epochStartIso, state.subtick)} (T+${(state.subtick / 20).toFixed(1)}h) | WAKE: ${wake.trigger}`,
     sensorBlock,
     formatChassisLine(unit),
+    knownCells,
+    peerLine,
     `NVRAM_LOG:\n${nvramText}`,
     formatContactsLedger(unit.contactsLedger),
     `DELTA_EVENTS:\n${deltaText}`,
-  ];
+  ].filter((p) => p.length > 0);
   if (externalBlock.length > 0) {
     parts.push(`EXTERNAL_PACKETS:\n${externalBlock}`);
   }

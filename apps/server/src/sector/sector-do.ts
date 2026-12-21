@@ -20,6 +20,7 @@ import {
 import { publishBootstrapSnapshot, publishHighlightsSnapshot } from "./snapshots.ts";
 import { ensureSectorSchema, flushDirtyWorld, hydrateSectorWorld } from "./storage.ts";
 import { acceptAgentSocket, acceptSpectatorSocket, broadcastSpectatorDiff, pushAgentWakePacket, readSocketAttachment } from "./ws-hub.ts";
+import { createWebSocketUpgradeResponse } from "./ws-upgrade.ts";
 
 export const WAKE_LEASE_MS = 45_000;
 export const DISCONNECT_GRACE_MS = 10 * 60_000;
@@ -195,6 +196,11 @@ export class SectorDO {
     const nowMs = this.now();
     await ensureAlarmWatchdog(this.ctx.storage, world.mode, nowMs, world.timers.values());
     const url = new URL(request.url);
+    if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+      const role = url.pathname === "/ws/agent" ? "agent" : "spectator";
+      const unitId = role === "agent" ? url.searchParams.get("unit") : null;
+      return createWebSocketUpgradeResponse((ws) => this.handleWebSocketUpgrade(ws, role, unitId));
+    }
     if (request.method === "GET" && url.pathname === "/status") {
       return jsonResponse({ sector_id: world.sector_id, mode: world.mode, subtick: world.subtick, units: world.units.size });
     }
