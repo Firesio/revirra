@@ -22,6 +22,7 @@ const FILE_DESCRIPTORS = [
       "eslint.boundaries.js",
       "vitest.node.config.ts",
       "vitest.*.config.ts",
+      "apps/web/vite.config.ts",
     ],
     category: "root-config",
   },

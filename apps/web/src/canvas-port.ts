@@ -1,0 +1,89 @@
+export interface Canvas2DLike {
+  fillStyle: string;
+  strokeStyle: string;
+  lineWidth: number;
+  font: string;
+  clearRect(x: number, y: number, w: number, h: number): void;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  strokeRect(x: number, y: number, w: number, h: number): void;
+  beginPath(): void;
+  closePath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  arc(x: number, y: number, r: number, startAngle: number, endAngle: number): void;
+  ellipse(
+    x: number,
+    y: number,
+    rx: number,
+    ry: number,
+    rot: number,
+    start: number,
+    end: number,
+  ): void;
+  roundRect(x: number, y: number, w: number, h: number, radii: number): void;
+  fill(): void;
+  stroke(): void;
+  fillText(text: string, x: number, y: number): void;
+  measureText(text: string): { readonly width: number };
+}
+
+export interface Canvas2DSink {
+  setFill(color: string): void;
+  setStroke(color: string, width: number): void;
+  setFont(font: string): void;
+  clearRect(x: number, y: number, w: number, h: number): void;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  strokeRect(x: number, y: number, w: number, h: number): void;
+  beginPath(): void;
+  closePath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  arc(x: number, y: number, r: number, startAngle: number, endAngle: number): void;
+  ellipse(x: number, y: number, rx: number, ry: number, rot: number, start: number, end: number): void;
+  roundRect(x: number, y: number, w: number, h: number, radii: number): void;
+  fill(): void;
+  stroke(): void;
+  fillText(text: string, x: number, y: number): void;
+  measureTextWidth(text: string): number;
+}
+
+export function wrapCanvas2D(ctx: {
+  fillStyle: unknown;
+  strokeStyle: unknown;
+  lineWidth: number;
+  font: string;
+  clearRect(x: number, y: number, w: number, h: number): void;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  strokeRect(x: number, y: number, w: number, h: number): void;
+  beginPath(): void;
+  closePath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  arc(x: number, y: number, r: number, startAngle: number, endAngle: number): void;
+  ellipse(x: number, y: number, rx: number, ry: number, rot: number, start: number, end: number): void;
+  roundRect(x: number, y: number, w: number, h: number, radii: number): void;
+  fill(): void;
+  stroke(): void;
+  fillText(text: string, x: number, y: number): void;
+  measureText(text: string): { readonly width: number };
+}): Canvas2DSink {
+  return {
+    setFill: (color) => { ctx.fillStyle = color; },
+    setStroke: (color, width) => { ctx.strokeStyle = color; ctx.lineWidth = width; },
+    setFont: (font) => { ctx.font = font; },
+    clearRect: (x, y, w, h) => ctx.clearRect(x, y, w, h),
+    fillRect: (x, y, w, h) => ctx.fillRect(x, y, w, h),
+    strokeRect: (x, y, w, h) => ctx.strokeRect(x, y, w, h),
+    beginPath: () => ctx.beginPath(),
+    closePath: () => ctx.closePath(),
+    moveTo: (x, y) => ctx.moveTo(x, y),
+    lineTo: (x, y) => ctx.lineTo(x, y),
+    arc: (x, y, r, s, e) => ctx.arc(x, y, r, s, e),
+    ellipse: (x, y, rx, ry, rot, s, e) => ctx.ellipse(x, y, rx, ry, rot, s, e),
+    roundRect: (x, y, w, h, rad) => ctx.roundRect(x, y, w, h, rad),
+    fill: () => ctx.fill(),
+    stroke: () => ctx.stroke(),
+    fillText: (text, x, y) => ctx.fillText(text, x, y),
+    measureTextWidth: (text) => ctx.measureText(text).width,
+  };
+}
