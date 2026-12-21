@@ -14,6 +14,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "dry-run": "node ./src/bin.ts --dry-run"
+    "dry-run": "node ./src/bin.ts --dry-run",
+    "eval:tools": "vitest run ./test/eval-tools.test.ts"
   }
 }

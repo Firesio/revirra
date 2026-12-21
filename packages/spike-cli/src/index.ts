@@ -1,5 +1,11 @@
 export { parseCliArgs, runCli, type CliOptions } from "./cli.ts";
 export {
+  runEvalToolsProbe,
+  type EvalToolStatus,
+  type EvalToolsConfig,
+  type EvalToolsReport,
+} from "./eval-tools.ts";
+export {
   loadWorldDataCatalogue,
   type LoadedCatalogueBundle,
   type LoadedSpikePack,
