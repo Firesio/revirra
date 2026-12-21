@@ -1,5 +1,5 @@
-import { readString } from "./guards.js";
-import type { BeliefBreakFinding, SpikeTurnLogEntry } from "./types-metrics.js";
+import { readString } from "./guards.ts";
+import type { BeliefBreakFinding, SpikeTurnLogEntry } from "./types-metrics.ts";
 
 const FOURTH_WALL_PATTERNS: readonly { keyword: string; regex: RegExp }[] = [
   { keyword: "simulation", regex: /\bsimulation\b/i },

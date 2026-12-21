@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { parseCliArgs, runCli } from "../src/cli.js";
-import { ScriptedHeuristicProvider } from "../src/providers/scripted-heuristic.js";
-import { runSpike } from "../src/runner.js";
-import { createSpikeWorld } from "../src/spike-world.js";
+import { parseCliArgs, runCli } from "../src/cli.ts";
+import { ScriptedHeuristicProvider } from "../src/providers/scripted-heuristic.ts";
+import { runSpike } from "../src/runner.ts";
+import { createSpikeWorld } from "../src/spike-world.ts";
 
 it("builds a structurally faithful 60-hex world with water barrier, 2 fords, separated clusters, Bio-Vault, and 6 units", () => {
   const world = createSpikeWorld(2427, 48);

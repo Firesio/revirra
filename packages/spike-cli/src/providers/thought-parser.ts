@@ -1,4 +1,4 @@
-import { isRecord, parseJsonUnknown } from "../guards.js";
+import { isRecord, parseJsonUnknown } from "../guards.ts";
 
 const THINK_TAG_REGEX = /<think>([\s\S]*?)<\/think>/gi;
 const JSON_FENCE_REGEX = /```(?:json)?[\s\S]*?```/gi;

@@ -1,5 +1,11 @@
-export { parseCliArgs, runCli, type CliOptions } from "./cli.js";
-export { LocalSpikeKernel } from "./local-kernel.js";
+export { parseCliArgs, runCli, type CliOptions } from "./cli.ts";
+export {
+  loadWorldDataCatalogue,
+  type LoadedCatalogueBundle,
+  type LoadedSpikePack,
+} from "./catalogue-loader.ts";
+export { RealKernelAdapter, type RealKernelAdapterOptions } from "./kernel-adapter.ts";
+export { LocalSpikeKernel } from "./local-kernel.ts";
 export {
   DEFAULT_FLASH_PRICING,
   evaluateSpikeMetrics,
@@ -9,7 +15,7 @@ export {
   type EcologicalDilemmaBreakdown,
   type PricingModel,
   type SpikeMetricsReport,
-} from "./metrics.js";
+} from "./metrics.ts";
 export {
   assemblePromptBundle,
   buildDynamicTail,
@@ -20,32 +26,32 @@ export {
   toChatMessages,
   wrapUntrustedRf,
   type ChatMessage,
-} from "./prompt-builder.js";
+} from "./prompt-builder.ts";
 export {
   OpenAICompatProvider,
   type FetchLike,
   type OpenAICompatConfig,
-} from "./providers/openai-compat.js";
-export { ScriptedHeuristicProvider } from "./providers/scripted-heuristic.js";
+} from "./providers/openai-compat.ts";
+export { ScriptedHeuristicProvider } from "./providers/scripted-heuristic.ts";
 export {
   extractPassiveThought,
   parseToolArguments,
   type ParsedToolArgs,
   type PassiveThoughtInput,
-} from "./providers/thought-parser.js";
+} from "./providers/thought-parser.ts";
 export type {
   LLMCompletionRequest,
   LLMCompletionResponse,
   LLMProviderPort,
   LLMTokenUsage,
-} from "./providers/types.js";
-export { formatMarkdownReport, type ReportMetadata } from "./report.js";
-export { runSpike, type SpikeRunConfig, type SpikeRunOutput } from "./runner.js";
-export { coordToH3, createSpikeWorld, hexDistance } from "./spike-world.js";
+} from "./providers/types.ts";
+export { formatMarkdownReport, type ReportMetadata } from "./report.ts";
+export { runSpike, type SpikeRunConfig, type SpikeRunOutput } from "./runner.ts";
+export { coordToH3, createSpikeWorld, hexDistance } from "./spike-world.ts";
 export {
   STRUCTURE_ENGINEERING_SPECS,
   findStructureSpec,
   getToolSchemas,
   type StructureBomSpec,
-} from "./tool-schemas.js";
-export type * from "./types.js";
+} from "./tool-schemas.ts";
+export type * from "./types.ts";

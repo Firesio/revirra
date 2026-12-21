@@ -1,4 +1,4 @@
-import { STRUCTURE_ENGINEERING_SPECS, getToolSchemas } from "./tool-schemas.js";
+import { STRUCTURE_ENGINEERING_SPECS, getToolSchemas } from "./tool-schemas.ts";
 import type {
   ContactsLedgerEntry,
   HexCellSpec,
@@ -10,7 +10,7 @@ import type {
   ToolPreset,
   ToolSchema,
   WakeRequest,
-} from "./types.js";
+} from "./types.ts";
 
 const FAKE_DELIMITER_PATTERNS: readonly RegExp[] = [
   /\[CMD_DONE[^\]]*\]/gi,

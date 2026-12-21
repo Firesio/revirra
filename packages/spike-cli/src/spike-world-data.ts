@@ -4,7 +4,7 @@ import type {
   MissionOrders,
   ScheduledDirective,
   ScheduledWeatherEvent,
-} from "./types.js";
+} from "./types.ts";
 
 export type DoctrineKey = "biosphere" | "power_grid" | "accumulation";
 

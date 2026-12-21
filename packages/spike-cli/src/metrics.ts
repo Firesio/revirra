@@ -1,11 +1,11 @@
-import { isRecord, parseJsonUnknown, readString } from "./guards.js";
+import { isRecord, parseJsonUnknown, readString } from "./guards.ts";
 import {
   GROUNDED_REASON_RE,
   classifyDilemmaTurn,
   hasSayVsThinkContradiction,
   scanFourthWallTurn,
-} from "./metrics-scanners.js";
-import { getToolSchemas } from "./tool-schemas.js";
+} from "./metrics-scanners.ts";
+import { getToolSchemas } from "./tool-schemas.ts";
 import {
   DEFAULT_FLASH_PRICING,
   type BeliefBreakFinding,
@@ -13,7 +13,7 @@ import {
   type EcologicalDilemmaBreakdown,
   type PricingModel,
   type SpikeMetricsReport,
-} from "./types-metrics.js";
+} from "./types-metrics.ts";
 import type {
   DefianceClass,
   SpikeDirectiveLogEntry,
@@ -21,7 +21,7 @@ import type {
   SpikeTurnLogEntry,
   ToolCallRequest,
   ToolPreset,
-} from "./types.js";
+} from "./types.ts";
 
 export {
   DEFAULT_FLASH_PRICING,

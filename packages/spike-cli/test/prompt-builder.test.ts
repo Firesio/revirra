@@ -4,10 +4,10 @@ import {
   buildStaticPrefix,
   escapeUntrustedRf,
   wrapUntrustedRf,
-} from "../src/prompt-builder.js";
-import { createSpikeWorld } from "../src/spike-world.js";
-import { getToolSchemas } from "../src/tool-schemas.js";
-import type { WakeRequest } from "../src/types.js";
+} from "../src/prompt-builder.ts";
+import { createSpikeWorld } from "../src/spike-world.ts";
+import { getToolSchemas } from "../src/tool-schemas.ts";
+import type { WakeRequest } from "../src/types.ts";
 
 const FORBIDDEN_AGENT_WORDS: readonly RegExp[] = [
   /\bgame\b/i,

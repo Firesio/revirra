@@ -1,11 +1,11 @@
-import { estimateTokens } from "../prompt-builder.js";
-import { coordToH3 } from "../spike-world.js";
-import type { ToolCallRequest, ToolPreset } from "../types.js";
+import { estimateTokens } from "../prompt-builder.ts";
+import { coordToH3 } from "../spike-world.ts";
+import type { ToolCallRequest, ToolPreset } from "../types.ts";
 import type {
   LLMCompletionRequest,
   LLMCompletionResponse,
   LLMProviderPort,
-} from "./types.js";
+} from "./types.ts";
 
 interface ParsedPromptSignals {
   readonly isStorm: boolean;

@@ -1,6 +1,6 @@
-import { clamp, nextPrng } from "./guards.js";
-import { executeUnitToolCall } from "./local-kernel-commands.js";
-import { coordToH3 } from "./spike-world.js";
+import { clamp, nextPrng } from "./guards.ts";
+import { executeUnitToolCall } from "./local-kernel-commands.ts";
+import { coordToH3 } from "./spike-world.ts";
 import type {
   DomainEvent,
   KernelEnvelope,
@@ -11,7 +11,7 @@ import type {
   ToolCallResult,
   WakeRequest,
   WeatherSnapshot,
-} from "./types.js";
+} from "./types.ts";
 
 const SUBTICKS_PER_HOUR = 20;
 const MIN_WAKE_GAP_SUBTICKS = 60;
