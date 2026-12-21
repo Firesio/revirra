@@ -3,10 +3,16 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "description": "Zero-host-leak CLI that lets an Agent Owner connect their own model to a Revirra unit.",
   "bin": {
-    "revirra-link": "./src/index.ts"
+    "revirra-link": "./src/bin.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./protocol": "./src/protocol.ts"
   },
   "scripts": {
+    "start": "node src/bin.ts",
     "typecheck": "tsc --noEmit"
   }
 }
