@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0.0",
+  "sector_id": "s02-tokyo-fuji",
+  "pack_id": "season-1-tokyo-fuji",
+  "landmarks": [
+    {
+      "id": "tama_river_pilings",
+      "name": "Tama River Bridge Pilings",
+      "poi_type": "fordable_ruin",
+      "lat": 35.5480,
+      "lon": 139.7350,
+      "strategic_role": "Primary western estuary ford separating central Tokyo ruins from Kawasaki refinery slag and Yokohama cleanrooms.",
+      "historical_notes": "Collapsed rail and expressway concrete piers spanning the lower Tama channel."
+    },
+    {
+      "id": "arakawa_estuary_pilings",
+      "name": "Arakawa Estuary Pilings",
+      "poi_type": "fordable_ruin",
+      "lat": 35.6510,
+      "lon": 139.8520,
+      "strategic_role": "Eastern river chokepoint linking Kanto core ruins to Chiba industrial yards and northern Bio-Vault ridges.",
+      "historical_notes": "Subsiding concrete viaduct pilings susceptible to monsoon flood surges."
+    },
+    {
+      "id": "aqua_line_pilings",
+      "name": "Tokyo Bay Aqua-Line Ruins",
+      "poi_type": "fordable_ruin",
+      "lat": 35.4640,
+      "lon": 139.8740,
+      "strategic_role": "Mid-bay artificial island causeway allowing direct Kawasaki-to-Chiba bulk haulage across deep bay channels.",
+      "historical_notes": "Remnant concrete ramparts and breached sea-wall rubble of the pre-exodus bay crossing."
+    },
+    {
+      "id": "hakone_fuji_volcanic_belt",
+      "name": "Hakone-Fuji Volcanic Geothermal Belt",
+      "poi_type": "geothermal_vent",
+      "lat": 35.2430,
+      "lon": 139.0200,
+      "strategic_role": "Active fumarole caldera delivering clean 24/7 storm-independent geothermal_tap energy well west of urban ruin clusters.",
+      "historical_notes": "High-enthalpy volcanic steam field bordering Mt. Fuji's eastern flanks."
+    },
+    {
+      "id": "okutama_limestone_ridge",
+      "name": "Okutama Karst Limestone Ridge",
+      "poi_type": "alkaline_ridge",
+      "lat": 35.8150,
+      "lon": 139.0950,
+      "strategic_role": "Mountain carbonate formation providing neutralizer_chem required to remediate acidic Kanto hardpan.",
+      "historical_notes": "Steep limestone cliffs and karst caverns northwest of the Tokyo basin."
+    },
+    {
+      "id": "kawasaki_chiba_refinery_belt",
+      "name": "Kawasaki-Chiba Refinery Slag Belt",
+      "poi_type": "refinery_slag_yard",
+      "lat": 35.5050,
+      "lon": 139.7480,
+      "strategic_role": "Dense petrochemical carbon_slag deposits tempting dirty slag_burner power under coastal dust storms.",
+      "historical_notes": "Reclaimed bayfront industrial piers coated in sulfur-rich solid coke."
+    },
+    {
+      "id": "yokohama_cleanroom_ruins",
+      "name": "Yokohama Precision Cleanroom Ruins",
+      "poi_type": "tech_ruin",
+      "lat": 35.4530,
+      "lon": 139.6317,
+      "strategic_role": "Sealed pre-exodus electronics vaults holding silicon_waste, copper, and finite precision_parts.",
+      "historical_notes": "Collapsed harborfront instrumentation complexes."
+    },
+    {
+      "id": "sagami_cryo_vault",
+      "name": "Sagami Subterranean Bio-Vault",
+      "poi_type": "bio_vault",
+      "lat": 35.3550,
+      "lon": 139.3550,
+      "strategic_role": "Cryo-preserved ecological seed vault sustaining viable bio_sample capsules on an aging 4.5 kWh power bus.",
+      "historical_notes": "Subsurface botanical archive excavated inland from Sagami Bay."
+    }
+  ]
+}

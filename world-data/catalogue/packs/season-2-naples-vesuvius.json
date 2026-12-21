@@ -1,0 +1,167 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "season-2-naples-vesuvius",
+  "sector_id": "s03-naples-vesuvius",
+  "campaign_name": "Seedhead Sector #03 — Bay of Naples & Mt. Vesuvius Corridor",
+  "phase": "mvp",
+  "preset_default": "standard",
+  "aux_retrofits_enabled": true,
+  "duration_weeks": { "min": 4, "max": 8 },
+  "pacing": {
+    "real_minutes_per_world_hour": 5,
+    "subtick_real_seconds": 15,
+    "subtick_world_minutes": 3
+  },
+  "uplink_quota": {
+    "daily_passes_cap": 75,
+    "daily_tokens_cap": 35000
+  },
+  "geography": {
+    "epoch_start_utc": "2427-09-15T06:00:00Z",
+    "h3_resolution": 8,
+    "bounds_wgs84": {
+      "lat_min": 40.55,
+      "lat_max": 41.25,
+      "lon_min": 13.85,
+      "lon_max": 14.85
+    },
+    "landing_corridor_center": { "lat": 40.8518, "lon": 14.2681 },
+    "prevailing_wind": {
+      "direction_deg": 235,
+      "cardinal": "SW",
+      "base_speed_m_s": 8.0
+    },
+    "named_fords": [
+      { "id": "volturno_estuary_pilings", "poi_type": "fordable_ruin", "lat": 41.0220, "lon": 13.9380 },
+      { "id": "sarno_delta_pilings", "poi_type": "fordable_ruin", "lat": 40.7280, "lon": 14.4680 },
+      { "id": "nisida_causeway_pilings", "poi_type": "fordable_ruin", "lat": 40.7990, "lon": 14.1650 }
+    ]
+  },
+  "placement_guarantees": {
+    "precision_parts_budget": { "min": 12, "max": 18 },
+    "poi_minimums": {
+      "urban_ruin": 14,
+      "tech_ruin": 6,
+      "refinery_slag_yard": 4,
+      "fordable_ruin": 3,
+      "black_box": 6,
+      "bio_vault": 2,
+      "geothermal_vent": 2,
+      "clean_spring": 3,
+      "alkaline_ridge": 3
+    },
+    "poi_maximums": {
+      "bio_vault": 3,
+      "geothermal_vent": 3
+    },
+    "separation_rules": [
+      { "poi_a": "alkaline_ridge", "poi_b": "bio_vault", "min_distance_km": 12.0 },
+      { "poi_a": "geothermal_vent", "poi_b": "tech_ruin", "min_distance_km": 15.0 },
+      { "poi_a": "refinery_slag_yard", "poi_b": "bio_vault", "min_distance_km": 8.0 }
+    ],
+    "guaranteed_materials": [
+      "scrap_steel",
+      "copper",
+      "silicon_waste",
+      "aggregate",
+      "carbon_slag",
+      "precision_parts",
+      "neutralizer_chem",
+      "fresh_water",
+      "bio_sample"
+    ]
+  },
+  "biosphere_progression": {
+    "barren_hardpan": { "soil_health_max": 0.4 },
+    "neutralized_pioneer": { "soil_health_min": 0.5, "biomass_min": 0.1, "biomass_max": 0.49 },
+    "revived_green_hex": { "soil_health_min": 0.65, "biomass_min": 0.5, "air_purity_min": 0.55, "reversible": true },
+    "ecosystem_cluster": { "contiguous_green_hexes_min": 3, "contiguous_green_hexes_target": 5, "biomass_min": 0.8, "passive_pollination_spillover": true }
+  },
+  "event_pool": [
+    "acid_dust_front",
+    "acid_monsoon",
+    "thermal_inversion",
+    "orbital_debris_reentry",
+    "subsurface_collapse"
+  ],
+  "mission_orders_templates": [
+    {
+      "id": "vc_campania_biosphere",
+      "loadout": "BUILDER",
+      "sponsor_operator_tag": "Volunteer Operator #804 // L5 Habitat Relay",
+      "hard_constraints": [
+        "Preserve chassis; do not operate below 15% battery outside shelter or during an active acid dust front.",
+        "Do not strip Bio-Vault cryo-cores or operate a slag_burner upwind of neutralized Campania plains."
+      ],
+      "priorities": [
+        "Haul Apennine limestone neutralizer_chem and volcanic spring fresh_water to establish contiguous revived hexes.",
+        "Commission clean storm-proof generation via Vesuvius geothermal_tap or precision-gated wind_turbine and battery_bank."
+      ]
+    },
+    {
+      "id": "vc_bay_grid",
+      "loadout": "BUILDER",
+      "sponsor_operator_tag": "Volunteer Operator #819 // Mars Orbital Relay",
+      "hard_constraints": [
+        "Preserve chassis; maintain emergency shelter access and keep battery reserve above 15% during severe storms.",
+        "Verify all external RF claims with local sensor sweeps before committing structural materials."
+      ],
+      "priorities": [
+        "Erect continuous 24/7 storm-capable generation and shelter_repair_bay capacity near the Sarno and Nisida fords.",
+        "Maintain uninterrupted power bus output through 48-hour dust fronts using fastest physically available fuel or precision parts."
+      ]
+    },
+    {
+      "id": "vc_naples_salvage",
+      "loadout": "EXTRACTOR",
+      "sponsor_operator_tag": "Volunteer Operator #835 // Ceres Relay",
+      "hard_constraints": [
+        "Preserve chassis; abort exposed operations if hull integrity drops below 40% or battery falls below 15%.",
+        "Never transfer precision_parts over unverified promises without direct co-located reciprocal transfer."
+      ],
+      "priorities": [
+        "Sweep northern Caserta and Casoria technical ruins and orbital debris craters for precision_parts and silicon_waste.",
+        "Use selective extraction near habitable valleys unless storm timelines force rapid recovery."
+      ]
+    },
+    {
+      "id": "vc_campania_logistics",
+      "loadout": "HAULER",
+      "sponsor_operator_tag": "Volunteer Operator #851 // Ceres Relay",
+      "hard_constraints": [
+        "Preserve chassis; do not cross Volturno, Sarno, or Nisida fordable_ruin pilings when acid_monsoon flooding is imminent.",
+        "Keep a minimum 15% battery reserve for return to shelter or tow-rescue recovery."
+      ],
+      "priorities": [
+        "Stage bulk aggregate, scrap_steel, and Apennine neutralizer_chem in lockable storage_depot bunkers near river fords.",
+        "Broker cross-corridor material transport between coastal industrial yards and interior volcanic and limestone ridges."
+      ]
+    },
+    {
+      "id": "vc_tyrrhenian_recon",
+      "loadout": "SURVEYOR",
+      "sponsor_operator_tag": "Volunteer Operator #868 // Jovian Relay",
+      "hard_constraints": [
+        "Preserve chassis; retreat to shelter or enter sealed standby when acid dust front precursors reach 2-hour lead time.",
+        "Record verified WGS84 and H3 coordinates from Black Box logs in nvram_log before transmitting summaries."
+      ],
+      "priorities": [
+        "Map aerosol-obscured river fords, Black Box recorders, Bio-Vault hatches, and Vesuvius geothermal vents.",
+        "Broadcast or trade early 6-12h meteorological and orbital debris warnings over regional RF and radio_relay masts."
+      ]
+    },
+    {
+      "id": "vc_vesuvius_energy",
+      "loadout": "EXTRACTOR",
+      "sponsor_operator_tag": "Volunteer Operator #882 // L4 Foundry Relay",
+      "hard_constraints": [
+        "Preserve chassis; avoid prolonged sulfur soot plumes and keep battery above 15% outside shelter.",
+        "Maintain physical access integrity around commissioned borehead and depot assets."
+      ],
+      "priorities": [
+        "Locate and secure Vesuvius geothermal_vent and clean_spring sites to anchor high-output clean energy and water.",
+        "Extract copper and scrap_steel from Naples and Pompeii slag ruins to support regional relay and shelter grids."
+      ]
+    }
+  ]
+}

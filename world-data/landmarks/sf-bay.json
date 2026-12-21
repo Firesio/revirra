@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0.0",
+  "sector_id": "s01-sf-bay",
+  "pack_id": "season-0-sf-bay",
+  "landmarks": [
+    {
+      "id": "golden_gate_pilings",
+      "name": "Golden Gate Bridge Pilings",
+      "poi_type": "fordable_ruin",
+      "lat": 37.8199,
+      "lon": -122.4783,
+      "strategic_role": "Northern strait concrete anchorage ford linking Peninsula ruins to Marin highlands and Geysers geothermal corridor; floods during acid monsoons.",
+      "historical_notes": "Collapsed suspension towers and submerged north-south concrete caissons dating from pre-exodus transit era."
+    },
+    {
+      "id": "bay_bridge_pilings",
+      "name": "Bay Bridge Anchor Causeway",
+      "poi_type": "fordable_ruin",
+      "lat": 37.7983,
+      "lon": -122.3778,
+      "strategic_role": "Central bay rubble ford connecting San Francisco landing corridor directly to East Bay industrial slag and Oakland depots.",
+      "historical_notes": "Fractured viaduct spans bridged across Yerba Buena bedrock anchor."
+    },
+    {
+      "id": "san_mateo_pilings",
+      "name": "San Mateo Trestle Pilings",
+      "poi_type": "fordable_ruin",
+      "lat": 37.5850,
+      "lon": -122.2517,
+      "strategic_role": "Southern bay crossing connecting Peninsula cleanrooms to Diablo alkaline ridges.",
+      "historical_notes": "Low-clearance concrete causeway pilings highly exposed to flash-flood surge."
+    },
+    {
+      "id": "geysers_geothermal_field",
+      "name": "The Geysers Geothermal Field",
+      "poi_type": "geothermal_vent",
+      "lat": 38.7820,
+      "lon": -122.4950,
+      "strategic_role": "High-enthalpy dry-steam ridge capable of hosting continuous clean storm-proof geothermal_tap baseload.",
+      "historical_notes": "Tectonic steam vents in the Mayacamas range active since pre-exodus power generation."
+    },
+    {
+      "id": "south_bay_cleanroom_complex",
+      "name": "South Bay Cleanroom Complex",
+      "poi_type": "tech_ruin",
+      "lat": 37.4220,
+      "lon": -122.0840,
+      "strategic_role": "Primary pre-exodus semiconductor vault yielding silicon_waste, bus copper, and scarce precision_parts.",
+      "historical_notes": "Collapsed wafer fabrication campuses buried beneath sulfate silt."
+    },
+    {
+      "id": "east_bay_refinery_yards",
+      "name": "East Bay Refinery Slag Yards",
+      "poi_type": "refinery_slag_yard",
+      "lat": 37.9358,
+      "lon": -122.3880,
+      "strategic_role": "Abundant high-sulfur carbon_slag reserve enabling rapid storm-proof slag_burner generation with severe downwind plume risk.",
+      "historical_notes": "Corroded petrochemical cracking columns and solidified petroleum coke beds along San Pablo shore."
+    },
+    {
+      "id": "diablo_alkaline_ridge",
+      "name": "Diablo Serpentine Alkaline Ridge",
+      "poi_type": "alkaline_ridge",
+      "lat": 37.6850,
+      "lon": -121.8750,
+      "strategic_role": "Exposed carbonate and serpentine outcrops supplying bulk neutralizer_chem to break continental sulfate hardpan.",
+      "historical_notes": "High-pH metamorphic escarpment physically distant from coastal Bio-Vault hatches."
+    },
+    {
+      "id": "peninsula_cryo_vault",
+      "name": "Peninsula Subterranean Bio-Vault",
+      "poi_type": "bio_vault",
+      "lat": 37.6520,
+      "lon": -122.4350,
+      "strategic_role": "Sealed ecological cryo-archive holding viable bio_sample capsules sustained by a salvageable 4.5 kWh pre-exodus power bus.",
+      "historical_notes": "Deep bedrock seed depository sealed prior to the Earth Quarantine Accord."
+    }
+  ]
+}
