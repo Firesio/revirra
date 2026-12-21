@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+set -eu
+
+pnpm verify && node world-data/validate-catalogue.mjs && python3 -m unittest discover -s scripts -p "test_*.py"
