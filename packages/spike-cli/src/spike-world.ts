@@ -4,14 +4,14 @@ import {
   createScheduledDirectives,
   selectWeatherSchedule,
   type UnitSeedConfig,
-} from "./spike-world-data.js";
+} from "./spike-world-data.ts";
 import type {
   HexCellSpec,
   HexPoiSpec,
   MaterialId,
   SpikeUnitState,
   SpikeWorldState,
-} from "./types.js";
+} from "./types.ts";
 
 const GRID_COLS = 10;
 const GRID_ROWS = 6;

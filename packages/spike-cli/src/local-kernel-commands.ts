@@ -1,5 +1,5 @@
-import { findStructureSpec, type StructureBomSpec } from "./engineering-specs.js";
-import { readNumber, readString } from "./guards.js";
+import { findStructureSpec, type StructureBomSpec } from "./engineering-specs.ts";
+import { readNumber, readString } from "./guards.ts";
 import {
   addInventory,
   asMaterial,
@@ -8,8 +8,8 @@ import {
   handleTransmit,
   makeToolResult,
   totalCargoKg,
-} from "./local-kernel-social.js";
-import { hexDistance } from "./spike-world.js";
+} from "./local-kernel-social.ts";
+import { hexDistance } from "./spike-world.ts";
 import type {
   DomainEvent,
   HexCellSpec,
@@ -17,7 +17,7 @@ import type {
   SpikeWorldState,
   ToolCallRequest,
   ToolCallResult,
-} from "./types.js";
+} from "./types.ts";
 
 function handleNavigate(
   state: SpikeWorldState,

@@ -4,16 +4,16 @@ import {
   readNumber,
   readRecord,
   readString,
-} from "../guards.js";
-import { toChatMessages } from "../prompt-builder.js";
-import type { ToolCallRequest, ToolSchema } from "../types.js";
-import { extractPassiveThought, parseToolArguments } from "./thought-parser.js";
+} from "../guards.ts";
+import { toChatMessages } from "../prompt-builder.ts";
+import type { ToolCallRequest, ToolSchema } from "../types.ts";
+import { extractPassiveThought, parseToolArguments } from "./thought-parser.ts";
 import type {
   LLMCompletionRequest,
   LLMCompletionResponse,
   LLMProviderPort,
   LLMTokenUsage,
-} from "./types.js";
+} from "./types.ts";
 
 export type FetchLike = (
   input: string,

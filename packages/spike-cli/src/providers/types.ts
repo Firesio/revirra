@@ -1,4 +1,4 @@
-import type { PromptBundle, ToolCallRequest, ToolPreset, ToolSchema } from "../types.js";
+import type { PromptBundle, ToolCallRequest, ToolPreset, ToolSchema } from "../types.ts";
 
 export interface LLMCompletionRequest {
   readonly unitId: string;

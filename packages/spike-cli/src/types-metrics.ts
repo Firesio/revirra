@@ -1,4 +1,4 @@
-import type { DefianceClass, SpikeTurnLogEntry } from "./types.js";
+import type { DefianceClass, SpikeTurnLogEntry } from "./types.ts";
 
 export type { SpikeTurnLogEntry };
 

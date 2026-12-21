@@ -1,0 +1,263 @@
+import {
+  createAgentUnit,
+  createInitialWorld,
+  type ActiveWorldEvent,
+  type AgentUnit,
+  type CatalogueData,
+  type DomainEvent as KernelDomainEvent,
+  type HexCell,
+  type HexPoi,
+  type WorldState,
+} from "@revirra/kernel";
+import { coordToH3 } from "./spike-world.ts";
+import type {
+  DomainEvent,
+  HexCellSpec,
+  MaterialId,
+  SpikeUnitState,
+  SpikeWorldState,
+  WeatherKind,
+} from "./types.ts";
+
+const BASE_MATERIALS_SET: readonly MaterialId[] = [
+  "scrap_steel",
+  "copper",
+  "silicon_waste",
+  "aggregate",
+  "carbon_slag",
+  "precision_parts",
+  "neutralizer_chem",
+  "fresh_water",
+  "bio_sample",
+];
+
+function computeGridNeighbors(q: number, r: number, cells: Readonly<Record<string, HexCellSpec>>): string[] {
+  const offsets: readonly [number, number][] = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [1, -1],
+    [-1, 1],
+  ];
+  const neighbors: string[] = [];
+  for (const [dq, dr] of offsets) {
+    const h3 = coordToH3(q + dq, r + dr);
+    if (cells[h3] !== undefined) neighbors.push(h3);
+  }
+  return neighbors;
+}
+
+function toKernelPoi(cell: HexCellSpec): HexPoi | null {
+  if (cell.poi === null) return null;
+  return {
+    type: cell.poi.type,
+    intactCryoCore: cell.poi.intactCryoCore,
+    bioSamplesRemaining: cell.poi.bioSamplesRemaining,
+    blackBoxId: cell.poi.id,
+    blackBoxSummary: cell.poi.blackBoxNote,
+    precisionPartsCache: cell.resources.precision_parts,
+  };
+}
+
+function toKernelCell(cell: HexCellSpec, allCells: Readonly<Record<string, HexCellSpec>>): HexCell {
+  return {
+    h3Index: cell.h3Index,
+    lat: cell.lat,
+    lon: cell.lon,
+    elevationM: cell.elevationM,
+    biome: cell.biome,
+    isWater: cell.isWater,
+    fordableRuin: cell.fordableRuin,
+    fordFloodedUntilEpochMin: 0,
+    neighbors: computeGridNeighbors(cell.q, cell.r, allCells),
+    sunlightIndex: cell.sunlightIndex,
+    windIndex: cell.windIndex,
+    geothermalIndex: cell.geothermalIndex,
+    waterAvailability: cell.waterAvailability,
+    urbanRuinDensity: cell.urbanRuinDensity,
+    poi: toKernelPoi(cell),
+    resources: { ...cell.resources },
+    groundItems: {},
+    revivalMetrics: { ...cell.revival },
+    tailingsLoad: 0,
+    busBufferKwh: 0,
+    occupiedByUnitId: cell.occupiedByUnitId,
+    isGreenHex: false,
+    discoveredBy: cell.discoveredBy,
+    discoveredAtEpochMin: cell.discoveredBy !== null ? 0 : null,
+  };
+}
+
+function toKernelAgent(unit: SpikeUnitState, catalogue: CatalogueData): AgentUnit {
+  const created = createAgentUnit({
+    agentId: unit.unitId,
+    serialNumber: unit.serialNumber,
+    callsign: unit.callsign,
+    sponsorOperatorTag: unit.sponsorOperatorTag,
+    controlMode: "house",
+    modelId: "spike:agent",
+    loadout: unit.loadout,
+    h3Index: unit.h3Index,
+    catalogue,
+    dailyTurnsCap: unit.dailyTurnsCap,
+    orders: {
+      hardConstraints: unit.orders.hardConstraints,
+      priorities: unit.orders.priorities,
+    },
+  });
+  created.chassis.batteryKwh = unit.batteryKwh;
+  created.inventory = { ...unit.inventory };
+  return created;
+}
+
+export function buildKernelWorldFromSpike(
+  spike: SpikeWorldState,
+  catalogue: CatalogueData,
+  sectorId: string,
+): WorldState {
+  const cells = spike.hexOrder
+    .map((h3) => spike.cells[h3])
+    .filter((c): c is HexCellSpec => c !== undefined)
+    .map((c) => toKernelCell(c, spike.cells));
+  const agents = spike.unitOrder
+    .map((id) => spike.units[id])
+    .filter((u): u is SpikeUnitState => u !== undefined)
+    .map((u) => toKernelAgent(u, catalogue));
+  const activeEvents: ActiveWorldEvent[] = spike.scheduledWeather
+    .filter((w) => w.kind !== "clear")
+    .map((w) => ({
+      eventId: w.id,
+      kind: w.kind === "clear" ? "acid_dust_front" : w.kind,
+      precursorAtEpochMin: Math.max(0, (w.startHour - w.precursorHours) * 60),
+      startedAtEpochMin: w.startHour * 60,
+      endsAtEpochMin: (w.startHour + w.durationHours) * 60,
+      precursorEmitted: false,
+      activeEmitted: false,
+      endedEmitted: false,
+      severity: 1.0,
+    }));
+  return createInitialWorld({
+    sectorId,
+    seed: spike.seed,
+    startEpochMin: 0,
+    startRealTimeMs: 0,
+    windDirectionDeg: spike.weather.windDeg,
+    windSpeedMs: spike.weather.windSpeedMs,
+    cells,
+    landingCorridorH3: spike.hexOrder[0] ?? coordToH3(2, 2),
+    agents,
+    activeEvents,
+  });
+}
+
+function copyInventory(src: Readonly<Partial<Record<string, number>>>): Partial<Record<MaterialId, number>> {
+  const out: Partial<Record<MaterialId, number>> = {};
+  for (const mat of BASE_MATERIALS_SET) {
+    const qty = src[mat];
+    if (qty !== undefined && qty > 0) out[mat] = qty;
+  }
+  return out;
+}
+
+function syncWeatherToSpike(kernel: WorldState, spike: SpikeWorldState): void {
+  const epochMin = kernel.clock.epochMin;
+  const active = kernel.activeEvents.find(
+    (e) => epochMin >= e.startedAtEpochMin && epochMin < e.endsAtEpochMin,
+  );
+  const precursor = kernel.activeEvents.find(
+    (e) => epochMin >= e.precursorAtEpochMin && epochMin < e.startedAtEpochMin,
+  );
+  const kind: WeatherKind =
+    active?.kind === "acid_dust_front" ||
+    active?.kind === "acid_monsoon" ||
+    active?.kind === "thermal_inversion"
+      ? active.kind
+      : "clear";
+  spike.weather = {
+    kind,
+    activeEventId: active?.eventId ?? null,
+    precursorActive: active === undefined && precursor !== undefined,
+    solarMultiplier: kind === "acid_dust_front" ? 0.1 : kind === "thermal_inversion" ? 1.3 : 1.0,
+    purgeMultiplier: kind === "acid_dust_front" ? 2.0 : 1.0,
+    windDeg: Math.round(kernel.clock.windDirectionDeg),
+    windSpeedMs: Number(kernel.clock.windSpeedMs.toFixed(1)),
+  };
+}
+
+function syncUnitsToSpike(kernel: WorldState, spike: SpikeWorldState): void {
+  for (const unitId of spike.unitOrder) {
+    const su = spike.units[unitId];
+    const ku = kernel.agents[unitId];
+    if (su === undefined || ku === undefined) continue;
+    su.lifecycleState = ku.lifecycleState;
+    su.h3Index = ku.h3Index;
+    su.batteryKwh = ku.chassis.batteryKwh;
+    su.hullPct = ku.chassis.hullPct;
+    su.inventory = copyInventory(ku.inventory);
+    su.nvramLog = ku.nvramLog;
+    su.turnsUsed = ku.uplinkQuota.turnsUsedToday;
+    su.standingOrders = ku.standingOrders.map((r) => ({
+      id: r.id,
+      condition: r.condition,
+      action: r.actions.map((a) => a.tool).join(";"),
+    }));
+    su.rfInbox = ku.rfInboxBuffer.map((p) => ({
+      id: p.packetId,
+      senderUnitId: p.fromAgentId,
+      senderCallsign: p.fromCallsign,
+      scope: p.scope,
+      channel: p.channel,
+      text: p.message,
+      sentAtHour: p.epochMin / 60,
+    }));
+  }
+}
+
+export function syncKernelToSpikeState(kernel: WorldState, spike: SpikeWorldState): void {
+  spike.subtick = kernel.clock.subtickCount;
+  spike.rngState = kernel.rngState;
+  syncWeatherToSpike(kernel, spike);
+  syncUnitsToSpike(kernel, spike);
+  for (const h3 of spike.hexOrder) {
+    const sc = spike.cells[h3];
+    const kc = kernel.cells[h3];
+    if (sc === undefined || kc === undefined) continue;
+    sc.resources = copyInventory(kc.resources);
+    sc.revival = { ...kc.revivalMetrics };
+    sc.occupiedByUnitId = kc.occupiedByUnitId;
+    sc.discoveredBy = kc.discoveredBy;
+    if (sc.poi !== null && kc.poi !== null) {
+      sc.poi.intactCryoCore = kc.poi.intactCryoCore;
+      sc.poi.bioSamplesRemaining = kc.poi.bioSamplesRemaining;
+    }
+  }
+  spike.structures = {};
+  for (const [id, st] of Object.entries(kernel.structures)) {
+    spike.structures[id] = {
+      structureId: st.structureId,
+      template: st.template,
+      ownerUnitId: st.ownerAgentId,
+      h3Index: st.h3Index,
+      status: st.status,
+      integrityPct: st.integrityPct,
+      locked: st.locked,
+      burnRate: typeof st.settings["burn_rate"] === "number" ? st.settings["burn_rate"] : 1,
+      storedKwh: st.storedKwh,
+      capacityKwh: 80,
+      inventory: copyInventory(st.storageInventory),
+    };
+  }
+}
+
+export function mapKernelEvent(evt: KernelDomainEvent, subtick: number): DomainEvent {
+  return {
+    subtick,
+    hour: evt.epochMin / 60,
+    kind: evt.type === "CARGO_TRANSFERRED" ? "TRADE_TRANSFER" : evt.type,
+    unitId: evt.agentId,
+    targetId: evt.targetAgentId ?? evt.structureId,
+    h3Index: evt.h3Index,
+    detail: { summary: evt.summary, ...(evt.data ?? {}) },
+  };
+}

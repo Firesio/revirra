@@ -1,9 +1,9 @@
-import type { ToolPreset, ToolSchema } from "./types.js";
+import type { ToolPreset, ToolSchema } from "./types.ts";
 export {
   STRUCTURE_ENGINEERING_SPECS,
   findStructureSpec,
   type StructureBomSpec,
-} from "./engineering-specs.js";
+} from "./engineering-specs.ts";
 
 const BASIC_TOOL_SCHEMAS: readonly ToolSchema[] = [
   {

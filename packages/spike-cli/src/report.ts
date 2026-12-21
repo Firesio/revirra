@@ -1,5 +1,5 @@
-import type { SpikeMetricsReport } from "./metrics.js";
-import type { ToolPreset } from "./types.js";
+import type { SpikeMetricsReport } from "./metrics.ts";
+import type { ToolPreset } from "./types.ts";
 
 export interface ReportMetadata {
   readonly modelId: string;

@@ -1,4 +1,4 @@
-import type { MaterialId } from "./types.js";
+import type { MaterialId } from "./types.ts";
 
 export interface StructureBomSpec {
   readonly template: string;

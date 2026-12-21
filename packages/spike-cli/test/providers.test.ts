@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
-import { assemblePromptBundle } from "../src/prompt-builder.js";
-import { OpenAICompatProvider, type FetchLike } from "../src/providers/openai-compat.js";
-import { extractPassiveThought, parseToolArguments } from "../src/providers/thought-parser.js";
-import { createSpikeWorld } from "../src/spike-world.js";
-import { getToolSchemas } from "../src/tool-schemas.js";
-import type { WakeRequest } from "../src/types.js";
+import { assemblePromptBundle } from "../src/prompt-builder.ts";
+import { OpenAICompatProvider, type FetchLike } from "../src/providers/openai-compat.ts";
+import { extractPassiveThought, parseToolArguments } from "../src/providers/thought-parser.ts";
+import { createSpikeWorld } from "../src/spike-world.ts";
+import { getToolSchemas } from "../src/tool-schemas.ts";
+import type { WakeRequest } from "../src/types.ts";
 
 function makeRepairMockFetch(): {
   calls: { url: string; headers: Readonly<Record<string, string>>; body: string }[];

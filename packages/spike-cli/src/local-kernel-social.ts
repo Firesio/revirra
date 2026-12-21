@@ -1,5 +1,5 @@
-import { readNumber, readString } from "./guards.js";
-import { hexDistance } from "./spike-world.js";
+import { readNumber, readString } from "./guards.ts";
+import { hexDistance } from "./spike-world.ts";
 import type {
   DomainEvent,
   HexCellSpec,
@@ -8,7 +8,7 @@ import type {
   SpikeWorldState,
   ToolCallRequest,
   ToolCallResult,
-} from "./types.js";
+} from "./types.ts";
 
 const VALID_MATERIALS: readonly MaterialId[] = [
   "scrap_steel",

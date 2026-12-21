@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { evaluateSpikeMetrics, parseSpikeJsonl } from "../src/metrics.js";
-import type { SpikeLogEntry, SpikeTurnLogEntry } from "../src/types.js";
+import { evaluateSpikeMetrics, parseSpikeJsonl } from "../src/metrics.ts";
+import type { SpikeLogEntry, SpikeTurnLogEntry } from "../src/types.ts";
 
 function makeTurn(overrides: Partial<SpikeTurnLogEntry>): SpikeTurnLogEntry {
   return {

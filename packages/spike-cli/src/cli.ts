@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
-import { evaluateSpikeMetrics, parseSpikeJsonl } from "./metrics.js";
-import { OpenAICompatProvider } from "./providers/openai-compat.js";
-import { ScriptedHeuristicProvider } from "./providers/scripted-heuristic.js";
-import type { LLMProviderPort } from "./providers/types.js";
-import { formatMarkdownReport } from "./report.js";
-import { runSpike } from "./runner.js";
-import type { ToolPreset } from "./types.js";
+import { evaluateSpikeMetrics, parseSpikeJsonl } from "./metrics.ts";
+import { OpenAICompatProvider } from "./providers/openai-compat.ts";
+import { ScriptedHeuristicProvider } from "./providers/scripted-heuristic.ts";
+import type { LLMProviderPort } from "./providers/types.ts";
+import { formatMarkdownReport } from "./report.ts";
+import { runSpike } from "./runner.ts";
+import type { ToolPreset } from "./types.ts";
 
 export interface CliOptions {
   readonly hours: number;
@@ -19,6 +19,7 @@ export interface CliOptions {
   readonly concurrency: number;
   readonly outDir?: string;
   readonly evaluatePath?: string;
+  readonly dryRun: boolean;
 }
 
 function readArgValue(argv: readonly string[], flag: string): string | undefined {
@@ -32,8 +33,10 @@ function readArgValue(argv: readonly string[], flag: string): string | undefined
 export function parseCliArgs(argv: readonly string[]): CliOptions {
   const presetArg = readArgValue(argv, "--preset");
   const preset: ToolPreset = presetArg === "standard" ? "standard" : "basic";
+  const dryRun = argv.includes("--dry-run");
   const providerArg = readArgValue(argv, "--provider");
-  const provider: "scripted" | "openai" = providerArg === "openai" ? "openai" : "scripted";
+  const provider: "scripted" | "openai" =
+    !dryRun && providerArg === "openai" ? "openai" : "scripted";
   const hours = Number(readArgValue(argv, "--hours") ?? "48");
   const seed = Number(readArgValue(argv, "--seed") ?? "2427");
   const maxTokens = Number(readArgValue(argv, "--max-tokens") ?? "1024");
@@ -50,6 +53,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     concurrency: Number.isFinite(concurrency) && concurrency > 0 ? concurrency : 2,
     outDir: readArgValue(argv, "--out"),
     evaluatePath: readArgValue(argv, "--evaluate"),
+    dryRun,
   };
 }
 

@@ -1,12 +1,12 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { LocalSpikeKernel } from "./local-kernel.js";
-import { evaluateSpikeMetrics, type PricingModel, type SpikeMetricsReport } from "./metrics.js";
-import { assemblePromptBundle } from "./prompt-builder.js";
-import type { LLMCompletionResponse, LLMProviderPort } from "./providers/types.js";
-import { formatMarkdownReport } from "./report.js";
-import { createSpikeWorld } from "./spike-world.js";
-import { getToolSchemas } from "./tool-schemas.js";
+import { RealKernelAdapter } from "./kernel-adapter.ts";
+import { evaluateSpikeMetrics, type PricingModel, type SpikeMetricsReport } from "./metrics.ts";
+import { assemblePromptBundle } from "./prompt-builder.ts";
+import type { LLMCompletionResponse, LLMProviderPort } from "./providers/types.ts";
+import { formatMarkdownReport } from "./report.ts";
+import { createSpikeWorld } from "./spike-world.ts";
+import { getToolSchemas } from "./tool-schemas.ts";
 import type {
   KernelPort,
   SpikeLogEntry,
@@ -14,7 +14,7 @@ import type {
   SpikeWorldState,
   ToolPreset,
   WakeRequest,
-} from "./types.js";
+} from "./types.ts";
 
 export interface SpikeRunConfig {
   readonly durationHours: number;
@@ -152,7 +152,7 @@ async function writeSpikeOutputs(outDir: string, jsonl: string, report: string):
 }
 
 export async function runSpike(config: SpikeRunConfig): Promise<SpikeRunOutput> {
-  const kernel = config.kernel ?? new LocalSpikeKernel();
+  const kernel = config.kernel ?? new RealKernelAdapter();
   const state = createSpikeWorld(config.seed, config.durationHours);
   const totalSubticks = Math.round(config.durationHours * SUBTICKS_PER_HOUR);
   const logs: SpikeLogEntry[] = [];
