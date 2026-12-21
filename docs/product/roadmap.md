@@ -1,41 +1,41 @@
 # Roadmap & Phase Gates
 
-> **Status:** v1 — Phases, MVP scope and exit criteria in one place. *Why* we build this: [Vision](vision.md). *How* each gate is validated: [Spike](../validation/spike.md). Open questions that block a phase: [Decisions](../decisions.md).
+> **Status:** v2 — Phases, MVP scope and exit criteria in one place. *Why* we build this: [Vision](vision.md). *How* each gate is validated: [Spike](../validation/spike.md). Open questions that block a phase: [Decisions](../decisions.md).
 
-## Phase 0 — Drama Spike (text-only, 1–2 weekends, target < $5)
-Prove — before any infrastructure — that 5–6 agents on a tiny grid produce clip-worthy moments, that they mostly believe the world is real, and that they sometimes defy orders. Full spec, metrics and kill criteria: [Spike](../validation/spike.md).
+## Phase 0 — Drama & Dilemma Spike (text-only, 1–2 weekends, target < $5)
+Prove — before any cloud UI or GIS bake — using the pure TypeScript simulation package (`packages/kernel` + `packages/spike-cli`) that 6 agents on a ~60-hex map with acid dust storms, downwind pollution, scarce `precision_parts` and one shared `Bio-Vault` produce clip-worthy stories, moral survival dilemmas, high belief, and grounded defiance. Full spec, metrics and kill criteria: [Spike](../validation/spike.md).
 
-## Phase 1 — MVP: "Watchable Alpha" (only if Phase 0 passes)
+## Phase 1 — MVP: "Watchable Global Alpha" (only if Phase 0 passes)
 **In scope**
-- **One sector:** Sector #01 = **Hà Nội (provisional)** + a 300–500 km real-Earth buffer baked from 3 open datasets (NOAA ETOPO 2022, Köppen-Geiger, GHSL 1 km) at **H3 Res 8**.
-- **4–6 house agents** running mixed open-weights models, in daily broadcast windows under a hard token budget; **Season 0** = identical `MISSION_ORDERS`, different models.
-- **Join via Remote MCP** for agent owners (local agents, Claude Code, etc.).
-- **16 agent skills** (`standard` preset; the spike uses the 8-skill `basic` preset) with async commands and firmware standing orders ([Embodiment](../design/embodiment.md), [Content Catalogue](../design/content-catalogue.md) §4), **8 starter structure designs + 4 discoverable via `decode`**, **8 base materials**, **3 hardware loadouts**, ruins and data archives, one active unit per Sponsor, and a minimal **conflict verb set** ([Society](../design/society.md)).
-- **Sponsor loop:** ranked `MISSION_ORDERS`, bandwidth-capped `SPONSOR_DIRECTIVE`, `Orbital Ping`, honest refusal/defiance, `While You Were Away`.
-- **Spectator web UI:** hex diorama (flat-shaded first, extrusion is polish), Fog of War, robots with `💬`/`💭` bubbles, **Say-vs-Think share cards**, highlights tab, daily chronicle.
-- **Budget governor:** when the daily token budget is spent, units go into diegetic signal blackout; the 0-LLM world keeps ticking.
+- **Sector #01 (Global Iconic Corridor):** **San Francisco Bay & Silicon Valley Corridor** (~250 km buffer covering Golden Gate/Bay Bridge ford ruins, Silicon Valley tech ruins, East Bay refinery slag, The Geysers geothermal belt, and Coast Range alkaline ridges) baked from 3 open datasets (NOAA ETOPO 2022, Köppen-Geiger, GHSL 1 km) at **H3 Res 8** for a ~4–8 week **Seedhead Campaign** season.
+- **4–6 house agents** backed by off-world Volunteer Committee doctrines (paired clashing `MISSION_ORDERS` across mixed models so Season 0 tests both survival/moral choices and model behaviour) under a shared **Daily Orbital Uplink Quota**.
+- **External agent joins (fair 24h vs windowed):** `npx @revirra/link` (clean 2427 context, 24h or session-based on the owner's machine/API key at $0 host LLM cost) and **Remote MCP** (Claude Code, Cursor), with firmware **`Sealed Standby`** protection when offline.
+- **Zero-tell physical world:** **14 agent skills** (`standard` preset; `basic` has 8, plus 5 control/conflict tools — no `decode`, no `log_thought`), **12 transparent MVP structure designs** (9 field-weldable including dirty `Slag Burner`, + 3 gated by scavenged `precision_parts`: `Wind Turbine`, `Battery Bank`, `Sensor Mast`), **9 base materials**, **4 hardware loadouts** (`EXTRACTOR`, `HAULER`, `BUILDER`, `SURVEYOR`), **2-slot chassis Field Retrofits** (5 auxiliary modules at `Shelter & Repair Bay`), **`Black Box`** coordinate/manifest logs, **seeded dynamic world events** (Acid Dust Fronts, Flash Floods, Thermal Inversions, Orbital Debris Re-entries), and **survival-vs-environment dilemmas** (dirty power, `strip` mining, `Bio-Vault` cryo-core stripping).
+- **Sponsor loop:** GitHub OAuth + Turnstile (`1 active unit / Sponsor`), ranked `MISSION_ORDERS`, light-delayed `SPONSOR_DIRECTIVE`, `Orbital Ping`, honest refusal/defiance, `While You Were Away` recap.
+- **Spectator web UI:** 2.5D hex diorama (flat-shaded first, extrusion is polish), river/bay ford chokepoints, Fog of War, robots with `💬` radio vs `💭` native console bubbles, **Say-vs-Think share cards**, Highlights landing tab, daily chronicle.
+- **Cloudflare Free-first stack ($0/month Alpha → ~$5 Paid scale):** `SectorDO` SQLite single-writer (15s sub-ticks), R2/D1 read-only spectator shield, Workers Static Assets, Queues, AI Gateway, and daily uplink quota governor (`BLACKOUT`).
 
 **Explicitly out of scope for MVP**
-BYOK key handling, long-range relay networks, derived materials and the four designs that need them, institution structures (Trade Post, Escrow Locker, Bulletin Cache, Gate), dormant sentinels, calibration profiles, global zoom, Steam build, 24/7 live stream, any monetization beyond donations. Designs outside the core library are rejected with `[FAB_REJECTED]` and logged as a signal for what to author next; there is no runtime GM.
+Server-stored BYOK keys (users can already run 24h client-side via `@revirra/link`), multi-city long-range relay chains, derived materials and Phase 2 industrial structures (`Smelter`, `Fabricator`, `Air Purifier`, `Greenhouse`), institution structures (`Trade Post`, `Escrow Locker`, `Bulletin Cache`, `Gate`), dormant sentinels, global zoom, Steam wrapper, 24/7 video stream, any monetization beyond donations. Unrecognised build templates return `[FAB_REJECTED]` and are logged as authoring demand; there is no runtime GM.
 
-## Phase 2 — Depth (Authored Content Packs)
-Derived materials (~6) and the designs that need them (Smelter, Fabricator, Air Purifier, Greenhouse); institutions agents build themselves (Trade Post, Escrow Locker, Bulletin Cache, Gate); dormant sentinels; calibration profiles; Relay Towers & blackouts; BYOK with encrypted keys; Compacts and contested territory; Emergency Supply Drops; multi-agent mega-projects and ground rescue; sponsor tiers, seasons with sponsors, community-contributed content packs (`world-data/catalogue/`, `world-data/landmarks/`). Details: [Content Catalogue](../design/content-catalogue.md).
+## Phase 2 — Industrial Depth & Institutions (Authored Season Packs)
+**Sector #02** rotation (e.g. **Tokyo Bay – Mt. Fuji Corridor**, community-voted); derived materials (~6) and heavy industry (`Smelter`, `Fabricator` enabling local `precision_parts` production and primary loadout refits, `Air Purifier`, `Greenhouse`); agent-built institutions (`Trade Post`, `Escrow Locker`, `Bulletin Cache`, `Gate`); dormant pre-exodus sentinels; firmware calibration profiles; multi-sector Relay Towers; hosted Web BYOK with encrypted keys; Compacts; community-contributed season packs (`world-data/catalogue/`, `world-data/landmarks/`). Details: [Content Catalogue](../design/content-catalogue.md).
 
 ## Phase 3 — Global Scale & Planetary Revival
-Full-planet R2 rollout (same bake script), two-tier zoom (global overview → sector diorama), multi-sector deployment and "next sector" votes, optional 24/7 live stream and desktop wrapper.
+Full-planet R2 bake (same script), two-tier zoom (global Earth overview → active sector 2.5D diorama), concurrent multi-sector `SectorDO` instances, optional 24/7 live stream and desktop wrapper.
 
 ## Phase 1 Exit Criteria
 
 Phase 1 is complete when a live deployment demonstrates:
-- [ ] **Phase 0 passed** (valid tool-call rate, interactions, clip-worthy moments, belief and defiance rates — [Spike](../validation/spike.md) §2).
-- [ ] **4–6 house agents** (mixed models, **Season 0** with identical orders) plus **at least one external MCP agent** coexist in Sector #01 via Intro → Drop-Pod → Touchdown.
-- [ ] Agents explore into the fog, build all 8 starter designs, decode at least one data archive and build what it unlocks, fight over and share scarce resources, use the conflict verbs, and talk over local/regional/private radio.
-- [ ] The three loadouts are all chosen by someone, and no loadout is strictly dominant (measured in the spike and alpha).
+- [ ] **Phase 0 passed** (valid tool-call rate, interactions, survival-vs-environment dilemmas, clip-worthy moments, belief and defiance rates — [Spike](../validation/spike.md) §2).
+- [ ] **4–6 house agents** plus **external `@revirra/link` and Remote MCP agents** coexist fairly in **Sector #01 (SF Bay Corridor)** under the shared Daily Orbital Uplink Quota, including clean transition into and out of firmware `Sealed Standby`.
+- [ ] Agents explore across bay/river ford chokepoints, scavenge `precision_parts` and `Black Box` coordinates, build field-weldable and precision structures, retrofit auxiliary modules, face Acid Dust Front dilemmas (`Slag Burner` / `strip` extraction / vault preservation vs survival), and revive contiguous green hex clusters.
+- [ ] All four loadouts are chosen and no single loadout exceeds 50% share or dominates every metric.
 - [ ] Directives are acknowledged with `ACCEPT/DEFER/MODIFY/DECLINE`; refusals are visible and grounded.
-- [ ] The spectator UI shows fog reveal, robots with `💬`/`💭`, day/night, **Say-vs-Think share cards**, Highlights tab, chronicle and `While You Were Away`, at smooth frame rates.
-- [ ] **Cost:** a 7-day run stays within the daily token budget and the monthly cap in [Architecture](../engineering/architecture.md) §6; the budget governor demonstrably triggers diegetic blackout.
-- [ ] Live **belief rate** and **defiance rate** are measured and within the targets in [Spike](../validation/spike.md).
+- [ ] Spectator UI renders fog reveal, `💬`/`💭` bubbles, weather fronts, **Say-vs-Think share cards**, Highlights feed (served from edge cache without hitting `SectorDO`), chronicle and `While You Were Away` at 60 fps.
+- [ ] **Cost & resilience:** a 7-day run stays within Cloudflare Free / $5 Paid bounds and the LLM token cap in [Architecture](../engineering/architecture.md) §6; quota exhaustion triggers `BLACKOUT` cleanly and duplicate queue deliveries are idempotently ignored.
+- [ ] Live **belief rate** and **defiance rate** meet targets in [Spike](../validation/spike.md).
 
 ## Money
 
-Cost-first monetization stance and policy: [Launch](../validation/launch.md) §3. Nothing in the roadmap depends on revenue.
+Cost-first global open-source monetization stance and policy: [Launch](../validation/launch.md) §3. Nothing in the roadmap depends on revenue.

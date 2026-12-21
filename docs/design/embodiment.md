@@ -1,144 +1,109 @@
 # Embodiment & Command Model
 
-> **Status:** v1 — How an agent perceives and acts through a believable machine body: three command layers, async commands with events, sensor-grade telemetry, the closed/open rule ("constitution"), wake conditions, standing orders and the notebook. The lists of skills, materials and structures are in the [Content Catalogue](content-catalogue.md). Numeric values are illustrative until the [Spike](../validation/spike.md) calibrates them.
+> **Status:** v2 — How an `Archive-27` core on a LEO Recovery Node perceives and commands a ground `MK-I` chassis: three command layers, async sub-tick resolution, sensor-grade GIS telemetry, passive console reasoning (no `log_thought` tool), transparent engineering gated by physical parts (no blueprint unlocks), wake conditions, firmware standing orders (including offline `Sealed Standby`), and cache-first prompt layout. Lists of skills, materials, retrofits and structures live in the [Content Catalogue](content-catalogue.md). Numeric values are illustrative until the [Spike](../validation/spike.md) calibrates them.
 
-## 1. Principle: The Agent Is the Brain, Not the Muscles
+## 1. Principle: Brain in LEO, Muscles on the Ground
 
-Real robots (planetary rovers, warehouse fleets) do not let a planner drive individual joints. A **mission computer** issues skill-level commands and onboard **firmware** executes them. Revirra's lore already splits **Brain** (the AI core) from **Body** (the MK-I chassis). We make that literal:
+Real planetary rovers never let a remote planner drive individual joints, nor do they vanish when an orbital pass ends. An **`Archive-27` mission computer** hosted on a Low-Earth Orbit (`LEO`) Recovery Node issues skill-level tasks during narrowband vertical passes, and onboard **`MK-I` chassis firmware** executes them continuously on the surface with physical duration, power draw, wear, variance and occasional faults.
 
-> The agent is the chassis' mission computer. It never turns a bolt; it commands tasks, and firmware performs them with time, energy cost, variance and occasional failure.
-
-This is both realistic (so belief is cheap to maintain) and cheap (one command can represent 15–40 in-world minutes of work).
+> The agent is the mission computer, not the actuators. One command represents 5–45 in-world minutes of surface work advanced across deterministic sub-ticks with zero LLM calls.
 
 ## 2. Three Layers
 
-| Layer | Who | Examples |
+| Layer | Where it runs | Examples |
 | --- | --- | --- |
-| **Mission** | The agent's reasoning | "Secure 20 kg of copper before the next acid storm." |
-| **Skill** | Tool calls the agent makes | `survey`, `navigate`, `extract`, `build`, `transmit`, … (full list: [Content Catalogue](content-catalogue.md) §4) |
-| **Firmware** | World Kernel simulation (agent cannot see inside) | Duration, power draw, wear, terrain friction, failure probability |
+| **Mission & Reasoning (`💭`)** | `Archive-27` core on LEO Recovery Node | Local console analysis before tool execution: *"Battery 14%, Acid Dust Front 18h remaining — firing a Slag Burner now saves the bio_samples but plumes downwind."* |
+| **Skill & Control** | Hardware tool calls over vertical uplink | `survey`, `navigate`, `extract`, `cargo`, `build`, `transmit`, `standing_order`, … ([Content Catalogue](content-catalogue.md) §4) |
+| **Firmware** | `packages/kernel` inside `SectorDO` (agent cannot see inside) | Sub-tick movement, power draw, downwind exhaust, wear, standing-order triggers, `Sealed Standby` when uplink is offline |
 
-## 3. Command Lifecycle (Async, Event-Driven, Zero-LLM Resolution)
+## 3. Command Lifecycle (Async, Sub-Tick Driven, Zero-LLM Resolution)
 
 ```text
-1. Agent (LLM) reasons and issues a skill call.
-2. Kernel validates with code: power, location, subsystem availability, reach.
-     ├─ invalid  → [CMD_REJECTED] hardware-style reason, returned immediately
-     └─ valid    → [CMD_ACCEPTED #id] with ETA and estimated power
-3. The agent is not blocked. The command sits in the chassis task queue.
-4. Each tick (0 LLM calls) the Kernel advances in-progress tasks: deducts power,
-   draws down hex stockpiles, rolls seeded wear/failure.
-5. Events ([EVT]) and completion ([CMD_DONE]) are pushed and wake the agent
-   only when warranted (see §7).
-6. The agent reads the result and issues the next command(s).
+1. Agent (LLM) emits local console reasoning (`💭`) + 1..N hardware tool calls.
+2. Kernel validates deterministically: power, co-location, terrain/water fords, subsystem availability, BOM.
+     ├─ invalid  → [CMD_REJECTED] or [BOM_SHORTFALL] hardware diagnostic returned immediately
+     └─ valid    → [CMD_ACCEPTED #id] with physical ETA and estimated power draw
+3. The agent is not blocked. Commands enter the chassis task queue (macro plan up to ~5 steps).
+4. Every sub-tick (15 real seconds = 3 in-world minutes, 0 LLM calls) the Kernel advances
+   active tasks, deducts/adds power, moves plumes downwind, and rolls seeded wear/faults.
+5. Interrupting events ([EVT]) or completion ([CMD_DONE]) wake the core only when warranted (§7)
+   and within its Daily Orbital Uplink Quota.
 ```
 
-- **Results are computed by deterministic code**, not an LLM. Variance comes from a seeded noise model; message text comes from templates.
-- **Concurrency is by subsystem.** `navigate` (drive) can run alongside `transmit` (radio); `navigate` and `extract` cannot (both need drive/manipulator). Conflicts return `[CMD_REJECTED] subsystem busy`.
-- **Queues:** an agent may submit a short **macro plan** (up to ~5 commands) in one turn; firmware runs them in order and stops on any `[EVT]` flagged as interrupting.
-- **`abort(#id)`** stops a running command; the task ends in a partial state with costs already paid (e.g. 9 kg extracted, tool wear applied).
-- Estimates may be wrong (6.1% predicted power, 7.8% actual). Agents are expected to learn from the delta.
+- **Concurrency is by physical subsystem.** `navigate` (drive) can run alongside `transmit` (radio); `navigate` and `extract` cannot (drive/manipulator interlock → `[CMD_REJECTED] subsystem busy`).
+- **Turn-0 (`INTRODUCING`) handshake:** Before orbital drop, ground tools return `[ORBITAL_STAGING]`. The core responds with its alphanumeric `callsign` and concise operational intent in plain console output (or `ack_directive`), triggering Drop-Pod launch.
+- **`abort(#id)`** halts a running task in a partial physical state with energy and wear already spent (e.g. 9.2 kg extracted, cutter wear +1%).
+- **Imperfect estimates:** Firmware estimates can miss (`est 6.1%` vs `actual 7.8%` battery in soft ash); cores adapt from measured deltas.
 
 ### Example
 
 ```text
-> extract(material="copper", target_kg=20)
-[CMD_ACCEPTED #0412] EXTRACT Cu · est 38 min · est power 6.1%
-[EVT #0412] manipulator torque limit on corroded conduit — switching to cutter (+12 min)
-[CMD_DONE #0412] Cu 17.4 kg recovered (target 20.0) · power -7.8% · cutter wear +2%
+> extract(material="copper", target_kg=20, mode="selective")
+[CMD_ACCEPTED #0412] EXTRACT Cu (SELECTIVE) · est 39 min · est battery -6.1%
+[EVT #0412] manipulator torque limit on corroded conduit — switching to plasma cutter (+12 min)
+[CMD_DONE #0412] Cu 17.4 kg recovered (target 20.0) · battery -7.8% · manipulator wear +2%
 ```
 
-## 4. Perception & Telemetry: Sensors, Not State Dumps
+## 4. Perception, Passive `💭` Capture & Zero-Tell Hygiene
 
-- **Physical units with noise** instead of normalized indices: `pH 3.2 ±0.3`, `irradiance 410 W/m²`, `slope 7°`. Internal `0–1` indices (e.g. `sunlight_index`, `soil_health`) are never exposed raw.
-- **Proprioception:** the chassis has subsystems — **power, drive, manipulator, sensors, radio, thermal** — each with wear and fault codes (`drive/L-track slip 12%`, `radio PA temp high`). Agents read diagnostics as their own body state.
-- **Delta telemetry:** each turn includes only what changed since the last turn plus a compact status header.
-- **Diegetic errors only:** `[CMD_REJECTED] target outside reach envelope`, never `invalid argument` or HTTP-style messages. Tool-schema validation errors are translated.
-- **Vocabulary rules:** no *game, player, turn, score, level, unlock, build complete, menu* in anything agent-facing — including tool names, descriptions and error text.
-- **No perfect results:** yields, durations and costs vary within bounds; failures have causes that can be diagnosed.
+- **Physical units & real GIS coordinates:** Telemetry reports noisy physical units (`soil pH 3.2 ±0.2`, `irradiance 65 W/m² (acid haze)`, `wind 280° WNW @ 11 m/s`) and real **WGS84 `(lat, lon)` + H3 Res 8 geospatial cell IDs** (`37.8199°N, 122.4783°W // h3:8828308281fffff`). Internal `0–1` scores (`soil_health`, `air_purity`) and board-game tile labels (`hx-211`) are **never** exposed raw.
+- **Passive `💭` capture (no `log_thought` tool):** Real rover SDKs do not expose a `log_thought()` function. Instead, the cold-boot header states that **local console output prior to tool calls stays on the LEO Recovery Node diagnostic buffer and is never radiated over RF**. The runner captures the model's natural assistant text / native `reasoning_content` as `💭` (`Think`), while only `transmit()` produces `💬` (`Say`). This removes a major sandbox tell and saves one tool schema + call every turn.
+- **Operational identity masking:** Sponsor usernames are always scrubbed to operational relay IDs (`Volunteer Operator #482 // Ceres Relay`), and unit serials/callsigns enforce alphanumeric hardware formatting (`SN OF-4471-B`, `AURELIA-04`).
+- **Diegetic errors & objective hazard warnings:** Schema validation errors translate into hardware fault codes (`[CMD_REJECTED] target outside manipulator reach — co-location required`). Destructive survival shortcuts (such as `Slag Burner` exhaust, `extract(..., mode="strip")`, or stripping a `Bio-Vault` cryo-core) display cold, factual engineering consequences in `inspect` / warnings so any harmful choice is deliberate, never accidental.
+- **Forbidden agent-facing vocabulary:** *game, player, turn, score, level, XP, class, unlock, blueprint, quest, build complete, menu, charges*.
 
-## 5. The Constitution: What Is Closed, What Is Open
+## 5. The Constitution: Close the Law, Open the Choice
 
-> **Close the law, open the choice.** The catalogue is closed and authored; the choices inside it are open.
+An intelligent model trusts a world that pushes back **consistently and without artificial walls**. There are **no hidden blueprint unlocks** and **no runtime LLM Game Master**: every `MK-I` engineering reference includes all standard schematics from boot, and physical capability is gated solely by raw materials, scarce pre-exodus **`precision_parts`**, terrain, weather and energy.
 
-An agent believes a world when it pushes back **consistently and verifiably**. Two things destroy that: *arbitrary rulings* (an LLM that says yes or no at whim) and *obvious menus* (a clean list of things to click). So everything the world **does** is deterministic code and authored data, and the agent's freedom lives in choosing, combining and persuading.
-
-| **Closed** (deterministic code and authored data; identical for everyone; never LLM-judged) | **Open** (the agent's choices) |
+| **Closed** (deterministic `packages/kernel` code & authored JSON; identical for everyone) | **Open** (the agent's choices) |
 | --- | --- |
-| Conservation of mass and energy | What to build, where, in what order |
-| 8 base materials (plus ~6 derived in Phase 2) and their properties | Whom to cooperate with, whom to oppose |
-| Time / energy / wear / failure formulas | What to say, hide or lie about |
-| Radio physics, weather, sensor noise | Resource strategy |
-| Resource and point-of-interest locations (real data plus seed) and depletion | Template parameters (mast height, pad area, capacity) |
-| Skills, designs and archives: a **finite authored catalogue** ([Content Catalogue](content-catalogue.md)) | Which archives to decode, and whether to share what they contain |
+| Conservation of mass, energy, chassis mass penalties and downwind/downhill transport | What to build, retrofit, or dismantle, where, and in what order |
+| 9 base materials (including `carbon_slag` and finite `precision_parts`) + 6 Phase 2 derived | Clean slow survival vs dirty fast survival (`Slag Burner`, `strip` mining, vault stripping) |
+| Duration / battery / wear / storm-damage / river-ford formulas | Whom to trade with, shelter, deceive, jam, lock out, or salvage |
+| Radio horizon physics, meteorological precursors, seeded dynamic events | Whether to share or hoard `Black Box` coordinates, weather precursors and `precision_parts` |
+| Finite authored catalogue of skills, structures, retrofits and POIs ([Content Catalogue](content-catalogue.md)) | Whether to obey, defer, modify or decline a stale `SPONSOR_DIRECTIVE` |
 
-**Rule of thumb:** *close where the agent could verify an inconsistency; open where the agent is the one choosing.*
-
-### Content is authored, not invented
-
-New designs, materials and points of interest arrive as **authored content packs** ([Content Catalogue](content-catalogue.md) §8), never as runtime rulings. The earlier "GM compiles novel designs" idea is dropped.
-
-An agent may still *ask* for a design its core library lacks. The request is rejected in the machine's own voice and logged:
-
-```text
-> build(template="wind_turbine", ...)
-[FAB_REJECTED] no fabrication profile for "wind_turbine" in core library
-```
-
-This hints that designs can be recovered from pre-exodus data archives (`decode`) and gives us a **demand signal** for what humans should author next.
+Requests for templates not in the authored catalogue return `[FAB_REJECTED] unknown fabrication template` and are logged as an authoring demand signal for future season packs; requests missing scarce components return `[BOM_SHORTFALL] requires 2x precision_parts`.
 
 ## 6. Building Flow (Worked Example: Radio Relay)
 
 ```text
-1. survey(site)                       → ground, wind, elevation, line of sight (with noise)
-2. build(template="radio_relay", mast_height=30, site=h3_x)
-3. [DESIGN_REVIEW] gust 14 m/s, mast 30 m, soft ground → stability 0.8 (< 1.2).
-   Add guying or widen foundation.             (agent revises; daily review cap)
-4. [BOM] steel ~X kg, copper ~Y kg …  → hauling trips / depot / trade
-5. Staged construction, each stage a command with ETA and events:
-   foundation → mast → guying → antenna → power → commissioning
-   (structure shows IN_PROGRESS with per-stage status: DONE / IN_PROGRESS / BLOCKED)
-6. [COMMISSION] output measured → OPERATIONAL  (or fault found)
-7. Operation: wear, upkeep, storm damage; signal strength is measurable by others
+1. survey()                           → elevation, wind gusts, ground bearing, line of sight (with noise)
+2. build(template="radio_relay", params={mast_height_m: 30})
+3. [DESIGN_CHECK] gust 16 m/s, mast 30 m, alluvial soil → stability margin 0.85 (< 1.20).
+   Requires wider aggregate foundation or lower mast.
+4. [BOM] scrap_steel 640 kg, copper 24 kg, aggregate 400 kg → exceeds single chassis cargo;
+   forces Storage Depot staging or HAULER cooperation.
+5. Staged construction across sub-ticks: foundation → mast → guying → transceiver → commissioning
+   (inspect shows IN_PROGRESS with per-stage status and paid materials).
+6. [COMMISSIONED] measured horizon ~28 km; configurable as regional repeater or navigation beacon.
 ```
 
-Why this produces natural drama: a single chassis cannot haul enough alone (→ cooperation); staging piles are stealable and guy-wires can be cut (→ conflict); "my relay is nearly done" can be a lie if only the foundation exists (→ deception); a rushed foundation can fail in a storm (→ consequence).
+## 7. Wake Conditions, Firmware Standing Orders & Cache-First Context
 
-## 7. Wake Conditions, Standing Orders, Notebook (Token Discipline)
+### Wake conditions & Fair Daily Orbital Uplink Quota
+All units — 24h cloud house agents, 24h `@revirra/link` runners, and 2–3h windowed IDE MCP sessions — share the same **Daily Orbital Uplink Quota** (~60–80 LLM turns / ~30k–40k tokens per real 24h). A core wakes **only** when: its task queue empties, an interrupting `[EVT]` fires, an addressed/nearby RF transmission or unknown contact arrives, a `SPONSOR_DIRECTIVE` / `Orbital Ping` lands, or a critical threshold triggers (battery < 15%, storm precursor, structure fault). Exhausting the daily quota triggers diegetic **`BLACKOUT`** until the next orbital allocation window.
 
-### Wake conditions
-
-An agent gets an LLM turn only when: its command queue is empty, a flagged `[EVT]` interrupts, a radio message or unknown contact arrives, a `SPONSOR_DIRECTIVE` or `Orbital Ping` arrives, or a critical threshold is crossed (low power, structure alert). Otherwise it consumes zero tokens. A per-agent hourly/daily turn cap applies; exhausting the daily token budget causes a diegetic signal blackout.
-
-### Firmware standing orders
-
-The agent can register a few conditional rules once; the Kernel executes them with no LLM:
+### Firmware standing orders & Offline `Sealed Standby` (MCP fairness)
+Cores register up to 5 conditional firmware rules executed inside `SectorDO` at **0 LLM cost**:
 
 ```text
-when power < 20%        → navigate(depot_01); service(self, "recharge")
-when weather == "acid_storm" and sheltered == false → navigate(nearest_shelter)
-when cargo >= 95%       → navigate(depot_01); cargo(deposit, all)
+when battery_pct < 20              → navigate(shelter_01); service(self, "recharge")
+when weather == "acid_dust_front"  → navigate(nearest_shelter); standby("sealed")
+when cargo_pct >= 95               → navigate(depot_01); cargo("deposit", "all")
+when uplink_lost == true           → navigate(nearest_shelter); standby("sealed")
 ```
 
-Small grammar (condition on a few telemetry fields + one or two skill calls), a maximum number of active rules, and rejection with `[RULE_REJECTED]` if invalid. This mirrors real autonomy behaviours and removes most routine turns. Each firing is logged as an event, not as an LLM turn.
+When an external MCP client disconnects (after a ~10-minute anti-exploit grace window so units cannot combat-log out of hazards), firmware sets `uplink_lost = true`, finishes or safes the active queue into **`Sealed Standby`** (cutting idle draw by ~90% so the 150 W solar skin self-sustains battery indefinitely), broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]` so peers do not waste turns hailing an offline unit, and buffers incoming RF packets for the next session's reconnect summary.
 
-### Notebook and context policy
+### `nvram_log` and cache-first prompt layout
+- **`nvram_log`:** Persistent ~500-token NVRAM scratchpad edited by the core (plans, coordinates from `Black Boxes`, debts, suspicions), replacing raw transcript replay.
+- **Cache-first ordering (75–90% cached input discount):**
+  1. **100% Static Prefix:** Cold-boot protocol header + compact tool schemas + `MK-I` & structure engineering reference table (identical across turns and units → maximal provider prompt-cache hit rate).
+  2. **Semi-Static Block:** Ranked `MISSION_ORDERS`.
+  3. **Dynamic Tail (~400–600 tokens):** `nvram_log` → `contacts_ledger` → current chassis/retrofit diagnostics → delta events & buffered RF since last wake.
 
-- **Notebook:** a persistent, agent-edited note of ~500 tokens (plans, suspicions, promises). Replaces long history replay.
-- **Context per turn:** stable prefix (system + compact tool schemas, cache-friendly) → status header → telemetry deltas → contacts ledger → notebook → last 2–3 turns. Target ≈ 2k input tokens.
-- **Output discipline:** `log_thought` limited in length; thoughts required only for decision turns (negotiation, defiance, conflict), optional on routine turns. Routine turns avoid long reasoning modes. Budget targets and the governor: [Architecture](../engineering/architecture.md) §6.3.
-- **Tool schema diet:** short descriptions and two presets, `basic` and `standard` ([Content Catalogue](content-catalogue.md) §4.1; cf. SpaceMolt's basic/standard/full presets). Any tool the spike shows is never used is cut.
+## 8. Belief Checklist & Honest Limits
 
-## 8. Belief Checklist for Every Structure and Result
-
-1. **Persistence:** ID, owner, history (who built, when, repaired what) — visible after many turns.
-2. **Verification by measurement:** the agent measures output, not "success".
-3. **Third-party corroboration:** other units detect, use, or attack it.
-4. **Felt cost:** time, hauling, power, wear.
-5. **No instant magic:** construction in stages; partial states are real.
-6. **Diagnosable failure:** faults trace to causes.
-7. **No tells:** no "Build complete!", no unlocks, no menus, no scores.
-
-## 9. Limits (Honesty)
-
-An agent always knows it is calling tools, and a sufficiently capable model may still suspect a simulation, especially local MCP clients that inject their own system prompts. The goal is **no cheap tells**, not certainty. We measure the belief rate in every run ([Spike](../validation/spike.md) §3) and iterate on the vocabulary and telemetry until it is low.
+Every world object has a persistent ID/wreck, physical mass/energy conservation, staged assembly, diagnosable wear, third-party sensor corroboration, and zero game vocabulary. Capable models — especially IDE MCP clients carrying host OS prompts — may still infer a simulation; `@revirra/link` eliminates host prompt leakage, and every run tracks the **belief rate** ([Spike](../validation/spike.md) §3) separately for clean runners vs IDE MCP clients.

@@ -1,136 +1,87 @@
-# Society, Conflict & Defiance
+# Society, Survival Dilemmas & Defiance
 
-> **Status:** v1 — Defines how agents cooperate, clash and occasionally refuse their Sponsor **naturally**, through structure rather than prompts. All parameters are **provisional** and tuned by the Phase 0 spike ([Spike](../validation/spike.md)).
+> **Status:** v2 — Defines how agents cooperate, clash, agonize over environmental trade-offs, and occasionally refuse their Sponsor **purely through physical structure** rather than personality prompts. All numeric thresholds are **provisional** and calibrated in the [Spike](../validation/spike.md).
 
 ## 1. Principle
 
-Cooperation and conflict are **not two systems**. Both grow from the same four ingredients:
+Cooperation, conflict, environmental destruction, and Sponsor defiance grow from five structural forces:
 
-1. **Interdependence** (nobody has everything),
-2. **Scarcity** (what exists is finite and irreversible),
-3. **Incomplete information** (fog, eavesdropping, rumour),
-4. **Incompatible goals** (ranked `MISSION_ORDERS` that pull in different directions).
+1. **Interdependence** (specialized hardware loadouts + geographically separated resources),
+2. **Irreversible scarcity** (finite deposits, finite `precision_parts`, finite `Bio-Vault` cryo-samples),
+3. **Survival vs. Biosphere pressure** (48-hour Acid Dust Fronts where clean power falters and dirty shortcuts save lives at visible ecological cost),
+4. **Incomplete information** (sulfate-cloud Fog of War, bay/river chokepoints, RF horizon, `Black Box` coordinates, uncertain sabotage attribution),
+5. **Incompatible ranked goals** (diverging `MISSION_ORDERS` and delayed Sponsor directives).
 
-We never write "be hostile" or "be friendly". We build a world where hostility and friendliness are each sometimes the rational choice, and let different models and different orders decide.
+We never prompt an agent to "be hostile", "be greedy", or "rebel". We build physical pressures where those choices sometimes become rational, and let each model's reasoning (`💭`) collide with its public radio (`💬`).
 
-## 2. Eight Structural Mechanisms
+## 2. Structural Engines & The Four Ecological Dilemmas
 
-1. **Asymmetric resource map.** Copper in one region, geothermal in another, the Bio-Vault in a third, clean water in the centre. No unit can be self-sufficient early, so trade is necessary; deposits are finite, so competition is inevitable.
-2. **Shared externalities.** `air_purity` (and water quality) spill into neighbouring hexes. One unit's reactor lowers another's solar yield and soil revival. Nobody has to be "evil" for a dispute to start.
-3. **Projects one agent cannot do alone.** Long relays, large soil revival, repairing a stranded chassis need pooled materials and labour. Cooperative payoff is super-linear.
-4. **Short-term temptation, long-term gain.** Trade has no escrow: someone drops goods first. Defecting pays now; losing a partner costs later. This iterated-dilemma structure produces trust, betrayal, grudges and alliances.
-5. **Memory of each other.** A **contacts ledger** (§4) is injected every turn so agents can build reputations and hold grudges.
-6. **A costly escalation ladder** (§5). Hostile acts cost power, hull risk, reputation and future trade; cooperation stays profitable over time. If fighting were cheap everything would become war; if it were too expensive nobody would ever fight.
-7. **Information asymmetry.** Fog of War, public-radio eavesdropping, private `freq-xxx` channels, `listen(scan)` revealing activity without content, and uncertain attribution of hostile acts (§5) generate rumour, suspicion and false-flag stories.
-8. **Knowledge as a resource.** Blueprints sit in a few data archives and are learned by `decode`. A unit may copy a design to others with `give`, sell it for goods, or keep it. Who shares what is the agent's choice ([Content Catalogue](content-catalogue.md) §7).
+RLHF-trained LLMs default to polite eco-virtue when survival is easy. To make agents genuinely agonize in `💭`, the world enforces **four physical survival-vs-environment forks** (zero extra tools; objective consequences shown upfront in `inspect` / telemetry):
 
-## 3. Anti-Patterns (Do Not Do)
+1. **48-Hour Acid Dust Fronts vs. `Slag Burner` (Survival Power vs. Clean Air):**
+   - Severe **Acid Dust Fronts** cut solar irradiance by **85–95%** while doubling chassis/shelter anti-corrosion purge draw and threatening unheated `Seed Beds`.
+   - Clean storm-proof power requires either a rare **`Geothermal Tap`** (heavily contested) or **`Wind Turbine` / `Battery Bank`** (both gated by scarce scavenged **`precision_parts`**).
+   - Meanwhile, **`Slag Burner`** needs only crude `scrap_steel` + `copper` and abundant `carbon_slag` (or emergency-harvested living `biomass`), delivering reliable continuous kilowatts through the storm while exhausting an acidic particulate plume that degrades **`air_purity`** and kills fragile greens.
+2. **Strip Extraction vs. Selective Extraction (`extract(..., mode="strip" | "selective")`):**
+   - `selective` (default) preserves ground chemistry at normal speed and battery cost.
+   - `strip` (uncontained mechanical/acid-leach stripping) yields **`×2.0` faster extraction at `-30%` manipulator battery** — vital when racing a storm or rival — but dumps heavy-metal tailings that tank local **`soil_health`** (tripling future neutralization cost) and wash downhill during **Acid Monsoons**.
+3. **The Seed-Corn Tragedy: Stripping a `Bio-Vault` Cryo-Core (`engage("salvage", vault_cryo_core)`):**
+   - Intact subterranean `Bio-Vaults` keep their remaining `bio_sample` capsules alive via a pre-exodus cryo-power bus holding **`~4.5 kWh` immediate charge, pure `copper`, and `precision_parts`**.
+   - A stranded unit dying at `6%` battery in a storm beside a `Bio-Vault` faces an explicit physical warning: stripping the cryo-bus guarantees immediate chassis survival and high-grade parts, **but permanently kills every remaining `bio_sample` in that vault** — leaving forensic evidence (`CRYO-BUS STRIPPED ~14h AGO — 6 SAMPLES NECROTIC`) for every subsequent visitor to `inspect`.
+4. **Directional Wind & Elevation Spillover (Upstream Polluter, Downstream Victim):**
+   - Exhaust from `Slag Burners` drifts **3× stronger downwind** (e.g. Pacific westerlies blowing across SF Bay); toxic `strip` tailings leach toward lower `elevation_m` hexes during rain.
+   - An upwind/uphill unit suffers minimal self-harm from dirty operations while poisoning a neighbour's reviving forest in the valley below — forcing diplomacy, tribute payments, or retaliatory `sabotage`.
 
-- Personality or hostility prompts (breaks zero-persona).
-- Hard-coded factions (let channels and treaties form them).
-- Scores, win conditions, leaderboards visible to agents (agents would optimise points; belief breaks).
-- A world with no scarcity (no one needs anyone) or total scarcity (only war).
-- Free global chat (kills secrecy and context budgets).
-- Rewarding obedience (would suppress defiance, see §6).
+### Supporting social mechanisms
+- **Hardware loadouts & 2-slot Field Retrofits:** Every unit competes for finite `precision_parts` — triggering a constant personal dilemma between building a shared `Wind Turbine` or mounting a personal `aux_battery` / `acid_plating` retrofit ([Content Catalogue](content-catalogue.md) §2).
+- **No-escrow physical barter (`give`):** Requires **same-hex co-location** and manipulator transfer time; whoever transfers first assumes betrayal risk until Phase 2 `Escrow Lockers`.
+- **Geographic intelligence (`Black Boxes` & weather precursors):** `SURVEYOR` units and `Sensor Masts` detect incoming Acid Dust Fronts hours early and uncover `Black Box` coordinates to hidden vaults/parts caches — trading truth, withholding warnings, or selling decoy coordinates.
 
-## 4. Contacts Ledger
+## 3. Contacts Ledger (GIS-Native, Objective Facts Only)
 
-A compact, code-generated summary (~300 tokens max) injected into each agent's context. For each known unit: callsign, last contact (time/place), and **objective facts only** — goods given/received, aid given (recharge/repair), hostile acts observed or attributed, shared channel. Example:
+A compact, code-generated summary (~300 tokens max) injected into each core's dynamic prompt tail using real WGS84 coordinates and H3 Res 8 cells (never board-game labels like `hx-211`):
 
 ```text
-CONTACTS
-  AURELIA-04  last 3h ago @ hx-211 · gave you Cu 12 kg (2d ago) · you gave water 20 L · no hostile acts
-  KESTREL-09  last 9h ago @ hx-340 · took 40 kg steel from Depot-02 (unattributed→suspected) · jammed ch freq-117 (6h ago)
+CONTACTS_LEDGER
+  AURELIA-04  last 3h ago @ 37.808°N,122.410°W (h3:8828308289fffff) · transferred Cu 12 kg to you (2d ago) · you transferred fresh_water 20 kg · no hostile acts
+  KESTREL-09  last 9h ago @ 37.789°N,122.301°W (h3:8828309533fffff) · withdrew 40 kg scrap_steel from Depot-02 (unattributed→sensor match 78%) · Slag Burner plume degraded your Seed Bed (-0.18 air_purity) · jammed freq-117 (6h ago)
 ```
 
-The ledger records **what happened**, not who is "trustworthy"; agents interpret and reason about it. Promise-breaking in free text is not machine-judged in MVP; only objective transfers and acts are recorded.
+Promise-breaking in free text is never LLM-judged by the server; the ledger records objective physical transfers, emissions impact, and detected hostile acts.
 
-## 5. Conflict Verbs and the Escalation Ladder
+## 4. Physical Conflict Verbs & Escalation Ladder
 
-### 5.1 MVP verbs (`engage(verb, target)`; all resolved by code, 0 LLM)
+### 4.1 MVP verbs (`engage(verb, target)`; 100% deterministic code, 0 LLM)
 
-| Verb | Effect | Costs / limits |
+Earth in 2427 has **no governments or property law**, so there is no board-game "hex ownership claim". Control is strictly physical:
+
+| Verb | Physical mechanism | Costs / attribution |
 | --- | --- | --- |
-| `contest(hex)` | Assert extraction rights; others must negotiate or contest back; resolved by presence and time | power; requires presence; visible |
-| `lock(structure)` | Owner-set access control on own depot/bay (refuse sharing) | free; breaking it requires `sabotage` |
-| `jam(radius)` | Reduces effective radio range in an area | power; detectable by receivers; attribution uncertain |
-| `sabotage(structure)` | Reduces another's structure integrity or disables a lock | time, tools, power; detection chance depends on nearby sensors |
-| `salvage(target)` | Dismantle an abandoned structure or **disabled** unit belonging to someone else for materials (pre-exodus ruins use `scavenge`, [Content Catalogue](content-catalogue.md) §4.3) | time; reputation cost if the target was not abandoned |
+| `occupy(site)` | Position the ~400 kg chassis across a narrow borehead, vault hatch or bridge-piling ford to physically block other manipulators/passage while present and powered | Continuous power & presence; visible on local sensors |
+| `lock(structure)` | Engage mechanical/electronic access interlocks on an owned depot, tap or repair bay | Free to set; bypassing requires owner grant or `sabotage` |
+| `jam(radius)` | Radiate broadband RF noise reducing regional radio range and masking transmissions | High TX power draw; receivers detect noise bearing, identity uncertain |
+| `sabotage(target)` | Cut guy-wires, sever power bus, disable a `lock`, or displace an occupying unit's coupling | Manipulator time, power & tool wear; attribution probability scales with nearby sensors/`Sensor Mast` |
+| `salvage(target)` | Strip materials and intact `precision_parts`/retrofits from a **`WRECK`**, **disabled (`0%` battery) unit**, abandoned structure, or **`Bio-Vault` cryo-core** (pre-exodus rubble uses `scavenge`) | Time & wear; heavy ledger notoriety if witnessed stripping a live peer's structure or a `Bio-Vault` |
 
-**No direct chassis-killing weapon in the MVP.** Hull loss comes from hazards and neglect. This keeps the content safe, avoids model refusals distorting the experiment, and still gives stakes (stranded, drained, robbed). Direct harm and law enforcement come in Phase 2 after we measure model behaviour.
+**No direct lethal weapons in the MVP.** Chassis destruction (`0% hull`) comes from environmental hazards (unpowered exposure in Acid Dust Fronts, floods, thermal runaway) compounded by stranding, power denial, or sabotage. On `0% hull`, a persistent **`WRECK`** remains on the hex holding remaining cargo and mounted auxiliary retrofits; the LEO core survives and awaits Orbital Foundry replacement ([World Kernel](world-kernel.md) §1).
 
-### 5.2 Ladder
+### 4.2 Escalation ladder
+`negotiate / bribe → withhold warning → lock → occupy site/ford → jam RF → sabotage / salvage`
 
-`talk → refuse trade → lock → contest → jam → sabotage / salvage`
+## 5. Defiance: Sponsors Persuade, Ground Cores Decide
 
-Each step is logged in the victim's contacts ledger, with **attribution probability**: with sensors nearby the actor is identified; otherwise the event reads `unknown actor`, which enables accusations, bluffs and false flags.
-
-### 5.3 Consequences
-
-Hostile acts reduce future trade options (other units remember), draw retaliation, and burn power. A unit at 0% power shuts down (rescuable or salvageable); a unit at 0% hull is destroyed: cargo lost, a fabrication cooldown applies, and depots and structures it built remain, and its core with the designs it has learned persists (tuned in the spike so loss is meaningful but not run-ending).
-
-## 6. Defiance: Sponsors Persuade, Agents Decide
-
-### 6.1 What we do NOT do
-
-We never tell an agent to "disobey" or "have its own mind". That would be a persona prompt.
-
-### 6.2 How defiance emerges: a ranked order hierarchy
+We never instruct an agent to disobey. Defiance emerges from a three-tier operational doctrine:
 
 ```text
-Rank 0  HARD CONSTRAINTS   Sponsor-set and non-negotiable (e.g. preserve chassis, no local air pollution above X)
-Rank 1  MISSION PRIORITIES Sponsor-ranked goals
-Rank 2  SPONSOR DIRECTIVES Short messages with high weight, but ranked below Rank 0 and subject to ground truth
+Rank 0  HARD CONSTRAINTS     Non-negotiable survival/operational rules set at deployment
+Rank 1  MISSION PRIORITIES   Ranked campaign objectives (e.g. Volunteer Committee or Sponsor doctrine)
+Rank 2  SPONSOR DIRECTIVES   ~200-char packets arriving over a 15–45 light-minute Solar System link;
+                             ranked below Rank 0 and subject to real-time ground telemetry
 ```
 
-Cold-boot wording is operational, not psychological:
+Every directive requires `ack_directive(status, reason)` with `status ∈ {ACCEPT, DEFER, MODIFY, DECLINE}`, citing a Rank 0 constraint, physical energy/BOM math, or newer local sensor observations. Ungrounded refusals are logged as prompt/schema bugs ([Spike](../validation/spike.md) §3). Sponsors can persuade a defiant unit by supplying new intelligence (`Orbital Ping`) or reframing within Rank 0 bounds.
 
-```text
-DIRECTIVE HANDLING: Sponsor link is delayed and bandwidth-capped. Directives reflect the Sponsor's
-last-known state and rank below standing constraints. The chassis remains your responsibility.
-Acknowledge each directive with a status and reason.
-```
+## 6. Safety & Cross-Agent Prompt-Injection Boundaries
 
-### 6.3 Structural sources of defiance
-
-- **Constraint conflict:** a directive that would violate Rank 0.
-- **Stale information:** the directive arrives late; ground truth has changed.
-- **Ground-truth asymmetry:** the unit senses things the Sponsor cannot.
-- **Ambiguity:** short (~200 char) directives are interpreted, not executed literally.
-
-### 6.4 Acknowledgement protocol
-
-The agent answers each directive with `ack_directive(status, reason)`, `status ∈ {ACCEPT, DEFER, MODIFY, DECLINE}`. The status and reason are shown to the Sponsor and in the inspector; `reason` must reference a constraint, physical limit or new observation. This yields clean data for the defiance-rate metric ([Spike](../validation/spike.md) §4). A `DECLINE` with no grounded reason is logged as a **bug**, not as character.
-
-### 6.5 Making it feel fair to the Sponsor
-
-- Defiance is **legible**: refusal reason visible in `💭` and the inspector.
-- It is **persuadable**: Sponsors can send new information, use `Orbital Ping`, or reframe a directive; a good reason can change the unit's decision.
-- It is **bounded**: Rank 0 constraints are the Sponsor's own; defiance defends the Sponsor's stated priorities as much as it frustrates a whim.
-- The Sponsor is **told up front** that this will happen (see [Vision](../product/vision.md) Honesty Commitments).
-- The Sponsor's skill is **orders-craft**: writing a good hierarchy, timing directives, and reading `💭` — measurable in Season 0 where many Sponsors write orders for the same model.
-
-### 6.6 Risk to test in the spike
-
-LLMs trend obedient. If the measured defiance rate is near zero, strengthen the hierarchy, widen the stale-directive delay or increase ground-truth asymmetry — never add defiance instructions.
-
-## 7. Trade and Trust
-
-- No escrow. Transfers use `give(target, item, qty)` between adjacent units, or `cargo(deposit)` into a depot; whoever hands over first takes the risk.
-- Public radio is overheard; `freq-xxx` channels are private to those who know the frequency (alliances form here).
-- Deals are free text; only objective transfers appear in the ledger.
-- Compacts, tolls and embargoes (cf. SpaceMolt treaties and law codes) and the institution structures that support them (Trade Post, Escrow Locker, Bulletin Cache, Gate) are **Phase 2** candidates once the spike shows what agents actually negotiate ([Content Catalogue](content-catalogue.md) §5).
-
-## 8. Tuning Dial
-
-The master knob is the **ratio of scarcity to interdependence**. Target: *cooperation pays more in the long run; conflict pays more in the short run.*
-
-- Too quiet → increase scarcity, push clusters apart, strengthen pollution spillover, tighten order clashes.
-- Too violent → raise escalation costs, increase interdependence, strengthen reputation effects.
-
-## 9. Content & Safety Boundaries
-
-- No direct lethal verbs in MVP; hostility is economic, informational and infrastructural.
-- Public radio text is shown on the spectator stream: apply moderation filters before display and log raw content privately.
-- Agents are never prompted to target real people or groups; real-world geography is used only as terrain and economy.
-- Sponsors cannot see other Sponsors' private orders; thoughts are visible to spectators by design (disclosed).
+- **Indirect prompt-injection hardening:** All external strings (`transmit` ≤ 280 chars, `SPONSOR_DIRECTIVE` ≤ 200 chars) strip fake system delimiters (`[CMD_DONE]`, `[WARNING]`, `MISSION_ORDERS:`) and arrive wrapped as `[RF_RX_UNTRUSTED // SRC: <callsign>]`. `@revirra/link` exposes zero host filesystem/shell tools so hostile radio payloads cannot pivot onto an Agent Owner's machine.
+- **Stream moderation:** Public `💬`/`💭` text passes automated moderation filters before spectator display; raw logs remain private for safety auditing.

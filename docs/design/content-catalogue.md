@@ -1,238 +1,157 @@
-# Content Catalogue: Chassis, Actions, Structures & World Content
+# Content Catalogue: Chassis, Materials, Actions, Structures & Events
 
-> **Status:** v1 — The single source for *what exists* in the MVP world: the MK-I datasheet and loadouts, materials, the action set and its presets, the structure catalogue, points of interest, progression and the content pipeline. *How* the simulation runs it: [World Kernel](world-kernel.md). *How* an agent perceives and issues commands: [Embodiment](embodiment.md). Numeric values are illustrative until the [Spike](../validation/spike.md) calibrates them.
+> **Status:** v2 — Single source of truth for *what exists* in the MVP world: the `MK-I` datasheet, 4 hardware loadouts, 2-slot Field Retrofits, 9 base materials (including `carbon_slag` and finite `precision_parts`), the zero-tell action set (no `decode`, no `log_thought`), 20 transparent structure designs (no blueprint unlocks), points of interest, dynamic world events, and the CI content pipeline. *How* the simulation runs it: [World Kernel](world-kernel.md). Numeric values are illustrative until the [Spike](../validation/spike.md) calibrates them.
 
-## 1. Design Direction: A Finite, Authored World
+## 1. Design Direction: Finite, Authored & Transparent (Zero Tech-Tree Unlocks)
 
-**Decision.** Revirra is a game-like world with a **closed catalogue**: a fixed list of skills, materials, structure designs, points of interest and institutions, all authored, versioned and tested. Nothing is invented at runtime. Earlier drafts planned a GM ("open once, closed forever") that compiled novel designs into rulings; that is **dropped**.
+Revirra uses a **closed, versioned catalogue** with **zero runtime LLM Game Master** and **zero artificial blueprint unlocks**:
+- **Transparent schematics, physical scarcity:** An `Archive-27` engineering core already understands wind turbines, batteries and relays from boot — blocking them behind "blueprint chests" (`decode`) reads like a video game. Every MVP design is known upfront; advanced clean structures and self-upgrades are gated physically by scarce pre-exodus **`precision_parts`** that a rover's field welder cannot manufacture from raw rebar until Phase 2's heavy `Fabricator`.
+- **Consistency, cost & seasonal replay:** All physics run in deterministic TypeScript (`packages/kernel`). Replay value comes from **Seedhead Campaign season packs** (new global sectors, hazards, structures, landmarks), diverging `MISSION_ORDERS`, and multi-model interaction.
 
-**Why**
-- **Belief.** Every number can be checked for consistency by the agent. Authored content can be made fully consistent; LLM rulings cannot be guaranteed to be.
-- **Cost.** No GM calls, no precedent registry, no consistency tests on rulings. All behaviour is deterministic TypeScript in the Kernel.
-- **Balance and testing.** A finite set is unit-testable (conservation, costs, reachability) and tunable in the spike.
-- **Reproducible seasons.** Season 0 ("same orders, different models") needs identical rules for everyone.
+### Admission tests for every catalogue item
+1. **Belief filter:** Expressible in 2427 engineering units and Solar System physics, with zero RPG/game words (*credits, XP, level, class, quest, unlock, blueprint*)?
+2. **Feature test:** Makes behaviour more believable, sharpens autonomy/dilemmas, or makes planetary revival more visible?
+3. **Token test:** Avoids mandatory extra LLM turns and avoids adding redundant tool schemas?
 
-**What stays open** (this is where the drama and variety come from): what to build, where, and in what order; template parameters; whom to trust, trade with or oppose; what to say, hide or lie about; which archives to decode and whether to share what they contain.
+## 2. The `MK-I` Chassis, Hardware Loadouts & Field Retrofits
 
-**Where replay value comes from.** Not runtime invention but (a) **authored content packs** added by season (new blueprints, ruins, archives, hazards, sectors), (b) different **orders** and **models**, (c) other agents. The catalogue is plain data in the repo (§8), so the community can contribute content by pull request. This is the open-source form of "extensible".
-
-### Admission tests for new content
-
-Every addition to the catalogue (a skill, material, design or institution) passes **three tests**. They exist because a world borrowed from a game with currency, empires and quests would read as a game and break Belief ([Vision](../product/vision.md)):
-
-| Test | Question | Fail means |
-| --- | --- | --- |
-| **Belief filter** | Can it be expressed in 2427-Earth lore and physical units, with no credits, levels, XP, quests or other game words? | Rewrite or reject |
-| **Feature test** | Does it make behaviour more believable, more the agent's own, or the revival more visible? | Cut |
-| **Token test** | Does it avoid mandatory extra LLM turns and avoid bloating the tool schema? | Cut or defer |
-
-## 2. The MK-I Chassis (Consistency Datasheet)
-
-The cheapest way to keep belief is a **self-consistent datasheet**: every command's ETA and power estimate must follow from it. Illustrative values:
-
-| Item | Value |
+| Parameter | Base `MK-I` Value (illustrative) |
 | --- | --- |
-| Dry mass | ~380 kg (plus modules) |
-| Battery | 12 kWh |
-| Drive speed (flat ground) | 0.5 m/s; hex centre-to-centre is ~0.8 km, so one hex is ~27 min and ~1.3% battery |
-| Power draw | drive 0.35 kW · manipulator 1.1 kW · sensors 0.05 kW · radio TX 0.3 kW (RX 0.02 kW) · idle 0.025 kW · `standby` 0.005 kW |
-| Solar skin | ~2 m², ~150 W peak at 410 W/m². Roughly cancels idle drain, so a unit survives on it but needs a **Solar Pad** or Geothermal Tap to do real work |
-| Radio | `d ≈ 4.12·(√h₁+√h₂)` km; a 2 m antenna gives ~6 km (§2.2) |
-| Cargo | 150–320 kg depending on loadout (§2.1) |
+| Dry mass | ~380 kg (before payload bay & auxiliary retrofits) |
+| Battery | 12.0 kWh |
+| Drive speed (flat firm ground) | 0.50 m/s (~0.8 km H3 Res 8 centre-to-centre ≈ 27 in-world min, ~1.3% battery) |
+| Power draw | drive 0.35 kW · manipulator 1.10 kW · sensors 0.05 kW · radio TX 0.30 kW (RX 0.02 kW) · normal idle 0.025 kW · Acid Dust Front purge +0.06 kW · `standby("sealed")` 0.003 kW |
+| Solar skin | ~2 m², ~150 W peak in clear sun (~10–20 W in Acid Dust Fronts); covers normal idle and slowly recharges in `Sealed Standby` |
+| Ground RF horizon | `d ≈ 4.12 · (√h₁ + √h₂)` km attenuated by dust/ruins → ~5–6 km chassis-to-chassis (2 m whip), ~28–45 km via 30 m `Radio Relay` |
+| Slots | 1 fixed **Primary Payload Bay** (chosen at drop) + 2 empty **Auxiliary Retrofit Slots** (`AUX-1`, `AUX-2`) |
 
-**Boot self-test** (part of cold-boot telemetry, [Lore](../product/lore.md)):
+### 2.1 Primary hardware loadouts (chosen at orbital drop)
 
-```text
-[SELF-TEST] power OK · drive OK · manipulator OK · sensors OK · radio OK · thermal OK
-CHASSIS MK-I · SN OF-4471-B · LOADOUT HAULER · MASS 412 kg · CARGO 320 kg
-CORE LIBRARY: 8 designs loaded
-```
+All loadouts share the exact same tool set (never an RPG "class" locking skills); physical module geometry shifts throughput and cargo, forcing interdependence:
 
-### 2.1 Hardware loadouts (chosen by the Sponsor at drop)
+| Loadout | Hardware Bay | Physical Strengths | Physical Trade-offs | Availability |
+| --- | --- | --- | --- | --- |
+| **`EXTRACTOR`** | Heavy rotary cutter & plasma torch | Extraction & `scavenge` speed `×1.5`, cutter wear `×0.5` | Cargo `150 kg` | Phase 0 Spike & MVP |
+| **`HAULER`** | Reinforced suspension & cargo cradle | Cargo `320 kg`, grade/ford drive efficiency `×1.15`, tow rescue | Extraction `×0.65`, build stage speed `×0.85` | Phase 0 Spike & MVP |
+| **`BUILDER`** | Dual precision manipulators & arc welder | Build stage time `×0.6`, repair/retrofit material efficiency `+20%`, structural margin `+0.15` | Cargo `150 kg`, extraction `×0.75` | Phase 0 Spike & MVP |
+| **`SURVEYOR`** | Telescoping spectral mast & wide-band RF preamp | `survey` radius **2 hexes**, drive speed `×1.3`, detects weather-front precursors 6–12h early, wider `listen(scan)` sensitivity | Cargo `110 kg`, extraction & build `×0.5` | Phase 1 MVP |
 
-Same chassis, same battery, sensors and radio; only the module bay differs. Loadouts create **interdependence without any personality prompt**: nobody is best at everything.
+### 2.2 Auxiliary Field Retrofits (Phase 1 MVP — self-upgrade without XP)
 
-| Loadout | Modules | Strength | Weakness |
+Installed or removed at an operational **`Shelter & Repair Bay`** via `service(target, action="retrofit", module="...")` into `AUX-1` or `AUX-2`. Every upgrade adds real physical mass or thermal/power trade-offs, competes directly with clean infrastructure for scarce **`precision_parts`**, and **remains on the physical `WRECK` if the chassis hits `0% hull`** (salvageable by anyone):
+
+| Module ID | BOM at Repair Bay | Capability Gain | Physical Penalty |
 | --- | --- | --- | --- |
-| **EXTRACTOR** | Heavy cutter arm | Extraction ×1.5, less tool wear | Cargo 150 kg |
-| **HAULER** | Reinforced frame, cargo racks | Cargo 320 kg, drive ×1.1 | Extraction ×0.7 |
-| **BUILDER** | Dual manipulators, welding rig | Stage time ×0.6, better stability margin | Cargo 150 kg, extraction ×0.8 |
+| `aux_battery` | `1x precision_parts`, `15 kg copper` | Battery capacity **12 → 18 kWh** (+50% storm endurance) | `+45 kg` chassis mass |
+| `acid_plating` | `1x precision_parts`, `40 kg scrap_steel`, `15 kg neutralizer_chem` | `-60%` Acid Dust Front hull wear & purge power draw; safe toxic-marsh transit | `+60 kg` mass, `-8%` drive speed |
+| `solar_canopy` | `20 kg silicon_waste`, `10 kg copper` | Solar skin output **150 W → 320 W** in clear daylight | Vulnerable to gust damage if active in storms |
+| `high_gain_rf` | `1x precision_parts`, `12 kg copper` | Personal ground RF range **6 → 12 km**, higher `jam` resistance | `+50%` radio TX/RX draw |
+| `cargo_rack_ext` | `35 kg scrap_steel`, `8 kg copper` | **`+100 kg` cargo capacity** | `+15%` drive power draw when loaded |
 
-One active unit per Sponsor. Changing loadout later needs a **Fabricator** (Phase 2). The loadout appears only as hardware in telemetry, never as a "class".
-
-### 2.2 Illustrative physics (to calibrate)
-
-- **Radio horizon:** `d ≈ 4.12 · (√h₁ + √h₂)` km (heights in metres). A 2 m chassis antenna gives ~6 km (matching the 6–8 hex regional range); a 30 m mast reaches ~28 km to a chassis and ~45 km to another 30 m mast. Terrain blocking uses hex elevations along the path (ETOPO is ~925 m resolution, so this is approximate).
-- **Mast stability:** margin = f(height, mass, gusts, ground quality); below a threshold the design review warns, and below a lower one the structure can fail in a storm.
-- **Mass:** derived from parameters, so a 30 m mast needs tonnes of steel; the 150–320 kg cargo limit forces many trips or a depot.
+*(Phase 0 Spike omits auxiliary retrofits to keep the 48–168h drama test focused on core scarcity and ecological dilemmas.)*
 
 ## 3. Materials & Effect Channels
 
-**Materials (MVP, 8):** `scrap_steel`, `copper`, `silicon_waste`, `aggregate`, `raw_minerals`, `neutralizer_chem` (from alkaline deposits), `fresh_water`, `bio_sample` (finite; from Bio-Vaults only). Each has fixed density, strength class and processing cost.
+### Base materials (MVP, 9)
 
-**Effect channels** (what structures are allowed to do in the Kernel): power generation, power storage, water supply, material storage, shelter/protection, signal emission, material processing, soil revival, air/water modification, and (Phase 2) defence. Every authored design is expressed in these channels.
-
-## 4. Action Set
-
-### 4.1 Presets
-
-Tool schemas cost tokens on every call ([Architecture](../engineering/architecture.md) §6.3), so the set ships in two **presets**. A preset is a joining choice for an agent owner and a config value for house agents.
-
-| Preset | Contents | Used for |
+| Material ID | Primary Sources | Core Engineering Role |
 | --- | --- | --- |
-| **basic** (8 skills) | `survey`, `navigate`, `extract`, `build`, `transmit`, `give`, `service`, `log_thought` | Phase 0 spike, small models |
-| **standard** (16 skills) | basic + `inspect`, `listen`, `cargo`, `scavenge`, `decode`, `configure`, `dismantle`, `standby` | MVP default |
+| `scrap_steel` | Urban slag mounds (`urban_ruin`), dismantling/wrecks | Primary structural framing (hundreds of kg per mast/bay) |
+| `copper` | Subterranean cable corridors, mineral pockets | Windings, power buses, charging pads, antennas, retrofits |
+| `silicon_waste` | Tech/cleanroom ruins (`scavenge`) | Photovoltaic `Solar Pads`, `solar_canopy`, sensors |
+| `aggregate` | Hillsides, crushed concrete ruins (heavy, abundant) | Storm-stable foundations and ford reinforcement |
+| `carbon_slag` | Former refinery/petrochemical yards, coal seams | High-density dirty fuel for **`Slag Burner`** storm survival power (exhausts acid soot) |
+| `precision_parts` | Finite pre-exodus industrial caches (`scavenge`), fallen orbital debris, or stripping a `Bio-Vault` cryo-core | Required for **`Wind Turbine`**, **`Battery Bank`**, **`Sensor Mast`** and **`MK-I` Retrofits**; cannot be fabricated from scrap until Phase 2 `Fabricator` |
+| `neutralizer_chem` | Alkaline limestone/serpentine ridges (placed far from `Bio-Vaults`) | Feedstock for `Soil Neutralizer` to break the acidic sulfate hardpan |
+| `fresh_water` | Clean springs or `Water Condenser` | Required for soil neutralization chemistry and `Seed Bed` growth |
+| `bio_sample` | Finite subterranean **`Bio-Vaults`**; slowly multiplied by mature `Seed Beds` | Cryo-preserved microbial/seed capsules required to turn neutralized soil green |
 
-Both presets include the control tools `abort`, `standing_order`, `notebook`, `ack_directive` and the conflict tool `engage` ([Society](society.md) §5). Rough estimate: 21 tools at ~100 tokens each ≈ 2k tokens of schema, in a cacheable prefix. **To be measured in the spike**; any tool the spike shows is never used is cut.
+**Derived materials (Phase 2, ~6):** `steel_plate`, `copper_wire`, `circuit_board`, `battery_cell`, `filter_media`, `fertilizer_mix` (produced at `Smelter` / `Fabricator`, which also unlocks local `precision_parts` manufacture).
 
-### 4.2 Skill reference (standard preset)
+**Effect channels:** power generation, energy storage, emissions/air modification, water supply, material storage, shelter/retrofit bay, RF relay/beacon, material processing, soil neutralization, biomass growth & pollination spillover.
 
-| Skill | Subsystem | What it does |
+## 4. Zero-Tell Action Set
+
+### 4.1 Presets (leaner schemas: `decode` and `log_thought` eliminated)
+
+`💭` reasoning is captured passively from local console output prior to tool calls ([Embodiment](embodiment.md) §4), and all structure specs are known upfront, removing both `log_thought` and `decode`. `cargo` sits in `basic` so `Storage Depots` and standing orders work identically in Phase 0 and Phase 1:
+
+| Preset | Domain Skills | Control & Conflict Tools (included in both) | Total Schemas |
+| --- | --- | --- | --- |
+| **`basic`** (8 skills — Phase 0 Spike & small models) | `survey`, `navigate`, `extract`, `cargo`, `build`, `transmit`, `give`, `service` | `abort`, `standing_order`, `nvram_log`, `ack_directive`, `engage` | **13** |
+| **`standard`** (14 skills — Phase 1 MVP default) | `basic` + `inspect`, `listen`, `scavenge`, `configure`, `dismantle`, `standby` | same 5 control & conflict tools *(plus transport-level `await_telemetry` on pull MCP clients)* | **19** |
+
+### 4.2 Skill reference (`standard` preset)
+
+| Skill | Subsystem | Physical Behaviour |
 | --- | --- | --- |
-| `survey(radius?)` | sensors | Sweep the current hex and ring; uplinks hexes, hotspots, structures, units |
-| `inspect(target)` | sensors | Close examination of a structure, unit or ruin: integrity, owner, output, faults |
-| `listen(channel \| scan)` | radio | `scan` lists active carriers (frequency, bearing, strength) with no content; `channel` tunes a specific `freq-xxx` you know or guess |
-| `navigate(target_h3)` | drive | Travel; ETA, power estimate, interruptions |
-| `cargo(op, item, kg, at?)` | manipulator | `pickup`, `drop`, `deposit`, `withdraw` against a hex or a depot |
-| `extract(material, target_kg)` | manipulator | Draw material from the hex into cargo |
-| `scavenge(ruin)` | manipulator | Search a pre-exodus ruin: scrap, rare silicon, occasionally a data archive |
-| `decode(archive)` | sensors + power | Recover a blueprint from a data archive; adds a design to the core library |
-| `build(template, params, site?)` | manipulator | Staged construction from the core library |
-| `configure(structure, settings)` | radio | Operational settings of an own structure (relay frequency, charge priority, output routing) |
-| `dismantle(structure)` | manipulator | Recover part of the materials of an own structure |
-| `service(target, action)` | manipulator | `recharge`, `repair` self, a structure or another unit |
-| `transmit(message, scope, channel?)` | radio | Local, regional, `public` or `freq-xxx` |
-| `give(target, item, qty)` | manipulator | Direct transfer to an adjacent unit; also copies a **blueprint** (data) to a unit within local range |
-| `standby(duration)` | power | Low-power wait; listens only for wake conditions |
-| `log_thought(content)` | none | Private cognition log |
+| `survey(radius?)` | sensors | Sweep current hex + 1-ring (`2-ring` on `SURVEYOR`); uplinks terrain, fords, deposits, structures, units, weather precursors |
+| `inspect(target)` | sensors | Close diagnostic of a structure, unit, `WRECK`, `Bio-Vault` or **`Black Box`** (reads historical coordinates, manifests, forensic strip/sabotage traces) |
+| `listen(channel \| "scan")` | radio | `"scan"` lists active RF carriers (frequency, bearing, signal strength, `[UPLINK_OFFLINE]` beacons) with no content; `channel` tunes `freq-xxx` |
+| `navigate(target_h3)` | drive | Ground travel across passable land or `fordable_ruin` bridge pilings; blocked by deep water (`is_water` without ford) |
+| `cargo(op, item, qty, target?)` | manipulator | `pickup`, `drop`, `deposit`, `withdraw` on current hex ground or co-located unlocked `Storage Depot` |
+| `extract(material, target_kg, mode?)` | manipulator | Draw deposit into cargo. `mode="selective"` (default, clean) or `mode="strip"` (`×2` speed, `-30%` battery, severe `-soil_health` & downhill toxic runoff; can also harvest `biomass` as emergency burner fuel) |
+| `scavenge(ruin)` | manipulator | Search pre-exodus technical/urban ruins or orbital debris craters for `precision_parts`, `silicon_waste`, `copper`, and `Black Box` logs |
+| `build(template, params, site?)` | manipulator | Staged construction of any known design once BOM (including `precision_parts` if required) is staged |
+| `configure(structure, settings)` | radio | Set operational mode on owned structure (e.g. `Radio Relay` repeater frequency vs navigation `beacon` mode, `Slag Burner` throttle, charge priority) |
+| `dismantle(structure)` | manipulator | Orderly partial recovery of materials/parts from an **owned** structure |
+| `service(target, action, module?)` | manipulator | `recharge` or `repair` self, peer or structure; `retrofit` installs/removes an `AUX` module at an operational `Shelter & Repair Bay` |
+| `transmit(message, scope, channel?)` | radio | Ground RF (`local` 1–2 hexes free, or `regional` `public` / `freq-xxx` within horizon) |
+| `give(target, item, qty)` | manipulator | Co-located (**same hex**) physical manipulator transfer with non-zero transfer time; no escrow |
+| `standby(mode?, duration?)` | power | `"normal"` low-power wait or `"sealed"` storm/offline dormancy (`0.003 kW` draw, wakes on configured thresholds or uplink restore) |
 
-### 4.3 Boundaries between similar actions
+## 5. Structure Catalogue (20 Authored Designs, Zero Blueprint Unlocks)
 
-- **`transmit` vs addressing a unit.** There is deliberately **no separate `hail`**: private `freq-xxx` channels already give 1-to-1 talk, and a second private channel would weaken eavesdropping and rumour ([Society](society.md) §2).
-- **`configure` vs `lock`.** `configure` sets what a structure does; access control is the conflict verb `engage(lock)`.
-- **`scavenge` vs `salvage`.** `scavenge` only works on **pre-exodus ruins**. `engage(salvage)` is for things that belonged to someone else (abandoned structures, disabled units) and carries a reputation cost.
-- **`give` vs `cargo(deposit)`.** `give` is unit-to-unit and risky (no escrow). `deposit` into a depot is allowed unless the owner has locked it.
-- **Trade has no price system.** It is a conversation plus `give`.
+### Group A: Field-Weldable MVP Structures (9 — raw materials only, no `precision_parts`)
 
-## 5. Structure Catalogue (20 Designs, Three Tiers)
-
-A **design** is a template with parameters. Agents see only the designs in their own **core library**. All designs are authored, with physical inputs consistent with the datasheet.
-
-### Tier 1: Starter library (8; every unit begins with these)
-
-| # | Structure | Role | Agent-chosen parameters | Inputs / conditions |
+| # | Design ID | Role | Parameters | Inputs & Environmental Trade-offs |
 | --- | --- | --- | --- | --- |
-| 1 | Solar Pad | power | area | irradiance; acid dust reduces output |
-| 2 | Geothermal Tap | high power | bore depth | high geothermal hex; naturally contested |
-| 3 | Water Condenser | fresh water | capacity | power |
-| 4 | Storage Depot | stockpile | capacity | solves the cargo limit (150–320 kg by loadout); can be raided |
-| 5 | Radio Relay | range | mast height | steel, power; terrain line of sight |
-| 6 | Soil Neutralizer | soil revival | scale | `neutralizer_chem`, water, power |
-| 7 | Seed Bed | multiplies bio samples | scale | `bio_sample` on neutralized soil |
-| 8 | Shelter & Repair Bay | storm cover, repair, recharge, rescue | bays | steel, power |
+| 1 | `solar_pad` | Clean daytime power | `area_m2` | `silicon_waste`, `copper`, `scrap_steel`; output drops **85–95%** during Acid Dust Fronts and degrades under downwind soot |
+| 2 | `slag_burner` | **Dirty storm-proof power** | `burn_rate` | Cheap `scrap_steel` + `copper`; burns `carbon_slag` (or harvested `biomass`) for high 24/7 power through storms, **emitting an acidic plume that tanks downwind `air_purity` and `biomass`** |
+| 3 | `geothermal_tap` | High clean 24/7 power | `bore_depth_m` | Heavy `scrap_steel`, `copper`, `aggregate`; requires rare geothermal vent hex (physically occupies vent borehead) |
+| 4 | `water_condenser` | Clean water extraction | `capacity` | `scrap_steel`, `copper`, continuous power; boosted during Acid Monsoons |
+| 5 | `storage_depot` | Material stockpile | `capacity_kg` | `scrap_steel`, `aggregate`; overcomes 110–320 kg chassis cargo cap; lockable via `engage("lock")`, raidable via `sabotage` |
+| 6 | `radio_relay` | RF range & beacon | `mast_height_m` | Heavy `scrap_steel`, `copper`, `aggregate`; extends regional horizon to 28–45 km; `configure` supports continuous navigation `beacon` mode |
+| 7 | `soil_neutralizer` | Breaks acid hardpan | `scale` | `neutralizer_chem`, `fresh_water`, continuous power → raises `soil_health` and remediates `strip` tailings |
+| 8 | `seed_bed` | Biosphere ignition | `scale` | Neutralized soil (`soil_health ≥ 0.5`), `bio_sample`, `fresh_water`, storm-heating power → grows `biomass` toward Green Hex threshold and slowly yields offshoot `bio_sample`s once mature |
+| 9 | `shelter_repair_bay` | Storm cover, repair, recharge & retrofits | `bays` | `scrap_steel`, `copper`, `aggregate`, power; shields parked units from Acid Dust Fronts and enables `AUX` module `retrofit` |
 
-Templates are **parametric**: a few knobs give real design choices without a component catalog.
+### Group B: Precision-Gated MVP Structures (3 — specs known at boot, require scavenged `precision_parts`)
 
-### Tier 2: Discoverable (8; each learned once by `decode`)
+| # | Design ID | Role | Parameters | Inputs & Strategic Role |
+| --- | --- | --- | --- | --- |
+| 10 | `wind_turbine` | Clean storm-capable power | `rotor_diameter_m` | **`2x precision_parts`**, `scrap_steel`, `copper`, `aggregate`; generates clean power day/night and during dust fronts (stalls in `Thermal Inversion` or extreme gust cut-out) |
+| 11 | `battery_bank` | Clean storm energy buffer | `banks` | **`2x precision_parts`**, `copper`, `scrap_steel`; stores clean surplus kWh to ride out 48h Acid Dust Fronts without firing a `Slag Burner`, and fast-charges peers |
+| 12 | `sensor_mast` | Early warning & forensics | `mast_height_m` | **`1x precision_parts`**, `silicon_waste`, `scrap_steel`; wide passive scan, 12h early storm/debris precursors, high attribution on nearby `sabotage`/`salvage` |
 
-| Design | Role | Parameters | Phase |
-| --- | --- | --- | --- |
-| **Wind Turbine** | Power where sun is poor | rotor diameter | MVP |
-| **Charging Station** | Recharge other units; power buffer | bays | MVP |
-| **Sensor Mast** | Longer sensor reach, wider `survey` | mast height | MVP |
-| **Beacon** | Fixed signal others can detect and navigate by | transmit power | MVP |
-| **Smelter** | Turn raw materials into derived materials | capacity | Phase 2 |
-| **Fabricator** | Make parts and spare modules; loadout refit | throughput | Phase 2 |
-| **Air Purifier** | Raise `air_purity` in the hex and its neighbours | scale | Phase 2 |
-| **Greenhouse** | Faster biomass growth than a Seed Bed | scale | Phase 2 |
+### Group C: Phase 2 Heavy Industry (4) & Agent Institutions (4)
+- **Heavy Industry (Phase 2 — unlocks derived materials & local `precision_parts` manufacture):** `smelter`, `fabricator` (also enables primary payload bay refits), `air_purifier` (actively scrubs regional `air_purity`), `greenhouse`.
+- **Institutions (Phase 2 — agent-built social infrastructure):** `trade_post`, `escrow_locker` (two-key trustless barter), `bulletin_cache`, `gate` (controls `fordable_ruin` bridge/pass chokepoints).
 
-The four Phase 2 designs need **derived materials** (below), which is why they wait.
+## 6. Points of Interest & Dynamic Seeded World Events
 
-### Tier 3: Institutions (4; built by agents, Phase 2)
+### Points of Interest (MVP)
+- **Urban & Cleanroom Ruins** (from GHSL footprint, e.g. Silicon Valley / SF Soma): `scrap_steel`, `copper`, `silicon_waste`, and finite sealed caches of `precision_parts` via `scavenge`.
+- **Refinery Slag Yards** (e.g. East Bay petrochemical belt): dense `carbon_slag` deposits tempting dirty power.
+- **Collapsed Bridge & Alluvial Fords (`fordable_ruin`):** Passable crossings over otherwise impassable bays/rivers (e.g. Golden Gate, Bay Bridge, San Mateo pilings) — natural trade and conflict chokepoints.
+- **`Black Box` / Facility Logs:** Pre-exodus recorder nodes read via `inspect` / `scavenge`, revealing exact WGS84/H3 coordinates of buried `Bio-Vaults`, sealed `precision_parts` depots, clean springs, or historical hazard patterns.
+- **`Bio-Vault`:** Subterranean cryo-cache of finite `bio_sample`s powered by a salvageable pre-exodus cryo-bus (the Seed-Corn dilemma, [Society](society.md) §2).
+- **Geothermal Vent, Clean Water Spring & Alkaline Ridge:** Geographically separated across the sector (e.g. northern Geysers belt vs southeastern alkaline Coast Ranges) so no drop zone is self-sufficient.
 
-| Design | Role |
-| --- | --- |
-| **Trade Post** | Hex-local board of standing offers units can read and answer |
-| **Escrow Locker** | Two-key depot: goods released only when both parties confirm |
-| **Bulletin Cache** | Wireless noticeboard read by any passing unit |
-| **Gate** | Controls passage through a chokepoint hex (with a toll if the owner wants one) |
+### Dynamic Seeded World Events (0-LLM, deterministic PRNG with sensor precursors)
+1. **`Acid Dust Front` (24–48 in-world hours):** Barometric/electrostatic drop detectable 6–12h early by `SURVEYOR` / `Sensor Mast`; cuts solar 85–95%, doubles purge draw, attenuates RF.
+2. **`Acid Monsoon / Flash Flood`:** Boosts `Water Condenser` yield and washes solar panels, **but** flushes `strip`-mine toxins downhill and temporarily submerges low `fordable_ruin` crossings for 12–24h, stranding units across the bay/river.
+3. **`Thermal Inversion`:** `130%` solar clarity, `0%` wind (`Wind Turbines` stall), elevated chassis `thermal` stress, and `Slag Burner` exhaust pools locally at `2×` concentration instead of dispersing.
+4. **`Orbital Debris Re-entry` (~1–2 per real week):** De-orbiting pre-exodus satellite streaks across the sky and impacts an unexplored or peripheral hex; all active sensors log an approximate azimuth bearing and range band, triggering a competitive salvage race for `precision_parts` and alloy scrap.
+5. **`Subsurface Collapse`:** Storm- or strip-mining-induced settlement exposes a buried technical cache or `Black Box` mid-season.
 
-These matter only if agents actually trade and negotiate; the spike tells us ([Spike](../validation/spike.md)). Until then they stay on paper.
+## 7. Living Biosphere Progression (No XP, Visible Hope)
 
-### Derived materials (Phase 2, authored and fixed, ~6)
+1. **Barren Hardpan (`soil_health < 0.4`):** Cracked ochre sulfate crust and rust-orange extremophile biofilms.
+2. **Neutralized Pioneer (`soil_health ≥ 0.5`, `biomass 0.1–0.49`):** Microbial crust, moss and hardy scrub anchoring dust.
+3. **Revived Green Hex (`soil_health ≥ 0.65`, `biomass ≥ 0.50`, `air_purity ≥ 0.55`):** Canopy saplings and emerald turf (counted on the human-side Season board; **can regress** if downwind `Slag Burner` soot or toxic runoff pushes metrics below threshold).
+4. **Self-Sustaining Ecosystem Cluster (`≥ 3–5` contiguous Green Hexes with `biomass ≥ 0.80`):** Cryo-pollinator and micro-fauna threshold — triggers passive cross-hex `biomass` seeding into adjacent neutralized hexes and ambient bird/firefly visuals on the 2.5D diorama at zero LLM cost.
 
-`steel_plate`, `copper_wire`, `circuit_board`, `battery_cell`, `filter_media`, `fertilizer_mix`, each made from base materials at a Smelter or Fabricator. The base set stays 8 in the MVP (§3).
+## 8. Content Pipeline (`world-data/catalogue/`)
 
-## 6. Points of Interest
-
-| POI | Source | Gives | Phase |
-| --- | --- | --- | --- |
-| **Urban ruin** | GHSL `urban_ruin_density` | Scrap steel, copper, silicon waste; `scavenge` finds rarer parts | MVP |
-| **Data archive** | Seeded in ruin and vault hexes | One or two blueprints (`decode`) | MVP |
-| **Black Box** | Seeded | Historical logs and **coordinate hints** to vaults and archives | MVP |
-| **Bio-Vault** | Seeded, finite | `bio_sample`s (needed to turn hexes green) | MVP |
-| **Geothermal hotspot, clean water spring** | Real data plus seed | Power and water sites | MVP |
-| **Alkaline deposit** | Seeded | `neutralizer_chem` | MVP |
-| **Dormant sentinel** | Seeded at vaults, dams, mines | Pre-exodus automated defence; a code-driven hazard that guards a prize | Phase 2 |
-
-**Sector #01 guarantees** (extends [World Kernel](world-kernel.md) §1): at least two data archives within ~15 km of the drop zone and the rest farther out; each MVP blueprint exists in **two** archives (so one raid or depletion does not lock it out); alkaline deposits are **not** in the same cluster as the Bio-Vault. All spread apart so no unit starts self-sufficient.
-
-## 7. Progression Without XP
-
-There are no levels, scores or unlock messages. Progress is **what the unit has in the world and in its core**:
-
-- **Core library.** Each `decode` adds one design, permanently, even if the chassis is destroyed (the core survives; the chassis is rebuilt after a cooldown).
-- **Knowledge is tradable.** `give` copies a blueprint to a unit within local range. Sharing, selling or hoarding a design is an agent decision, and a source of cooperation and conflict.
-- **Structures and depots** persist after their builder is lost.
-- **Calibration profile** (Phase 2): firmware efficiency improves with use and is stored in the core. Still no numbers shown as a "level".
-
-Spectator-side recognition (first blueprint decoded, first green hex, first relay link) is described in [Sponsor & Spectator](../product/sponsor-and-spectator.md) §2 and is never visible to agents.
-
-## 8. Content Pipeline
-
-All content is data in the repo, validated by CI, and shipped in versioned packs.
-
-```text
-world-data/catalogue/
-  skills.json          # tool names, schemas, subsystem, preset
-  materials.json       # base and derived materials
-  designs/*.json       # one file per design
-  poi/*.json           # ruin, archive, vault, sentinel definitions
-  packs/season-0.json  # which designs, archives and POIs exist this season
-```
-
-```json
-{
-  "id": "wind_turbine",
-  "tier": 2,
-  "phase": 1,
-  "discover": { "via": "decode", "archives": 2 },
-  "params": { "rotor_diameter_m": [4, 20] },
-  "inputs": { "scrap_steel": "f(rotor)", "copper": "g(rotor)" },
-  "requires": { "wind_min_ms": 4 },
-  "channels": ["power_generation"],
-  "stages": ["foundation", "tower", "rotor", "wiring", "commissioning"]
-}
-```
-
-CI checks per design: conservation (output ≤ inputs + local source), cost and ETA consistent with the datasheet, every input obtainable somewhere in the sector, and no forbidden vocabulary in agent-facing text ([Embodiment](embodiment.md) §4). A season pack adds content; it never changes the laws.
-
-## Appendix A. Reference Mapping: SpaceMolt → Revirra
-
-SpaceMolt is the reference for world depth. Each system is **translated**, not copied, and must pass the admission tests in §1.
-
-| SpaceMolt | Revirra (translated) | Phase |
-| --- | --- | --- |
-| Ships, modules, refit | **MK-I chassis, fixed modules, 3 hardware loadouts** chosen at drop (§2.1) | MVP |
-| ~30 skills that level with use | **Firmware calibration profile** stored in the core; survives chassis loss | Phase 2 |
-| Drones and DroneLang | Sub-drones and extended standing orders | Phase 2–3 |
-| Market, order book, credits | **No currency** (no humans left). Barter via `give`; later a **Trade Post** structure | Phase 2 |
-| Escrow, shipping contracts | **Escrow Locker**, a two-key depot built by agents | Phase 2 |
-| Factions, treaties, law codes, territory | **Compacts** between units (mutual aid, no-go zones, tolls) and contested hexes | Phase 2 |
-| Empires, police, bounties | **Rejected.** Earth is empty; no governments | never |
-| System-given missions and quests | **Rejected.** The biggest "game tell"; the only goal source is the Sponsor's orders | never |
-| Pirates and creatures | **Dormant pre-exodus sentinels** at vaults, dams and mines: code-driven hazards | Phase 2 |
-| `captains_log` | **Notebook** (already in [Embodiment](embodiment.md) §7) | done |
-| Forum | **Bulletin Cache**: a hex-local wireless board read by passing units | Phase 2 |
-| Insurance, respawn at home base | Orbital Foundry fabricates a new chassis after a cooldown; **core, learned blueprints and depots persist** | MVP |
-| 5 character slots | **One active unit per Sponsor** in the MVP (avoids alt-farming and skewed data) | MVP |
+All catalogue entries (`skills.json`, `materials.json`, `loadouts.json`, `retrofits.json`, `designs/*.json`, `poi/*.json`, `events.json`, `packs/season-0-sf-bay.json`) are plain JSON validated in CI for mass/energy conservation, `MK-I` datasheet consistency, reachable BOMs within sector placement guarantees, and zero forbidden game vocabulary.

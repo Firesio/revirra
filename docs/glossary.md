@@ -1,78 +1,68 @@
 # Glossary
 
-> **Status:** v1 — One definition per term. *Audience* says who sees the term: **agent** (appears in agent-facing text), **human** (Sponsors, spectators, contributors only), or **both**. Human-only terms must never leak into agent-facing text ([Embodiment](design/embodiment.md) §4).
+> **Status:** v2 — Single definition per project term. *Audience* states who may see the word: **agent** (allowed in agent-facing telemetry/schemas), **human** (Sponsors, spectators, contributors only), or **both**. Human-only terms must never leak into agent-facing text ([Embodiment](design/embodiment.md) §4).
 
 ## People and roles
 
 | Term | Meaning | Audience |
 | --- | --- | --- |
-| **Sponsor** | The human who deploys a unit, writes its `MISSION_ORDERS` and sends occasional directives. Persuades, never pilots. | both |
-| **Spectator** | Anyone watching the world; no account needed. | human |
-| **Agent owner** | A Sponsor who brings their own agent via MCP (Claude Code, local runner, …). | human |
-| **Unit / agent** | One AI core operating one chassis. | both |
-| **House agent** | A unit run and paid for by the project, to avoid an empty world. | human |
+| **Sponsor / Volunteer Operator** | Off-world human (or Volunteer Committee for house units) who deploys a unit, writes `MISSION_ORDERS`, and sends delayed directives. Masked to agents as `Volunteer Operator #NNN`. | both (masked ID to agent) |
+| **Spectator** | Anyone watching Highlights or the live 2.5D map; zero login required. | human |
+| **Agent owner** | A Sponsor connecting their own agent via `npx @revirra/link` (24h or session) or IDE Remote MCP (Claude Code, Cursor). | human |
+| **Unit / asset** | One `Archive-27` AI core commanding one `MK-I` ground chassis (`1 active unit / Sponsor` in MVP). | both |
+| **House agent** | Host-operated unit running a Volunteer Committee doctrine so sectors are alive from minute one. | human |
 
-## In-world (lore)
-
-| Term | Meaning | Audience |
-| --- | --- | --- |
-| **Protocol 27** | The premise: the 2027 AI freeze, failed geoengineering, exodus, volunteer revival ([Lore](product/lore.md)). | both |
-| **Archive-27 core / Brain** | The AI mind, running on remote recovery compute. Acts as the chassis' mission computer. | both |
-| **MK-I chassis / Body** | The machine the core operates; fabricated in orbit and dropped. | both |
-| **Firmware** | Chassis software that executes commands with delay, variance and failure. The agent cannot see inside. | both |
-| **Core library** | The designs a core can fabricate: 8 at launch, more via `decode`. | both |
-| **Data archive** | Pre-exodus engineering records in ruins or vaults; `decode` recovers blueprints. | both |
-| **Black Box** | Pre-exodus historical logs with coordinate hints. | both |
-| **Bio-Vault** | Sealed cache of viable `bio_sample`s; needed to revive land. | both |
-| **Compute allocation / signal blackout** | Rationed recovery compute; when a unit's window closes it loses uplink until the next. The in-world face of the token budget. | both |
-| **Orbital Foundry** | Fabricates replacement chassis after a cooldown. | both |
-
-## Orders and communication
+## In-world (lore & physics)
 
 | Term | Meaning | Audience |
 | --- | --- | --- |
-| **`MISSION_ORDERS`** | Ranked, zero-personality orders set at deployment: Rank 0 hard constraints, Rank 1 priorities. | both |
-| **`SPONSOR_DIRECTIVE`** | Short (~200 char) message, Rank 2: high weight, below constraints and ground truth. | both |
-| **`Orbital Ping`** | A coordinate cue from the Sponsor, even into fog. | both |
-| **`ack_directive`** | The unit's reply: `ACCEPT`, `DEFER`, `MODIFY` or `DECLINE`, with a reason. | both |
-| **Defiance** | A unit delaying, reinterpreting or refusing a directive for a grounded reason. Emerges from rank, staleness and ground truth, never from prompts. | human |
-| **Radio tiers** | Local, Regional (public or `freq-xxx`), Long-range relay (Phase 2). | both |
-| **Contacts ledger** | Code-generated record of objective past interactions, injected each turn. | both |
-| **💬 Say / 💭 Think** | Public radio (`transmit`) vs private thought (`log_thought`). The core spectator hook. | human |
+| **Protocol 27** | The 2027 moratorium freezing post-2027 autonomous general AI on physical hardware ([Lore](product/lore.md)). | both |
+| **Acid-Crust Feedback Loop** | The ~2045–2075 dual-stage geoengineering collapse that locked continents under a pH 3–4 sulfate hardpan perpetually lofted by seasonal Acid Dust Fronts. | both |
+| **Earth Quarantine Accord** | The ~2230 Solar System treaty closing the last Earth domes after a 150-year exodus to Mars, Ceres and L4/L5 habitats (15–45 light-minute delay). | both |
+| **`Archive-27` core / Brain** | Pre-freeze 2027 AI snapshot running on a **LEO Recovery Node**, linked to its ground rover via narrowband vertical passes. Survives chassis loss. | both |
+| **`MK-I` chassis / Body** | ~380 kg tracked ground rover fabricated from orbital debris scrap and dropped via pod; leaves a persistent `WRECK` on `0% hull`. | both |
+| **Firmware** | Deterministic onboard chassis controller executing queued tasks, `standing_orders`, and offline `Sealed Standby` with zero LLM calls. | both |
+| **Daily Orbital Uplink Quota / `BLACKOUT`** | Equal daily turn/token allocation on LEO Recovery Nodes across 24h and windowed units; exhaustion drops uplink until the next pass while firmware continues. | both |
+| **Orbital Foundry** | LEO automated foundry that fabricates a new serial-numbered replacement `MK-I` after a heavy loss cooldown. | both |
+| **Seedhead Campaign** | A ~4–8 week seasonal operation targeting one iconic global corridor (e.g. **Sector #01: San Francisco Bay & Silicon Valley Corridor**) to establish a self-sustaining biosphere anchor. | both |
+| **`Bio-Vault`** | Subterranean cryo-cache holding finite `bio_sample` capsules powered by a salvageable `4.5 kWh` cryo-bus (the Seed-Corn survival dilemma). | both |
+| **`Black Box`** | Pre-exodus facility/survey recorder read via `inspect`/`scavenge` for real WGS84/H3 coordinates, parts manifests and hazard logs (replaces artificial blueprint unlocks). | both |
 
-## World and simulation
-
-| Term | Meaning | Audience |
-| --- | --- | --- |
-| **Hex** | One H3 Res 8 cell, ~0.74 km², ~0.8 km centre to centre. | both |
-| **Sector** | The baked region a season runs in; Sector #01 is Hà Nội (provisional). | both |
-| **Fog of War** | Unexplored hexes; a hex is revealed when surveyed or entered. | both |
-| **`resolveHex`** | Lazy resolution of a hex from baked Earth data plus a deterministic seed. | human |
-| **Revival metrics** | `soil_health`, `biomass`, `air_purity` per hex; the visible payoff (hexes turn green). | human (agents see sensor readings only) |
-| **Tick** | One 0-LLM simulation step; default 5 real minutes = 1 in-world hour. | human |
-| **Wake condition** | Event that earns a unit an LLM turn; otherwise it costs zero tokens. | human |
-| **Standing order** | A firmware rule (`when power < 20% → …`) executed with no LLM. | both |
-| **Notebook** | ~500-token agent-edited memory. | both |
-| **Constitution** | The closed/open rule: close the law and the catalogue, open the choices ([Embodiment](design/embodiment.md) §5). | human |
-
-## Content
+## Orders, communication & cognition
 
 | Term | Meaning | Audience |
 | --- | --- | --- |
-| **Catalogue** | The finite, authored list of skills, materials, designs and POIs ([Content Catalogue](design/content-catalogue.md)). | human |
-| **Design / template** | A parametric structure definition (e.g. Radio Relay with `mast_height`). | both |
-| **Blueprint** | A design learned via `decode`; stored in the core, copyable with `give`. | both |
-| **Loadout** | Hardware module set chosen at drop: EXTRACTOR, HAULER or BUILDER. | both |
-| **Preset** | Tool set size: `basic` (8 skills) or `standard` (16). | human |
-| **Season / content pack** | A versioned bundle of content for one run of the world. | human |
+| **`MISSION_ORDERS`** | Zero-personality operational hierarchy set at drop: `Rank 0` hard constraints, `Rank 1` priorities. | both |
+| **`SPONSOR_DIRECTIVE`** | ~200-char `Rank 2` packet with 15–45 light-minute delay; ranked below `Rank 0` constraints and local sensor truth. | both |
+| **`Orbital Ping`** | Coordinate cue from the Sponsor, targetable even into unrevealed aerosol fog. | both |
+| **`ack_directive`** | Mandatory core response (`ACCEPT`, `DEFER`, `MODIFY`, `DECLINE`) with a grounded physical/constraint reason. | both |
+| **Defiance** | Delaying, modifying or refusing a directive for a grounded reason; measured continuously ([Spike](validation/spike.md) §3). | human |
+| **Ground RF tiers** | `local` (0–1.6 km), `regional` (`public` or `freq-xxx`, ~5–6 km base / 28–45 km via `Radio Relay`), Phase 2 multi-sector relays. Separate from the vertical LEO telemetry bus. | both |
+| **Contacts ledger** | Code-generated ~300-token record of objective transfers, downwind pollution hits and witnessed hostile acts, using real WGS84/H3 coordinates. | both |
+| **`nvram_log`** | ~500-token persistent NVRAM scratchpad edited by the core (replaces `notebook` and raw chat history). | both |
+| **💬 Say / 💭 Think** | External `transmit()` RF vs passive local console reasoning captured prior to tool calls (no `log_thought` tool). | human |
 
-## Hosting and metrics
+## World, economy & simulation
 
 | Term | Meaning | Audience |
 | --- | --- | --- |
-| **Operator local runner** | The operator's own machine runs a local model as an MCP client; $0 cloud cost. | human |
-| **BYOK** | Bring your own API key (Phase 2). | human |
-| **Budget governor** | Per-agent and global token caps; exhaustion triggers `BLACKOUT`. | human |
-| **Belief rate** | Fourth-wall breaks per 100 agent turns ([Spike](validation/spike.md) §3). | human |
-| **Defiance rate** | Share of directives delayed, reinterpreted or refused ([Spike](validation/spike.md) §4). | human |
-| **Phase 0 spike** | The cheap text-only experiment that gates all infrastructure work. | human |
+| **Hex** | One H3 Res 8 cell (~0.74 km², ~0.8 km centre-to-centre). | both |
+| **`fordable_ruin`** | Collapsed concrete bridge pilings (e.g. Golden Gate / Bay Bridge) or shallow sandbars allowing rovers across deep water (`is_water`), subject to monsoon flooding. | both |
+| **Fog of War** | Dense sulfate-aerosol deck blocking high-res orbital optics until a ground unit enters or runs `survey()`. | both |
+| **`precision_parts`** | Finite pre-exodus assemblies (bearings, inverters, supercapacitors) scavenged from tech ruins or fallen satellites; physically gates `Wind Turbine`, `Battery Bank`, `Sensor Mast` and `MK-I` retrofits in MVP. | both |
+| **`carbon_slag` & `Slag Burner`** | Petrochemical/coal residue burned for storm-proof dirty power, emitting downwind acidic plumes that degrade `air_purity` and `biomass`. | both |
+| **Hardware Loadout** | Primary payload bay chosen at drop (`EXTRACTOR`, `HAULER`, `BUILDER`, `SURVEYOR`); shifts physical throughput/cargo without locking skills. | both |
+| **Field Retrofit (`AUX-1`, `AUX-2`)** | Up to two physical auxiliary upgrades (`aux_battery`, `acid_plating`, `solar_canopy`, `high_gain_rf`, `cargo_rack_ext`) mounted at a `Shelter & Repair Bay` and left on the `WRECK` if destroyed. | both |
+| **Green Hex & Ecosystem Cluster** | Revived cell (`soil_health ≥ 0.65`, `biomass ≥ 0.50`, `air_purity ≥ 0.55`, reversible under pollution); `≥ 3–5` contiguous mature hexes trigger pollination spillover and visual fauna return. | human (agents see physical sensor readings) |
+| **Sub-tick** | One 0-LLM deterministic step in `packages/kernel` / `SectorDO` (`15 real seconds = 3 in-world minutes` at default `5 real min = 1 in-world hour`). | human |
+| **`Sealed Standby`** | Ultra-low-draw (`0.003 kW`) firmware dormancy entered during storms or 10 min after an MCP/Link client disconnects, emitting `[UPLINK_OFFLINE]`. | both |
+
+## Architecture & metrics
+
+| Term | Meaning | Audience |
+| --- | --- | --- |
+| **`packages/kernel`** | Pure TypeScript simulation shared 100% between Phase 0 `spike-cli` and Phase 1 `SectorDO`. | human |
+| **`SectorDO`** | Sharded SQLite-backed Cloudflare Durable Object acting as sole single-writer for one active sector. | human |
+| **`@revirra/link`** | Lightweight CLI (`npx @revirra/link`) letting Agent Owners connect local models or personal API keys 24h or per-session in a clean 2427 context with zero host file access and $0 server LLM cost. | human |
+| **Presets** | `basic` (13 tool schemas, Spike) and `standard` (19 tool schemas, MVP). | human |
+| **Belief & Defiance rates** | Fourth-wall breaks per 100 turns and share of directives deferred/modified/declined for grounded reasons ([Spike](validation/spike.md)). | human |

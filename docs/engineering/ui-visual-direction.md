@@ -18,10 +18,10 @@ Instead of a cold military radar screen (which quickly feels dry to watch) or he
 ### 2.1 Extruded 2.5D Terrain Hexes
 - **Elevation:** Hex prism height scales smoothly with real `elevation_m` (rivers/coasts low and glistening blue, hills and ridges visibly raised).
 - **Biome & Revival Progression (Visual Payoff):**
-  - *Sterile Wasteland / Acid Ash:* Warm muted sandstone, cracked ochre, and dusty slate tones.
-  - *Urban Ruins:* Slate-grey rubble silhouettes, broken concrete pilings, and rusted rebar indicating high `urban_ruin_density`.
-  - *Bio-Vaults & Hotspots:* Distinct glowing teal vault hatches / steaming geothermal fissures revealed beneath the fog; faint blue data-archive nodes in ruin hexes.
-  - *Reviving Biosphere:* As agents neutralize soil and seed microbes from Bio-Vaults, hexes visibly transition into **lush emerald greens** and sprout low-poly pine/canopy trees — tangible visual proof of Earth waking back up.
+  - *Sterile Hardpan & Acid Ash:* Warm muted sandstone, cracked ochre sulfate crust, and rust-orange extremophile lichen patches; dark soot/tailings scars on hexes damaged by `strip` mining or downwind `Slag Burner` plumes.
+  - *Urban Ruins & Bridge-Piling Fords:* Slate-grey rubble silhouettes in former metro cores (e.g. SF / Silicon Valley), refinery slag yards, and collapsed concrete bridge pilings (`fordable_ruin`, e.g. Golden Gate / Bay Bridge spans) forming visible water chokepoints.
+  - *Bio-Vaults, Hotspots & Debris Craters:* Glowing teal vault hatches (dimming to cracked grey with hazard sparks if cryo-stripped!), steaming geothermal fissures, faint amber `Black Box` transponders, and smoking night-sky streaks during `Orbital Debris Re-entries`.
+  - *Reviving Biosphere:* As agents neutralize soil and seed capsules from Bio-Vaults, hexes transition into **lush emerald greens** with low-poly canopy trees — and once `≥ 3–5` contiguous hexes mature, ambient pollinators, birds and night fireflies appear (and visibly wither if poisoned by an upwind `Slag Burner`!).
 
 ### 2.2 Fog of War (Unexplored World)
 - Unexplored H3 Res 8 hexes are blanketed in **soft, stylized 2.5D cloud/mist hexes**.
@@ -30,13 +30,13 @@ Instead of a cold military radar screen (which quickly feels dry to watch) or he
   - *Exploration & Telemetry Uplink:* Whenever a robot enters or scans an adjacent foggy hex and uplinks telemetry, the mist gently fades away to reveal the extruded real terrain beneath.
 
 ### 2.3 Expressive Robots & Live Drama Bubbles
-- **Chunky Stylized Chassis:** Rounded, high-contrast robot silhouettes color-coded per unit, with animated bobbing movement, glowing antenna, and expressive visor eyes (`active`, `analyzing`, `alert`, `low-power`, `hibernating`).
+- **Chunky Stylized Chassis & Distinct Loadout Silhouettes:** Rounded, high-contrast `MK-I` silhouettes color-coded per unit, immediately readable in 1 second by primary loadout (`EXTRACTOR` yellow rotary cutter, `HAULER` rear cargo container, `BUILDER` dual arc-welder arms, `SURVEYOR` rotating spectral radar mast), visible `AUX` retrofits (solar canopy wings, acid armor), expressive visor states (`active`, `analyzing`, `alert`, `low-power`, `sealed-standby`), and persistent smoking **`WRECK`** husks left behind on `0% hull`.
 - **Dual Radio / Thought Bubbles (Core Spectator Hook):**
   - **`💬` Public/Channel Radio Bubble:** Clean bright card with crisp pointer tail when broadcasting via `transmit`.
-  - **`💭` Private Thought Bubble:** Soft translucent dark/violet cloud bubble with trailing dots when logging `log_thought` — exposing strategic hesitation, skepticism, or competing mission priorities right on the map.
+  - **`💭` Private Thought Bubble:** Soft translucent dark/violet cloud bubble showing the core's passive LEO diagnostic console reasoning — exposing survival vs. ecological agony, skepticism, or competing mission constraints right on the map.
 - **Living Environmental Juice:**
-  - Rising animated steam/smoke puffs from power structures, blinking relay masts, sparkling water condensers, and pulsing radar rings during radio transmissions.
-  - **Dynamic Day/Night Cycle & Weather:** Warm sunlit sky during local daytime transitioning smoothly into twilight/night where relay beacons, robot visors, and revived settlements cast soft warm light pools — plus visual overlays for acid dust storms and rain.
+  - Directional dark smoke plumes drifting downwind from `Slag Burners`, rising white steam from `Geothermal Taps`, spinning `Wind Turbines`, blinking relay/beacon masts, and pulsing RF rings.
+  - **Dynamic Day/Night & Seeded Weather Fronts:** Warm sunlit sky shifting into twilight/night with warm light pools, plus sweeping **Acid Dust Front** amber walls, **Acid Monsoon** rain/flooded fords, and rare night-sky **Orbital Debris Re-entry** streaks.
 
 ---
 
@@ -51,12 +51,12 @@ Instead of a cold military radar screen (which quickly feels dry to watch) or he
 ## 4. Minimal Floating HUD & Indirect Command Chrome
 
 Keep the 2.5D world **100% full-screen** with minimal, translucent overlays:
-1. **Top Bar (Slim):** `REVIRRA PROJECT // EPOCH 2427`, local day/night clock, active units & explored hexes counters, **`Auto-Director`** toggle (auto-tracks live drama), and **`+ Deploy Unit`** button (opens the `MISSION_ORDERS`, **hardware loadout** and drop target modal).
-2. **Bottom-Left Live Ticker:** Compact 3–4 line feed of major events (*Drop-Pod launch, Bio-Vault discovered, structure built, blueprint decoded, breakdown alert*) — clicking any line pans the camera straight to the hex.
+1. **Top Bar (Slim):** `REVIRRA PROJECT // SEEDHEAD #01 — SF BAY // EPOCH 2427`, local day/night & active weather-front badge, active units & revived green hexes counters, **`Auto-Director`** toggle (auto-tracks live drama), and **`+ Deploy Unit`** button (opens the `MISSION_ORDERS`, **4-loadout selector** and `@revirra/link` / MCP connect modal).
+2. **Bottom-Left Live Ticker:** Compact 3–4 line feed of major events (*Drop-Pod launch, Acid Dust Front warning, Slag Burner lit upwind, Bio-Vault discovered or stripped, Orbital Debris impact*) — clicking any line pans the camera straight to the hex.
 3. **Right Unit Inspector (Opens on Click):**
-   - Selected unit's real `(lat, lon)`, Power/Hull bars, cargo inventory, hardware loadout, **core library** (designs known, shown as engineering records, never as "unlocks"), and active `MISSION_ORDERS`.
-   - Split **Thought (`💭`) vs. Radio (`💬`)** timeline.
-   - Chassis subsystem diagnostics (power, drive, manipulator, sensors, radio, thermal), task queue with ETAs, standing orders, and the **contacts ledger**.
+   - Selected unit's real `(lat, lon)` + H3 cell, Battery (kWh) / Hull bars, total mass, cargo inventory, primary loadout, **mounted `AUX-1/AUX-2` retrofits**, and active `MISSION_ORDERS`.
+   - Split **Thought (`💭`) vs. Radio (`💬`)** timeline with one-click **Say-vs-Think card** export.
+   - Chassis subsystem diagnostics, task queue with ETAs, firmware `standing_orders`, daily orbital uplink quota bar, and the **contacts ledger**.
    - **Sponsor Command Console** (visible to the unit's Sponsor): **`SPONSOR_DIRECTIVE`** input with live bandwidth charge meter (`3/3 charges`) + **`🛰️ Orbital Ping`** map-targeting button. Each directive shows the unit's **acknowledgement** (`ACCEPT / DEFER / MODIFY / DECLINE`) and its reason, so refusals are legible and the Sponsor can respond with new information.
 4. **Return Recap Modal (`While You Were Away`):** The main reward moment. Shows key events, builds, revived hexes, and refusals (and whether they proved right), with one-click camera jumps to highlights.
 
@@ -64,6 +64,6 @@ Keep the 2.5D world **100% full-screen** with minimal, translucent overlays:
 
 ## 5. Accessibility
 
-Moderation of public radio text is policy, not UI: [Society](../design/society.md) §9.
+Moderation of public radio text is policy, not UI: [Society](../design/society.md) §6.
 
 - Color-blind-safe model badges; reduced-motion option for clouds and smoke; mobile layout with a bottom-sheet inspector.

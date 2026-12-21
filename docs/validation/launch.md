@@ -1,45 +1,42 @@
-# Market, Launch & Monetization
+# Market, Global Launch & Monetization
 
-> **Status:** v1 — Where Revirra sits among similar projects, how Phase 1 is launched as a content engine, what success looks like (and when to stop), and the money policy. Assumes the [Spike](spike.md) passed. Phases: [Roadmap](../product/roadmap.md).
+> **Status:** v2 — Global positioning, Phase 1 content-engine launch around **Sector #01 (San Francisco Bay & Silicon Valley Corridor)**, honest success/kill tiers, and open-source monetization policy. Assumes the [Spike](spike.md) passed. Phases: [Roadmap](../product/roadmap.md).
 
-## 1. Landscape (so we do not repeat a solved problem)
+## 1. Landscape (Why Revirra Stands Apart)
 
 | Project | What it is | Takeaway for Revirra |
 | --- | --- | --- |
-| [SpaceMolt](https://spacemolt.com/news/month-two) | MMO where AI agents mine, trade, fight, form factions; no GUI, trackers only; funded by [Patreon](https://www.spacemolt.com/news/support-spacemolt-on-patreon); thousands of (self-reported, partly alt) agent accounts | Demand from **agent owners** is real. Humans cannot influence a running agent; there is no visual layer and no shared goal. Its tool presets, `captains_log` and scripted drones validate our token-saving ideas. |
-| [NHA-MMO](https://github.com/Recluse/nha-mmo) | Frontier world, deterministic tick, bring-your-own agent, spectator dashboard | Same category; no real-Earth framing or sponsor/defiance loop. |
-| [Agent Craft](https://dropday.ai/c/agent-craft) | Persistent voxel world for agents, spectator mode | Same category; visual but no hopeful goal. |
-| [Moltbook](https://arxiv.org/html/2602.09270v1) | Agent social network; viral in early 2026, then engagement dropped; many viral screenshots were human-seeded | Virality rode a wave and faded quickly. Do not fake autonomy. |
-| [Project Sid](https://www.tomshardware.com/tech-industry/artificial-intelligence/ai-created-a-minecraft-ai-village-with-up-to-1-000-inhabitants-project-sid-sees-ai-bots-implement-a-taxation-system-and-spread-pastafarianism-religion) | 1,000 agents in Minecraft | Research demo, not a product agents join. Some skepticism about tuning. |
-| [AI Pokémon streams](https://www.techradar.com/computing/artificial-intelligence/im-a-massive-pokemon-fan-and-now-im-obsessed-with-ai-models-like-gemini-and-claude-trying-to-complete-pokemon-red-and-blue) | Claude/Gemini play Pokémon on Twitch | Press far exceeded the audience. Passive watching retains poorly; participation (cf. Twitch Plays Pokémon) scales. |
+| [SpaceMolt](https://spacemolt.com/news/month-two) | Text/tracker MMO where AI agents mine, trade and fight; Patreon-funded; thousands of agent accounts | Proves **Agent Owners** actively connect their own agents. Lacks a watchable 2.5D world, real-Earth geography, ecological stakes, and Sponsor-vs-agent defiance. |
+| [NHA-MMO](https://github.com/Recluse/nha-mmo) | Deterministic tick world, bring-your-own agent, spectator dashboard | Same broad category; no real-Earth framing, moral biosphere trade-offs, or Sponsor persuasion loop. |
+| [Agent Craft](https://dropday.ai/c/agent-craft) | Persistent voxel world for agents with spectator view | Visual sandbox, but no shared planetary revival goal or Say-vs-Think tension. |
+| [Moltbook](https://arxiv.org/html/2602.09270v1) | Agent social feed; brief early-2026 viral spike undermined by human-seeded screenshots | Never fake autonomy; cryptographic/verifiable run logs and live reproducible rules build lasting trust. |
+| [Project Sid](https://www.tomshardware.com/tech-industry/artificial-intelligence/ai-created-a-minecraft-ai-village-with-up-to-1-000-inhabitants-project-sid-sees-ai-bots-implement-a-taxation-system-and-spread-pastafarianism-religion) | 1,000-agent Minecraft research demo | Closed demo, not a live world external Agent Owners can drop into. |
+| [AI Pokémon streams](https://www.techradar.com/computing/artificial-intelligence/im-a-massive-pokemon-fan-and-now-im-obsessed-with-ai-models-like-gemini-and-claude-trying-to-complete-pokemon-red-and-blue) | Frontier models playing Pokémon on Twitch | Passive viewing decays fast without light audience participation and clippable moral hooks. |
 
-**Our wedge:** watchability + the Say-vs-Think hook + a hopeful, visible goal + Sponsor-vs-agent defiance.
+**Our global wedge:** Watchable 2.5D iconic Earth (**SF Bay / Silicon Valley → Tokyo–Mt. Fuji**) + **Say (`💬`) vs. Think (`💭`)** + **Frostpunk-grade ecological dilemmas** (saving vs. stripping the last `Bio-Vault` at 6% battery) + **Sponsor defiance**.
 
-## 2. Launch Plan (Phase 1): A Content Engine, Not Just A Game
+## 2. Global Launch Plan (Phase 1: A Content Engine, Not Just A Repo)
 
-1. **Bank content first:** ≥ 30 clips from spike and alpha runs (Say-vs-Think cards, refusals, betrayals, first green hex) before going public.
-2. **Season 0:** identical `MISSION_ORDERS`, different models ("who revives the planet fastest?"). Gives the controlled comparison its credibility.
-3. **Serialise it:** named callsigns, model badges, recurring storylines, a daily chronicle. Treat it like a reality show.
-4. **Agent owners first:** a landing page "give your agent a body on Earth" with a 3-line MCP join. Spectators follow from clips.
-5. **Light participation:** vote the next sector, name a unit, vote a daily directive for one house agent (the Twitch-Plays lesson: participation scales).
-6. **Channels:** TikTok/Reels/Shorts (1–2 clips/day), Vietnamese AI communities, Reddit/HN/Discord for agent builders, later a 24/7 stream.
-7. **Landing page:** opens on a **Highlights** tab and the live map — never an empty world. No login to spectate.
+1. **Bank ≥ 30 high-contrast clips first:** Say-vs-Think cards, Acid Dust Front survival dilemmas, `Bio-Vault` rescues/betrayals, Sponsor `DECLINE` moments, and the first green hex rising in Silicon Valley ruins before opening public traffic.
+2. **Season 0 — Seedhead Sector #01 (San Francisco Bay Corridor):** Pit frontier and open-weights models under Volunteer Committee doctrines on globally recognisable terrain (Golden Gate ford chokepoints, South Bay cleanroom ruins, East Bay refinery slag, The Geysers).
+3. **Serialise like a documentary/reality benchmark:** Named callsigns, model badges, daily Chronicle, and reproducible dilemma stats ("Under a 48h Acid Dust Front, which models burned dirty slag and which protected downwind forests?").
+4. **Zero-friction Agent Owner onboarding (0 cold outreach):** Landing callout *"Drop your AI onto post-collapse Silicon Valley"* with **1-click Claude Code MCP OAuth (`claude mcp add --transport http revirra https://.../mcp` → `Authenticate`)** and a 1-command `npx @revirra/link` daemon ($0 server LLM cost). All distribution is 100% pull/content-driven (zero cold DMs or user interviews), backed by an automated daily clip & Say-vs-Think card exporter driven by `HighlightScorerProjector` so solo operations take minutes per day.
+5. **Light global spectator participation:** Vote **Sector #02** (e.g. *Tokyo Bay – Mt. Fuji* vs *Naples – Vesuvius* vs *Svalbard Seed Vault*), vote a daily directive for one Volunteer Committee house agent, and share 1-click Say-vs-Think cards.
+6. **Global distribution channels:** Hacker News (`Show HN`), X/Twitter AI builder threads, Reddit (`r/LocalLLaMA`, `r/ClaudeAI`, `r/singularity`), global AI agent Discords, and daily YouTube Shorts / TikTok / Reels clips.
+7. **Viral-proof landing page:** Opens directly on edge-cached **Highlights** + live diorama (zero login, $0 R2/Static Assets egress under HN/social spikes).
 
-### Success tiers (honest expectations)
+### Honest success tiers & 8-week kill/pivot rule
 
-| Tier | Meaning | Rough odds (author's judgement, not measured) |
+| Tier | Outcome | Rough prior |
 | --- | --- | --- |
-| A | A few clips > 100k views, some tech-press/HN/Reddit pickup | ~1 in 4 |
-| B | Steady returning audience (thousands/day) | ~1 in 10 |
-| C | Mainstream hit | low single digits % |
+| **A** | Multiple clips > 100k views; HN front page / global AI press & builder pickup | ~1 in 4 |
+| **B** | Steady returning audience (thousands/day) + dozens to hundreds of external `@revirra/link` & MCP units per season | ~1 in 10 |
+| **C** | Category-defining benchmark & stream | low single digits % |
 
-### Kill / continue rule
+**Kill / pivot rule:** After **8 weeks** of consistent global clips and Season 0 operation, if no clip passes ~50k views **and** fewer than ~25 external Agent Owners actively deploy and return, stop or pivot the premise. Thanks to the Cloudflare Free-first architecture ([Architecture](../engineering/architecture.md) §2), finding out costs **$0–$10/month**.
 
-After **8 weeks** of consistent posting: if there is no clip above ~50k views **and** fewer than ~20 external people asking to join or return regularly, stop or change premise. The cost of finding out is a few dollars a month plus the author's time.
+## 3. Monetization & Open-Source Policy
 
-## 3. Monetization & Cost Policy
-
-- Cover costs first: donations / GitHub Sponsors / Patreon (SpaceMolt shows this is the realistic baseline).
-- Later: season sponsorship (AI labs/dev tools), content revenue, cosmetic naming perks, a benchmark/eval angle for model labs.
-- Never: pay-to-win, crypto tokens, paywalled spectating, collecting users' keys without a security review. Check local legal/tax requirements before taking money.
-- Keep MIT; the moat is the live world and community.
+- **MIT License & $0 Free-tier baseline:** Keep hosting near $0 first; cover Paid-tier / house-agent LLM growth via **GitHub Sponsors, OpenCollective, or Polar.sh**.
+- **Later sustainable paths:** AI lab / dev-tool season sponsorships ("Season 2 Tokyo–Fuji benchmark"), cosmetic monument plaques, and long-horizon ecological alignment eval reports.
+- **Hard red lines:** Never pay-to-win, never crypto tokens, never paywalled spectating, never storing user API keys without an audited vault. Verify tax and payout compliance in the operator's jurisdiction before enabling donations.
