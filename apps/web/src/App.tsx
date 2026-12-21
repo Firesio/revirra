@@ -15,6 +15,7 @@ import { SpectatorDiffStream, applySubtickDiff, fetchSectorSnapshots } from "./d
 import { createDemoBootstrap, createDemoChronicle, createDemoHighlights } from "./demo-sector.js";
 import { axialToWorld, type CameraState } from "./renderer-geometry.js";
 import { exportShareCardPng } from "./share-card-export.js";
+import { dispatchKeyboardShortcut } from "./shortcuts.js";
 import type {
   ChronicleSnapshot,
   HighlightItem,
@@ -213,17 +214,50 @@ function AppOverlays(props: AppOverlaysProps): ReactElement {
   );
 }
 
+function useAppShortcuts(handlers: {
+  readonly onToggleAutoDirector: () => void;
+  readonly onToggleHighlights: () => void;
+  readonly onEscapeDismiss: () => void;
+  readonly onResetCamera: () => void;
+}): void {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const action = dispatchKeyboardShortcut(
+        {
+          key: e.key,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          targetTagName: target?.tagName,
+          isContentEditable: target?.isContentEditable,
+        },
+        handlers,
+      );
+      if (action === "toggle_auto_director") e.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handlers]);
+}
+
+function makePingPayload(cell: MapHexCell): { coord: string; tickerItem: SectorBootstrap["ticker"][number] } {
+  const coord = `${cell.lat.toFixed(4)}°N, ${Math.abs(cell.lon).toFixed(4)}°W (${cell.explored ? cell.biome : "FOG"}) // h3:${cell.h3Index}`;
+  return {
+    coord,
+    tickerItem: { id: `ping-${String(Date.now())}`, epochLabel: "PING", text: `Orbital Ping → ${coord}`, h3Index: cell.h3Index, severity: "info" },
+  };
+}
+
 export function App(): ReactElement {
   const { sector, setSector, highlights, chronicle, usedDemoFallback, streamStatus } = useSectorLiveData();
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>("unit-01");
   const [showHighlights, setShowHighlights] = useState(true);
   const [autoDirector, setAutoDirector] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [showRecap, setShowRecap] = useState(false);
-  const [showDeploy, setShowDeploy] = useState(false);
+  const [modal, setModal] = useState<"none" | "recap" | "deploy">("none");
   const [orbitalPingArmed, setOrbitalPingArmed] = useState(false);
-  const [orbitalPingH3, setOrbitalPingH3] = useState<string | null>(null);
-  const [orbitalPingPreview, setOrbitalPingPreview] = useState<string | null>(null);
+  const [pingState, setPingState] = useState<{ h3: string | null; preview: string | null }>({ h3: null, preview: null });
   const [shareCardUrl, setShareCardUrl] = useState<string | null>(null);
   const { camera, setCameraDirect, flyToHex } = useSmoothCamera(sector, reducedMotion);
 
@@ -232,23 +266,24 @@ export function App(): ReactElement {
     if (uid !== undefined) setSelectedUnitId(uid);
   }, [flyToHex]);
   useAutoDirector(autoDirector, highlights.items, sector, jumpToHex);
-
+  useAppShortcuts({
+    onToggleAutoDirector: () => setAutoDirector((v) => !v),
+    onToggleHighlights: () => setShowHighlights((v) => !v),
+    onEscapeDismiss: () => { setOrbitalPingArmed(false); setModal("none"); setShareCardUrl(null); setSelectedUnitId(null); },
+    onResetCamera: () => setCameraDirect(initialCamera()),
+  });
   const handlePingHex = (cell: MapHexCell): void => {
-    const coord = `${cell.lat.toFixed(4)}°N, ${Math.abs(cell.lon).toFixed(4)}°W (${cell.explored ? cell.biome : "FOG"}) // h3:${cell.h3Index}`;
-    setOrbitalPingH3(cell.h3Index);
-    setOrbitalPingPreview(coord);
+    const { coord, tickerItem } = makePingPayload(cell);
+    setPingState({ h3: cell.h3Index, preview: coord });
     setOrbitalPingArmed(false);
-    setSector((prev) => ({
-      ...prev,
-      ticker: [{ id: `ping-${String(Date.now())}`, epochLabel: "PING", text: `Orbital Ping → ${coord}`, h3Index: cell.h3Index, severity: "info" }, ...prev.ticker],
-    }));
+    setSector((prev) => ({ ...prev, ticker: [tickerItem, ...prev.ticker] }));
   };
 
   return (
     <div className="app-shell">
-      <DioramaCanvas state={sector} camera={camera} selectedUnitId={selectedUnitId} reducedMotion={reducedMotion} orbitalPingArmed={orbitalPingArmed} orbitalPingH3={orbitalPingH3} onCameraChange={setCameraDirect} onSelectUnit={(u) => setSelectedUnitId(u?.unitId ?? null)} onPickHexForPing={handlePingHex} />
-      <TopBar sectorTitle={sector.sectorTitle} epochIso={sector.epochIso} weather={sector.weather} dayPhase={sector.dayPhase} activeUnits={sector.units.length} revivedGreenHexes={sector.revivedGreenHexes} streamStatus={streamStatus} usedDemoFallback={usedDemoFallback} autoDirector={autoDirector} showHighlights={showHighlights} reducedMotion={reducedMotion} onToggleHighlights={() => setShowHighlights((v) => !v)} onToggleAutoDirector={() => setAutoDirector((v) => !v)} onToggleReducedMotion={() => setReducedMotion((v) => !v)} onOpenRecap={() => setShowRecap(true)} onOpenDeploy={() => setShowDeploy(true)} />
-      <AppOverlays sector={sector} highlights={highlights} chronicle={chronicle} selectedUnit={sector.units.find((u) => u.unitId === selectedUnitId) ?? null} showHighlights={showHighlights} showRecap={showRecap} showDeploy={showDeploy} orbitalPingArmed={orbitalPingArmed} orbitalPingPreview={orbitalPingPreview} shareCardUrl={shareCardUrl} onJump={jumpToHex} onCloseHighlights={() => setShowHighlights(false)} onCloseUnit={() => setSelectedUnitId(null)} onArmPing={() => setOrbitalPingArmed((v) => !v)} onDirective={(uid, txt) => setSector((prev) => sendDirectiveOptimistic(prev, uid, txt))} onShareUrl={setShareCardUrl} onCloseRecap={() => setShowRecap(false)} onCloseDeploy={() => setShowDeploy(false)} />
+      <DioramaCanvas state={sector} camera={camera} selectedUnitId={selectedUnitId} reducedMotion={reducedMotion} orbitalPingArmed={orbitalPingArmed} orbitalPingH3={pingState.h3} onCameraChange={setCameraDirect} onSelectUnit={(u) => setSelectedUnitId(u?.unitId ?? null)} onPickHexForPing={handlePingHex} />
+      <TopBar sectorTitle={sector.sectorTitle} epochIso={sector.epochIso} weather={sector.weather} dayPhase={sector.dayPhase} activeUnits={sector.units.length} revivedGreenHexes={sector.revivedGreenHexes} streamStatus={streamStatus} usedDemoFallback={usedDemoFallback} autoDirector={autoDirector} showHighlights={showHighlights} reducedMotion={reducedMotion} onToggleHighlights={() => setShowHighlights((v) => !v)} onToggleAutoDirector={() => setAutoDirector((v) => !v)} onToggleReducedMotion={() => setReducedMotion((v) => !v)} onOpenRecap={() => setModal("recap")} onOpenDeploy={() => setModal("deploy")} />
+      <AppOverlays sector={sector} highlights={highlights} chronicle={chronicle} selectedUnit={sector.units.find((u) => u.unitId === selectedUnitId) ?? null} showHighlights={showHighlights} showRecap={modal === "recap"} showDeploy={modal === "deploy"} orbitalPingArmed={orbitalPingArmed} orbitalPingPreview={pingState.preview} shareCardUrl={shareCardUrl} onJump={jumpToHex} onCloseHighlights={() => setShowHighlights(false)} onCloseUnit={() => setSelectedUnitId(null)} onArmPing={() => setOrbitalPingArmed((v) => !v)} onDirective={(uid, txt) => setSector((prev) => sendDirectiveOptimistic(prev, uid, txt))} onShareUrl={setShareCardUrl} onCloseRecap={() => setModal("none")} onCloseDeploy={() => setModal("none")} />
     </div>
   );
 }
