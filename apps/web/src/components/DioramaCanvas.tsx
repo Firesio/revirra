@@ -1,4 +1,5 @@
 import { useEffect, useRef, type PointerEvent, type ReactElement, type WheelEvent } from "react";
+import { panCameraByScreenDelta, zoomCameraByWheel } from "../camera.js";
 import { wrapCanvas2D } from "../canvas-port.js";
 import {
   type CameraState,
@@ -79,7 +80,7 @@ export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
     dragRef.current.x = e.clientX;
     dragRef.current.y = e.clientY;
-    props.onCameraChange({ x: props.camera.x - dx / props.camera.zoom, y: props.camera.y - dy / props.camera.zoom, zoom: props.camera.zoom });
+    props.onCameraChange(panCameraByScreenDelta(props.camera, dx, dy));
   };
   const onUp = (e: PointerEvent<HTMLCanvasElement>): void => {
     const moved = dragRef.current.moved;
@@ -87,8 +88,7 @@ export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
     if (!moved && canvasRef.current !== null) handleCanvasTap(canvasRef.current, props, e.clientX, e.clientY);
   };
   const onWheel = (e: WheelEvent<HTMLCanvasElement>): void => {
-    const nextZoom = Math.max(0.55, Math.min(2.1, props.camera.zoom * (e.deltaY < 0 ? 1.09 : 0.92)));
-    props.onCameraChange({ ...props.camera, zoom: nextZoom });
+    props.onCameraChange(zoomCameraByWheel(props.camera, e.deltaY));
   };
 
   return <canvas ref={canvasRef} className="diorama-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} />;

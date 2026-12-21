@@ -193,6 +193,28 @@ function drawUnitsLayer(
   }
 }
 
+function drawOrbitalPingReticle(
+  ctx: Canvas2DSink,
+  cx: number,
+  cy: number,
+  zoom: number,
+  timeMs: number,
+  reducedMotion: boolean,
+): void {
+  const pulse = reducedMotion ? 18 : 14 + ((timeMs / 45) % 14);
+  ctx.setStroke("#f59e0b", 2.6);
+  ctx.beginPath();
+  ctx.arc(cx, cy - 12 * zoom, pulse * zoom, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setStroke("#fde68a", 1.6);
+  ctx.beginPath();
+  ctx.moveTo(cx - 10 * zoom, cy - 12 * zoom);
+  ctx.lineTo(cx + 10 * zoom, cy - 12 * zoom);
+  ctx.moveTo(cx, cy - 22 * zoom);
+  ctx.lineTo(cx, cy - 2 * zoom);
+  ctx.stroke();
+}
+
 export function renderDioramaFrame(
   ctx: Canvas2DSink,
   state: SectorBootstrap,
@@ -208,10 +230,7 @@ export function renderDioramaFrame(
   for (const item of visible) {
     drawHexPrism(ctx, item.cell, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion);
     if (opts.orbitalPingH3 === item.cell.h3Index) {
-      ctx.setStroke("#38bdf8", 2.5);
-      ctx.beginPath();
-      ctx.arc(item.cx, item.cy - 14 * camera.zoom, 20 * camera.zoom, 0, Math.PI * 2);
-      ctx.stroke();
+      drawOrbitalPingReticle(ctx, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion);
     }
   }
   for (const wreck of state.wrecks) {
