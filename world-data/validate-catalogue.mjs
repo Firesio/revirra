@@ -20,10 +20,17 @@ const EXPECTED_DESIGNS = [
   'radio_relay', 'soil_neutralizer', 'seed_bed', 'shelter_repair_bay',
   'wind_turbine', 'battery_bank', 'sensor_mast',
 ];
+const EXPECTED_PHASE2_DESIGNS = [
+  'smelter', 'fabricator', 'air_purifier', 'greenhouse',
+  'trade_post', 'escrow_locker', 'bulletin_cache', 'gate',
+];
 const PRECISION_GATED = { wind_turbine: 2, battery_bank: 2, sensor_mast: 1 };
 const CANONICAL_CHANNELS = new Set([
   'PowerProducer', 'PowerStorage', 'Emission', 'SoilRemediation', 'BiomassGrowth',
   'DepotStorage', 'ShelterRetrofitBay', 'RfRelay', 'SensorPrecursor', 'WaterSupply',
+]);
+const PHASE2_CHANNELS = new Set([
+  ...CANONICAL_CHANNELS, 'MaterialProcessing', 'AirScrubbing', 'Institution',
 ]);
 const EXPECTED_EVENTS = [
   'acid_dust_front', 'acid_monsoon', 'thermal_inversion',
@@ -148,10 +155,10 @@ function validateSkills(data) {
   for (const name of basic) assert(standard.includes(name), `basic skill ${name} included in standard`);
 }
 
-function validateDesignChannels(d, usedChannels, matMap) {
+function validateDesignChannels(d, usedChannels, matMap, allowedChannels = CANONICAL_CHANNELS) {
   assert(Array.isArray(d.channels) && d.channels.length > 0, `design ${d.id} declares EffectChannels`);
   for (const ch of d.channels ?? []) {
-    assert(CANONICAL_CHANNELS.has(ch.type), `design ${d.id} channel ${ch.type} canonical`);
+    assert(allowedChannels.has(ch.type), `design ${d.id} channel ${ch.type} canonical`);
     usedChannels.add(ch.type);
     if (ch.type === 'PowerStorage') {
       assert(ch.round_trip_efficiency > 0 && ch.round_trip_efficiency <= 1.0, `design ${d.id} storage efficiency <= 1`);
@@ -164,6 +171,12 @@ function validateDesignChannels(d, usedChannels, matMap) {
     }
     for (const mat of Object.keys(ch.inputs_per_hour ?? {})) {
       assert(matMap.has(mat), `design ${d.id} channel ${ch.type} input ${mat} valid`);
+    }
+    for (const rec of ch.recipes ?? []) {
+      assert(matMap.has(rec.output) && rec.output_qty_per_hour > 0, `design ${d.id} recipe output ${rec.output} valid`);
+      for (const [inMat, qty] of Object.entries(rec.inputs ?? {})) {
+        assert(matMap.has(inMat) && qty > 0, `design ${d.id} recipe input ${inMat} valid`);
+      }
     }
   }
 }
@@ -275,15 +288,35 @@ function validatePack(relPath, deps) {
   }
 }
 
+function validatePhase2Designs(matMap) {
+  const files = readdirSync(join(ROOT, 'designs-phase2')).filter((f) => f.endsWith('.json')).sort();
+  assert(files.length === 8, `designs-phase2/ contains 8 Phase 2 JSON files (got ${files.length})`);
+  const usedChannels = new Set();
+  const designs = new Map();
+  for (const file of files) {
+    const d = readJson(`designs-phase2/${file}`);
+    designs.set(d.id, d);
+    assert(d.phase === 'phase2', `phase2 design ${d.id} phase === phase2`);
+    assert((d.base_bom?.precision_parts ?? 0) === d.precision_parts_required, `phase2 ${d.id} precision_parts matches`);
+    validateDesignStages(d, matMap);
+    validateDesignChannels(d, usedChannels, matMap, PHASE2_CHANNELS);
+    scanStrings({ name: d.name, desc: d.description, warn: d.diegetic_warning }, `designs-phase2.${d.id}`);
+  }
+  for (const id of EXPECTED_PHASE2_DESIGNS) assert(designs.has(id), `Phase 2 design ${id} present`);
+  return designs;
+}
+
 function main() {
   const matMap = validateMaterials(readJson('materials.json'));
   const loadoutIds = validateLoadouts(readJson('loadouts.json'));
   const retrofits = validateRetrofits(readJson('retrofits.json'), matMap);
   validateSkills(readJson('skills.json'));
   const designs = validateDesigns(matMap);
+  validatePhase2Designs(matMap);
   const { poiMap, eventMap } = validatePoisAndEvents(readJson('poi/pois.json'), readJson('events.json'), matMap);
   const deps = { poiMap, eventMap, loadoutIds, designs, retrofits };
   validatePack('packs/season-0-sf-bay.json', deps);
+  validatePack('packs/season-1-tokyo-fuji.json', deps);
   validatePack('packs/spike-0.json', deps);
 
   if (errors.length > 0) {

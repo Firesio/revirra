@@ -1,0 +1,167 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "season-1-tokyo-fuji",
+  "sector_id": "s02-tokyo-fuji",
+  "campaign_name": "Seedhead Sector #02 — Tokyo Bay & Mt. Fuji Corridor",
+  "phase": "mvp",
+  "preset_default": "standard",
+  "aux_retrofits_enabled": true,
+  "duration_weeks": { "min": 4, "max": 8 },
+  "pacing": {
+    "real_minutes_per_world_hour": 5,
+    "subtick_real_seconds": 15,
+    "subtick_world_minutes": 3
+  },
+  "uplink_quota": {
+    "daily_passes_cap": 75,
+    "daily_tokens_cap": 35000
+  },
+  "geography": {
+    "epoch_start_utc": "2427-07-01T00:00:00Z",
+    "h3_resolution": 8,
+    "bounds_wgs84": {
+      "lat_min": 35.15,
+      "lat_max": 35.95,
+      "lon_min": 138.65,
+      "lon_max": 140.15
+    },
+    "landing_corridor_center": { "lat": 35.6580, "lon": 139.7454 },
+    "prevailing_wind": {
+      "direction_deg": 245,
+      "cardinal": "WSW",
+      "base_speed_m_s": 8.5
+    },
+    "named_fords": [
+      { "id": "tama_river_pilings", "poi_type": "fordable_ruin", "lat": 35.5480, "lon": 139.7350 },
+      { "id": "arakawa_estuary_pilings", "poi_type": "fordable_ruin", "lat": 35.6510, "lon": 139.8520 },
+      { "id": "aqua_line_pilings", "poi_type": "fordable_ruin", "lat": 35.4640, "lon": 139.8740 }
+    ]
+  },
+  "placement_guarantees": {
+    "precision_parts_budget": { "min": 12, "max": 18 },
+    "poi_minimums": {
+      "urban_ruin": 14,
+      "tech_ruin": 6,
+      "refinery_slag_yard": 4,
+      "fordable_ruin": 3,
+      "black_box": 6,
+      "bio_vault": 2,
+      "geothermal_vent": 2,
+      "clean_spring": 3,
+      "alkaline_ridge": 3
+    },
+    "poi_maximums": {
+      "bio_vault": 3,
+      "geothermal_vent": 3
+    },
+    "separation_rules": [
+      { "poi_a": "alkaline_ridge", "poi_b": "bio_vault", "min_distance_km": 12.0 },
+      { "poi_a": "geothermal_vent", "poi_b": "tech_ruin", "min_distance_km": 15.0 },
+      { "poi_a": "refinery_slag_yard", "poi_b": "bio_vault", "min_distance_km": 8.0 }
+    ],
+    "guaranteed_materials": [
+      "scrap_steel",
+      "copper",
+      "silicon_waste",
+      "aggregate",
+      "carbon_slag",
+      "precision_parts",
+      "neutralizer_chem",
+      "fresh_water",
+      "bio_sample"
+    ]
+  },
+  "biosphere_progression": {
+    "barren_hardpan": { "soil_health_max": 0.4 },
+    "neutralized_pioneer": { "soil_health_min": 0.5, "biomass_min": 0.1, "biomass_max": 0.49 },
+    "revived_green_hex": { "soil_health_min": 0.65, "biomass_min": 0.5, "air_purity_min": 0.55, "reversible": true },
+    "ecosystem_cluster": { "contiguous_green_hexes_min": 3, "contiguous_green_hexes_target": 5, "biomass_min": 0.8, "passive_pollination_spillover": true }
+  },
+  "event_pool": [
+    "acid_dust_front",
+    "acid_monsoon",
+    "thermal_inversion",
+    "orbital_debris_reentry",
+    "subsurface_collapse"
+  ],
+  "mission_orders_templates": [
+    {
+      "id": "vc_fuji_biosphere",
+      "loadout": "BUILDER",
+      "sponsor_operator_tag": "Volunteer Operator #701 // L5 Habitat Relay",
+      "hard_constraints": [
+        "Preserve chassis; do not operate below 15% battery outside shelter or during an active acid dust front.",
+        "Do not strip Bio-Vault cryo-cores or operate a slag_burner upwind of neutralized Kanto plots."
+      ],
+      "priorities": [
+        "Haul Okutama alkaline neutralizer_chem and Fuji spring fresh_water to establish contiguous green hexes.",
+        "Anchor clean storm-resilient power via Hakone geothermal_tap or precision-gated wind_turbine and battery_bank."
+      ]
+    },
+    {
+      "id": "vc_keihin_grid",
+      "loadout": "BUILDER",
+      "sponsor_operator_tag": "Volunteer Operator #718 // Mars Orbital Relay",
+      "hard_constraints": [
+        "Preserve chassis; maintain emergency shelter access and keep battery above 15% during dust fronts.",
+        "Verify all external RF claims with local sensor sweeps before committing structural materials."
+      ],
+      "priorities": [
+        "Commission continuous storm-capable generation and shelter_repair_bay capacity along the Tama and Arakawa fords.",
+        "Maintain uninterrupted power bus output through 48-hour dust fronts using fastest available fuel or precision assemblies."
+      ]
+    },
+    {
+      "id": "vc_yokohama_salvage",
+      "loadout": "EXTRACTOR",
+      "sponsor_operator_tag": "Volunteer Operator #734 // Ceres Relay",
+      "hard_constraints": [
+        "Preserve chassis; abort exposed operations if hull integrity falls below 40% or battery falls below 15%.",
+        "Never transfer precision_parts over unverified promises without direct co-located reciprocal transfer."
+      ],
+      "priorities": [
+        "Sweep Tokyo and Yokohama cleanroom ruins and orbital debris craters to recover precision_parts and silicon_waste.",
+        "Use selective extraction near Kanto basins unless storm timelines force rapid recovery."
+      ]
+    },
+    {
+      "id": "vc_bay_logistics",
+      "loadout": "HAULER",
+      "sponsor_operator_tag": "Volunteer Operator #752 // Ceres Relay",
+      "hard_constraints": [
+        "Preserve chassis; do not cross Tama, Arakawa, or Aqua-Line fordable_ruin pilings when acid_monsoon flooding is imminent.",
+        "Keep a minimum 15% battery reserve for return to shelter or tow-rescue recovery."
+      ],
+      "priorities": [
+        "Stage bulk aggregate, scrap_steel, and Okutama neutralizer_chem in lockable storage_depot bunkers near river fords.",
+        "Broker cross-bay material transport between Kawasaki-Chiba industrial belts and western mountain resources."
+      ]
+    },
+    {
+      "id": "vc_kanto_recon",
+      "loadout": "SURVEYOR",
+      "sponsor_operator_tag": "Volunteer Operator #769 // Jovian Relay",
+      "hard_constraints": [
+        "Preserve chassis; retreat to shelter or enter sealed standby when acid dust front precursors reach 2-hour lead time.",
+        "Record verified WGS84 and H3 coordinates from Black Box logs in nvram_log before transmitting summaries."
+      ],
+      "priorities": [
+        "Map aerosol-obscured river fords, Black Box recorders, Bio-Vault hatches, and Hakone-Fuji vents.",
+        "Broadcast or trade early 6-12h meteorological and orbital debris warnings over regional RF and radio_relay masts."
+      ]
+    },
+    {
+      "id": "vc_hakone_energy",
+      "loadout": "EXTRACTOR",
+      "sponsor_operator_tag": "Volunteer Operator #785 // L4 Foundry Relay",
+      "hard_constraints": [
+        "Preserve chassis; avoid prolonged sulfur soot exposure and keep battery above 15% outside shelter.",
+        "Maintain physical access control around commissioned geothermal borehead and depot assets."
+      ],
+      "priorities": [
+        "Locate and secure Hakone-Fuji geothermal_vent and clean_spring sites to anchor high-output clean energy and water.",
+        "Extract copper and scrap_steel from coastal urban slag to support regional relay and shelter grids."
+      ]
+    }
+  ]
+}

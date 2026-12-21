@@ -13,6 +13,7 @@ from typing import Any
 SCRIPTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPTS_DIR.parent
 PACK_PATH = REPO_ROOT / "world-data" / "catalogue" / "packs" / "season-0-sf-bay.json"
+TOKYO_PACK_PATH = REPO_ROOT / "world-data" / "catalogue" / "packs" / "season-1-tokyo-fuji.json"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
@@ -129,6 +130,40 @@ class BakeEarthChunksTests(unittest.TestCase):
             for entry in manifest["chunks"]:
                 self.assertGreaterEqual(entry["bytes"], BAKER.TARGET_MIN_CHUNK_BYTES)
                 self.assertLessEqual(entry["bytes"], BAKER.MAX_CHUNK_BYTES)
+
+    def test_tokyo_fuji_determinism_schema_size_and_guarantees(self) -> None:
+        with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
+            m1 = BAKER.bake_sector(
+                "s02-tokyo-fuji", Path(d1), seed="tokyo-det", force_fallback=True, synthetic="tokyo-fuji"
+            )
+            m2 = BAKER.bake_sector(
+                "s02-tokyo-fuji", Path(d2), seed="tokyo-det", force_fallback=True, synthetic="tokyo-fuji"
+            )
+            self.assertEqual(m1, m2)
+            all_cells: dict[str, dict[str, Any]] = {}
+            for entry in m1["chunks"]:
+                raw1 = (Path(d1) / "s02-tokyo-fuji" / entry["file"]).read_bytes()
+                raw2 = (Path(d2) / "s02-tokyo-fuji" / entry["file"]).read_bytes()
+                self.assertEqual(raw1, raw2)
+                self.assertGreaterEqual(len(raw1), BAKER.TARGET_MIN_CHUNK_BYTES)
+                self.assertLessEqual(len(raw1), BAKER.MAX_CHUNK_BYTES)
+                chunk = json.loads(raw1.decode("utf-8"))
+                self.assertEqual(chunk["sector_id"], "s02-tokyo-fuji")
+                for cell in chunk["cells"]:
+                    self.assertEqual(set(cell.keys()), REQUIRED_CELL_KEYS)
+                    self.assertEqual(set(cell["resources"].keys()), REQUIRED_MATERIALS)
+                    all_cells[cell["h3_index"]] = cell
+            pack = json.loads(TOKYO_PACK_PATH.read_text("utf-8"))
+            self.assertEqual(BAKER.validate_guarantees(all_cells, pack), [])
+            fords = [c for c in all_cells.values() if c["fordable_ruin"]]
+            self.assertEqual(len(fords), 3)
+            self.assertGreater(max(c["elevation_m"] for c in all_cells.values()), 2500)
+
+    def test_tokyo_fuji_cli_entrypoint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rc = BAKER.main(["--synthetic", "tokyo-fuji", "--out-dir", tmp, "--force-fallback"])
+            self.assertEqual(rc, 0)
+            self.assertTrue((Path(tmp) / "s02-tokyo-fuji" / "manifest.json").exists())
 
 
 if __name__ == "__main__":
