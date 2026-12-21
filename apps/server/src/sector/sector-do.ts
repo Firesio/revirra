@@ -19,7 +19,7 @@ import {
 } from "./kernel-port.ts";
 import { readKernelSnapshotRaw, saveKernelSnapshot } from "./kernel-snapshot.ts";
 import { RealSectorKernelAdapter } from "./real-kernel-adapter.ts";
-import { publishBootstrapSnapshot, publishHighlightsSnapshot } from "./snapshots.ts";
+import { publishBootstrapSnapshot, publishHighlightsSnapshot, publishWebSnapshots } from "./snapshots.ts";
 import { routeSectorExtendedRpc } from "./sector-rpc.ts";
 import { ensureSectorSchema, flushDirtyWorld, hydrateSectorWorld } from "./storage.ts";
 import { acceptAgentSocket, acceptSpectatorSocket, broadcastSpectatorDiff, pushAgentWakePacket, readSocketAttachment } from "./ws-hub.ts";
@@ -82,7 +82,11 @@ export class SectorDO {
     flushDirtyWorld(this.ctx.storage, world, this.emptyStep(dirtyUnits));
     saveKernelSnapshot(this.ctx.storage, this.kernel);
     await armNextAlarm(this.ctx.storage, world.mode, this.now(), world.timers.values());
-    await publishBootstrapSnapshot(this.env.WORLD_BUCKET, world);
+    if (this.kernel.buildWebSnapshots) {
+      await publishWebSnapshots(this.env.WORLD_BUCKET, world.sector_id, this.kernel.buildWebSnapshots());
+    } else {
+      await publishBootstrapSnapshot(this.env.WORLD_BUCKET, world);
+    }
     return world;
   }
 
@@ -296,7 +300,11 @@ export class SectorDO {
       await publishHighlightsSnapshot(this.env.WORLD_BUCKET, world.sector_id, step.highlights);
     }
     if (world.subtick > 0 && world.subtick % SNAPSHOT_FLUSH_INTERVAL_TICKS === 0) {
-      await publishBootstrapSnapshot(this.env.WORLD_BUCKET, world);
+      if (this.kernel.buildWebSnapshots) {
+        await publishWebSnapshots(this.env.WORLD_BUCKET, world.sector_id, this.kernel.buildWebSnapshots());
+      } else {
+        await publishBootstrapSnapshot(this.env.WORLD_BUCKET, world);
+      }
     }
   }
 

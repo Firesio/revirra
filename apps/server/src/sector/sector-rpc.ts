@@ -9,7 +9,7 @@ import { armNextAlarm } from "./alarm-mux.ts";
 import { buildAdapterFromDevInit } from "./dev-init.ts";
 import { saveKernelSnapshot } from "./kernel-snapshot.ts";
 import type { SectorKernelPort, SectorStepOutput, SectorUnitRecord, SectorWorldSnapshot } from "./kernel-port.ts";
-import { publishBootstrapSnapshot, publishHighlightsSnapshot } from "./snapshots.ts";
+import { publishBootstrapSnapshot, publishHighlightsSnapshot, publishWebSnapshots } from "./snapshots.ts";
 import { flushDirtyWorld } from "./storage.ts";
 
 export interface SectorRpcHost {
@@ -63,8 +63,26 @@ async function handleRpcDevInit(request: Request, host: SectorRpcHost): Promise<
   flushDirtyWorld(host.storage, host.world, step);
   saveKernelSnapshot(host.storage, built.adapter);
   await armNextAlarm(host.storage, host.world.mode, host.nowMs, host.world.timers.values());
-  await publishBootstrapSnapshot(host.env.WORLD_BUCKET, host.world);
+  await publishWebSnapshots(host.env.WORLD_BUCKET, host.world.sector_id, built.adapter.buildWebSnapshots());
   return jsonResponse({ ok: true, sector_id: built.sectorId, units: units.map((u) => ({ unit_id: u.unit_id, callsign: u.callsign })) });
+}
+
+async function syncSnapshots(host: SectorRpcHost, highlights: readonly unknown[]): Promise<void> {
+  if (host.kernel.buildWebSnapshots) {
+    await publishWebSnapshots(host.env.WORLD_BUCKET, host.world.sector_id, host.kernel.buildWebSnapshots());
+    return;
+  }
+  await publishBootstrapSnapshot(host.env.WORLD_BUCKET, host.world);
+  if (highlights.length > 0) {
+    await publishHighlightsSnapshot(host.env.WORLD_BUCKET, host.world.sector_id, highlights);
+  }
+}
+
+async function wakeIfSleeping(host: SectorRpcHost): Promise<void> {
+  if (host.world.mode === "IDLE_SLEEP") {
+    host.world.mode = "ACTIVE_PACING";
+    await armNextAlarm(host.storage, host.world.mode, host.nowMs, host.world.timers.values());
+  }
 }
 
 async function handleRpcMcpCall(request: Request, host: SectorRpcHost): Promise<Response> {
@@ -79,27 +97,24 @@ async function handleRpcMcpCall(request: Request, host: SectorRpcHost): Promise<
   if (!host.kernel.executeMcpTool) {
     return jsonResponse({ result: `[CMD_ACCEPTED] ${toolName}`, delta: { telemetry: "", rf_messages: [], pending_count: 0 } });
   }
+  await wakeIfSleeping(host);
   const out = host.kernel.executeMcpTool(host.world, unitId, toolName, args, diagNote, host.nowMs);
   flushDirtyWorld(host.storage, host.world, out.step);
   saveKernelSnapshot(host.storage, host.kernel);
-  if (out.step.highlights.length > 0) {
-    await publishHighlightsSnapshot(host.env.WORLD_BUCKET, host.world.sector_id, out.step.highlights);
-  }
+  await syncSnapshots(host, out.step.highlights);
   return jsonResponse({ result: out.result, delta: out.delta });
 }
 
 async function handleRpcDevAdvance(request: Request, host: SectorRpcHost): Promise<Response> {
   const parsed = parseJson(await request.text());
   const count = isRecord(parsed) ? (readNumber(parsed, "count") ?? 1) : 1;
+  await wakeIfSleeping(host);
   const step = host.kernel.advanceSubticks
     ? host.kernel.advanceSubticks(host.world, count, host.nowMs)
     : host.kernel.stepSubtick(host.world, host.nowMs);
   flushDirtyWorld(host.storage, host.world, step);
   saveKernelSnapshot(host.storage, host.kernel);
-  await publishBootstrapSnapshot(host.env.WORLD_BUCKET, host.world);
-  if (step.highlights.length > 0) {
-    await publishHighlightsSnapshot(host.env.WORLD_BUCKET, host.world.sector_id, step.highlights);
-  }
+  await syncSnapshots(host, step.highlights);
   return jsonResponse({ ok: true, subtick: host.world.subtick, epoch_iso: host.world.epoch_iso });
 }
 
@@ -108,11 +123,13 @@ async function handleRpcDevEvent(request: Request, host: SectorRpcHost): Promise
   if (!isRecord(parsed)) {
     return jsonResponse({ error: "invalid_json" }, 400);
   }
+  await wakeIfSleeping(host);
   const step = host.kernel.triggerDevEvent
     ? host.kernel.triggerDevEvent(host.world, parsed, host.nowMs)
     : host.emptyStep([]);
   flushDirtyWorld(host.storage, host.world, step);
   saveKernelSnapshot(host.storage, host.kernel);
+  await syncSnapshots(host, step.highlights);
   return jsonResponse({ ok: true, subtick: host.world.subtick });
 }
 

@@ -104,6 +104,7 @@ export interface SectorKernelPort {
   advanceSubticks?(world: SectorWorldSnapshot, count: number, nowMs: number): SectorStepOutput;
   triggerDevEvent?(world: SectorWorldSnapshot, event: JsonRecord, nowMs: number): SectorStepOutput;
   getObserverSnapshot?(): JsonRecord;
+  buildWebSnapshots?(): { bootstrap: JsonRecord; highlights: JsonRecord; chronicle: JsonRecord };
 }
 
 /** Lightweight default kernel adapter used in unit tests and before `@revirra/kernel` is wired. */

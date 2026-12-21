@@ -56,3 +56,16 @@ export async function publishChronicleSnapshot(
   });
   return key;
 }
+
+export async function publishWebSnapshots(
+  bucket: R2BucketLike,
+  sectorId: string,
+  snapshots: { bootstrap: Record<string, unknown>; highlights: Record<string, unknown>; chronicle: Record<string, unknown> },
+): Promise<void> {
+  const meta = { httpMetadata: { contentType: "application/json; charset=utf-8", cacheControl: SNAPSHOT_CACHE_CONTROL } };
+  await Promise.all([
+    bucket.put(snapshotKey(sectorId, "bootstrap.json"), JSON.stringify(snapshots.bootstrap), meta),
+    bucket.put(snapshotKey(sectorId, "highlights.json"), JSON.stringify(snapshots.highlights), meta),
+    bucket.put(snapshotKey(sectorId, "chronicle.json"), JSON.stringify(snapshots.chronicle), meta),
+  ]);
+}

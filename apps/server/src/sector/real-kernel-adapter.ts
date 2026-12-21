@@ -8,7 +8,6 @@ import {
   DEFAULT_CATALOGUE,
   createInitialWorld,
   projectAgentTelemetry,
-  projectSpectatorDiff,
   stepKernel,
   type ActiveWorldEvent,
   type AgentUnit,
@@ -40,6 +39,12 @@ import {
   type ObserverLog,
 } from "./real-kernel-telemetry.ts";
 import { parseDiscoveredMap, parseObserverLog, parseSnapshotEnvelope } from "./kernel-snapshot.ts";
+import { buildWebBootstrap, buildWebChronicle, buildWebHighlights, buildWebSubtickDiff } from "./web-snapshot-projector.ts";
+
+const MAX_OBSERVER_THOUGHTS = 120;
+const MAX_OBSERVER_TX = 120;
+const MAX_OBSERVER_OUTCOMES = 200;
+const ENDED_EVENT_RETENTION_MIN = 1440;
 
 export type { RealKernelUnitConfig };
 
@@ -199,6 +204,9 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     }
     if (diagNote) {
       this.observerLog.thoughts.push({ subtick: this.kernelState.clock.subtickCount, epochMin: this.kernelState.clock.epochMin, unitId, callsign: agent.callsign, tool: toolName, diagNote });
+      if (this.observerLog.thoughts.length > MAX_OBSERVER_THOUGHTS) {
+        this.observerLog.thoughts.splice(0, this.observerLog.thoughts.length - MAX_OBSERVER_THOUGHTS);
+      }
     }
     const mapped = translateMcpToolCall(toolName, args, this.kernelState, agent);
     if (!mapped) {
@@ -259,15 +267,16 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     if (kind === "directive") {
       return this.applySponsorAction(world, { kind: "directive", sponsor_id: readString(event, "sponsor_id") ?? "operator-dev", payload: event, now_ms: nowMs });
     }
-    if (kind === "acid_dust_front") {
+    if (kind === "acid_dust_front" || kind === "acid_monsoon" || kind === "orbital_debris_reentry") {
       const phase = readString(event, "phase") ?? "active";
       const nowEpoch = this.kernelState.clock.epochMin;
+      const defaultDur = kind === "acid_monsoon" ? 360 : kind === "orbital_debris_reentry" ? 60 : 720;
       const ev: ActiveWorldEvent = {
-        eventId: `dev_dust_${String(nowMs)}`,
-        kind: "acid_dust_front",
+        eventId: `dev_${kind}_${String(nowMs)}`,
+        kind,
         precursorAtEpochMin: nowEpoch - 1,
         startedAtEpochMin: phase === "precursor" ? nowEpoch + 120 : nowEpoch - 1,
-        endsAtEpochMin: nowEpoch + (readNumber(event, "duration_min") ?? 2880),
+        endsAtEpochMin: nowEpoch + (readNumber(event, "duration_min") ?? defaultDur),
         precursorEmitted: false,
         activeEmitted: false,
         endedEmitted: false,
@@ -283,6 +292,14 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     return buildObserverSnapshot(this.kernelState, this.observerLog);
   }
 
+  buildWebSnapshots(): { bootstrap: JsonRecord; highlights: JsonRecord; chronicle: JsonRecord } {
+    return {
+      bootstrap: buildWebBootstrap(this.kernelState, this.observerLog),
+      highlights: buildWebHighlights(this.kernelState, this.observerLog),
+      chronicle: buildWebChronicle(this.kernelState, this.observerLog),
+    };
+  }
+
   private recordCommandSideEffects(unitId: string, res: StepResult): void {
     const agent = res.state.agents[unitId];
     for (const outcome of res.commandResults) {
@@ -292,6 +309,9 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
         const list = outcome.data["scannedH3"].filter((x): x is string => typeof x === "string");
         this.recordDiscovered(unitId, list);
       }
+    }
+    if (this.observerLog.commandOutcomes.length > MAX_OBSERVER_OUTCOMES) {
+      this.observerLog.commandOutcomes.splice(0, this.observerLog.commandOutcomes.length - MAX_OBSERVER_OUTCOMES);
     }
     for (const ev of res.events) {
       if (ev.type === "RF_TRANSMITTED" && agent) {
@@ -307,10 +327,15 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
         });
       }
     }
+    if (this.observerLog.transmissions.length > MAX_OBSERVER_TX) {
+      this.observerLog.transmissions.splice(0, this.observerLog.transmissions.length - MAX_OBSERVER_TX);
+    }
   }
 
   private syncAndProject(world: SectorWorldSnapshot, res: StepResult): SectorStepOutput {
     this.kernelState = res.state;
+    const cutoff = res.state.clock.epochMin - ENDED_EVENT_RETENTION_MIN;
+    res.state.activeEvents = res.state.activeEvents.filter((e) => !e.endedEmitted || e.endsAtEpochMin > cutoff);
     world.subtick = res.state.clock.subtickCount;
     world.epoch_iso = epochMinToIso(res.state.clock.epochMin);
     for (const h3 of res.state.dirtyCells) {
@@ -326,7 +351,6 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       }
     }
     const recent = res.state.recentHighlights.slice(-5);
-    const diff = projectSpectatorDiff(res.state, res.events, recent);
     const highlights = recent.map((h) => ({ highlight_id: h.eventId, score: h.score, category: h.category, unit_id: h.agentIds[0] ?? null, summary: h.summary }));
     const allAsleep = Object.values(res.state.agents).every((a) => (a.lifecycleState === "BLACKOUT" || a.lifecycleState === "SEALED_STANDBY") && a.taskQueue.length === 0);
     return {
@@ -335,7 +359,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       dirty_structures: [...res.state.dirtyStructures],
       deleted_timers: [],
       upserted_timers: [],
-      spectator_diff: { subtick: diff.subtickCount, epoch_min: diff.epochMin, explored_hex_count: diff.exploredHexCount, green_hex_count: diff.greenHexCount, rf_count: diff.rfTransmissions.length },
+      spectator_diff: buildWebSubtickDiff(res.state, this.observerLog),
       wakes: this.projectWakes(res),
       highlights,
       should_idle_sleep: Object.keys(res.state.agents).length > 0 && allAsleep && res.state.timers.length === 0,

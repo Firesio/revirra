@@ -70,6 +70,22 @@ function makeTurnSubmitFrame(wakeNonce: string): string {
   });
 }
 
+async function verifyWebSnapshots(r2: ReturnType<typeof createFakeEnv>["r2"], sentFrame: string): Promise<void> {
+  const bObj = await r2.get("snapshots/s01-sf-bay/bootstrap.json");
+  const hObj = await r2.get("snapshots/s01-sf-bay/highlights.json");
+  const cObj = await r2.get("snapshots/s01-sf-bay/chronicle.json");
+  const bootstrap: unknown = bObj ? JSON.parse(await bObj.text()) : {};
+  const highlights: unknown = hObj ? JSON.parse(await hObj.text()) : {};
+  const chronicle: unknown = cObj ? JSON.parse(await cObj.text()) : {};
+  expect(isRecord(bootstrap) ? readNumber(bootstrap, "subtick") : 0).toBe(4);
+  expect(isRecord(bootstrap) ? readString(bootstrap, "sectorId") : "").toBe("s01-sf-bay");
+  expect(isRecord(bootstrap) && Array.isArray(bootstrap["cells"]) && Array.isArray(bootstrap["units"])).toBe(true);
+  expect(isRecord(highlights) && Array.isArray(highlights["items"])).toBe(true);
+  expect(isRecord(chronicle) && typeof chronicle["headline"] === "string" && Array.isArray(chronicle["modelStandings"])).toBe(true);
+  const firstFrame: unknown = JSON.parse(sentFrame);
+  expect(isRecord(firstFrame) ? readString(firstFrame, "type") : "").toBe("SUBTICK_DIFF");
+}
+
 test("end-to-end: R2 SF Bay baked chunks -> real @revirra/kernel -> SectorDO SQLite -> R2 snapshots -> WS diff -> link TURN_SUBMIT", async () => {
   let clock = 1_700_000_000_000;
   const { doState, env, r2, cells, adapter } = await createE2eSector(clock);
@@ -89,9 +105,7 @@ test("end-to-end: R2 SF Bay baked chunks -> real @revirra/kernel -> SectorDO SQL
     await sector.alarm();
   }
   expect(spectatorWs.sent.length).toBe(4);
-  const bootstrapObj = await r2.get("snapshots/s01-sf-bay/bootstrap.json");
-  const bootstrap: unknown = bootstrapObj ? JSON.parse(await bootstrapObj.text()) : {};
-  expect(isRecord(bootstrap) ? readNumber(bootstrap, "subtick") : 0).toBe(4);
+  await verifyWebSnapshots(r2, spectatorWs.sent[0] ?? "{}");
 
   const wakeNonce = "unit-04:ws-4";
   const unit = adapter.state.agents["unit-04"];
