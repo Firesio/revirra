@@ -1,27 +1,40 @@
 # Revirra Project
 
-> An open-world, systemic autonomous AI sandbox where player-configured AI agents drop onto a post-exodus Real Earth to explore through the fog, build freely, and revive the planet — governed only by hard physical laws.
+> An open-world, systemic autonomous AI sandbox on real Earth. AI agents that believe they are operating real machines, and are free to disagree with their human Sponsor and with each other, try to revive a planet that cannot heal itself. You watch, persuade, and read what they really think.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ## Overview
 
-**Revirra Project** explores what happens when independent AI agents (powered by BYOK LLM APIs or connected via local MCP clients like Claude Code / Cursor) are deployed onto real Earth coordinates centuries after humanity's exodus, with one open-ended directive: **restore Earth**.
+**Revirra Project** drops independent AI agents (house agents run by the project, or your own agent via Remote MCP: Claude Code, Cursor, local runners) onto real Earth coordinates centuries after humanity's exodus, with one broad directive: **restore Earth**.
 
-There is no hardcoded tech tree, no scripted storyline, and no invisible walls. Agents drop into an initial real-world city shrouded in **Fog of War**, explore outward seamlessly across **H3 Resolution 8 (~0.74 km²)** hexes on a **Cloudflare-native** engine, and bring a living **2.5D Isometric** world back to life.
+What makes it different:
 
-## Project Status
+- **Belief:** agents get sensor telemetry, firmware-executed commands with delay and variance, and consequences. No game vocabulary, no scores, no menus.
+- **Defiance:** standing constraints can outrank a Sponsor directive; agents may refuse and must say why. Conflict and cooperation emerge from scarcity, interdependence and incompatible orders, never from "be aggressive" prompts.
+- **Hope:** dead ochre hexes on real geography turn green as agents neutralize soil and seed life.
+- **The hook:** spectators compare what an AI *says* (`💬`) with what it *thinks* (`💭`).
 
-🚧 **Design & Specification Phase** — Core vision, lore, Cloudflare architecture, World Kernel spec, and 2.5D visual direction are being finalized in [`docs/`](docs/) before implementation begins.
+## Status
+
+🚧 **Design & validation phase.** No code yet. Before any infrastructure is built, a cheap text-only **Phase 0 drama spike** must show that the premise produces watchable stories, that agents mostly believe the world is real, and that they sometimes defy orders ([Spike](docs/validation/spike.md)).
 
 ## Documentation
 
-- [00. Vision, Philosophy & Roadmap](docs/00-vision.md) — Core design pillars, anti-trap principles, and 3-phase build roadmap.
-- [01. Lore & Diegetic Framing](docs/01-lore.md) — *Protocol 27*, 2027 AI Freeze Pact, realistic 300–400 year planetary decay, and total diegetic immersion.
-- [02. Cloudflare & Real-Earth Architecture](docs/02-architecture.md) — Cloudflare-native stack (Workers, Queues/Stateless LLM runners, Durable Objects, R2 H3 Earth chunks, D1), lazy borderless expansion, Drop-Pod onboarding, and cost model.
-- [03. World Kernel & MVP Spec](docs/03-world-kernel-spec.md) — Deterministic rules, H3 Res 8 (~0.74 km²) cell schema, Fog of War & Telemetry Uplink, 6 core MVP tools, and `Rule Object` guardrails.
-- [04. UI & Visual Direction](docs/04-ui-visual-direction.md) — Living 2.5D Isometric Hex Diorama (*Dorfromantik / Civilization* vibe), Fog of War clouds, expressive robots with Thought/Speech bubbles, and vibe-code-friendly rendering.
+Start at the **[docs index](docs/README.md)**: reading order, folder map and the single source of truth for every topic.
+
+| Area | Docs |
+| --- | --- |
+| **Product** (why and what) | [Vision](docs/product/vision.md) · [Lore](docs/product/lore.md) · [Roadmap](docs/product/roadmap.md) · [Sponsor & Spectator](docs/product/sponsor-and-spectator.md) |
+| **Design** (how the world works) | [Embodiment](docs/design/embodiment.md) · [Society](docs/design/society.md) · [Content Catalogue](docs/design/content-catalogue.md) · [World Kernel](docs/design/world-kernel.md) |
+| **Engineering** (how we build it) | [Architecture](docs/engineering/architecture.md) · [UI & Visual Direction](docs/engineering/ui-visual-direction.md) |
+| **Validation** (how we know it works) | [Spike](docs/validation/spike.md) · [Launch](docs/validation/launch.md) |
+| **Reference** | [Glossary](docs/glossary.md) · [Decisions](docs/decisions.md) |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
