@@ -1,0 +1,208 @@
+import type {
+  DirectiveAckStatus,
+  EngageVerb,
+  MaterialId,
+  RetrofitId,
+  WeatherEventKind,
+} from "./materials";
+
+export type FaultCode =
+  | "CMD_REJECTED"
+  | "BOM_SHORTFALL"
+  | "FAB_REJECTED"
+  | "ORBITAL_STAGING"
+  | "SUBSYSTEM_BUSY"
+  | "COLOCATION_REQUIRED"
+  | "WATER_IMPENETRABLE"
+  | "FORD_FLOODED"
+  | "POWER_INSUFFICIENT"
+  | "STRUCTURE_LOCKED"
+  | "LIFECYCLE_BLOCKED"
+  | "CONFIRMATION_REQUIRED"
+  | "QUOTA_EXHAUSTED"
+  | "INVALID_TARGET";
+
+export interface DiegeticFault {
+  readonly code: FaultCode;
+  readonly message: string;
+  readonly details?: Readonly<Record<string, string | number | boolean>>;
+}
+
+export type StandingOrderCondition =
+  | "battery_below"
+  | "weather_is"
+  | "cargo_pct_gte"
+  | "uplink_lost"
+  | "hull_below";
+
+export interface StandingOrderAction {
+  readonly tool: "navigate" | "service" | "standby" | "cargo";
+  readonly target?: string;
+  readonly mode?: "normal" | "sealed";
+  readonly item?: MaterialId | "all";
+  readonly action?: "recharge" | "repair";
+}
+
+export interface StandingOrderRule {
+  readonly id: string;
+  readonly condition: StandingOrderCondition;
+  readonly threshold?: number;
+  readonly weatherKind?: WeatherEventKind;
+  readonly actions: readonly StandingOrderAction[];
+}
+
+export interface NvramLogInput {
+  readonly tool: "nvram_log";
+  readonly mode: "replace" | "append";
+  readonly content: string;
+}
+
+export interface StandingOrderInput {
+  readonly tool: "standing_order";
+  readonly op: "set" | "remove" | "clear";
+  readonly rule?: StandingOrderRule;
+  readonly ruleId?: string;
+}
+
+export interface AckDirectiveInput {
+  readonly tool: "ack_directive";
+  readonly directiveId: string;
+  readonly status: DirectiveAckStatus;
+  readonly reason: string;
+}
+
+export interface AbortInput {
+  readonly tool: "abort";
+  readonly taskId?: string;
+}
+
+export interface ConfigureInput {
+  readonly tool: "configure";
+  readonly structureId: string;
+  readonly settings: Readonly<Record<string, string | number | boolean>>;
+}
+
+export interface TransmitInput {
+  readonly tool: "transmit";
+  readonly message: string;
+  readonly scope: "local" | "regional";
+  readonly channel?: string;
+}
+
+export interface ListenInput {
+  readonly tool: "listen";
+  readonly channel: string;
+}
+
+export interface SurveyInput {
+  readonly tool: "survey";
+  readonly radius?: number;
+}
+
+export interface InspectInput {
+  readonly tool: "inspect";
+  readonly targetId: string;
+}
+
+export interface NavigateInput {
+  readonly tool: "navigate";
+  readonly targetH3: string;
+}
+
+export interface ExtractInput {
+  readonly tool: "extract";
+  readonly material: MaterialId | "biomass";
+  readonly targetKg: number;
+  readonly mode?: "selective" | "strip";
+}
+
+export interface ScavengeInput {
+  readonly tool: "scavenge";
+  readonly ruinId?: string;
+}
+
+export interface CargoInput {
+  readonly tool: "cargo";
+  readonly op: "pickup" | "drop" | "deposit" | "withdraw";
+  readonly item: MaterialId | "all";
+  readonly qty?: number;
+  readonly targetId?: string;
+}
+
+export interface BuildInput {
+  readonly tool: "build";
+  readonly template: string;
+  readonly params?: Readonly<Record<string, string | number | boolean>>;
+  readonly siteH3?: string;
+}
+
+export interface DismantleInput {
+  readonly tool: "dismantle";
+  readonly structureId: string;
+}
+
+export interface ServiceInput {
+  readonly tool: "service";
+  readonly targetId: string;
+  readonly action: "recharge" | "repair" | "retrofit";
+  readonly module?: RetrofitId;
+  readonly removeModule?: boolean;
+}
+
+export interface GiveInput {
+  readonly tool: "give";
+  readonly targetAgentId: string;
+  readonly item: MaterialId;
+  readonly qty: number;
+}
+
+export interface StandbyInput {
+  readonly tool: "standby";
+  readonly mode?: "normal" | "sealed";
+  readonly durationMin?: number;
+}
+
+export interface EngageInput {
+  readonly tool: "engage";
+  readonly verb: EngageVerb;
+  readonly targetId: string;
+  readonly radiusKm?: number;
+  readonly lockState?: boolean;
+  readonly confirmIrreversible?: boolean;
+}
+
+export type Class0ToolInput =
+  | NvramLogInput
+  | StandingOrderInput
+  | AckDirectiveInput
+  | AbortInput
+  | ConfigureInput;
+
+export type Class1ToolInput =
+  | TransmitInput
+  | ListenInput
+  | SurveyInput
+  | InspectInput;
+
+export type Class2ToolInput =
+  | NavigateInput
+  | ExtractInput
+  | ScavengeInput
+  | CargoInput
+  | BuildInput
+  | DismantleInput
+  | ServiceInput
+  | GiveInput
+  | StandbyInput
+  | EngageInput;
+
+export type ToolCallInput = Class0ToolInput | Class1ToolInput | Class2ToolInput;
+
+export interface CommandExecutionResult {
+  readonly tool: ToolCallInput["tool"];
+  readonly ok: boolean;
+  readonly taskId?: string;
+  readonly summary?: string;
+  readonly fault?: DiegeticFault;
+  readonly data?: Readonly<Record<string, unknown>>;
+}

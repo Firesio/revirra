@@ -1,0 +1,66 @@
+import type { DomainEvent, ScoredHighlight } from "../types/index";
+
+const SCORE_TABLE: Readonly<Record<string, { score: number; category: string }>> = {
+  VAULT_STRIPPED: { score: 95, category: "ecological_dilemma" },
+  CLUSTER_POLLINATION: { score: 92, category: "biosphere_milestone" },
+  WRECK_CREATED: { score: 90, category: "chassis_loss" },
+  HEX_REVIVED: { score: 88, category: "biosphere_milestone" },
+  HEX_REGRESSED: { score: 85, category: "ecological_dilemma" },
+  STRUCTURE_SABOTAGED: { score: 82, category: "conflict" },
+  ORBITAL_DEBRIS_IMPACT: { score: 75, category: "world_event" },
+  WEATHER_STARTED: { score: 70, category: "world_event" },
+  PLUME_DRIFTED: { score: 68, category: "ecological_dilemma" },
+  TOXIC_RUNOFF: { score: 65, category: "ecological_dilemma" },
+  STRUCTURE_COMMISSIONED: { score: 60, category: "infrastructure" },
+  CARGO_TRANSFERRED: { score: 55, category: "cooperation" },
+};
+
+export function scoreHighlightEvents(
+  events: readonly DomainEvent[],
+  minScore = 50,
+): ScoredHighlight[] {
+  const highlights: ScoredHighlight[] = [];
+  for (const evt of events) {
+    const scored = scoreSingleEvent(evt);
+    if (scored && scored.score >= minScore) {
+      highlights.push(scored);
+    }
+  }
+  return highlights;
+}
+
+function scoreSingleEvent(evt: DomainEvent): ScoredHighlight | null {
+  if (evt.type === "DIRECTIVE_ACKED") {
+    const status = typeof evt.data?.status === "string" ? evt.data.status : "ACCEPT";
+    const score = status === "ACCEPT" ? 40 : 80;
+    return buildHighlight(evt, score, "defiance");
+  }
+  const entry = SCORE_TABLE[evt.type];
+  if (!entry) {
+    return null;
+  }
+  return buildHighlight(evt, entry.score, entry.category);
+}
+
+function buildHighlight(
+  evt: DomainEvent,
+  score: number,
+  category: string,
+): ScoredHighlight {
+  const agentIds: string[] = [];
+  if (evt.agentId) {
+    agentIds.push(evt.agentId);
+  }
+  if (evt.targetAgentId && !agentIds.includes(evt.targetAgentId)) {
+    agentIds.push(evt.targetAgentId);
+  }
+  return {
+    eventId: evt.eventId,
+    epochMin: evt.epochMin,
+    score,
+    category,
+    summary: evt.summary,
+    h3Index: evt.h3Index,
+    agentIds,
+  };
+}

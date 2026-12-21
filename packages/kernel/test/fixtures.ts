@@ -1,0 +1,155 @@
+import {
+  DEFAULT_CATALOGUE,
+  createAgentUnit,
+  createInitialWorld,
+  stepKernel,
+  type ActiveWorldEvent,
+  type AgentUnit,
+  type HexCell,
+  type ToolCallInput,
+  type WorldState,
+} from "../src/index";
+
+export const H3_WEST = "8828308281fffff";
+export const H3_CENTER = "8828308283fffff";
+export const H3_EAST = "8828308285fffff";
+export const H3_SOUTH_WATER = "8828308287fffff";
+export const H3_SOUTH_FORD = "8828308289fffff";
+export const H3_NORTH = "882830828bfffff";
+
+export function makeCell(h3Index: string, overrides: Partial<HexCell> = {}): HexCell {
+  return {
+    h3Index,
+    lat: 37.8,
+    lon: -122.4,
+    elevationM: 20,
+    biome: "coastal_urban_slag",
+    isWater: false,
+    fordableRuin: false,
+    fordFloodedUntilEpochMin: 0,
+    neighbors: [],
+    sunlightIndex: 0.85,
+    windIndex: 0.65,
+    geothermalIndex: 0.05,
+    waterAvailability: 0.4,
+    urbanRuinDensity: 0.5,
+    poi: null,
+    resources: { scrap_steel: 500, copper: 100, carbon_slag: 200 },
+    groundItems: {},
+    revivalMetrics: { soilHealth: 0.25, biomass: 0.0, airPurity: 0.62 },
+    tailingsLoad: 0,
+    busBufferKwh: 0,
+    occupiedByUnitId: null,
+    isGreenHex: false,
+    discoveredBy: "unit-01",
+    discoveredAtEpochMin: 0,
+    ...overrides,
+  };
+}
+
+export function buildStandardFixtureCells(): HexCell[] {
+  const land: HexCell[] = [
+    makeCell(H3_WEST, { lat: 37.8, lon: -122.42, elevationM: 60, neighbors: [H3_CENTER] }),
+    makeCell(H3_CENTER, {
+      lat: 37.8,
+      lon: -122.4,
+      elevationM: 30,
+      neighbors: [H3_WEST, H3_EAST, H3_SOUTH_WATER, H3_SOUTH_FORD, H3_NORTH],
+    }),
+    makeCell(H3_EAST, { lat: 37.8, lon: -122.38, elevationM: 10, neighbors: [H3_CENTER] }),
+    makeCell(H3_NORTH, {
+      lat: 37.81,
+      lon: -122.4,
+      elevationM: 45,
+      geothermalIndex: 0.9,
+      neighbors: [H3_CENTER],
+    }),
+  ];
+  const water: HexCell[] = [
+    makeCell(H3_SOUTH_WATER, {
+      lat: 37.79,
+      lon: -122.4,
+      elevationM: 0,
+      isWater: true,
+      neighbors: [H3_CENTER],
+    }),
+    makeCell(H3_SOUTH_FORD, {
+      lat: 37.79,
+      lon: -122.39,
+      elevationM: 2,
+      isWater: true,
+      fordableRuin: true,
+      neighbors: [H3_CENTER],
+    }),
+  ];
+  return [...land, ...water];
+}
+
+export function makeUnit(
+  agentId: string,
+  callsign: string,
+  h3Index = H3_CENTER,
+  loadout: "EXTRACTOR" | "HAULER" | "BUILDER" | "SURVEYOR" = "BUILDER",
+): AgentUnit {
+  return createAgentUnit({
+    agentId,
+    serialNumber: `OF-${agentId.toUpperCase()}`,
+    callsign,
+    sponsorOperatorTag: "Volunteer Operator #482 // Ceres Relay",
+    controlMode: "house",
+    modelId: "house:test",
+    loadout,
+    h3Index,
+    catalogue: DEFAULT_CATALOGUE,
+    orders: {
+      hardConstraints: ["Preserve chassis above 15% battery."],
+      priorities: ["Establish green biosphere corridor."],
+    },
+  });
+}
+
+export function createFixtureWorld(
+  agents: readonly AgentUnit[],
+  activeEvents: readonly ActiveWorldEvent[] = [],
+  seed = 42,
+): WorldState {
+  return createInitialWorld({
+    sectorId: "s01-test",
+    seed,
+    startEpochMin: 360,
+    startRealTimeMs: 1_000_000,
+    windDirectionDeg: 90,
+    windSpeedMs: 8,
+    cells: buildStandardFixtureCells(),
+    landingCorridorH3: H3_CENTER,
+    agents,
+    activeEvents,
+  });
+}
+
+export function runBatch(
+  state: WorldState,
+  agentId: string,
+  nowMs: number,
+  toolCalls: readonly ToolCallInput[],
+) {
+  return stepKernel(
+    state,
+    { type: "COMMAND_BATCH", agentId, nowMs, toolCalls },
+    DEFAULT_CATALOGUE,
+  );
+}
+
+export function advanceSubticks(
+  initial: WorldState,
+  count: number,
+  startNowMs = 1_000_000,
+): { state: WorldState; nowMs: number } {
+  let state = initial;
+  let nowMs = startNowMs;
+  for (let i = 0; i < count; i += 1) {
+    nowMs += 15_000;
+    state = stepKernel(state, { type: "SUBTICK", nowMs }, DEFAULT_CATALOGUE).state;
+  }
+  return { state, nowMs };
+}

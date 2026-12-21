@@ -1,0 +1,192 @@
+import type { EmissionRecord } from "../channels/index";
+import {
+  computeWindAlignmentMultiplier,
+  findContiguousGreenClusters,
+  findDownhillNeighbors,
+} from "../helpers/hex-math";
+import {
+  clamp,
+  emitEvent,
+  hasActiveWeather,
+  markDirtyCell,
+} from "../helpers/state-utils";
+import type { CatalogueData, DomainEvent, WorldState } from "../types/index";
+
+export function runSpilloverAndBiosphereSystem(
+  state: WorldState,
+  dtHours: number,
+  emissions: readonly EmissionRecord[],
+  catalogue: CatalogueData,
+  events: DomainEvent[],
+): void {
+  propagateEmissionPlumes(state, emissions, events);
+  propagateMonsoonRunoff(state, dtHours, events);
+  passiveAirRecovery(state, dtHours);
+  updateGreenHexStates(state, catalogue, events);
+  propagateClusterPollination(state, dtHours, catalogue, events);
+}
+
+function propagateEmissionPlumes(
+  state: WorldState,
+  emissions: readonly EmissionRecord[],
+  events: DomainEvent[],
+): void {
+  const windToDeg = state.clock.windDirectionDeg;
+  const inversion = hasActiveWeather(state, "thermal_inversion");
+  for (const em of emissions) {
+    const origin = state.cells[em.originH3];
+    if (!origin) {
+      continue;
+    }
+    for (const nbH3 of origin.neighbors) {
+      const nb = state.cells[nbH3];
+      if (!nb) {
+        continue;
+      }
+      const mult = inversion
+        ? 0.5
+        : computeWindAlignmentMultiplier(origin, nb, windToDeg, em.downwindMultiplier);
+      const airDrop = em.pollutantDelta * 0.4 * mult;
+      const bioDrop = em.biomassDecayDelta * 0.4 * mult;
+      nb.revivalMetrics.airPurity = clamp(nb.revivalMetrics.airPurity - airDrop, 0, 1);
+      nb.revivalMetrics.biomass = clamp(nb.revivalMetrics.biomass - bioDrop, 0, 1);
+      markDirtyCell(state, nb.h3Index);
+      if (mult >= em.downwindMultiplier && airDrop >= 0.002) {
+        emitEvent(state, events, {
+          type: "PLUME_DRIFTED",
+          agentId: em.ownerAgentId,
+          structureId: em.sourceStructureId,
+          h3Index: nb.h3Index,
+          summary: `Acidic exhaust plume from ${em.sourceStructureId} drifted downwind into h3:${nb.h3Index}`,
+          data: { airDelta: Number(airDrop.toFixed(4)), bioDelta: Number(bioDrop.toFixed(4)) },
+        });
+      }
+    }
+  }
+}
+
+function propagateMonsoonRunoff(
+  state: WorldState,
+  dtHours: number,
+  events: DomainEvent[],
+): void {
+  if (!hasActiveWeather(state, "acid_monsoon")) {
+    return;
+  }
+  for (const cell of Object.values(state.cells)) {
+    if (cell.tailingsLoad <= 0.02) {
+      continue;
+    }
+    const downhill = findDownhillNeighbors(state, cell);
+    if (downhill.length === 0) {
+      continue;
+    }
+    const wash = Math.min(cell.tailingsLoad, 0.2 * dtHours);
+    cell.tailingsLoad = clamp(cell.tailingsLoad - wash, 0, 1);
+    markDirtyCell(state, cell.h3Index);
+    const share = wash / downhill.length;
+    for (const target of downhill) {
+      target.tailingsLoad = clamp(target.tailingsLoad + share, 0, 1);
+      target.revivalMetrics.soilHealth = clamp(
+        target.revivalMetrics.soilHealth - share * 0.55,
+        0,
+        1,
+      );
+      markDirtyCell(state, target.h3Index);
+      emitEvent(state, events, {
+        type: "TOXIC_RUNOFF",
+        h3Index: target.h3Index,
+        summary: `Monsoon washed strip-mine tailings downhill from h3:${cell.h3Index} into h3:${target.h3Index}`,
+      });
+    }
+  }
+}
+
+function passiveAirRecovery(state: WorldState, dtHours: number): void {
+  const rate = hasActiveWeather(state, "acid_monsoon") ? 0.015 : 0.003;
+  for (const cell of Object.values(state.cells)) {
+    if (cell.revivalMetrics.airPurity < 0.65) {
+      cell.revivalMetrics.airPurity = clamp(
+        cell.revivalMetrics.airPurity + rate * dtHours,
+        0,
+        0.65,
+      );
+    }
+  }
+}
+
+function updateGreenHexStates(
+  state: WorldState,
+  catalogue: CatalogueData,
+  events: DomainEvent[],
+): void {
+  const th = catalogue.greenHexThresholds;
+  for (const cell of Object.values(state.cells)) {
+    const meets =
+      cell.revivalMetrics.soilHealth >= th.soilHealth &&
+      cell.revivalMetrics.biomass >= th.biomass &&
+      cell.revivalMetrics.airPurity >= th.airPurity;
+    if (meets && !cell.isGreenHex) {
+      cell.isGreenHex = true;
+      markDirtyCell(state, cell.h3Index);
+      emitEvent(state, events, {
+        type: "HEX_REVIVED",
+        h3Index: cell.h3Index,
+        summary: `Biosphere threshold reached at h3:${cell.h3Index} — living canopy established`,
+      });
+    } else if (!meets && cell.isGreenHex) {
+      cell.isGreenHex = false;
+      markDirtyCell(state, cell.h3Index);
+      emitEvent(state, events, {
+        type: "HEX_REGRESSED",
+        h3Index: cell.h3Index,
+        summary: `Biosphere regressed at h3:${cell.h3Index} under environmental degradation`,
+      });
+    }
+  }
+}
+
+function propagateClusterPollination(
+  state: WorldState,
+  dtHours: number,
+  catalogue: CatalogueData,
+  events: DomainEvent[],
+): void {
+  const th = catalogue.greenHexThresholds;
+  const clusters = findContiguousGreenClusters(state, th.clusterMinBiomass);
+  for (const cluster of clusters) {
+    if (cluster.length < th.clusterMinSize) {
+      continue;
+    }
+    if (seedAdjacentNeutralizedHexes(state, cluster, dtHours)) {
+      emitEvent(state, events, {
+        type: "CLUSTER_POLLINATION",
+        h3Index: cluster[0],
+        summary: `Contiguous biosphere cluster (${cluster.length} cells) passively seeded adjacent neutralized soil`,
+      });
+    }
+  }
+}
+
+function seedAdjacentNeutralizedHexes(
+  state: WorldState,
+  cluster: readonly string[],
+  dtHours: number,
+): boolean {
+  let seededAny = false;
+  for (const memberH3 of cluster) {
+    const cell = state.cells[memberH3];
+    if (!cell) {
+      continue;
+    }
+    for (const nbH3 of cell.neighbors) {
+      const nb = state.cells[nbH3];
+      if (nb && !nb.isWater && nb.revivalMetrics.soilHealth >= 0.5 && nb.revivalMetrics.biomass < 0.8) {
+        nb.revivalMetrics.biomass = clamp(nb.revivalMetrics.biomass + 0.02 * dtHours, 0, 1);
+        markDirtyCell(state, nb.h3Index);
+        seededAny = true;
+      }
+    }
+  }
+  return seededAny;
+}

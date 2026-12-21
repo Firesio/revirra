@@ -1,0 +1,99 @@
+import { expect, test } from "vitest";
+import { DEFAULT_CATALOGUE, stepKernel, type KernelEnvelope } from "../src/index";
+import {
+  H3_CENTER,
+  H3_EAST,
+  H3_SOUTH_FORD,
+  H3_SOUTH_WATER,
+  advanceSubticks,
+  createFixtureWorld,
+  makeUnit,
+  runBatch,
+} from "./fixtures";
+
+function runDeterministicTrace(seed: number) {
+  const envelopes: KernelEnvelope[] = [
+    {
+      type: "COMMAND_BATCH",
+      agentId: "u1",
+      nowMs: 1_005_000,
+      toolCalls: [
+        { tool: "survey", radius: 1 },
+        { tool: "extract", material: "copper", targetKg: 12, mode: "selective" },
+      ],
+    },
+    { type: "SUBTICK", nowMs: 1_015_000 },
+    { type: "SUBTICK", nowMs: 1_030_000 },
+    { type: "SUBTICK", nowMs: 1_045_000 },
+  ];
+  let s = createFixtureWorld([makeUnit("u1", "AURELIA-01", H3_CENTER, "EXTRACTOR")], [], seed);
+  for (const env of envelopes) {
+    s = stepKernel(s, env, DEFAULT_CATALOGUE).state;
+  }
+  return s;
+}
+
+test("determinism: bit-identical states for identical seeds and envelopes", () => {
+  expect(runDeterministicTrace(1337)).toEqual(runDeterministicTrace(1337));
+});
+
+test("conservation: extracted copper and peer transfers conserve exact mass", () => {
+  const u1 = makeUnit("u1", "AURELIA-01", H3_CENTER, "EXTRACTOR");
+  const u2 = makeUnit("u2", "BOREAL-02", H3_CENTER, "HAULER");
+  let state = createFixtureWorld([u1, u2]);
+  const initialCu = state.cells[H3_CENTER]?.resources.copper ?? 0;
+
+  state = runBatch(state, "u1", 1_001_000, [
+    { tool: "extract", material: "copper", targetKg: 15, mode: "selective" },
+  ]).state;
+  const afterExtract = advanceSubticks(state, 10);
+  state = afterExtract.state;
+
+  expect(state.agents.u1?.inventory.copper ?? 0).toBe(15);
+  expect((state.agents.u1?.inventory.copper ?? 0) + (state.cells[H3_CENTER]?.resources.copper ?? 0)).toBe(initialCu);
+
+  state = runBatch(state, "u1", afterExtract.nowMs + 1000, [
+    { tool: "give", targetAgentId: "u2", item: "copper", qty: 7 },
+  ]).state;
+  state = advanceSubticks(state, 4, afterExtract.nowMs + 1000).state;
+  expect(state.agents.u1?.inventory.copper ?? 0).toBe(8);
+  expect(state.agents.u2?.inventory.copper ?? 0).toBe(7);
+});
+
+test("guards: enforces precision_parts BOM shortfall and water/ford terrain constraints", () => {
+  const u1 = makeUnit("u1", "AURELIA-01", H3_CENTER, "BUILDER");
+  u1.inventory = { scrap_steel: 200, copper: 50, aggregate: 150 };
+  const state = createFixtureWorld([u1]);
+
+  const res = runBatch(state, "u1", 1_001_000, [
+    { tool: "build", template: "wind_turbine" },
+    { tool: "navigate", targetH3: H3_SOUTH_WATER },
+    { tool: "navigate", targetH3: H3_SOUTH_FORD },
+  ]);
+
+  expect(res.commandResults[0]?.fault?.code).toBe("BOM_SHORTFALL");
+  expect(res.commandResults[0]?.fault?.message).toContain("precision_parts");
+  expect(res.commandResults[1]?.fault?.code).toBe("WATER_IMPENETRABLE");
+  expect(res.commandResults[2]?.ok).toBe(true);
+});
+
+test("guards: rejects non-colocated give and drive/manipulator subsystem interlock", () => {
+  const u1 = makeUnit("u1", "AURELIA-01", H3_CENTER, "HAULER");
+  const u2 = makeUnit("u2", "BOREAL-02", H3_EAST, "HAULER");
+  u1.inventory = { copper: 10 };
+  const initial = createFixtureWorld([u1, u2]);
+
+  const farGive = runBatch(initial, "u1", 1_001_000, [
+    { tool: "give", targetAgentId: "u2", item: "copper", qty: 5 },
+    { tool: "navigate", targetH3: H3_EAST },
+  ]);
+  expect(farGive.commandResults[0]?.fault?.code).toBe("COLOCATION_REQUIRED");
+  expect(farGive.commandResults[1]?.ok).toBe(true);
+
+  const moving = stepKernel(farGive.state, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE).state;
+  const conflict = runBatch(moving, "u1", 1_016_000, [
+    { tool: "extract", material: "copper", targetKg: 5 },
+  ]);
+  expect(conflict.commandResults[0]?.ok).toBe(false);
+  expect(conflict.commandResults[0]?.fault?.code).toBe("SUBSYSTEM_BUSY");
+});

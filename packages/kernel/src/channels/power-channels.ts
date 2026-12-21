@@ -1,0 +1,177 @@
+import {
+  addMaterial,
+  getMaterialQty,
+  hasActiveWeather,
+  markDirtyCell,
+  markDirtyStructure,
+  removeMaterial,
+} from "../helpers/state-utils";
+import type {
+  MaterialId,
+  PowerProducerChannelSpec,
+  PowerStorageChannelSpec,
+  WaterCondenserChannelSpec,
+} from "../types/index";
+import type { ChannelContext } from "./registry";
+
+export function handlePowerProducer(
+  spec: PowerProducerChannelSpec,
+  ctx: ChannelContext,
+): void {
+  const integrityFactor = Math.max(0, ctx.structure.integrityPct / 100);
+  if (integrityFactor <= 0.05) {
+    ctx.structure.activeBurnFuel = null;
+    return;
+  }
+  const kw = computeProducerKw(spec, ctx) * integrityFactor;
+  ctx.hexPool.generatedKw += kw;
+}
+
+function computeProducerKw(
+  spec: PowerProducerChannelSpec,
+  ctx: ChannelContext,
+): number {
+  switch (spec.kind) {
+    case "solar":
+      return computeSolarKw(spec.baseKw, ctx);
+    case "wind":
+      return computeWindKw(spec.baseKw, ctx);
+    case "geothermal":
+      return spec.baseKw * Math.max(0.25, ctx.cell.geothermalIndex);
+    case "fuel_burn":
+      return computeFuelBurnKw(spec, ctx);
+  }
+}
+
+function computeSolarKw(baseKw: number, ctx: ChannelContext): number {
+  const sunRad = (ctx.state.clock.solarAngleDeg * Math.PI) / 180;
+  const daylight = Math.max(0, Math.sin(sunRad));
+  let weatherFactor = 1.0;
+  if (hasActiveWeather(ctx.state, "acid_dust_front")) {
+    weatherFactor = 0.1;
+  } else if (hasActiveWeather(ctx.state, "thermal_inversion")) {
+    weatherFactor = 1.3;
+  }
+  const sootPenalty = 0.5 + 0.5 * ctx.cell.revivalMetrics.airPurity;
+  return baseKw * ctx.cell.sunlightIndex * daylight * weatherFactor * sootPenalty;
+}
+
+function computeWindKw(baseKw: number, ctx: ChannelContext): number {
+  if (hasActiveWeather(ctx.state, "thermal_inversion")) {
+    return 0;
+  }
+  const stormBoost = hasActiveWeather(ctx.state, "acid_dust_front") ? 1.25 : 1.0;
+  return baseKw * ctx.cell.windIndex * stormBoost;
+}
+
+function computeFuelBurnKw(
+  spec: PowerProducerChannelSpec,
+  ctx: ChannelContext,
+): number {
+  const rawThrottle = ctx.structure.settings.throttle;
+  const throttle = typeof rawThrottle === "number" ? Math.max(0, Math.min(1, rawThrottle)) : 1.0;
+  if (throttle <= 0) {
+    ctx.structure.activeBurnFuel = null;
+    return 0;
+  }
+  const fuelNeeded = (spec.fuelKgPerHour ?? 10) * ctx.dtHours * throttle;
+  const primary = spec.fuelMaterial ?? "carbon_slag";
+  const drawn = drawHexMaterial(ctx, primary, fuelNeeded);
+  if (drawn >= fuelNeeded * 0.5) {
+    ctx.structure.activeBurnFuel = primary;
+    markDirtyStructure(ctx.state, ctx.structure.structureId);
+    return spec.baseKw * throttle * (drawn / fuelNeeded);
+  }
+  if (spec.fallbackFuelMaterial && ctx.cell.revivalMetrics.biomass > 0.05) {
+    ctx.cell.revivalMetrics.biomass = Math.max(
+      0,
+      ctx.cell.revivalMetrics.biomass - 0.015 * throttle,
+    );
+    ctx.structure.activeBurnFuel = "biomass";
+    markDirtyCell(ctx.state, ctx.cell.h3Index);
+    markDirtyStructure(ctx.state, ctx.structure.structureId);
+    return spec.baseKw * throttle * 0.75;
+  }
+  ctx.structure.activeBurnFuel = null;
+  return 0;
+}
+
+export function drawHexMaterial(
+  ctx: ChannelContext,
+  material: MaterialId,
+  amount: number,
+): number {
+  let remaining = amount;
+  let pulled = removeMaterial(ctx.structure.storageInventory, material, remaining);
+  remaining -= pulled;
+  if (remaining > 0) {
+    const fromGround = removeMaterial(ctx.cell.groundItems, material, remaining);
+    pulled += fromGround;
+    remaining -= fromGround;
+  }
+  if (remaining > 0) {
+    pulled += pullFromUnlockedDepots(ctx, material, remaining);
+  }
+  return pulled;
+}
+
+function pullFromUnlockedDepots(
+  ctx: ChannelContext,
+  material: MaterialId,
+  amount: number,
+): number {
+  let remaining = amount;
+  let pulled = 0;
+  for (const s of Object.values(ctx.state.structures)) {
+    if (remaining <= 0) {
+      break;
+    }
+    if (
+      s.h3Index !== ctx.cell.h3Index ||
+      s.status !== "OPERATIONAL" ||
+      (s.locked && s.ownerAgentId !== ctx.structure.ownerAgentId)
+    ) {
+      continue;
+    }
+    if (getMaterialQty(s.storageInventory, material) > 0) {
+      const taken = removeMaterial(s.storageInventory, material, remaining);
+      pulled += taken;
+      remaining -= taken;
+      markDirtyStructure(ctx.state, s.structureId);
+    }
+  }
+  return pulled;
+}
+
+export function handlePowerStorage(
+  spec: PowerStorageChannelSpec,
+  ctx: ChannelContext,
+): void {
+  const usable = Math.min(ctx.structure.storedKwh, spec.dischargeKw * ctx.dtHours);
+  ctx.hexPool.storageAvailableKwh += usable;
+  ctx.hexPool.storageStructures.push({ structure: ctx.structure, spec });
+}
+
+export function handleWaterCondenser(
+  spec: WaterCondenserChannelSpec,
+  ctx: ChannelContext,
+): void {
+  const availKw =
+    ctx.hexPool.generatedKw +
+    ctx.hexPool.storageAvailableKwh / Math.max(ctx.dtHours, 0.001) -
+    ctx.hexPool.demandKw;
+  if (availKw < spec.powerKw) {
+    return;
+  }
+  ctx.hexPool.demandKw += spec.powerKw;
+  const monsoonBoost = hasActiveWeather(ctx.state, "acid_monsoon")
+    ? spec.monsoonMultiplier
+    : 1.0;
+  const yieldKg =
+    spec.waterKgPerHour *
+    ctx.dtHours *
+    Math.max(0.25, ctx.cell.waterAvailability) *
+    monsoonBoost;
+  addMaterial(ctx.structure.storageInventory, "fresh_water", yieldKg);
+  markDirtyStructure(ctx.state, ctx.structure.structureId);
+}
