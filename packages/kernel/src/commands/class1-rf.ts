@@ -182,7 +182,8 @@ function deliverRfToPeers(
       continue;
     }
     const dist = haversineKm(origin.lat, origin.lon, peerCell.lat, peerCell.lon);
-    if (dist > bc.rangeKm) {
+    const inLocalRing = bc.scope === "local" && (peer.h3Index === sender.h3Index || origin.neighbors.includes(peer.h3Index));
+    if (!inLocalRing && dist > bc.rangeKm) {
       continue;
     }
     const packet = buildPacket(state, sender, peer, bc, dist);

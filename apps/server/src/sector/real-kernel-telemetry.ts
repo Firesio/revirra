@@ -88,16 +88,18 @@ function formatKnownCellsBlock(state: WorldState, unit: AgentUnit, known: Readon
   if (candidates.length === 0) {
     return "";
   }
-  const lines = ["KNOWN_SURVEYED_CELLS (navigate targets):"];
+  const adj = new Set(state.cells[unit.h3Index]?.neighbors ?? []);
+  const lines = ["KNOWN_SURVEYED_CELLS (navigate requires 1-hop adjacent cell):"];
   for (const c of candidates) {
     const res = Object.entries(c.resources)
       .filter(([, q]) => typeof q === "number" && q > 0)
       .slice(0, 3)
       .map(([m, q]) => `${m}:${String(Math.round(q ?? 0))}`)
       .join(",");
+    const hopTag = adj.has(c.h3Index) ? " [1-hop]" : " [>1-hop]";
     const poiTag = c.poi ? ` POI:${c.poi.type}${c.poi.type === "bio_vault" ? (c.poi.intactCryoCore ? "(CRYO_INTACT)" : "(STRIPPED)") : ""}` : "";
     const fordTag = c.fordableRuin ? " FORD" : c.isWater ? " [DEEP_WATER]" : "";
-    lines.push(`- h3:${c.h3Index} ${c.biome} elev:${String(c.elevationM)}m${fordTag}${poiTag}${res ? ` [${res}]` : ""}`);
+    lines.push(`- h3:${c.h3Index} ${c.biome} elev:${String(c.elevationM)}m${hopTag}${fordTag}${poiTag}${res ? ` [${res}]` : ""}`);
   }
   return lines.join("\n");
 }

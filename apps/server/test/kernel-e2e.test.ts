@@ -152,6 +152,38 @@ async function verifyNavStripsH3Prefix(sector: SectorDO, targetH3: string): Prom
   expect(isRecord(navBody) ? readString(navBody, "result") ?? "" : "").toContain("CMD_ACCEPTED");
 }
 
+async function verifyNonAdjacentAndHopTags(sector: SectorDO, adapter: RealSectorKernelAdapter): Promise<void> {
+  const unit = adapter.state.agents["unit-a"];
+  const origin = unit ? adapter.state.cells[unit.h3Index] : undefined;
+  const adj = origin?.neighbors.find((n) => adapter.state.cells[n] && !adapter.state.cells[n].isWater);
+  const nonAdj = Object.keys(adapter.state.cells).find(
+    (h3) => h3 !== origin?.h3Index && !origin?.neighbors.includes(h3) && !adapter.state.cells[h3]?.isWater,
+  );
+  if (!unit || !adj || !nonAdj) throw new Error("missing adj/non-adj land cells");
+  await sector.fetch(
+    new Request("https://sector.internal/rpc/mcp-call", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ unit_id: "unit-a", tool_name: "survey", args: { radius: 2 } }),
+    }),
+  );
+  const boot = adapter.getColdBootContext("unit-a");
+  expect(boot?.telemetry).toContain("navigate requires 1-hop adjacent cell");
+  expect(boot?.telemetry).toContain(`h3:${adj}`);
+  expect(boot?.telemetry).toContain("[1-hop]");
+  const rejRes = await sector.fetch(
+    new Request("https://sector.internal/rpc/mcp-call", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ unit_id: "unit-a", tool_name: "navigate", args: { target_h3: nonAdj } }),
+    }),
+  );
+  const rejBody: unknown = await rejRes.json();
+  const rejText = isRecord(rejBody) ? (readString(rejBody, "result") ?? "") : "";
+  expect(rejText).toContain("[CMD_REJECTED] target cell not adjacent");
+  expect(rejText).not.toContain("[CMD_REJECTED] [CMD_REJECTED]");
+}
+
 test("MCP RPC bridge captures diag_note, delivers RF once without double-wrapping, and guards dev routes", async () => {
   const clock = 1_700_000_000_000;
   const { doState, env, r2, cells } = await createE2eSector(clock);
@@ -180,6 +212,7 @@ test("MCP RPC bridge captures diag_note, delivers RF once without double-wrappin
   );
   expect(txRes.status).toBe(200);
   await verifyNavStripsH3Prefix(sector, second.h3Index);
+  await verifyNonAdjacentAndHopTags(sector, adapter);
   expect((await awaitRfMessages(sector, "unit-b")).length).toBe(1);
   expect((await awaitRfMessages(sector, "unit-b")).length).toBe(0);
 

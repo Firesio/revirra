@@ -217,9 +217,10 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     const step = this.syncAndProject(world, res);
     this.recordCommandSideEffects(unitId, res);
     const outcome = res.commandResults[0];
+    const faultMsg = outcome?.fault?.message ?? "rejected";
     const resultText = outcome?.ok
-      ? outcome.summary ?? `[CMD_ACCEPTED] ${toolName}`
-      : `[${outcome?.fault?.code ?? "CMD_REJECTED"}] ${outcome?.fault?.message ?? "rejected"}`;
+      ? (outcome.summary ?? `[CMD_ACCEPTED] ${toolName}`)
+      : faultMsg.startsWith("[") ? faultMsg : `[${outcome?.fault?.code ?? "CMD_REJECTED"}] ${faultMsg}`;
     const delta = this.readMcpTelemetry(unitId, true);
     return { result: resultText, delta, step };
   }

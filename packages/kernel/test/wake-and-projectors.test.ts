@@ -5,7 +5,7 @@ import {
   projectSpectatorDiff,
   stepKernel,
 } from "../src/index";
-import { H3_CENTER, H3_EAST, createFixtureWorld, makeUnit, runBatch } from "./fixtures";
+import { H3_CENTER, H3_EAST, H3_WEST, createFixtureWorld, makeUnit, runBatch } from "./fixtures";
 
 test("standing orders pre-empt LLM wake at 0 cost when low battery rule triggers", () => {
   const u1 = makeUnit("u1", "AUTO-01", H3_CENTER, "HAULER");
@@ -194,4 +194,16 @@ test("regression: idle pull-based MCP unit never forfeits quota or enters BLACKO
   expect(after?.lifecycleState).toBe("ACTIVE");
   expect(after?.uplinkQuota.tokensUsedToday).toBe(0);
   expect(after?.rfInboxBuffer.length).toBeGreaterThan(0);
+});
+
+test("regression: local RF delivers to 1-ring neighbors even when center distance exceeds 1.6 km", () => {
+  const sender = makeUnit("tx", "TX-01", H3_WEST, "SURVEYOR");
+  const neighbor = makeUnit("n1", "PEER-01", H3_CENTER, "HAULER");
+  const far = makeUnit("f1", "FAR-01", H3_EAST, "BUILDER");
+  const res = runBatch(createFixtureWorld([sender, neighbor, far]), "tx", 50_000, [
+    { tool: "transmit", scope: "local", message: "1-ring local check" },
+  ]);
+  expect(res.commandResults[0]?.ok).toBe(true);
+  expect(res.state.agents.n1?.rfInboxBuffer.some((p) => p.message === "1-ring local check")).toBe(true);
+  expect(res.state.agents.f1?.rfInboxBuffer.length).toBe(0);
 });
