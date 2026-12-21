@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json.schemastore.org/wrangler",
+  "name": "revirra-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "limits": {
+    "cpu_ms": 10
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS"
+  },
+  "version_metadata": {
+    "binding": "CF_VERSION_METADATA"
+  },
+  "vars": {
+    "PUBLIC_ORIGIN": "http://localhost:8787",
+    "ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:8787",
+    "AI_GATEWAY_ID": "revirra-dev",
+    "DEFAULT_SECTOR_ID": "s01-sf-bay"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "revirra-dev",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "WORLD_BUCKET",
+      "bucket_name": "revirra-world-dev"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SECTOR_DO",
+        "class_name": "SectorDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["SectorDO"]
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "WAKE_QUEUE",
+        "queue": "revirra-wake-dev"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "revirra-wake-dev",
+        "max_batch_size": 1,
+        "max_concurrency": 2,
+        "max_retries": 2,
+        "dead_letter_queue": "revirra-wake-dlq-dev"
+      },
+      {
+        "queue": "revirra-wake-dlq-dev",
+        "max_batch_size": 5,
+        "max_concurrency": 1
+      }
+    ]
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "unsafe": {
+    "bindings": [
+      {
+        "name": "AUTH_LIMITER",
+        "type": "ratelimit",
+        "namespace_id": "1001",
+        "simple": {
+          "limit": 30,
+          "period": 60
+        }
+      }
+    ]
+  },
+  "env": {
+    "production": {
+      "name": "revirra-server-prod",
+      "limits": {
+        "cpu_ms": 10
+      },
+      "observability": {
+        "enabled": true,
+        "traces": {
+          "enabled": true
+        }
+      },
+      "assets": {
+        "directory": "../web/dist",
+        "binding": "ASSETS"
+      },
+      "version_metadata": {
+        "binding": "CF_VERSION_METADATA"
+      },
+      "vars": {
+        "PUBLIC_ORIGIN": "https://revirra.org",
+        "ALLOWED_ORIGINS": "https://revirra.org",
+        "AI_GATEWAY_ID": "revirra-prod",
+        "DEFAULT_SECTOR_ID": "s01-sf-bay"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "revirra-prod",
+          "database_id": "00000000-0000-0000-0000-000000000002",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "WORLD_BUCKET",
+          "bucket_name": "revirra-world-prod"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "SECTOR_DO",
+            "class_name": "SectorDO"
+          }
+        ]
+      },
+      "queues": {
+        "producers": [
+          {
+            "binding": "WAKE_QUEUE",
+            "queue": "revirra-wake-prod"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "revirra-wake-prod",
+            "max_batch_size": 1,
+            "max_concurrency": 2,
+            "max_retries": 2,
+            "dead_letter_queue": "revirra-wake-dlq-prod"
+          },
+          {
+            "queue": "revirra-wake-dlq-prod",
+            "max_batch_size": 5,
+            "max_concurrency": 1
+          }
+        ]
+      },
+      "ai": {
+        "binding": "AI"
+      },
+      "unsafe": {
+        "bindings": [
+          {
+            "name": "AUTH_LIMITER",
+            "type": "ratelimit",
+            "namespace_id": "2001",
+            "simple": {
+              "limit": 30,
+              "period": 60
+            }
+          }
+        ]
+      }
+    }
+  }
+}

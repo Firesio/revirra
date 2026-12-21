@@ -1,0 +1,196 @@
+/**
+ * Stateless Worker Gateway router:
+ * - `/healthz`
+ * - `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`
+ * - `/oauth/register`, `/oauth/authorize`, `/oauth/token`
+ * - `/cdn/<sector>/(bootstrap|highlights|chronicle).json` (R2 + CDN Cache-Control, 0 DO hits)
+ * - `/mcp` (Streamable HTTP MCP authenticated via OAuth 2.1 or `rvr_live_` PAT)
+ * - `/api/sponsor/(deploy|directive|ping)` (GitHub OAuth + Turnstile check hook -> DO RPC)
+ * - `/ws/spectator` (Origin-checked) and `/ws/agent` (Bearer-checked)
+ */
+
+import type { Env, JsonRecord } from "./cf-types.ts";
+import { OAuthServer } from "./auth/oauth.ts";
+import { handleMcpRequest, type McpSectorBridge } from "./mcp/handler.ts";
+import { SNAPSHOT_CACHE_CONTROL, snapshotKey } from "./sector/snapshots.ts";
+import { formatStructuredLog, isRecord, jsonResponse, parseJson, readString } from "./util.ts";
+
+export interface GatewayDeps {
+  verifyTurnstile?: (token: string, env: Env) => Promise<boolean>;
+  verifySponsorSession?: (request: Request) => Promise<{ sponsor_id: string } | null>;
+  mcpBridge?: (env: Env, sectorId: string) => McpSectorBridge;
+  log?: (line: string) => void;
+  now?: () => number;
+}
+
+const VALID_SNAPSHOT_FILES = new Set(["bootstrap.json", "highlights.json", "chronicle.json"]);
+
+export function isOriginAllowed(origin: string | null, allowedCsv: string): boolean {
+  if (!origin) {
+    return false;
+  }
+  const allowed = allowedCsv
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return allowed.includes(origin);
+}
+
+function defaultMcpBridge(env: Env, sectorId: string): McpSectorBridge {
+  return {
+    async executeTool(unitId, toolName, args) {
+      const stub = env.SECTOR_DO.getByName(sectorId);
+      const res = await stub.fetch(
+        new Request("https://sector.internal/rpc/submit-turn", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            unit_id: unitId,
+            wake_nonce: `mcp:${unitId}`,
+            thought: "",
+            tool_calls: [{ id: "mcp_1", name: toolName, arguments: args }],
+            actual_tokens: 0,
+          }),
+        }),
+      );
+      return {
+        result: res.ok ? `[CMD_ACCEPTED] ${toolName}` : `[CMD_REJECTED] status=${res.status}`,
+        delta: { telemetry: "", rf_messages: [], pending_count: 0 },
+      };
+    },
+    async awaitTelemetry() {
+      return { telemetry: "[CARRIER: NOMINAL]", rf_messages: [], pending_count: 0 };
+    },
+  };
+}
+
+async function handleCdnRoute(url: URL, env: Env): Promise<Response> {
+  const parts = url.pathname.split("/").filter(Boolean);
+  const sectorId = parts[1] ?? "";
+  const file = parts[2] ?? "";
+  if (parts.length !== 3 || !sectorId || !VALID_SNAPSHOT_FILES.has(file)) {
+    return jsonResponse({ error: "not_found" }, 404);
+  }
+  const key = snapshotKey(sectorId, file === "highlights.json" ? "highlights.json" : file === "chronicle.json" ? "chronicle.json" : "bootstrap.json");
+  const obj = await env.WORLD_BUCKET.get(key);
+  if (!obj) {
+    return jsonResponse({ error: "snapshot_not_found" }, 404);
+  }
+  const body = await obj.text();
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "content-type": obj.httpMetadata?.contentType ?? "application/json; charset=utf-8",
+      "cache-control": obj.httpMetadata?.cacheControl ?? SNAPSHOT_CACHE_CONTROL,
+    },
+  });
+}
+
+async function handleSponsorRoute(request: Request, url: URL, env: Env, deps: GatewayDeps): Promise<Response> {
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405);
+  }
+  const action = url.pathname.slice("/api/sponsor/".length);
+  if (action !== "deploy" && action !== "directive" && action !== "ping") {
+    return jsonResponse({ error: "not_found" }, 404);
+  }
+  const sponsor = deps.verifySponsorSession ? await deps.verifySponsorSession(request) : null;
+  if (!sponsor) {
+    return jsonResponse({ error: "unauthorized" }, 401);
+  }
+  const parsed = parseJson(await request.text());
+  if (!isRecord(parsed)) {
+    return jsonResponse({ error: "invalid_json" }, 400);
+  }
+  if (action === "deploy" && deps.verifyTurnstile) {
+    const turnstileToken = readString(parsed, "turnstile_token") ?? "";
+    const ok = await deps.verifyTurnstile(turnstileToken, env);
+    if (!ok) {
+      return jsonResponse({ error: "turnstile_failed" }, 403);
+    }
+  }
+  const sectorId = readString(parsed, "sector_id") ?? env.DEFAULT_SECTOR_ID;
+  const payload: JsonRecord = isRecord(parsed["payload"]) ? parsed["payload"] : parsed;
+  const stub = env.SECTOR_DO.getByName(sectorId);
+  return stub.fetch(
+    new Request("https://sector.internal/rpc/sponsor", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: action, sponsor_id: sponsor.sponsor_id, payload }),
+    }),
+  );
+}
+
+async function handleWsRoute(request: Request, url: URL, env: Env, oauth: OAuthServer): Promise<Response> {
+  const sectorId = url.searchParams.get("sector") ?? env.DEFAULT_SECTOR_ID;
+  if (url.pathname === "/ws/spectator") {
+    if (!isOriginAllowed(request.headers.get("origin"), env.ALLOWED_ORIGINS)) {
+      return jsonResponse({ error: "forbidden_origin" }, 403);
+    }
+    return env.SECTOR_DO.getByName(sectorId).fetch(request);
+  }
+  const auth = await oauth.verifyBearerToken(request.headers.get("authorization"));
+  if (!auth) {
+    return jsonResponse({ error: "unauthorized" }, 401);
+  }
+  const requestedUnit = url.searchParams.get("unit");
+  if (requestedUnit && requestedUnit !== auth.unit_id) {
+    return jsonResponse({ error: "unit_mismatch" }, 403);
+  }
+  return env.SECTOR_DO.getByName(sectorId).fetch(request);
+}
+
+async function handleMcpRoute(
+  request: Request,
+  url: URL,
+  env: Env,
+  oauth: OAuthServer,
+  deps: GatewayDeps,
+): Promise<Response> {
+  const auth = await oauth.verifyBearerToken(request.headers.get("authorization"));
+  if (!auth) {
+    return jsonResponse({ error: "unauthorized" }, 401, {
+      "www-authenticate": `Bearer resource_metadata="${env.PUBLIC_ORIGIN}/.well-known/oauth-protected-resource"`,
+    });
+  }
+  const sectorId = url.searchParams.get("sector") ?? env.DEFAULT_SECTOR_ID;
+  const bridge = deps.mcpBridge ? deps.mcpBridge(env, sectorId) : defaultMcpBridge(env, sectorId);
+  const res = await handleMcpRequest(request, auth.unit_id, bridge);
+  const log = deps.log ?? (() => undefined);
+  log(formatStructuredLog(env.CF_VERSION_METADATA, "mcp_call", { unit: auth.unit_id, status: res.status }));
+  return res;
+}
+
+export async function handleGatewayRequest(request: Request, env: Env, deps: GatewayDeps = {}): Promise<Response> {
+  const url = new URL(request.url);
+  const oauth = new OAuthServer(env.DB, env.PUBLIC_ORIGIN, deps.now);
+
+  if (url.pathname === "/healthz") {
+    return jsonResponse({ ok: true, version: env.CF_VERSION_METADATA.id });
+  }
+  if (url.pathname === "/.well-known/oauth-protected-resource") {
+    return oauth.protectedResourceMetadata();
+  }
+  if (url.pathname === "/.well-known/oauth-authorization-server") {
+    return oauth.authorizationServerMetadata();
+  }
+  if (url.pathname === "/oauth/register" && request.method === "POST") {
+    return oauth.registerClient(await request.text());
+  }
+  if (url.pathname === "/oauth/token" && request.method === "POST") {
+    return oauth.handleTokenRequest(new URLSearchParams(await request.text()));
+  }
+  if (url.pathname.startsWith("/cdn/") && request.method === "GET") {
+    return handleCdnRoute(url, env);
+  }
+  if (url.pathname === "/mcp") {
+    return handleMcpRoute(request, url, env, oauth, deps);
+  }
+  if (url.pathname.startsWith("/api/sponsor/")) {
+    return handleSponsorRoute(request, url, env, deps);
+  }
+  if (url.pathname === "/ws/spectator" || url.pathname === "/ws/agent") {
+    return handleWsRoute(request, url, env, oauth);
+  }
+  return env.ASSETS ? env.ASSETS.fetch(request) : jsonResponse({ error: "not_found" }, 404);
+}

@@ -38,6 +38,9 @@ importers:
       '@revirra/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@revirra/link':
+        specifier: workspace:*
+        version: link:../../packages/link-cli
 
   apps/web:
     dependencies:
