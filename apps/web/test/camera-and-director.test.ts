@@ -1,0 +1,81 @@
+import { expect, it } from "vitest";
+import {
+  MAX_CAMERA_ZOOM,
+  MIN_CAMERA_ZOOM,
+  clampZoom,
+  createFlyToTarget,
+  panCameraByScreenDelta,
+  pickAutoDirectorTarget,
+  stepCameraFly,
+  zoomCameraByWheel,
+} from "../src/camera.js";
+import { createDemoBootstrap, createDemoHighlights } from "../src/demo-sector.js";
+import { axialToWorld, cullVisibleHexes, pickHexAtScreen } from "../src/renderer-geometry.js";
+
+it("pans camera inversely by zoom and clamps wheel zoom within bounds", () => {
+  const start = { x: 100, y: 200, zoom: 2.0 };
+  const panned = panCameraByScreenDelta(start, 40, -20);
+  expect(panned.x).toBe(80);
+  expect(panned.y).toBe(210);
+
+  let cam = { x: 0, y: 0, zoom: 1.0 };
+  for (let i = 0; i < 40; i += 1) cam = zoomCameraByWheel(cam, -120);
+  expect(cam.zoom).toBe(MAX_CAMERA_ZOOM);
+
+  for (let i = 0; i < 60; i += 1) cam = zoomCameraByWheel(cam, 120);
+  expect(cam.zoom).toBe(MIN_CAMERA_ZOOM);
+  expect(clampZoom(Number.NaN)).toBe(1.0);
+});
+
+it("interpolates smooth flyTo easing and jumps instantly when reduced-motion is enabled", () => {
+  const sector = createDemoBootstrap();
+  const targetCell = sector.cells.find((c) => c.poi?.kind === "bio_vault");
+  expect(targetCell).toBeDefined();
+  if (targetCell === undefined) return;
+
+  const start = { x: 0, y: 0, zoom: 0.7 };
+  const smooth = createFlyToTarget(start, sector, targetCell.h3Index, 1000, false);
+  expect(smooth.fly).not.toBeNull();
+  if (smooth.fly !== null) {
+    const mid = stepCameraFly(smooth.fly, 1325);
+    expect(mid.done).toBe(false);
+    expect(mid.camera.x).toBeGreaterThan(0);
+    const end = stepCameraFly(smooth.fly, 1700);
+    expect(end.done).toBe(true);
+    const dest = axialToWorld(targetCell.q, targetCell.r);
+    expect(end.camera.x).toBeCloseTo(dest.x, 3);
+    expect(end.camera.y).toBeCloseTo(dest.y, 3);
+  }
+
+  const instant = createFlyToTarget(start, sector, targetCell.h3Index, 1000, true);
+  expect(instant.fly).toBeNull();
+  const dest = axialToWorld(targetCell.q, targetCell.r);
+  expect(instant.camera.x).toBeCloseTo(dest.x, 3);
+});
+
+it("picks highest-priority Auto-Director target with storm/vault weighting and rotates away from visited hexes", () => {
+  const sector = createDemoBootstrap();
+  const highlights = createDemoHighlights().items;
+
+  const first = pickAutoDirectorTarget(sector, highlights, []);
+  expect(first).not.toBeNull();
+  expect(first?.priority).toBeGreaterThanOrEqual(100);
+
+  const second = pickAutoDirectorTarget(sector, highlights, first ? [first.h3Index] : []);
+  expect(second).not.toBeNull();
+  expect(second?.h3Index).not.toBe(first?.h3Index);
+});
+
+it("allows Orbital Ping hex targeting even into unexplored Fog of War cells", () => {
+  const sector = createDemoBootstrap();
+  const fogCell = sector.cells.find((c) => !c.explored);
+  expect(fogCell).toBeDefined();
+  if (fogCell === undefined) return;
+
+  const world = axialToWorld(fogCell.q, fogCell.r);
+  const camera = { x: world.x, y: world.y, zoom: 1.0 };
+  const visible = cullVisibleHexes(sector.cells, camera, 800, 600, 150);
+  const picked = pickHexAtScreen(visible, camera, 400, 300);
+  expect(picked?.h3Index).toBe(fogCell.h3Index);
+  expect(picked?.explored).toBe(false);
+});

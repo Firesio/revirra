@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import type { ChronicleSnapshot, HighlightItem, HighlightsSnapshot } from "../types.js";
 
 export interface HighlightsDrawerProps {
@@ -17,6 +17,43 @@ const CATEGORY_LABEL: Readonly<Record<HighlightItem["category"], string>> = {
   rescue: "RESCUE",
   debris: "ORBITAL DEBRIS",
 };
+
+function MiniReplayScrubber(props: {
+  readonly items: readonly HighlightItem[];
+  readonly onJump: (h3Index: string, unitId?: string) => void;
+}): ReactElement | null {
+  const [index, setIndex] = useState(0);
+  if (props.items.length === 0) return null;
+  const clamped = Math.min(index, props.items.length - 1);
+  const current = props.items[clamped];
+  if (current === undefined) return null;
+  const onChange = (nextIdx: number): void => {
+    setIndex(nextIdx);
+    const picked = props.items[nextIdx];
+    if (picked !== undefined) props.onJump(picked.h3Index, picked.unitId);
+  };
+  return (
+    <div className="card">
+      <div className="hud-group" style={{ justifyContent: "space-between", marginBottom: 4 }}>
+        <span className="mono" style={{ color: "#f59e0b" }}>MINI-REPLAY TIMELINE</span>
+        <span className="mono muted">{clamped + 1}/{props.items.length} · {current.epochLabel}</span>
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={Math.max(0, props.items.length - 1)}
+        value={clamped}
+        aria-label="Chronicle Mini-Replay Scrubber"
+        style={{ width: "100%" }}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <div style={{ fontSize: 12, marginTop: 4 }}>{current.title}</div>
+      <button type="button" className="btn" style={{ marginTop: 6 }} onClick={() => props.onJump(current.h3Index, current.unitId)}>
+        Jump to Snapshot Hex
+      </button>
+    </div>
+  );
+}
 
 function HighlightCard(props: {
   readonly item: HighlightItem;
@@ -65,6 +102,7 @@ export function HighlightsDrawer(props: HighlightsDrawerProps): ReactElement {
           {props.chronicle.modelStandings.map((m) => `${m.modelShort}: ${String(m.greenHexes)} green`).join(" · ")}
         </div>
       </div>
+      <MiniReplayScrubber items={props.highlights.items} onJump={props.onJumpToHex} />
       {props.highlights.items.map((item) => (
         <HighlightCard
           key={item.id}

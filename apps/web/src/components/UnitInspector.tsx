@@ -4,6 +4,7 @@ import type { ThoughtRadioEntry, UnitView } from "../types.js";
 export interface UnitInspectorProps {
   readonly unit: UnitView;
   readonly orbitalPingArmed: boolean;
+  readonly orbitalPingPreview: string | null;
   readonly onClose: () => void;
   readonly onArmOrbitalPing: () => void;
   readonly onSendDirective: (unitId: string, text: string) => void;
@@ -88,6 +89,7 @@ function DirectiveHistory(props: { readonly directives: UnitView["directives"] }
 function SponsorConsoleBlock(props: {
   readonly unit: UnitView;
   readonly orbitalPingArmed: boolean;
+  readonly orbitalPingPreview: string | null;
   readonly onArmOrbitalPing: () => void;
   readonly onSendDirective: (unitId: string, text: string) => void;
 }): ReactElement {
@@ -109,9 +111,12 @@ function SponsorConsoleBlock(props: {
           Transmit Directive
         </button>
         <button type="button" className={props.orbitalPingArmed ? "btn btn-active" : "btn"} onClick={props.onArmOrbitalPing}>
-          {props.orbitalPingArmed ? "Click Map Hex..." : "Orbital Ping"}
+          {props.orbitalPingArmed ? "Targeting Hex (Fog OK)..." : "Orbital Ping"}
         </button>
       </div>
+      {props.orbitalPingPreview !== null ? (
+        <div className="mono" style={{ marginTop: 6, color: "#fde68a" }}>Last Ping: {props.orbitalPingPreview}</div>
+      ) : null}
       <DirectiveHistory directives={unit.directives} />
     </div>
   );
@@ -139,6 +144,7 @@ export function UnitInspector(props: UnitInspectorProps): ReactElement {
       <SponsorConsoleBlock
         unit={unit}
         orbitalPingArmed={props.orbitalPingArmed}
+        orbitalPingPreview={props.orbitalPingPreview}
         onArmOrbitalPing={props.onArmOrbitalPing}
         onSendDirective={props.onSendDirective}
       />
