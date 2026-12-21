@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "id": "fabricator",
+  "name": "Precision Cleanroom Fabricator",
+  "group": "phase2_heavy_industry",
+  "phase": "phase2",
+  "precision_parts_required": 3,
+  "description": "Positive-pressure CNC and micro-assembly enclosure capable of manufacturing circuit_board, battery_cell, filter_media, fertilizer_mix, local precision_parts, and primary payload bay refits.",
+  "parameters": {
+    "bays": { "type": "integer", "default": 1, "min": 1, "max": 2, "unit": "assembly_bays" }
+  },
+  "base_bom": {
+    "precision_parts": 3,
+    "steel_plate": 360,
+    "copper_wire": 80,
+    "silicon_waste": 160
+  },
+  "bom_scaling": {
+    "param": "bays",
+    "reference_value": 1,
+    "exponent": 0.9
+  },
+  "stages": [
+    { "id": "enclosure", "name": "Hermetic Steel Cleanroom Shell", "duration_min": 95, "bom": { "steel_plate": 360 } },
+    { "id": "tooling", "name": "Precision Spindle and Optical Alignment", "duration_min": 90, "bom": { "precision_parts": 3, "silicon_waste": 160 } },
+    { "id": "wiring", "name": "Power Bus and Control Wiring", "duration_min": 65, "bom": { "copper_wire": 80 } }
+  ],
+  "stability": { "min_stability_margin": 1.25, "wind_gust_sensitivity": 0.2, "requires_solid_ground": true, "max_slope_deg": 12 },
+  "dismantle_recovery_ratio": { "precision_parts": 0.66, "steel_plate": 0.6, "copper_wire": 0.7, "silicon_waste": 0.45 },
+  "channels": [
+    {
+      "type": "MaterialProcessing",
+      "power_draw_kw": 3.8,
+      "enables_primary_payload_refit": true,
+      "recipes": [
+        { "output": "circuit_board", "output_qty_per_hour": 2.0, "inputs": { "silicon_waste": 4.0, "copper_wire": 2.0 } },
+        { "output": "battery_cell", "output_qty_per_hour": 1.0, "inputs": { "copper_wire": 6.0, "steel_plate": 6.0, "neutralizer_chem": 3.0 } },
+        { "output": "filter_media", "output_qty_per_hour": 18.0, "inputs": { "neutralizer_chem": 19.8, "aggregate": 7.2 } },
+        { "output": "fertilizer_mix", "output_qty_per_hour": 20.0, "inputs": { "neutralizer_chem": 16.0, "fresh_water": 8.0 } },
+        { "output": "precision_parts", "output_qty_per_hour": 0.25, "inputs": { "steel_plate": 6.0, "copper_wire": 2.0, "circuit_board": 1.0 } }
+      ]
+    }
+  ]
+}
