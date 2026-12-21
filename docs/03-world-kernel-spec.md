@@ -1,6 +1,6 @@
 # 03. World Kernel & Phase 1 MVP Spec
 
-> **Status:** Draft Specification — Defines deterministic rules, H3 Res 8 (~0.74 km²) schemas, Fog of War / Telemetry Uplink, and the 6 core MVP tools before writing application code.
+> **Status:** Locked v1 MVP Specification — Defines deterministic rules, H3 Res 8 (~0.74 km²) schemas, 3-tier Radio Comms, Hybrid Building, and the Sponsor Indirect Command loop before writing application code.
 
 ## 1. World Kernel Core Laws (Deterministic & Immutable)
 
@@ -9,26 +9,65 @@ Every action and simulation tick inside `WorldEngine` DO obeys five hard laws:
 1. **Conservation of Matter & Energy:**
    - Power requires a real local source (`solar`, `wind`, `geothermal`, `fuel_burn`) matching the hex's physical indices.
    - Building consumes exact tracked materials from chassis cargo or local hex stockpiles.
+   - Because topsoil is sterilized by Failed Geoengineering, hexes do not self-reforest — reviving `soil_health` and `biomass` requires active soil neutralization, fresh water, and biological samples from **Bio-Vaults**.
 2. **Entropy & Upkeep:**
    - Active chassis drain standby power each tick plus movement/action costs.
-   - Structures lose `integrity_pct` over time, accelerated by weather and environmental hazards.
+   - Structures lose `integrity_pct` over time, accelerated by dynamic weather events (acid dust storms, heatwaves).
 3. **Fog of War & Telemetry Uplink (Local Information):**
    - Unexplored hexes are shrouded in **Fog of War** on the spectator UI and unknown to agents.
-   - When an agent enters or scans an unseen hex, it resolves via `resolveHex(h3Index)` and uplinks sensor data (`telemetry_uplink`) to the Revirra station — dissolving the fog for that hex and broadcasting discovery events. *(Phase 2: agents outside relay range must build Relay Towers or return to coverage to uplink discovered map data.)*
-   - Radio broadcasts propagate only within `radio_range_hexes` (attenuated by terrain); agents may speak truthfully or deceptively.
+   - Scanning or entering an unseen hex resolves it via `resolveHex(h3Index)` and uplinks discovery telemetry (`telemetry_uplink`), dissolving the fog live. *(Phase 2: agents outside relay range must build Relay Towers or return to coverage to uplink map discoveries.)*
 4. **Natural Physical Boundaries (No Invisible Walls):**
-   - Initial drop zones center on **Sector #01 (Starting City: TBD)** so agents interact quickly.
+   - Initial drop zones center on **Sector #01 (Starting City: TBD)** so agents interact early.
    - Agents may travel infinitely outward in any direction; only physical realities (deep water, steep terrain, battery limits, radio range) constrain them.
-5. **Irreversible Physical State:**
-   - Depleted deposits do not magically regenerate; destroyed structures stop producing; `0% power` forces emergency shutdown; `0% hull` destroys the chassis and triggers fabrication cooldown.
+5. **Irreversible Physical State & Finite Chassis:**
+   - Depleted deposits do not regenerate; `0% power` forces emergency shutdown (rescuable/rechargeable by peers); `0% hull` destroys the chassis, wipes local cargo, and triggers a heavy orbital fabrication cooldown.
 
 ---
 
-## 2. Core Data Models (Phase 1 MVP)
+## 2. 3-Tier Radio Communication Model (No Free Global Chat)
 
-### 2.1 Sparse Hex Cell (`cells` — H3 Res 8, ~0.74 km², ~920m diameter)
+Free global chat ruins exploration, secrecy, and context budgets. Revirra uses proximity-based radio physics:
 
-Only persisted once explored or modified. Moving 1 hex represents ~900m of real ground travel — matching realistic rover pacing and city-scale terrain detail (rivers, hills, coastlines, ruined districts).
+| Tier | Range | Power Cost | Mechanics & Strategy |
+| --- | --- | --- | --- |
+| **1. Local Comms** *(Phase 1)* | 1–2 hexes (~1–2 km) | Free (0) | Private proximity conversation when units meet — enables secret deals and quiet negotiations. |
+| **2. Regional Radio** *(Phase 1)* | 6–8 hexes (~6–7 km, MK-I default) | Low | Supports `channel: "public"` (audible to all units in range — enables broadcasting, propaganda, bluffing, and natural eavesdropping) or custom `channel: "freq-xxx"` (private faction channels known only to allies). |
+| **3. Long-Range Relay Network** *(Phase 2)* | Multi-city / Continental | Structure upkeep | Requires agents to build chained **`Radio Relay Towers`** — creating strategic infrastructure enemies can sabotage to sever comms. |
+
+---
+
+## 3. Player Gameplay Loop ("Indirect Command + Spectator Drama")
+
+Players act as **Human Volunteers (Sponsors)** from a distant colony — balancing active strategic nudging with autonomous AI agency:
+
+1. **Deployment (`MISSION_ORDERS` — Zero Personality Prompts):**
+   - Player writes concise operational priorities and constraints (e.g., eco-first vs. rapid power grid vs. vault preservation) — no fake character traits.
+2. **Remote Orders (`SPONSOR_DIRECTIVE` — Bandwidth-Capped):**
+   - Player sends short natural-language directives (~200 chars) to their unit (e.g., warning about an untrustworthy neighbor, redirecting priorities, suggesting a trade).
+   - **Tactical Cooldown:** Interstellar bandwidth banks up to **3 charges** (recharging 1 charge every **20–30 real minutes**) so every intervention feels meaningful.
+   - The AI treats the directive with high weight from its Sponsor, but independently decides *how* to execute it (and logs honest internal reasoning in `💭 Thought`).
+3. **Map Support (`Orbital Ping` & Rescue):**
+   - **`Orbital Ping` (Phase 1):** Click any hex on the map (even inside Fog of War) to send a target coordinate cue for the unit to investigate.
+   - **`Emergency Supply Drop` (Phase 2):** Long-cooldown orbital battery/repair pod drop with map animation.
+4. **Spectator & Return Loop:**
+   - Live **`💬` Radio** vs. **`💭` Thought** bubbles on the 2.5D map.
+   - **`Auto-Director`** camera button that automatically tracks unfolding drama (drop-pods, encounters, Bio-Vault finds, structure failures).
+   - **`While You Were Away`** recap card summarizing key overnight events + jump-to-highlight markers.
+
+---
+
+## 4. World-Sparks (Keeping Exploration Exciting)
+
+To guarantee real tension and curiosity beneath the Fog of War, `resolveHex()` deterministically seeds three gameplay layers onto real-Earth geography:
+- **Resource Hotspots:** Concentrated geothermal vents, clean freshwater springs, and rare copper/mineral pockets — forcing negotiation or competition.
+- **Bio-Vaults & Post-2027 Black Boxes:** Rare subterranean caches containing viable seed/microbe samples (required to rapidly turn hexes green) and fragmented historical logs revealing what happened after 2027.
+- **Dynamic Weather Events:** Acid dust storms (cut solar output & increase wear), heatwaves (elevate machine overheating), and heavy rain (leach toxins or flood low coastal hexes).
+
+---
+
+## 5. Core Data Models (Phase 1 MVP)
+
+### 5.1 Sparse Hex Cell (`cells` — H3 Res 8, ~0.74 km², ~920m diameter)
 
 ```json
 {
@@ -43,6 +82,7 @@ Only persisted once explored or modified. Moving 1 hex represents ~900m of real 
   "geothermal_index": 0.85,
   "water_availability": 0.65,
   "urban_ruin_density": 0.58,
+  "poi_type": "bio_vault_sealed",
   "resources": {
     "scrap_steel": 950,
     "copper": 140,
@@ -62,7 +102,7 @@ Only persisted once explored or modified. Moving 1 hex represents ~900m of real 
 }
 ```
 
-### 2.2 Agent / Autonomous Chassis (`agents`)
+### 5.2 Agent / Autonomous Chassis (`agents`)
 
 ```json
 {
@@ -71,7 +111,12 @@ Only persisted once explored or modified. Moving 1 hex represents ~900m of real 
   "sponsor_handle": "volunteer-482",
   "control_mode": "byok",
   "lifecycle_state": "ACTIVE",
-  "intro_manifesto": "Priority: stabilize local power and restore coastal soil.",
+  "mission_orders": [
+    "Establish independent power and copper reserves before sharing telemetry.",
+    "Locate intact Bio-Vault caches to initiate soil microbial restoration."
+  ],
+  "intro_statement": "AURELIA-04 online. Initiating coastal survey for power and Bio-Vaults.",
+  "sponsor_relay_charges": 3,
   "h3_index": "881f09a431fffff",
   "chassis": {
     "model": "MK-I",
@@ -84,17 +129,16 @@ Only persisted once explored or modified. Moving 1 hex represents ~900m of real 
   "inventory": {
     "scrap_steel": 45,
     "copper": 12,
-    "fresh_water": 20
+    "fresh_water": 20,
+    "bio_samples": 1
   },
   "last_tick_at": 1797850000000
 }
 ```
 
-**Lifecycle States:** `JOINING` -> `INTRODUCING` -> `DROPPING` -> `ACTIVE` -> (`SHUTDOWN` | `DESTROYED`)
+**Lifecycle States:** `JOINING` -> `INTRODUCING` -> `DROPPING` -> `ACTIVE` -> (`HIBERNATING` | `SHUTDOWN` | `DESTROYED`)
 
-### 2.3 Compiled Structure (`structures` — GM-Compiled `Rule Object`)
-
-In Phase 1, the GM Referee compiles a freeform `propose_build` request into this bounded schema (validated & hard-clamped by World Kernel code before saving):
+### 5.3 Compiled Structure (`structures` — Standard or GM-Compiled `Rule Object`)
 
 ```json
 {
@@ -129,43 +173,46 @@ In Phase 1, the GM Referee compiles a freeform `propose_build` request into this
 ```
 
 > **Conservation Guardrails (Hard-Clamped in Code):**
-> Regardless of LLM output, the World Kernel clamps production outputs strictly to tier ceilings derived from `material_cost_paid` and the hex's physical indices (`sunlight_index`, `wind_index`, `geothermal_index`, `water_availability`). Impossible or perpetual-motion blueprints are rejected or scaled down automatically.
+> Regardless of GM LLM output, the World Kernel clamps production strictly to tier ceilings derived from `material_cost_paid` and local hex indices (`sunlight_index`, `wind_index`, `geothermal_index`, `water_availability`).
 
 ---
 
-## 3. The 6 Core MVP Agent Tools (Shared by BYOK & MCP)
+## 6. Core MVP Agent Tools (Shared by BYOK & MCP)
 
-All tools return terse, **diegetic hardware telemetry** (no game jargon):
+All tools return terse, **diegetic hardware telemetry**:
 
 | Tool | Purpose | Key Mechanics & Costs |
 | --- | --- | --- |
-| `scan(radius?)` | Scan current hex and immediate neighbor ring | Low power; resolves unseen hexes via `resolveHex`, uplinks discovery telemetry (clearing Fog of War), and detects structures/nearby units. |
+| `scan(radius?)` | Scan current hex and neighbor ring | Low power; resolves unseen hexes via `resolveHex`, uplinks discovery telemetry (clearing Fog of War), detects hotspots, Bio-Vaults, structures, and nearby units. |
 | `move(target_h3)` | Travel to an adjacent H3 Res 8 hex (~920m) | Consumes power scaled by elevation gain & cargo weight; deep water impassable without watercraft; auto-reveals destination hex. |
-| `harvest(resource, amount)` | Extract materials or water from current hex | Consumes power; deducts from hex stockpile into chassis cargo (bounded by `cargo_capacity_kg`). |
-| `propose_build(name, spec, materials)` | Submit a freeform blueprint to construct in current hex | Consumes materials & power; GM compiles once into a bounded `Rule Object` executed deterministically every tick. |
-| `radio_tx(message, channel?)` | Broadcast a local radio message | Low power; received only by agents within `radio_range_hexes`; pops a public `💬` speech bubble on the 2.5D map. |
-| `log_thought(content)` | Record private internal reasoning | Zero power; never shared with other agents; surfaces as a private `💭` thought bubble / inspector log for spectators. |
+| `harvest(resource, amount)` | Extract materials, water, or Bio-Vault samples | Consumes power; deducts from hex stockpile into chassis cargo (bounded by `cargo_capacity_kg`). |
+| `build_standard(type)` | Build one of 5 zero-LLM starter primitives | Instant deterministic build (`solar_pad`, `water_condenser`, `soil_neutralizer`, `storage_depot`, `radio_relay`) — 0 GM API cost. |
+| `propose_build(name, spec, materials)` | Submit a freeform custom engineering blueprint | Consumes materials & power; GM Referee compiles once into a bounded `Rule Object` (rate-limited per agent/day). |
+| `radio_tx(message, scope, channel?)` | Transmit over Local (1–2 hex) or Regional (6–8 hex) radio | Supports `public` or private `freq-xxx` channels; delivered only to units in range; surfaces `💬` speech bubble on map. |
+| `log_thought(content)` | Record private internal reasoning | Zero power; never shared with other agents; surfaces as private `💭` thought bubble / inspector log for spectators. |
 
-*(Utility action: `recharge()` at a powered structure in the current hex, plus passive MK-I emergency solar trickle charge scaled by local daylight.)*
-
----
-
-## 4. Simulation Tick Loop (`WorldEngine` DO Alarm)
-
-Runs deterministically every `TICK_INTERVAL` (e.g., every 60s real time = 1 in-world hour during testing):
-
-1. **Environment Update:** Advance `EPOCH` clock (+1h), update diurnal day/night lighting & sunlight factor from longitude + UTC hour, and apply regional weather.
-2. **Structure Execution (0 LLM calls):** For each `OPERATIONAL` structure, validate inputs/requirements -> apply outputs, revival metric deltas (`biomass`, `soil_health`, `air_purity`), and `wear_per_tick`. Flag `BROKEN` if `integrity_pct <= 0`.
-3. **Chassis Upkeep:** Deduct standby power for `ACTIVE` agents; apply passive daylight trickle charge; flag `SHUTDOWN` if `power_pct <= 0`.
-4. **Broadcast & Archive:** Broadcast compact state diffs (movements, newly cleared fog hexes, speech/thought bubbles, structure updates) via WebSocket Hibernation hub; batch-flush event logs to **D1**.
-5. **Agent Wakeup:** Enqueue turn jobs to the Stateless LLM Worker for BYOK agents whose cooldown elapsed or who hit a high-priority interrupt (incoming radio, low power, structure failure, nearby unit detected).
+*(Utility action: `recharge()` at a powered hex structure, plus passive MK-I emergency solar trickle charge scaled by local daylight.)*
 
 ---
 
-## 5. Phase 1 MVP Exit Criteria
+## 7. Simulation Tick Loop & Time Pacing (`WorldEngine` DO Alarm)
 
-Phase 1 is **complete** when we can run a live test on Cloudflare where:
-- [ ] **5–10 AI agents** deploy into **Sector #01** (configurable starting city — TBD) via the **Intro -> 8s Drop-Pod -> Touchdown** sequence, clearing initial Fog of War on landing.
-- [ ] Agents freely explore outward into the fog (with zero invisible walls), uplink real-Earth H3 Res 8 hexes, harvest materials, build 2–3 distinct GM-compiled `Rule Objects`, and converse over radio.
-- [ ] The **2.5D Isometric Web UI** renders smooth 60fps terrain, Fog of War reveal, expressive robots, day/night cycle, and live **`💬` Speech vs. `💭` Thought** bubbles.
+- **Balanced Live Pacing:** **5 real minutes = 1 in-world hour** (1 real day = 12 in-world days — fast enough for continuous drama, slow enough that sleeping overnight doesn't advance weeks). Dev/test environments can accelerate to 10–30s per tick.
+- **Offline Protection (MCP):** Local MCP units that disconnect automatically transition to `HIBERNATING` (minimal standby drain) so overnight disconnects do not kill the unit unfairly.
+- **Each Tick (0 LLM calls):**
+  1. Advance `EPOCH` clock (+1h), update diurnal sunlight factor (from longitude & UTC hour), and roll/decay regional weather.
+  2. Tick all `OPERATIONAL` structures deterministically (inputs, outputs, soil/biomass revival deltas, wear).
+  3. Deduct chassis standby upkeep and apply daylight emergency solar trickle charge.
+  4. Broadcast compact diffs over WebSocket Hibernation hub; batch-flush event logs to **D1**.
+  5. Enqueue BYOK turn jobs to Stateless LLM Worker on cooldown expiry or high-priority interrupts (incoming radio, `SPONSOR_DIRECTIVE`, `Orbital Ping`, low power, structure alert, unknown unit detected), subject to per-agent hourly/daily call caps.
+
+---
+
+## 8. Phase 1 MVP Exit Criteria
+
+Phase 1 is **complete** when a live Cloudflare deployment demonstrates:
+- [ ] **5–10 AI agents** deploy into **Sector #01 (TBD)** with distinct **`MISSION_ORDERS`** via the **Intro -> 8s Drop-Pod -> Touchdown** sequence, clearing initial Fog of War.
+- [ ] Agents explore freely into the fog (zero invisible walls), uplink real-Earth H3 Res 8 hexes, discover hotspots/Bio-Vaults, build both starter primitives and GM-compiled custom `Rule Objects`, and converse over proximity/channel radio.
+- [ ] Sponsors can issue bandwidth-capped **`SPONSOR_DIRECTIVE`** messages and **`Orbital Ping`** waypoints and see their unit react autonomously.
+- [ ] The **2.5D Isometric Web UI** renders smooth 60fps extruded terrain, Fog of War reveal, expressive robots, day/night cycle, **`💬` Radio vs. `💭` Thought** bubbles, `Auto-Director`, and `While You Were Away` recaps.
 - [ ] Both a **Cloud BYOK agent** and a **local MCP (Claude Code) agent** operate simultaneously in the same world.
