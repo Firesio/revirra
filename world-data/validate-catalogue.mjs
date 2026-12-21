@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), 'catalogue');
+const WORLD_DATA_ROOT = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(WORLD_DATA_ROOT, 'catalogue');
 const FORBIDDEN_RE =
   /\b(game|games|player|players|turn|turns|score|scores|level|levels|xp|class|classes|unlock|unlocks|unlocked|blueprint|blueprints|quest|quests|menu|menus|charges|credits|hp|build complete)\b/i;
 
@@ -306,6 +307,25 @@ function validatePhase2Designs(matMap) {
   return designs;
 }
 
+function validateLandmarks(poiMap) {
+  const dir = join(WORLD_DATA_ROOT, 'landmarks');
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+  assert(files.includes('sf-bay.json') && files.includes('tokyo-fuji.json'), 'sf-bay and tokyo-fuji landmarks present');
+  for (const file of files) {
+    const data = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+    assert(typeof data.sector_id === 'string' && Array.isArray(data.landmarks) && data.landmarks.length >= 6,
+      `landmarks/${file} has >= 6 entries`);
+    const ids = new Set();
+    for (const lm of data.landmarks ?? []) {
+      assert(typeof lm.id === 'string' && !ids.has(lm.id), `landmarks/${file} unique id ${lm.id}`);
+      ids.add(lm.id);
+      assert(poiMap.has(lm.poi_type), `landmarks/${file} ${lm.id} poi_type ${lm.poi_type} valid`);
+      assert(lm.lat >= -90 && lm.lat <= 90 && lm.lon >= -180 && lm.lon <= 180, `landmarks/${file} ${lm.id} valid coords`);
+      scanStrings({ name: lm.name, role: lm.strategic_role, notes: lm.historical_notes }, `landmarks.${file}.${lm.id}`);
+    }
+  }
+}
+
 function main() {
   const matMap = validateMaterials(readJson('materials.json'));
   const loadoutIds = validateLoadouts(readJson('loadouts.json'));
@@ -314,9 +334,11 @@ function main() {
   const designs = validateDesigns(matMap);
   validatePhase2Designs(matMap);
   const { poiMap, eventMap } = validatePoisAndEvents(readJson('poi/pois.json'), readJson('events.json'), matMap);
+  validateLandmarks(poiMap);
   const deps = { poiMap, eventMap, loadoutIds, designs, retrofits };
   validatePack('packs/season-0-sf-bay.json', deps);
   validatePack('packs/season-1-tokyo-fuji.json', deps);
+  validatePack('packs/season-2-naples-vesuvius.json', deps);
   validatePack('packs/spike-0.json', deps);
 
   if (errors.length > 0) {

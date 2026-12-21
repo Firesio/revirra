@@ -26,6 +26,12 @@ from chunk_packer import (
     write_chunks,
 )
 from h3_backend import H3Backend, get_h3_backend, haversine_km
+from naples_vesuvius_synth import (
+    NAPLES_ANCHORS,
+    NAPLES_BOUNDS,
+    NAPLES_FORDS,
+    build_naples_cell,
+)
 from sf_bay_synth import (
     SF_BAY_ANCHORS,
     SF_BAY_BOUNDS,
@@ -63,6 +69,15 @@ SYNTH_PRESETS: dict[str, dict[str, Any]] = {
         "anchors": TOKYO_FUJI_ANCHORS,
         "builder": build_tokyo_cell,
         "bb_prefix": "bb_tk",
+    },
+    "naples-vesuvius": {
+        "sector_id": "s03-naples-vesuvius",
+        "pack": REPO_ROOT / "world-data" / "catalogue" / "packs" / "season-2-naples-vesuvius.json",
+        "bounds": NAPLES_BOUNDS,
+        "fords": NAPLES_FORDS,
+        "anchors": NAPLES_ANCHORS,
+        "builder": build_naples_cell,
+        "bb_prefix": "bb_np",
     },
 }
 

@@ -14,6 +14,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPTS_DIR.parent
 PACK_PATH = REPO_ROOT / "world-data" / "catalogue" / "packs" / "season-0-sf-bay.json"
 TOKYO_PACK_PATH = REPO_ROOT / "world-data" / "catalogue" / "packs" / "season-1-tokyo-fuji.json"
+NAPLES_PACK_PATH = REPO_ROOT / "world-data" / "catalogue" / "packs" / "season-2-naples-vesuvius.json"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
@@ -164,6 +165,40 @@ class BakeEarthChunksTests(unittest.TestCase):
             rc = BAKER.main(["--synthetic", "tokyo-fuji", "--out-dir", tmp, "--force-fallback"])
             self.assertEqual(rc, 0)
             self.assertTrue((Path(tmp) / "s02-tokyo-fuji" / "manifest.json").exists())
+
+    def test_naples_vesuvius_determinism_schema_size_and_guarantees(self) -> None:
+        with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
+            m1 = BAKER.bake_sector(
+                "s03-naples-vesuvius", Path(d1), seed="naples-det", force_fallback=True, synthetic="naples-vesuvius"
+            )
+            m2 = BAKER.bake_sector(
+                "s03-naples-vesuvius", Path(d2), seed="naples-det", force_fallback=True, synthetic="naples-vesuvius"
+            )
+            self.assertEqual(m1, m2)
+            all_cells: dict[str, dict[str, Any]] = {}
+            for entry in m1["chunks"]:
+                raw1 = (Path(d1) / "s03-naples-vesuvius" / entry["file"]).read_bytes()
+                raw2 = (Path(d2) / "s03-naples-vesuvius" / entry["file"]).read_bytes()
+                self.assertEqual(raw1, raw2)
+                self.assertGreaterEqual(len(raw1), BAKER.TARGET_MIN_CHUNK_BYTES)
+                self.assertLessEqual(len(raw1), BAKER.MAX_CHUNK_BYTES)
+                chunk = json.loads(raw1.decode("utf-8"))
+                self.assertEqual(chunk["sector_id"], "s03-naples-vesuvius")
+                for cell in chunk["cells"]:
+                    self.assertEqual(set(cell.keys()), REQUIRED_CELL_KEYS)
+                    self.assertEqual(set(cell["resources"].keys()), REQUIRED_MATERIALS)
+                    all_cells[cell["h3_index"]] = cell
+            pack = json.loads(NAPLES_PACK_PATH.read_text("utf-8"))
+            self.assertEqual(BAKER.validate_guarantees(all_cells, pack), [])
+            fords = [c for c in all_cells.values() if c["fordable_ruin"]]
+            self.assertEqual(len(fords), 3)
+            self.assertGreater(max(c["elevation_m"] for c in all_cells.values()), 1100)
+
+    def test_naples_vesuvius_cli_entrypoint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rc = BAKER.main(["--synthetic", "naples-vesuvius", "--out-dir", tmp, "--force-fallback"])
+            self.assertEqual(rc, 0)
+            self.assertTrue((Path(tmp) / "s03-naples-vesuvius" / "manifest.json").exists())
 
 
 if __name__ == "__main__":
