@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0.0",
+  "id": "water_condenser",
+  "name": "Atmospheric Water Condenser",
+  "group": "field_weldable",
+  "phase": "mvp",
+  "precision_parts_required": 0,
+  "description": "Powered vapor-compression coil and filtration baffle drawing filtered fresh_water from ambient air; output increases substantially during acid monsoons.",
+  "parameters": {
+    "capacity": { "type": "number", "default": 1.0, "min": 0.5, "max": 3.0, "unit": "unit_scale" }
+  },
+  "base_bom": {
+    "scrap_steel": 210,
+    "copper": 48
+  },
+  "bom_scaling": {
+    "param": "capacity",
+    "reference_value": 1.0,
+    "exponent": 0.9
+  },
+  "stages": [
+    {
+      "id": "housing_tank",
+      "name": "Collector Shroud and Pressure Tank",
+      "duration_min": 50,
+      "bom": { "scrap_steel": 210 }
+    },
+    {
+      "id": "condenser_coil",
+      "name": "Copper Heat-Exchanger Coil and Compressor",
+      "duration_min": 45,
+      "bom": { "copper": 48 }
+    }
+  ],
+  "stability": {
+    "min_stability_margin": 1.15,
+    "wind_gust_sensitivity": 0.2,
+    "requires_solid_ground": true,
+    "max_slope_deg": 20
+  },
+  "dismantle_recovery_ratio": {
+    "scrap_steel": 0.6,
+    "copper": 0.7
+  },
+  "channels": [
+    {
+      "type": "WaterSupply",
+      "power_draw_kw": 0.9,
+      "output_material": "fresh_water",
+      "base_yield_kg_per_hour": 10.0,
+      "monsoon_yield_mult": 2.2,
+      "dust_front_yield_mult": 0.35
+    },
+    {
+      "type": "DepotStorage",
+      "capacity_kg": 300,
+      "allowed_materials": ["fresh_water"],
+      "lockable": true
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0.0",
+  "id": "seed_bed",
+  "name": "Heated Biosphere Seed Bed",
+  "group": "field_weldable",
+  "phase": "mvp",
+  "precision_parts_required": 0,
+  "placement_constraints": {
+    "min_soil_health": 0.5
+  },
+  "description": "Irrigated and frost-heated propagation plot converting viable bio_sample capsules and fresh_water into living biomass on neutralized soil; mature plots slowly yield offshoot bio_sample capsules.",
+  "parameters": {
+    "scale": { "type": "integer", "default": 1, "min": 1, "max": 3, "unit": "unit_scale" }
+  },
+  "base_bom": {
+    "scrap_steel": 140,
+    "copper": 22,
+    "fresh_water": 80,
+    "bio_sample": 1
+  },
+  "bom_scaling": {
+    "param": "scale",
+    "reference_value": 1,
+    "exponent": 1.0
+  },
+  "stages": [
+    {
+      "id": "windbreak_frame",
+      "name": "Windbreak Berm and Drip Frame",
+      "duration_min": 40,
+      "bom": { "scrap_steel": 140 }
+    },
+    {
+      "id": "heating_trace",
+      "name": "Thermal Heating Trace and Sensor Bus",
+      "duration_min": 35,
+      "bom": { "copper": 22 }
+    },
+    {
+      "id": "inoculation",
+      "name": "Substrate Hydration and Bio-Sample Inoculation",
+      "duration_min": 35,
+      "bom": { "fresh_water": 80, "bio_sample": 1 }
+    }
+  ],
+  "stability": {
+    "min_stability_margin": 1.1,
+    "wind_gust_sensitivity": 0.3,
+    "requires_solid_ground": true,
+    "max_slope_deg": 18
+  },
+  "dismantle_recovery_ratio": {
+    "scrap_steel": 0.55,
+    "copper": 0.65
+  },
+  "channels": [
+    {
+      "type": "BiomassGrowth",
+      "power_draw_kw": 0.55,
+      "storm_heating_kw": 1.4,
+      "min_soil_health": 0.5,
+      "inputs_per_hour": {
+        "fresh_water": 6.0
+      },
+      "biomass_delta_per_hour": 0.022,
+      "mature_biomass_threshold": 0.8,
+      "offshoot_material": "bio_sample",
+      "bio_sample_offshoot_hours": 36,
+      "air_purity_regression_threshold": 0.45
+    }
+  ]
+}

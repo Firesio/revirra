@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "id": "shelter_repair_bay",
+  "name": "Shelter and Field Repair Bay",
+  "group": "field_weldable",
+  "phase": "mvp",
+  "precision_parts_required": 0,
+  "description": "Armored dust-sealed hangar shielding docked MK-I chassis from acid dust front hull abrasion and purge drain; supports powered recharge, hull repair, and AUX-1/AUX-2 field retrofits.",
+  "parameters": {
+    "bays": { "type": "integer", "default": 2, "min": 1, "max": 3, "unit": "chassis_bays" }
+  },
+  "base_bom": {
+    "scrap_steel": 460,
+    "copper": 55,
+    "aggregate": 360
+  },
+  "bom_scaling": {
+    "param": "bays",
+    "reference_value": 2,
+    "exponent": 0.8
+  },
+  "stages": [
+    {
+      "id": "slab",
+      "name": "Aggregate Foundation Slab",
+      "duration_min": 60,
+      "bom": { "aggregate": 360 }
+    },
+    {
+      "id": "hangar_shell",
+      "name": "Sealed Steel Hangar Frame and Airlock",
+      "duration_min": 95,
+      "bom": { "scrap_steel": 460 }
+    },
+    {
+      "id": "service_gantry",
+      "name": "Recharge Bus and Retrofit Gantry",
+      "duration_min": 55,
+      "bom": { "copper": 55 }
+    }
+  ],
+  "stability": {
+    "min_stability_margin": 1.25,
+    "wind_gust_sensitivity": 0.25,
+    "requires_solid_ground": true,
+    "max_slope_deg": 15
+  },
+  "dismantle_recovery_ratio": {
+    "scrap_steel": 0.6,
+    "copper": 0.7,
+    "aggregate": 0.4
+  },
+  "channels": [
+    {
+      "type": "ShelterRetrofitBay",
+      "bays": 2,
+      "bays_param": "bays",
+      "power_draw_kw": 0.4,
+      "storm_hull_protection": 1.0,
+      "storm_purge_reduction": 1.0,
+      "enables_retrofit": true,
+      "repair_rate_pct_per_hour": 18.0,
+      "recharge_kw": 3.5,
+      "lockable": true
+    }
+  ]
+}

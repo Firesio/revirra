@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0.0",
+  "catalogue_id": "revirra-retrofits-v1",
+  "installation_requirements": {
+    "required_structure_template": "shelter_repair_bay",
+    "required_structure_status": "OPERATIONAL",
+    "compatible_slots": ["AUX-1", "AUX-2"],
+    "persists_on_wreck": true,
+    "phase": "mvp"
+  },
+  "retrofits": [
+    {
+      "id": "aux_battery",
+      "name": "Auxiliary Battery Pack",
+      "slot_type": "AUX",
+      "install_duration_min": 36,
+      "bom": {
+        "precision_parts": 1,
+        "copper": 15
+      },
+      "modifiers": {
+        "battery_cap_delta_kwh": 6.0,
+        "chassis_mass_delta_kg": 45
+      },
+      "description": "External sealed cell module expanding chassis storage from 12.0 kWh to 18.0 kWh (+50% storm endurance) while adding 45 kg dead mass."
+    },
+    {
+      "id": "acid_plating",
+      "name": "Acid-Resistant Hull Plating",
+      "slot_type": "AUX",
+      "install_duration_min": 45,
+      "bom": {
+        "precision_parts": 1,
+        "scrap_steel": 40,
+        "neutralizer_chem": 15
+      },
+      "modifiers": {
+        "storm_hull_wear_mult": 0.4,
+        "storm_purge_draw_mult": 0.4,
+        "toxic_marsh_transit_safe": true,
+        "chassis_mass_delta_kg": 60,
+        "drive_speed_mult": 0.92
+      },
+      "description": "Alkaline-buffered alloy cladding reducing acid dust front hull abrasion and purge power draw by 60% and enabling safe transit across corrosive marshes, at +60 kg mass and -8% top drive speed."
+    },
+    {
+      "id": "solar_canopy",
+      "name": "Deployable Solar Canopy",
+      "slot_type": "AUX",
+      "install_duration_min": 30,
+      "bom": {
+        "silicon_waste": 20,
+        "copper": 10
+      },
+      "modifiers": {
+        "solar_peak_delta_w": 170,
+        "solar_peak_total_w": 320,
+        "chassis_mass_delta_kg": 18,
+        "storm_gust_vulnerable": true,
+        "gust_damage_threshold_m_s": 14.0
+      },
+      "description": "Folding photovoltaic wing lifting clear-sky chassis solar output from 150 W to 320 W; structurally vulnerable to high-velocity gusts if left deployed during storms."
+    },
+    {
+      "id": "high_gain_rf",
+      "name": "High-Gain RF Transceiver Mast",
+      "slot_type": "AUX",
+      "install_duration_min": 30,
+      "bom": {
+        "precision_parts": 1,
+        "copper": 12
+      },
+      "modifiers": {
+        "rf_range_km_override": 12.0,
+        "rf_range_mult": 2.0,
+        "jam_resistance_bonus": 0.45,
+        "radio_power_draw_mult": 1.5,
+        "chassis_mass_delta_kg": 14
+      },
+      "description": "Directional preamp and elevated whip extending chassis surface RF horizon from ~6 km to 12 km with improved broadband jam resistance, increasing radio TX/RX draw by 50%."
+    },
+    {
+      "id": "cargo_rack_ext",
+      "name": "External Cargo Rack Extension",
+      "slot_type": "AUX",
+      "install_duration_min": 36,
+      "bom": {
+        "scrap_steel": 35,
+        "copper": 8
+      },
+      "modifiers": {
+        "cargo_capacity_delta_kg": 100,
+        "loaded_drive_power_mult": 1.15,
+        "chassis_mass_delta_kg": 25
+      },
+      "description": "Welded pannier frame adding 100 kg external cargo capacity at +25 kg tare mass and +15% drive power consumption when carrying load."
+    }
+  ]
+}

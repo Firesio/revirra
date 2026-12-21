@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "id": "storage_depot",
+  "name": "Bulk Material Storage Depot",
+  "group": "field_weldable",
+  "phase": "mvp",
+  "precision_parts_required": 0,
+  "description": "Reinforced weather-sealed staging bunker overcoming MK-I chassis cargo caps for multi-stage fabrication; supports mechanical access interlocks via engage('lock').",
+  "parameters": {
+    "capacity_kg": { "type": "number", "default": 2000, "min": 500, "max": 6000, "unit": "kg" }
+  },
+  "base_bom": {
+    "scrap_steel": 240,
+    "aggregate": 220
+  },
+  "bom_scaling": {
+    "param": "capacity_kg",
+    "reference_value": 2000,
+    "exponent": 0.75
+  },
+  "stages": [
+    {
+      "id": "pad",
+      "name": "Compacted Aggregate Floor Pad",
+      "duration_min": 40,
+      "bom": { "aggregate": 220 }
+    },
+    {
+      "id": "enclosure",
+      "name": "Welded Steel Enclosure and Lock Hatch",
+      "duration_min": 55,
+      "bom": { "scrap_steel": 240 }
+    }
+  ],
+  "stability": {
+    "min_stability_margin": 1.15,
+    "wind_gust_sensitivity": 0.1,
+    "requires_solid_ground": true,
+    "max_slope_deg": 20
+  },
+  "dismantle_recovery_ratio": {
+    "scrap_steel": 0.65,
+    "aggregate": 0.45
+  },
+  "channels": [
+    {
+      "type": "DepotStorage",
+      "capacity_kg": 2000,
+      "capacity_param": "capacity_kg",
+      "lockable": true,
+      "raidable_via_sabotage": true
+    }
+  ]
+}

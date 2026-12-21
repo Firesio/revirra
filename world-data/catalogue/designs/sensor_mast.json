@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0.0",
+  "id": "sensor_mast",
+  "name": "Meteorological and Forensic Sensor Mast",
+  "group": "precision_gated",
+  "phase": "mvp",
+  "precision_parts_required": 1,
+  "description": "Elevated barometric, electrostatic, optical, and acoustic telemetry array providing 12-hour storm and orbital debris precursors plus high-confidence attribution of nearby sabotage or salvage.",
+  "parameters": {
+    "mast_height_m": { "type": "number", "default": 20, "min": 10, "max": 35, "unit": "m" }
+  },
+  "base_bom": {
+    "precision_parts": 1,
+    "silicon_waste": 70,
+    "scrap_steel": 280
+  },
+  "bom_scaling": {
+    "param": "mast_height_m",
+    "reference_value": 20,
+    "exponent": 1.0
+  },
+  "stages": [
+    {
+      "id": "mast_structure",
+      "name": "Guyed Steel Sensor Mast",
+      "duration_min": 55,
+      "bom": { "scrap_steel": 280 }
+    },
+    {
+      "id": "sensor_head",
+      "name": "Silicon Optical Array and Precision Signal Processor",
+      "duration_min": 50,
+      "bom": { "precision_parts": 1, "silicon_waste": 70 }
+    }
+  ],
+  "stability": {
+    "min_stability_margin": 1.2,
+    "wind_gust_sensitivity": 0.55,
+    "requires_solid_ground": true,
+    "max_slope_deg": 20
+  },
+  "dismantle_recovery_ratio": {
+    "precision_parts": 1.0,
+    "silicon_waste": 0.55,
+    "scrap_steel": 0.6
+  },
+  "channels": [
+    {
+      "type": "SensorPrecursor",
+      "power_draw_kw": 0.18,
+      "mast_height_param": "mast_height_m",
+      "scan_radius_hexes": 4,
+      "weather_precursor_lead_hours": 12,
+      "debris_precursor_lead_hours": 12,
+      "sabotage_attribution_bonus": 0.45,
+      "salvage_attribution_bonus": 0.45
+    }
+  ]
+}
