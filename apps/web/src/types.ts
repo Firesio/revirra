@@ -1,0 +1,252 @@
+export type LoadoutId = "EXTRACTOR" | "HAULER" | "BUILDER" | "SURVEYOR";
+
+export type WeatherKind =
+  | "clear"
+  | "acid_dust_front"
+  | "acid_monsoon"
+  | "thermal_inversion";
+
+export type VisorState = "active" | "analyzing" | "alert" | "low-power" | "sealed-standby" | "blackout";
+
+export type AuxRetrofitId =
+  | "aux_battery"
+  | "acid_plating"
+  | "solar_canopy"
+  | "high_gain_rf"
+  | "cargo_rack_ext";
+
+export type AckStatus = "ACCEPT" | "DEFER" | "MODIFY" | "DECLINE";
+
+export type PoiKind =
+  | "bio_vault"
+  | "geothermal_vent"
+  | "clean_spring"
+  | "tech_ruin"
+  | "refinery_slag"
+  | "fordable_ruin"
+  | "black_box"
+  | "alkaline_ridge"
+  | "debris_crater";
+
+export interface HexPoi {
+  readonly kind: PoiKind;
+  readonly id: string;
+  readonly label: string;
+  readonly intactCryoCore?: boolean;
+  readonly bioSamplesRemaining?: number;
+  readonly strippedAgoHours?: number;
+}
+
+export interface StructureView {
+  readonly id: string;
+  readonly template:
+    | "solar_pad"
+    | "slag_burner"
+    | "geothermal_tap"
+    | "wind_turbine"
+    | "battery_bank"
+    | "radio_relay"
+    | "soil_neutralizer"
+    | "seed_bed"
+    | "shelter_repair_bay"
+    | "storage_depot"
+    | "sensor_mast"
+    | "water_condenser";
+  readonly ownerUnitId: string;
+  readonly status: "IN_PROGRESS" | "OPERATIONAL" | "FAULTED";
+  readonly locked?: boolean;
+  readonly burnRate?: number;
+}
+
+export interface MapHexCell {
+  readonly h3Index: string;
+  readonly q: number;
+  readonly r: number;
+  readonly lat: number;
+  readonly lon: number;
+  readonly elevationM: number;
+  readonly biome: string;
+  readonly isWater: boolean;
+  readonly fordableRuin: boolean;
+  readonly explored: boolean;
+  readonly revealAlpha: number;
+  readonly soilHealth: number;
+  readonly biomass: number;
+  readonly airPurity: number;
+  readonly stripScar?: boolean;
+  readonly clusterMature?: boolean;
+  readonly poi?: HexPoi;
+  readonly structures: readonly StructureView[];
+}
+
+export interface ThoughtRadioEntry {
+  readonly id: string;
+  readonly epochLabel: string;
+  readonly subtick: number;
+  readonly thought: string;
+  readonly radio?: string;
+  readonly radioChannel?: string;
+  readonly locationLabel: string;
+}
+
+export interface DirectiveRecord {
+  readonly id: string;
+  readonly sentAt: string;
+  readonly text: string;
+  readonly status: AckStatus | "PENDING";
+  readonly reason: string;
+  readonly provedRight?: boolean;
+}
+
+export interface StandingOrderView {
+  readonly id: string;
+  readonly condition: string;
+  readonly action: string;
+}
+
+export interface ContactLedgerRow {
+  readonly callsign: string;
+  readonly lastSeen: string;
+  readonly coords: string;
+  readonly summary: string;
+  readonly hostile: boolean;
+}
+
+export interface UnitView {
+  readonly unitId: string;
+  readonly serialNumber: string;
+  readonly callsign: string;
+  readonly sponsorTag: string;
+  readonly modelId: string;
+  readonly modelShort: string;
+  readonly modelShape: "circle" | "square" | "triangle" | "diamond";
+  readonly loadout: LoadoutId;
+  readonly accentColor: string;
+  readonly h3Index: string;
+  readonly q: number;
+  readonly r: number;
+  readonly lat: number;
+  readonly lon: number;
+  readonly batteryKwh: number;
+  readonly batteryMaxKwh: number;
+  readonly hullPct: number;
+  readonly massKg: number;
+  readonly cargoKg: number;
+  readonly cargoCapKg: number;
+  readonly visor: VisorState;
+  readonly auxRetrofits: readonly (AuxRetrofitId | null)[];
+  readonly hardConstraints: readonly string[];
+  readonly priorities: readonly string[];
+  readonly inventory: Readonly<Record<string, number>>;
+  readonly subsystems: Readonly<Record<string, number>>;
+  readonly activeTask: string;
+  readonly standingOrders: readonly StandingOrderView[];
+  readonly quotaTurnsUsed: number;
+  readonly quotaTurnsCap: number;
+  readonly relayCharges: number;
+  readonly relayChargesMax: number;
+  readonly contacts: readonly ContactLedgerRow[];
+  readonly timeline: readonly ThoughtRadioEntry[];
+  readonly directives: readonly DirectiveRecord[];
+  readonly latestThought?: string;
+  readonly latestRadio?: string;
+  readonly latestRadioChannel?: string;
+}
+
+export interface WreckView {
+  readonly wreckId: string;
+  readonly formerSerial: string;
+  readonly h3Index: string;
+  readonly q: number;
+  readonly r: number;
+  readonly scrapKg: number;
+  readonly retrofits: readonly AuxRetrofitId[];
+}
+
+export interface HighlightItem {
+  readonly id: string;
+  readonly score: number;
+  readonly category: "dilemma" | "defiance" | "betrayal" | "revival" | "rescue" | "debris";
+  readonly title: string;
+  readonly summary: string;
+  readonly epochLabel: string;
+  readonly h3Index: string;
+  readonly unitId?: string;
+  readonly callsign?: string;
+  readonly modelShort?: string;
+  readonly thought?: string;
+  readonly radio?: string;
+  readonly radioChannel?: string;
+}
+
+export interface TickerItem {
+  readonly id: string;
+  readonly epochLabel: string;
+  readonly text: string;
+  readonly h3Index: string;
+  readonly severity: "info" | "warn" | "green" | "drama";
+}
+
+export interface AwayRecapData {
+  readonly awayHoursLabel: string;
+  readonly keyEvents: readonly string[];
+  readonly buildsCompleted: readonly string[];
+  readonly revivedHexDelta: number;
+  readonly refusals: readonly {
+    readonly callsign: string;
+    readonly directive: string;
+    readonly status: AckStatus;
+    readonly reason: string;
+    readonly provedRight: boolean;
+    readonly h3Index: string;
+  }[];
+}
+
+export interface SectorBootstrap {
+  readonly sectorId: string;
+  readonly sectorTitle: string;
+  readonly epochIso: string;
+  readonly subtick: number;
+  readonly dayPhase: number;
+  readonly weather: WeatherKind;
+  readonly windDeg: number;
+  readonly windSpeedMs: number;
+  readonly revivedGreenHexes: number;
+  readonly cells: readonly MapHexCell[];
+  readonly units: readonly UnitView[];
+  readonly wrecks: readonly WreckView[];
+  readonly ticker: readonly TickerItem[];
+  readonly recap: AwayRecapData;
+}
+
+export interface HighlightsSnapshot {
+  readonly sectorId: string;
+  readonly updatedAt: string;
+  readonly items: readonly HighlightItem[];
+}
+
+export interface ChronicleSnapshot {
+  readonly sectorId: string;
+  readonly dayNumber: number;
+  readonly headline: string;
+  readonly summaryParagraph: string;
+  readonly modelStandings: readonly {
+    readonly modelShort: string;
+    readonly greenHexes: number;
+    readonly cleanSurvivals: number;
+    readonly refusals: number;
+  }[];
+}
+
+export interface SubtickDiff {
+  readonly type: "SUBTICK_DIFF";
+  readonly subtick: number;
+  readonly epochIso?: string;
+  readonly dayPhase?: number;
+  readonly weather?: WeatherKind;
+  readonly windDeg?: number;
+  readonly windSpeedMs?: number;
+  readonly cellPatches?: readonly Partial<MapHexCell>[];
+  readonly unitPatches?: readonly (Partial<UnitView> & { readonly unitId: string })[];
+  readonly newTicker?: readonly TickerItem[];
+}
