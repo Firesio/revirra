@@ -12,7 +12,8 @@
 import type { Env, JsonRecord } from "./cf-types.ts";
 import { OAuthServer } from "./auth/oauth.ts";
 import { handleDevAiChatCompletions } from "./dev-ai-proxy.ts";
-import { handleMcpRequest, type McpSectorBridge } from "./mcp/handler.ts";
+import { handleDevSectorRoute } from "./dev-sector-routes.ts";
+import { handleMcpRequest, type ColdBootContext, type McpSectorBridge, type McpTelemetryDelta } from "./mcp/handler.ts";
 import { SNAPSHOT_CACHE_CONTROL, snapshotKey } from "./sector/snapshots.ts";
 import { formatStructuredLog, isRecord, jsonResponse, parseJson, readString } from "./util.ts";
 
@@ -37,30 +38,69 @@ export function isOriginAllowed(origin: string | null, allowedCsv: string): bool
   return allowed.includes(origin);
 }
 
-function defaultMcpBridge(env: Env, sectorId: string): McpSectorBridge {
+function decodeDelta(raw: unknown): McpTelemetryDelta {
+  if (!isRecord(raw)) {
+    return { telemetry: "", rf_messages: [], pending_count: 0 };
+  }
+  const rfMessages: { src: string; body: string }[] = [];
+  if (Array.isArray(raw["rf_messages"])) {
+    for (const item of raw["rf_messages"]) {
+      if (isRecord(item)) {
+        rfMessages.push({ src: readString(item, "src") ?? "", body: readString(item, "body") ?? "" });
+      }
+    }
+  }
   return {
-    async executeTool(unitId, toolName, args) {
-      const stub = env.SECTOR_DO.getByName(sectorId);
+    telemetry: readString(raw, "telemetry") ?? "",
+    rf_messages: rfMessages,
+    pending_count: typeof raw["pending_count"] === "number" ? raw["pending_count"] : 0,
+  };
+}
+
+function fallbackBootContext(unitId: string): ColdBootContext {
+  return {
+    callsign: unitId,
+    loadout: "MK-I",
+    ordersText: "MISSION_ORDERS (standing baseline — do NOT ack): Preserve chassis.",
+    telemetry: "[CARRIER: NOMINAL]",
+  };
+}
+
+function defaultMcpBridge(env: Env, sectorId: string): McpSectorBridge {
+  const stub = env.SECTOR_DO.getByName(sectorId);
+  return {
+    async executeTool(unitId, toolName, args, diagNote) {
       const res = await stub.fetch(
-        new Request("https://sector.internal/rpc/submit-turn", {
+        new Request("https://sector.internal/rpc/mcp-call", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            unit_id: unitId,
-            wake_nonce: `mcp:${unitId}`,
-            thought: "",
-            tool_calls: [{ id: "mcp_1", name: toolName, arguments: args }],
-            actual_tokens: 0,
-          }),
+          body: JSON.stringify({ unit_id: unitId, tool_name: toolName, args, diag_note: diagNote }),
         }),
       );
-      return {
-        result: res.ok ? `[CMD_ACCEPTED] ${toolName}` : `[CMD_REJECTED] status=${res.status}`,
-        delta: { telemetry: "", rf_messages: [], pending_count: 0 },
-      };
+      const body = parseJson(await res.text());
+      if (!res.ok || !isRecord(body)) {
+        return { result: `[CMD_REJECTED] status=${String(res.status)}`, delta: { telemetry: "", rf_messages: [], pending_count: 0 } };
+      }
+      return { result: readString(body, "result") ?? `[CMD_ACCEPTED] ${toolName}`, delta: decodeDelta(body["delta"]) };
     },
-    async awaitTelemetry() {
-      return { telemetry: "[CARRIER: NOMINAL]", rf_messages: [], pending_count: 0 };
+    async awaitTelemetry(unitId) {
+      const res = await stub.fetch(
+        new Request("https://sector.internal/rpc/mcp-await", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ unit_id: unitId }),
+        }),
+      );
+      const body = parseJson(await res.text());
+      return isRecord(body) ? decodeDelta(body["delta"]) : { telemetry: "[CARRIER: NOMINAL]", rf_messages: [], pending_count: 0 };
+    },
+    async getColdBootContext(unitId): Promise<ColdBootContext> {
+      const res = await stub.fetch(new Request(`https://sector.internal/rpc/mcp-boot?unit=${encodeURIComponent(unitId)}`));
+      const body = parseJson(await res.text());
+      if (!res.ok || !isRecord(body)) {
+        return fallbackBootContext(unitId);
+      }
+      return { callsign: readString(body, "callsign") ?? unitId, loadout: readString(body, "loadout") ?? "MK-I", ordersText: readString(body, "ordersText") ?? "", telemetry: readString(body, "telemetry") ?? "" };
     },
   };
 }
@@ -162,15 +202,15 @@ async function handleMcpRoute(
   return res;
 }
 
-export async function handleGatewayRequest(request: Request, env: Env, deps: GatewayDeps = {}): Promise<Response> {
-  const url = new URL(request.url);
-  const oauth = new OAuthServer(env.DB, env.PUBLIC_ORIGIN, deps.now);
-
+async function routePublicAndOAuth(request: Request, url: URL, env: Env, oauth: OAuthServer): Promise<Response | null> {
   if (url.pathname === "/healthz") {
     return jsonResponse({ ok: true, version: env.CF_VERSION_METADATA?.id ?? "dev" });
   }
   if (url.pathname === "/api/dev/ai/chat/completions" && request.method === "POST") {
     return handleDevAiChatCompletions(request, env);
+  }
+  if (url.pathname.startsWith("/api/dev/sector/")) {
+    return handleDevSectorRoute(request, url, env, oauth);
   }
   if (url.pathname === "/api/sector/status" && request.method === "GET") {
     const sectorId = url.searchParams.get("sector") ?? env.DEFAULT_SECTOR_ID;
@@ -187,6 +227,16 @@ export async function handleGatewayRequest(request: Request, env: Env, deps: Gat
   }
   if (url.pathname === "/oauth/token" && request.method === "POST") {
     return oauth.handleTokenRequest(new URLSearchParams(await request.text()));
+  }
+  return null;
+}
+
+export async function handleGatewayRequest(request: Request, env: Env, deps: GatewayDeps = {}): Promise<Response> {
+  const url = new URL(request.url);
+  const oauth = new OAuthServer(env.DB, env.PUBLIC_ORIGIN, deps.now);
+  const publicRes = await routePublicAndOAuth(request, url, env, oauth);
+  if (publicRes) {
+    return publicRes;
   }
   if (url.pathname.startsWith("/cdn/") && request.method === "GET") {
     return handleCdnRoute(url, env);

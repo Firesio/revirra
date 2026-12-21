@@ -46,7 +46,7 @@ export function createInitialWorld(config: InitialWorldConfig): WorldState {
       subtickCount: 0,
       windDirectionDeg: config.windDirectionDeg ?? 90,
       windSpeedMs: config.windSpeedMs ?? 7.5,
-      solarAngleDeg: 45,
+      solarAngleDeg: 30,
     },
     cells,
     agents,

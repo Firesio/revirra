@@ -30,8 +30,8 @@ export function runClockAndEventSystem(
   state.clock.realTimeMs = nowMs;
   state.clock.subtickCount += 1;
 
-  const minuteOfDay = state.clock.epochMin % 1440;
-  state.clock.solarAngleDeg = (minuteOfDay / 1440) * 360 - 90;
+  const solarMinute = (state.clock.epochMin + 480) % 1440;
+  state.clock.solarAngleDeg = (solarMinute / 1440) * 360 - 90;
 
   driftWind(state);
   processScheduledEvents(state, catalogue, events);

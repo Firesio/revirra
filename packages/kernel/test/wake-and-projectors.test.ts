@@ -166,3 +166,16 @@ test("timers: 10m disconnect grace enters SEALED_STANDBY and 0% hull creates sal
   expect(wreck?.inventory.precision_parts).toBe(2);
   expect(wrecked.state.timers.some((t) => t.kind === "FOUNDRY_REBUILD")).toBe(true);
 });
+
+test("regression: morning SUBTICK preserves daylight irradiance and listen('scan') reports bearings", () => {
+  const a1 = makeUnit("a1", "ALPHA-01", H3_CENTER, "SURVEYOR");
+  const a2 = makeUnit("a2", "BETA-02", H3_EAST, "EXTRACTOR");
+  const tick = stepKernel(createFixtureWorld([a1, a2]), { type: "SUBTICK", nowMs: 15_000 }, DEFAULT_CATALOGUE);
+  const tel = projectAgentTelemetry(tick.state, "a1", DEFAULT_CATALOGUE);
+  expect(tel?.location.irradianceWm2 ?? 0).toBeGreaterThan(200);
+
+  const scan = runBatch(tick.state, "a1", 20_000, [{ tool: "listen", channel: "scan" }]);
+  const summary = scan.commandResults[0]?.summary ?? "";
+  expect(summary).toContain("brg ");
+  expect(summary).toContain("sig ");
+});

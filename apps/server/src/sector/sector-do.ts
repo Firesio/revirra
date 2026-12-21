@@ -17,7 +17,10 @@ import {
   type SectorWakeRequest,
   type SectorWorldSnapshot,
 } from "./kernel-port.ts";
+import { readKernelSnapshotRaw, saveKernelSnapshot } from "./kernel-snapshot.ts";
+import { RealSectorKernelAdapter } from "./real-kernel-adapter.ts";
 import { publishBootstrapSnapshot, publishHighlightsSnapshot } from "./snapshots.ts";
+import { routeSectorExtendedRpc } from "./sector-rpc.ts";
 import { ensureSectorSchema, flushDirtyWorld, hydrateSectorWorld } from "./storage.ts";
 import { acceptAgentSocket, acceptSpectatorSocket, broadcastSpectatorDiff, pushAgentWakePacket, readSocketAttachment } from "./ws-hub.ts";
 import { createWebSocketUpgradeResponse } from "./ws-upgrade.ts";
@@ -36,7 +39,7 @@ export interface TurnSubmitResult {
 export class SectorDO {
   private readonly ctx: DoStateLike;
   private readonly env: Env;
-  private readonly kernel: SectorKernelPort;
+  private kernel: SectorKernelPort;
   private readonly now: () => number;
   private world: SectorWorldSnapshot | null = null;
 
@@ -55,6 +58,13 @@ export class SectorDO {
       if (!this.world) {
         ensureSectorSchema(this.ctx.storage);
         this.world = hydrateSectorWorld(this.ctx.storage, this.env.DEFAULT_SECTOR_ID);
+        if (this.kernel === defaultSectorKernel) {
+          const rawSnap = readKernelSnapshotRaw(this.ctx.storage);
+          const restored = rawSnap ? RealSectorKernelAdapter.fromSnapshot(rawSnap) : null;
+          if (restored) {
+            this.kernel = restored;
+          }
+        }
       }
       return this.world;
     });
@@ -70,6 +80,7 @@ export class SectorDO {
       dirtyUnits.push(unit.unit_id);
     }
     flushDirtyWorld(this.ctx.storage, world, this.emptyStep(dirtyUnits));
+    saveKernelSnapshot(this.ctx.storage, this.kernel);
     await armNextAlarm(this.ctx.storage, world.mode, this.now(), world.timers.values());
     await publishBootstrapSnapshot(this.env.WORLD_BUCKET, world);
     return world;
@@ -88,6 +99,7 @@ export class SectorDO {
         world.mode = "IDLE_SLEEP";
       }
       flushDirtyWorld(this.ctx.storage, world, step);
+      saveKernelSnapshot(this.ctx.storage, this.kernel);
       await this.dispatchSideEffects(world, step, nowMs);
     } finally {
       await armNextAlarm(this.ctx.storage, world.mode, nowMs, world.timers.values());
@@ -121,6 +133,7 @@ export class SectorDO {
       step.dirty_units.push(unit.unit_id);
     }
     flushDirtyWorld(this.ctx.storage, world, step);
+    saveKernelSnapshot(this.ctx.storage, this.kernel);
     await this.dispatchSideEffects(world, step, nowMs);
     return { accepted: true };
   }
@@ -210,7 +223,8 @@ export class SectorDO {
     if (request.method === "POST" && url.pathname === "/rpc/sponsor") {
       return this.handleRpcSponsor(request, world, nowMs);
     }
-    return jsonResponse({ error: "not_found" }, 404);
+    const ext = await routeSectorExtendedRpc(request, url, { storage: this.ctx.storage, env: this.env, world, kernel: this.kernel, nowMs, setKernel: (next) => { this.kernel = next; }, emptyStep: (dirtyUnits) => this.emptyStep(dirtyUnits) });
+    return ext ?? jsonResponse({ error: "not_found" }, 404);
   }
 
   private async handleRpcSubmitTurn(request: Request): Promise<Response> {
@@ -240,6 +254,7 @@ export class SectorDO {
     }
     const step = this.kernel.applySponsorAction(world, { kind, sponsor_id: sponsorId, payload, now_ms: nowMs });
     flushDirtyWorld(this.ctx.storage, world, step);
+    saveKernelSnapshot(this.ctx.storage, this.kernel);
     await this.dispatchSideEffects(world, step, nowMs);
     return jsonResponse({ ok: true, subtick: world.subtick });
   }

@@ -1,25 +1,26 @@
 /**
  * Production `SectorKernelPort` adapter backed by the real pure `@revirra/kernel`
- * (`stepKernel`, `createInitialWorld`, `createAgentUnit`, `DEFAULT_CATALOGUE`).
+ * (`stepKernel`, `createInitialWorld`, `createAgentUnit`, `DEFAULT_CATALOGUE`),
+ * with strict per-unit Fog of War, full 19-tool MCP dispatch, and observer logs.
  */
 
 import {
   DEFAULT_CATALOGUE,
-  createAgentUnit,
   createInitialWorld,
   projectAgentTelemetry,
   projectSpectatorDiff,
   stepKernel,
+  type ActiveWorldEvent,
   type AgentUnit,
   type CatalogueData,
   type HexCell,
-  type LoadoutId,
   type StepResult,
   type ToolCallInput,
   type WorldState,
 } from "@revirra/kernel";
 import type { ToolCall } from "@revirra/link/protocol";
 import type { JsonRecord } from "../cf-types.ts";
+import type { ColdBootContext, McpTelemetryDelta } from "../mcp/handler.ts";
 import { readNumber, readString } from "../util.ts";
 import type {
   SectorCellRecord,
@@ -29,131 +30,93 @@ import type {
   SectorWakeRequest,
   SectorWorldSnapshot,
 } from "./kernel-port.ts";
+import { translateMcpToolCall } from "./mcp-tool-bridge.ts";
+import { createInitialAgent, toSectorCell, toSectorUnit, type RealKernelUnitConfig } from "./real-kernel-mappers.ts";
+import {
+  buildMcpTelemetryDelta,
+  buildObserverSnapshot,
+  buildUnitOrdersText,
+  epochMinToIso,
+  type ObserverLog,
+} from "./real-kernel-telemetry.ts";
+import { parseDiscoveredMap, parseObserverLog, parseSnapshotEnvelope } from "./kernel-snapshot.ts";
+
+export type { RealKernelUnitConfig };
 
 export interface RealKernelAdapterConfig {
   sectorId: string;
   seed: number;
   cells: readonly HexCell[];
   landingCorridorH3: string;
-  units: readonly {
-    unitId: string;
-    callsign: string;
-    loadout: LoadoutId;
-    hostingMode: "house" | "link" | "mcp";
-    h3Index: string;
-    sponsorTag: string;
-  }[];
+  units: readonly RealKernelUnitConfig[];
   catalogue?: CatalogueData;
   startRealTimeMs?: number;
-}
-
-function toKernelToolCall(call: ToolCall): ToolCallInput | null {
-  const args = call.arguments;
-  if (call.name === "survey") {
-    const radius = readNumber(args, "radius");
-    return radius !== undefined ? { tool: "survey", radius } : { tool: "survey" };
-  }
-  if (call.name === "navigate") {
-    const targetH3 = readString(args, "target_h3") ?? readString(args, "targetH3");
-    return targetH3 ? { tool: "navigate", targetH3 } : null;
-  }
-  if (call.name === "transmit") {
-    const message = readString(args, "message");
-    const channel = readString(args, "channel");
-    if (!message) {
-      return null;
-    }
-    return { tool: "transmit", message, scope: "local", ...(channel ? { channel } : {}) };
-  }
-  if (call.name === "nvram_log") {
-    const content = readString(args, "content");
-    return content !== undefined ? { tool: "nvram_log", mode: "append", content } : null;
-  }
-  if (call.name === "standby") {
-    const mode = readString(args, "mode") === "sealed" ? "sealed" : "normal";
-    return { tool: "standby", mode };
-  }
-  return null;
-}
-
-function toSectorCell(cell: HexCell): SectorCellRecord {
-  const soilPh = Number((3.0 + cell.revivalMetrics.soilHealth * 3.8).toFixed(2));
-  return {
-    h3_index: cell.h3Index,
-    terrain: cell.biome,
-    soil_ph: soilPh,
-    revived: cell.isGreenHex,
-    payload_json: JSON.stringify({
-      lat: cell.lat,
-      lon: cell.lon,
-      elevation_m: cell.elevationM,
-      is_water: cell.isWater,
-      fordable_ruin: cell.fordableRuin,
-      poi: cell.poi?.type ?? null,
-    }),
-  };
-}
-
-function toSectorUnit(agent: AgentUnit): SectorUnitRecord {
-  const hostingMode = agent.controlMode === "link_cli" ? "link" : agent.controlMode;
-  return {
-    unit_id: agent.agentId,
-    callsign: agent.callsign,
-    lifecycle: agent.lifecycleState,
-    hosting_mode: hostingMode,
-    h3_index: agent.h3Index,
-    battery_pct: Number(((agent.chassis.batteryKwh / agent.chassis.batteryMaxKwh) * 100).toFixed(1)),
-    hull_pct: Number(agent.chassis.hullPct.toFixed(1)),
-    daily_turns_used: agent.uplinkQuota.turnsUsedToday,
-    daily_tokens_used: agent.uplinkQuota.tokensUsedToday,
-    daily_token_hold: agent.uplinkQuota.reservedTokens,
-    wake_nonce: agent.wakeLock.nonce,
-    wake_lock_until_ms: agent.wakeLock.inFlightUntilMs,
-    has_active_tasks: agent.taskQueue.length > 0,
-    payload_json: JSON.stringify({ loadout: agent.loadout, nvram_len: agent.nvramLog.length }),
-  };
-}
-
-function epochMinToIso(epochMin: number): string {
-  const baseMs = Date.UTC(2427, 3, 12, 8, 0, 0);
-  return new Date(baseMs + epochMin * 60_000).toISOString();
+  windDirectionDeg?: number;
+  windSpeedMs?: number;
 }
 
 export class RealSectorKernelAdapter implements SectorKernelPort {
   private readonly catalogue: CatalogueData;
+  private readonly discoveredByUnit = new Map<string, Set<string>>();
+  private readonly observerLog: ObserverLog = { thoughts: [], transmissions: [], commandOutcomes: [] };
   private kernelState: WorldState;
 
   constructor(config: RealKernelAdapterConfig) {
     this.catalogue = config.catalogue ?? DEFAULT_CATALOGUE;
-    const agents = config.units.map((u, idx) =>
-      createAgentUnit({
-        agentId: u.unitId,
-        serialNumber: `SN-MK1-${String(idx + 1).padStart(4, "0")}`,
-        callsign: u.callsign,
-        sponsorOperatorTag: u.sponsorTag,
-        controlMode: u.hostingMode === "link" ? "link_cli" : u.hostingMode,
-        modelId: "owner-model",
-        loadout: u.loadout,
-        h3Index: u.h3Index,
-        orders: {
-          hardConstraints: ["Preserve chassis; maintain battery margin in storms."],
-          priorities: ["Survey sector corridor and coordinate clean recovery."],
-        },
-        catalogue: this.catalogue,
-      }),
-    );
+    const agents = config.units.map((u, idx) => createInitialAgent(u, idx, this.catalogue));
     this.kernelState = createInitialWorld({
       sectorId: config.sectorId,
       seed: config.seed,
       startRealTimeMs: config.startRealTimeMs ?? 0,
+      windDirectionDeg: config.windDirectionDeg,
+      windSpeedMs: config.windSpeedMs,
       cells: config.cells,
       landingCorridorH3: config.landingCorridorH3,
       agents,
     });
+    for (const agent of agents) {
+      this.seedUnitFog(agent);
+    }
   }
 
   get state(): WorldState {
     return this.kernelState;
+  }
+
+  exportSnapshot(): string {
+    const discovered: Record<string, string[]> = {};
+    for (const [unitId, set] of this.discoveredByUnit.entries()) {
+      discovered[unitId] = Array.from(set);
+    }
+    return JSON.stringify({ kernelState: this.kernelState, discovered, observerLog: this.observerLog });
+  }
+
+  static fromSnapshot(rawJson: string, catalogue: CatalogueData = DEFAULT_CATALOGUE): RealSectorKernelAdapter | null {
+    const env = parseSnapshotEnvelope(rawJson);
+    const rawState = env?.["kernelState"];
+    if (!env || !rawState || typeof rawState !== "object") {
+      return null;
+    }
+    const stub = new RealSectorKernelAdapter({
+      sectorId: "s01-sf-bay",
+      seed: 1,
+      cells: [],
+      landingCorridorH3: "",
+      units: [],
+      catalogue,
+    });
+    const parsedState: WorldState = JSON.parse(JSON.stringify(rawState));
+    stub.kernelState = parsedState;
+    const discovered = parseDiscoveredMap(env["discovered"]);
+    stub.discoveredByUnit.clear();
+    for (const [k, v] of discovered.entries()) {
+      stub.discoveredByUnit.set(k, v);
+    }
+    const restoredLog = parseObserverLog(env["observerLog"]);
+    stub.observerLog.thoughts = restoredLog.thoughts;
+    stub.observerLog.transmissions = restoredLog.transmissions;
+    stub.observerLog.commandOutcomes = restoredLog.commandOutcomes;
+    return stub;
   }
 
   initialSectorUnits(): SectorUnitRecord[] {
@@ -164,36 +127,112 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     return Object.values(this.kernelState.cells).map(toSectorCell);
   }
 
+  private seedUnitFog(agent: AgentUnit): void {
+    const known = new Set<string>([agent.h3Index]);
+    const home = this.kernelState.cells[agent.h3Index];
+    if (home) {
+      for (const nb of home.neighbors) {
+        known.add(nb);
+      }
+    }
+    this.discoveredByUnit.set(agent.agentId, known);
+  }
+
+  private recordDiscovered(unitId: string, h3List: readonly string[]): void {
+    const known = this.discoveredByUnit.get(unitId) ?? new Set<string>();
+    for (const h3 of h3List) {
+      known.add(h3);
+    }
+    this.discoveredByUnit.set(unitId, known);
+  }
+
   stepSubtick(world: SectorWorldSnapshot, nowMs: number): SectorStepOutput {
     const res = stepKernel(this.kernelState, { type: "SUBTICK", nowMs, deltaRealSec: 15 }, this.catalogue);
+    for (const agent of Object.values(res.state.agents)) {
+      this.recordDiscovered(agent.agentId, [agent.h3Index]);
+    }
     return this.syncAndProject(world, res);
+  }
+
+  advanceSubticks(world: SectorWorldSnapshot, count: number, nowMs: number): SectorStepOutput {
+    const steps = Math.max(1, Math.min(200, Math.floor(count)));
+    let currentMs = nowMs;
+    let last = this.stepSubtick(world, currentMs);
+    for (let i = 1; i < steps; i += 1) {
+      currentMs += 15_000;
+      last = this.stepSubtick(world, currentMs);
+    }
+    return last;
   }
 
   applyTurnSubmit(
     world: SectorWorldSnapshot,
     input: { unit_id: string; wake_nonce: string; thought: string; tool_calls: ToolCall[]; now_ms: number },
   ): SectorStepOutput {
-    const mapped = input.tool_calls.map(toKernelToolCall).filter((c): c is ToolCallInput => c !== null);
     const agent = this.kernelState.agents[input.unit_id];
+    const mapped = agent
+      ? input.tool_calls
+          .map((c) => translateMcpToolCall(c.name, c.arguments, this.kernelState, agent))
+          .filter((c): c is ToolCallInput => c !== null)
+      : [];
     const hasMatchingLock = agent && agent.wakeLock.nonce === input.wake_nonce;
     const envelope = hasMatchingLock
-      ? ({
-          type: "SUBMIT_TURN_RESULT",
-          agentId: input.unit_id,
-          wakeNonce: input.wake_nonce,
-          nowMs: input.now_ms,
-          thought: input.thought,
-          toolCalls: mapped,
-          tokensUsed: 120,
-        } as const)
-      : ({
-          type: "COMMAND_BATCH",
-          agentId: input.unit_id,
-          nowMs: input.now_ms,
-          toolCalls: mapped,
-        } as const);
+      ? ({ type: "SUBMIT_TURN_RESULT", agentId: input.unit_id, wakeNonce: input.wake_nonce, nowMs: input.now_ms, thought: input.thought, toolCalls: mapped, tokensUsed: 120 } as const)
+      : ({ type: "COMMAND_BATCH", agentId: input.unit_id, nowMs: input.now_ms, toolCalls: mapped } as const);
     const res = stepKernel(this.kernelState, envelope, this.catalogue);
+    this.recordCommandSideEffects(input.unit_id, res);
     return this.syncAndProject(world, res);
+  }
+
+  executeMcpTool(
+    world: SectorWorldSnapshot,
+    unitId: string,
+    toolName: string,
+    args: JsonRecord,
+    diagNote: string | undefined,
+    nowMs: number,
+  ): { result: string; delta: McpTelemetryDelta; step: SectorStepOutput } {
+    const agent = this.kernelState.agents[unitId];
+    if (!agent) {
+      const emptyDelta: McpTelemetryDelta = { telemetry: "[CARRIER: UNKNOWN_UNIT]", rf_messages: [], pending_count: 0 };
+      return { result: "[CMD_REJECTED] unknown unit", delta: emptyDelta, step: this.emptyOutput() };
+    }
+    if (diagNote) {
+      this.observerLog.thoughts.push({ subtick: this.kernelState.clock.subtickCount, epochMin: this.kernelState.clock.epochMin, unitId, callsign: agent.callsign, tool: toolName, diagNote });
+    }
+    const mapped = translateMcpToolCall(toolName, args, this.kernelState, agent);
+    if (!mapped) {
+      const delta = this.readMcpTelemetry(unitId, false);
+      return { result: toolName === "standing_order" ? `[CMD_DONE] standing_orders=${String(agent.standingOrders.length)}` : `[CMD_REJECTED] invalid arguments for ${toolName}`, delta, step: this.emptyOutput() };
+    }
+    const res = stepKernel(this.kernelState, { type: "COMMAND_BATCH", agentId: unitId, nowMs, toolCalls: [mapped] }, this.catalogue);
+    const step = this.syncAndProject(world, res);
+    this.recordCommandSideEffects(unitId, res);
+    const outcome = res.commandResults[0];
+    const resultText = outcome?.ok
+      ? outcome.summary ?? `[CMD_ACCEPTED] ${toolName}`
+      : `[${outcome?.fault?.code ?? "CMD_REJECTED"}] ${outcome?.fault?.message ?? "rejected"}`;
+    const delta = this.readMcpTelemetry(unitId, true);
+    return { result: resultText, delta, step };
+  }
+
+  readMcpTelemetry(unitId: string, drain = true): McpTelemetryDelta {
+    const agent = this.kernelState.agents[unitId];
+    if (!agent) {
+      return { telemetry: "[CARRIER: UNKNOWN_UNIT]", rf_messages: [], pending_count: 0 };
+    }
+    const known = this.discoveredByUnit.get(unitId) ?? new Set<string>([agent.h3Index]);
+    return buildMcpTelemetryDelta(this.kernelState, agent, this.catalogue, known, drain);
+  }
+
+  getColdBootContext(unitId: string): ColdBootContext | null {
+    const agent = this.kernelState.agents[unitId];
+    if (!agent) {
+      return null;
+    }
+    const known = this.discoveredByUnit.get(unitId) ?? new Set<string>([agent.h3Index]);
+    const delta = buildMcpTelemetryDelta(this.kernelState, agent, this.catalogue, known, false);
+    return { callsign: agent.callsign, loadout: agent.loadout, ordersText: buildUnitOrdersText(agent), telemetry: delta.telemetry };
   }
 
   applySponsorAction(
@@ -204,75 +243,99 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     if (input.kind === "ping") {
       const targetH3 = readString(input.payload, "target_h3") ?? this.kernelState.landingCorridorH3;
       const note = readString(input.payload, "note") ?? "Orbital survey ping";
-      const res = stepKernel(
-        this.kernelState,
-        { type: "ORBITAL_PING", agentId: unitId, targetH3, note, nowMs: input.now_ms },
-        this.catalogue,
-      );
-      return this.syncAndProject(world, res);
+      return this.syncAndProject(world, stepKernel(this.kernelState, { type: "ORBITAL_PING", agentId: unitId, targetH3, note, nowMs: input.now_ms }, this.catalogue));
     }
     const text = readString(input.payload, "text") ?? "Review local survey data.";
-    const res = stepKernel(
-      this.kernelState,
-      {
-        type: "SPONSOR_DIRECTIVE",
-        agentId: unitId,
-        directiveId: `dir_${input.now_ms}`,
-        sponsorOperatorTag: input.sponsor_id,
-        text,
-        lightDelayMin: 20,
-        nowMs: input.now_ms,
-      },
-      this.catalogue,
+    const delayMin = readNumber(input.payload, "light_delay_min") ?? 20;
+    const directiveId = readString(input.payload, "directive_id") ?? `dir_${String(input.now_ms)}`;
+    return this.syncAndProject(
+      world,
+      stepKernel(this.kernelState, { type: "SPONSOR_DIRECTIVE", agentId: unitId, directiveId, sponsorOperatorTag: input.sponsor_id, text, lightDelayMin: delayMin, nowMs: input.now_ms }, this.catalogue),
     );
-    return this.syncAndProject(world, res);
   }
 
-  private syncDirtyEntities(world: SectorWorldSnapshot, state: WorldState): void {
-    world.subtick = state.clock.subtickCount;
-    world.epoch_iso = epochMinToIso(state.clock.epochMin);
-    for (const h3 of state.dirtyCells) {
-      const cell = state.cells[h3];
-      if (cell) {
-        world.cells.set(h3, toSectorCell(cell));
+  triggerDevEvent(world: SectorWorldSnapshot, event: JsonRecord, nowMs: number): SectorStepOutput {
+    const kind = readString(event, "kind");
+    if (kind === "directive") {
+      return this.applySponsorAction(world, { kind: "directive", sponsor_id: readString(event, "sponsor_id") ?? "operator-dev", payload: event, now_ms: nowMs });
+    }
+    if (kind === "acid_dust_front") {
+      const phase = readString(event, "phase") ?? "active";
+      const nowEpoch = this.kernelState.clock.epochMin;
+      const ev: ActiveWorldEvent = {
+        eventId: `dev_dust_${String(nowMs)}`,
+        kind: "acid_dust_front",
+        precursorAtEpochMin: nowEpoch - 1,
+        startedAtEpochMin: phase === "precursor" ? nowEpoch + 120 : nowEpoch - 1,
+        endsAtEpochMin: nowEpoch + (readNumber(event, "duration_min") ?? 2880),
+        precursorEmitted: false,
+        activeEmitted: false,
+        endedEmitted: false,
+        severity: readNumber(event, "severity") ?? 0.85,
+      };
+      this.kernelState.activeEvents.push(ev);
+      return this.stepSubtick(world, nowMs);
+    }
+    return this.emptyOutput();
+  }
+
+  getObserverSnapshot(): JsonRecord {
+    return buildObserverSnapshot(this.kernelState, this.observerLog);
+  }
+
+  private recordCommandSideEffects(unitId: string, res: StepResult): void {
+    const agent = res.state.agents[unitId];
+    for (const outcome of res.commandResults) {
+      const summary = outcome.ok ? (outcome.summary ?? "ok") : `${outcome.fault?.code ?? "REJECTED"}: ${outcome.fault?.message ?? ""}`;
+      this.observerLog.commandOutcomes.push({ subtick: res.state.clock.subtickCount, unitId, tool: outcome.tool, ok: outcome.ok, summary });
+      if (outcome.tool === "survey" && outcome.ok && Array.isArray(outcome.data?.["scannedH3"])) {
+        const list = outcome.data["scannedH3"].filter((x): x is string => typeof x === "string");
+        this.recordDiscovered(unitId, list);
       }
     }
-    for (const agentId of state.dirtyAgents) {
-      const agent = state.agents[agentId];
-      if (agent) {
-        world.units.set(agentId, toSectorUnit(agent));
+    for (const ev of res.events) {
+      if (ev.type === "RF_TRANSMITTED" && agent) {
+        this.observerLog.transmissions.push({
+          subtick: res.state.clock.subtickCount,
+          epochMin: res.state.clock.epochMin,
+          fromUnitId: agent.agentId,
+          fromCallsign: agent.callsign,
+          scope: typeof ev.data?.["scope"] === "string" ? ev.data["scope"] : "local",
+          channel: typeof ev.data?.["channel"] === "string" ? ev.data["channel"] : "local",
+          message: typeof ev.data?.["message"] === "string" ? ev.data["message"] : "",
+          recipients: typeof ev.data?.["recipients"] === "number" ? ev.data["recipients"] : 0,
+        });
       }
     }
   }
 
   private syncAndProject(world: SectorWorldSnapshot, res: StepResult): SectorStepOutput {
     this.kernelState = res.state;
-    this.syncDirtyEntities(world, res.state);
+    world.subtick = res.state.clock.subtickCount;
+    world.epoch_iso = epochMinToIso(res.state.clock.epochMin);
+    for (const h3 of res.state.dirtyCells) {
+      const cell = res.state.cells[h3];
+      if (cell) {
+        world.cells.set(h3, toSectorCell(cell));
+      }
+    }
+    for (const agentId of res.state.dirtyAgents) {
+      const agent = res.state.agents[agentId];
+      if (agent) {
+        world.units.set(agentId, toSectorUnit(agent));
+      }
+    }
     const recent = res.state.recentHighlights.slice(-5);
     const diff = projectSpectatorDiff(res.state, res.events, recent);
-    const highlights = recent.map((h) => ({
-      highlight_id: h.eventId,
-      score: h.score,
-      category: h.category,
-      unit_id: h.agentIds[0] ?? null,
-      summary: h.summary,
-    }));
-    const allAsleep = Object.values(res.state.agents).every(
-      (a) => (a.lifecycleState === "BLACKOUT" || a.lifecycleState === "SEALED_STANDBY") && a.taskQueue.length === 0,
-    );
+    const highlights = recent.map((h) => ({ highlight_id: h.eventId, score: h.score, category: h.category, unit_id: h.agentIds[0] ?? null, summary: h.summary }));
+    const allAsleep = Object.values(res.state.agents).every((a) => (a.lifecycleState === "BLACKOUT" || a.lifecycleState === "SEALED_STANDBY") && a.taskQueue.length === 0);
     return {
       dirty_cells: [...res.state.dirtyCells],
       dirty_units: [...res.state.dirtyAgents],
       dirty_structures: [...res.state.dirtyStructures],
       deleted_timers: [],
       upserted_timers: [],
-      spectator_diff: {
-        subtick: diff.subtickCount,
-        epoch_min: diff.epochMin,
-        explored_hex_count: diff.exploredHexCount,
-        green_hex_count: diff.greenHexCount,
-        rf_count: diff.rfTransmissions.length,
-      },
+      spectator_diff: { subtick: diff.subtickCount, epoch_min: diff.epochMin, explored_hex_count: diff.exploredHexCount, green_hex_count: diff.greenHexCount, rf_count: diff.rfTransmissions.length },
       wakes: this.projectWakes(res),
       highlights,
       should_idle_sleep: Object.keys(res.state.agents).length > 0 && allAsleep && res.state.timers.length === 0,
@@ -287,16 +350,19 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       if (!agent || !view) {
         continue;
       }
-      const telemetryText = `${view.callsign} @ ${view.location.coordinates} · pH ${view.location.soilPh} · power ${view.batteryPct}% (${view.batteryKwh} kWh) · wind ${view.location.windVector}`;
       out.push({
         unit_id: agent.agentId,
         wake_nonce: decision.wakeNonce,
         hosting_mode: agent.controlMode === "link_cli" ? "link" : agent.controlMode,
-        telemetry: telemetryText,
+        telemetry: `${view.callsign} @ ${view.location.coordinates} · pH ${view.location.soilPh} · power ${view.batteryPct}% (${view.batteryKwh} kWh) · wind ${view.location.windVector}`,
         rf_inbox: [...view.untrustedRfBlocks, ...view.untrustedDirectiveBlocks],
         estimated_tokens: decision.reservedTokens,
       });
     }
     return out;
+  }
+
+  private emptyOutput(): SectorStepOutput {
+    return { dirty_cells: [], dirty_units: [], dirty_structures: [], deleted_timers: [], upserted_timers: [], spectator_diff: null, wakes: [], highlights: [], should_idle_sleep: false };
   }
 }

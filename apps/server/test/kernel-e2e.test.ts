@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import { handleGatewayRequest } from "../src/gateway.ts";
 import { bakedChunkR2Key, loadSectorCellsFromR2 } from "../src/sector/chunk-loader.ts";
 import { RealSectorKernelAdapter } from "../src/sector/real-kernel-adapter.ts";
 import { SectorDO } from "../src/sector/sector-do.ts";
-import { isRecord, readNumber } from "../src/util.ts";
+import { isRecord, readNumber, readString } from "../src/util.ts";
 import { FakeDoState, FakeHibernatableWebSocket, createFakeEnv } from "./fakes.ts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -102,4 +103,77 @@ test("end-to-end: R2 SF Bay baked chunks -> real @revirra/kernel -> SectorDO SQL
   await sector.webSocketMessage(agentWs, makeTurnSubmitFrame(wakeNonce));
   expect(doState.transactionCount).toBeGreaterThanOrEqual(txBefore);
   expect(adapter.state.clock.subtickCount).toBe(4);
+});
+
+async function awaitRfMessages(sector: SectorDO, unitId: string): Promise<unknown[]> {
+  const rx = await sector.fetch(
+    new Request("https://sector.internal/rpc/mcp-await", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ unit_id: unitId }),
+    }),
+  );
+  const body: unknown = await rx.json();
+  const delta = isRecord(body) && isRecord(body["delta"]) ? body["delta"] : {};
+  return Array.isArray(delta["rf_messages"]) ? delta["rf_messages"] : [];
+}
+
+async function verifyEvictedBoot(doState: FakeDoState, env: ReturnType<typeof createFakeEnv>["env"], clock: number) {
+  const evicted = new SectorDO(doState, env, undefined, () => clock);
+  const bootRes = await evicted.fetch(new Request("https://sector.internal/rpc/mcp-boot?unit=unit-a"));
+  expect(bootRes.status).toBe(200);
+  const bootBody: unknown = await bootRes.json();
+  expect(isRecord(bootBody) ? readString(bootBody, "callsign") : "").toBe("KESTREL-01");
+}
+
+async function verifyNavStripsH3Prefix(sector: SectorDO, targetH3: string): Promise<void> {
+  const navRes = await sector.fetch(
+    new Request("https://sector.internal/rpc/mcp-call", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ unit_id: "unit-a", tool_name: "navigate", args: { target_h3: `h3:${targetH3}` } }),
+    }),
+  );
+  const navBody: unknown = await navRes.json();
+  expect(isRecord(navBody) ? readString(navBody, "result") ?? "" : "").toContain("CMD_ACCEPTED");
+}
+
+test("MCP RPC bridge captures diag_note, delivers RF once without double-wrapping, and guards dev routes", async () => {
+  const clock = 1_700_000_000_000;
+  const { doState, env, r2, cells } = await createE2eSector(clock);
+  const first = cells.find((c) => !c.isWater);
+  const second = cells.filter((c) => !c.isWater)[1] ?? first;
+  if (!first || !second) throw new Error("missing land cells");
+  const adapter = new RealSectorKernelAdapter({
+    sectorId: "s01-sf-bay",
+    seed: 99,
+    cells,
+    landingCorridorH3: first.h3Index,
+    units: [
+      { unitId: "unit-a", callsign: "KESTREL-01", loadout: "SURVEYOR", hostingMode: "mcp", h3Index: first.h3Index, sponsorTag: "op-1" },
+      { unitId: "unit-b", callsign: "ANVIL-02", loadout: "EXTRACTOR", hostingMode: "mcp", h3Index: second.h3Index, sponsorTag: "op-2" },
+    ],
+  });
+  const sector = new SectorDO(doState, env, adapter, () => clock);
+  await sector.initialize("s01-sf-bay", adapter.initialSectorUnits());
+
+  const txRes = await sector.fetch(
+    new Request("https://sector.internal/rpc/mcp-call", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ unit_id: "unit-a", tool_name: "transmit", args: { message: "Storm front inbound — hold north ford.", scope: "regional", channel: "public" }, diag_note: "Warn peer but keep Bio-Vault coordinates private." }),
+    }),
+  );
+  expect(txRes.status).toBe(200);
+  await verifyNavStripsH3Prefix(sector, second.h3Index);
+  expect((await awaitRfMessages(sector, "unit-b")).length).toBe(1);
+  expect((await awaitRfMessages(sector, "unit-b")).length).toBe(0);
+
+  const inspect = adapter.getObserverSnapshot();
+  const obs = isRecord(inspect["observer_log"]) ? inspect["observer_log"] : {};
+  expect(Array.isArray(obs["thoughts"]) ? obs["thoughts"].length : 0).toBe(1);
+  expect((await handleGatewayRequest(new Request("https://revirra.org/api/dev/sector/inspect"), env)).status).toBe(404);
+  expect(readString(inspect, "sector_id")).toBe("s01-sf-bay");
+  expect(r2.objects.size).toBeGreaterThan(0);
+  await verifyEvictedBoot(doState, env, clock);
 });

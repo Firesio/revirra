@@ -230,10 +230,14 @@ export function handleListen(
   markDirtyAgent(state, agent.agentId);
   if (input.channel === "scan") {
     const carriers = scanNearbyCarriers(state, agent, stats.rfRangeKm);
+    const detail = carriers
+      .map((c) => `brg ${String(c["bearingDeg"])}° sig ${String(c["signalStrength"])} [${String(c["channelHint"])}]${c["offlineBeacon"] ? " OFFLINE" : ""}`)
+      .join(", ");
+    const summary = carriers.length > 0 ? `[RF_SCAN] ${carriers.length} carriers: ${detail}` : "[RF_SCAN] 0 carriers detected";
     return {
       tool: "listen",
       ok: true,
-      summary: `[RF_SCAN] ${carriers.length} carriers detected`,
+      summary,
       data: { carriers },
     };
   }

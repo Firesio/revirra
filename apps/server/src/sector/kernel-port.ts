@@ -5,6 +5,7 @@
 
 import type { JsonRecord } from "../cf-types.ts";
 import type { ToolCall } from "@revirra/link/protocol";
+import type { ColdBootContext, McpTelemetryDelta } from "../mcp/handler.ts";
 
 export type SectorMode = "UNINITIALIZED" | "ACTIVE_PACING" | "IDLE_SLEEP" | "SEALED";
 
@@ -90,6 +91,19 @@ export interface SectorKernelPort {
     world: SectorWorldSnapshot,
     input: { kind: "deploy" | "directive" | "ping"; sponsor_id: string; payload: JsonRecord; now_ms: number },
   ): SectorStepOutput;
+  executeMcpTool?(
+    world: SectorWorldSnapshot,
+    unitId: string,
+    toolName: string,
+    args: JsonRecord,
+    diagNote: string | undefined,
+    nowMs: number,
+  ): { result: string; delta: McpTelemetryDelta; step: SectorStepOutput };
+  readMcpTelemetry?(unitId: string, drain?: boolean): McpTelemetryDelta;
+  getColdBootContext?(unitId: string): ColdBootContext | null;
+  advanceSubticks?(world: SectorWorldSnapshot, count: number, nowMs: number): SectorStepOutput;
+  triggerDevEvent?(world: SectorWorldSnapshot, event: JsonRecord, nowMs: number): SectorStepOutput;
+  getObserverSnapshot?(): JsonRecord;
 }
 
 /** Lightweight default kernel adapter used in unit tests and before `@revirra/kernel` is wired. */

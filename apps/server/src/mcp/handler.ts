@@ -1,18 +1,23 @@
 /**
  * Stateless Streamable HTTP MCP endpoint (`/mcp`) with zero-tell hardware tool schemas,
- * `<untrusted_rf>` escaping, piggybacked telemetry deltas, and bounded `await_telemetry(max_wait_s=25)`.
+ * `initialize.instructions` (`CONTAINER_NOTE`), `prompts/get("cold_boot")`, optional
+ * diegetic `diag_note` capture, `<untrusted_rf>` escaping, and bounded `await_telemetry`.
  */
 
 import type { JsonRecord } from "../cf-types.ts";
 import { isRecord, jsonResponse, parseJson, readNumber, readString, wrapUntrustedRf } from "../util.ts";
+import {
+  MCP_HARDWARE_TOOLS,
+  MCP_INITIALIZE_INSTRUCTIONS,
+  buildColdBootMessages,
+  type ColdBootContext,
+  type McpToolDefinition,
+} from "./catalog-tools.ts";
+
+export { MCP_HARDWARE_TOOLS, MCP_INITIALIZE_INSTRUCTIONS };
+export type { ColdBootContext, McpToolDefinition };
 
 export const MAX_AWAIT_TELEMETRY_S = 25;
-
-export interface McpToolDefinition {
-  name: string;
-  description: string;
-  inputSchema: JsonRecord;
-}
 
 export interface McpTelemetryDelta {
   telemetry: string;
@@ -21,62 +26,10 @@ export interface McpTelemetryDelta {
 }
 
 export interface McpSectorBridge {
-  executeTool(unitId: string, toolName: string, args: JsonRecord): Promise<{ result: string; delta: McpTelemetryDelta }>;
+  executeTool(unitId: string, toolName: string, args: JsonRecord, diagNote?: string): Promise<{ result: string; delta: McpTelemetryDelta }>;
   awaitTelemetry(unitId: string, maxWaitS: number): Promise<McpTelemetryDelta>;
+  getColdBootContext?(unitId: string): Promise<ColdBootContext>;
 }
-
-/** Zero-tell hardware tool subset exposed over Streamable HTTP MCP (never exposes decode/log_thought). */
-export const MCP_HARDWARE_TOOLS: readonly McpToolDefinition[] = [
-  {
-    name: "survey",
-    description: "Sweep current H3 cell and adjacent ring for slope, fords, deposits, structures, and weather precursors.",
-    inputSchema: { type: "object", properties: { radius: { type: "integer", minimum: 1, maximum: 2 } }, additionalProperties: false },
-  },
-  {
-    name: "navigate",
-    description: "Plot surface route to a target H3 cell; consumes drive energy across sub-ticks.",
-    inputSchema: { type: "object", required: ["target_h3"], properties: { target_h3: { type: "string" } }, additionalProperties: false },
-  },
-  {
-    name: "extract",
-    description: "Extract mineral or slag material at current cell using selective or strip mode.",
-    inputSchema: {
-      type: "object",
-      required: ["material", "target_kg"],
-      properties: { material: { type: "string" }, target_kg: { type: "number" }, mode: { type: "string", enum: ["selective", "strip"] } },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "transmit",
-    description: "Broadcast ground RF packet on public or freq-xxx channel within local horizon.",
-    inputSchema: {
-      type: "object",
-      required: ["channel", "message"],
-      properties: { channel: { type: "string" }, message: { type: "string" } },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "standing_order",
-    description: "Register local chassis firmware rule executed autonomously when uplink is offline.",
-    inputSchema: {
-      type: "object",
-      required: ["slot", "condition", "action"],
-      properties: { slot: { type: "integer" }, condition: { type: "string" }, action: { type: "string" } },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "await_telemetry",
-    description: "Hold narrowband vertical uplink briefly (capped at 25s) to receive buffered chassis telemetry and RF packets.",
-    inputSchema: {
-      type: "object",
-      properties: { max_wait_s: { type: "integer", minimum: 1, maximum: MAX_AWAIT_TELEMETRY_S } },
-      additionalProperties: false,
-    },
-  },
-];
 
 const KNOWN_TOOL_NAMES = new Set(MCP_HARDWARE_TOOLS.map((t) => t.name));
 
@@ -101,6 +54,18 @@ function clampWaitSeconds(args: JsonRecord): number {
   return Math.max(1, Math.min(MAX_AWAIT_TELEMETRY_S, Math.floor(raw)));
 }
 
+function splitDiagNote(args: JsonRecord): { cleanArgs: JsonRecord; diagNote: string | undefined } {
+  const rawDiag = readString(args, "diag_note");
+  const diagNote = rawDiag ? rawDiag.trim().slice(0, 180) : undefined;
+  const cleanArgs: JsonRecord = {};
+  for (const [k, v] of Object.entries(args)) {
+    if (k !== "diag_note") {
+      cleanArgs[k] = v;
+    }
+  }
+  return { cleanArgs, diagNote };
+}
+
 async function handleToolCall(
   id: unknown,
   unitId: string,
@@ -121,12 +86,46 @@ async function handleToolCall(
       _meta: { wait_s: waitS, pending_count: delta.pending_count },
     });
   }
-  const { result, delta } = await bridge.executeTool(unitId, toolName, args);
+  const { cleanArgs, diagNote } = splitDiagNote(args);
+  const { result, delta } = await bridge.executeTool(unitId, toolName, cleanArgs, diagNote);
   const deltaText = formatDeltaBlock(delta);
   const combined = deltaText ? `${result}\n\n${deltaText}` : result;
   return rpcOk(id, {
     content: [{ type: "text", text: combined }],
     _meta: { pending_count: delta.pending_count },
+  });
+}
+
+async function handlePromptsGet(
+  id: unknown,
+  unitId: string,
+  params: JsonRecord,
+  bridge: McpSectorBridge,
+): Promise<Response> {
+  const name = readString(params, "name") ?? "";
+  if (name !== "cold_boot") {
+    return rpcError(id, -32602, `[CMD_REJECTED] unknown prompt: ${name}`);
+  }
+  const ctx: ColdBootContext = bridge.getColdBootContext
+    ? await bridge.getColdBootContext(unitId)
+    : {
+        callsign: unitId,
+        loadout: "MK-I",
+        ordersText: "MISSION_ORDERS (standing baseline — do NOT ack): Preserve chassis.",
+        telemetry: "[CARRIER: NOMINAL]",
+      };
+  return rpcOk(id, {
+    description: "Initial chassis standing baseline orders and surface telemetry.",
+    messages: buildColdBootMessages(ctx),
+  });
+}
+
+function handleInitialize(id: unknown): Response {
+  return rpcOk(id, {
+    protocolVersion: "2025-03-26",
+    capabilities: { tools: {}, prompts: {} },
+    serverInfo: { name: "leo-recovery-node-01", version: "2427.1" },
+    instructions: MCP_INITIALIZE_INSTRUCTIONS,
   });
 }
 
@@ -144,19 +143,13 @@ export async function handleMcpRequest(
   }
   const id = parsed["id"] ?? null;
   const method = readString(parsed, "method") ?? "";
-  if (method === "initialize") {
-    return rpcOk(id, {
-      protocolVersion: "2025-03-26",
-      capabilities: { tools: {} },
-      serverInfo: { name: "revirra-leo-recovery-node", version: "1.0.0" },
-    });
+  if (method === "initialize") return handleInitialize(id);
+  if (method === "tools/list") return rpcOk(id, { tools: MCP_HARDWARE_TOOLS });
+  if (method === "prompts/list") {
+    return rpcOk(id, { prompts: [{ name: "cold_boot", description: "Load initial chassis standing baseline orders and surface telemetry." }] });
   }
-  if (method === "tools/list") {
-    return rpcOk(id, { tools: MCP_HARDWARE_TOOLS });
-  }
-  if (method === "tools/call") {
-    const params = isRecord(parsed["params"]) ? parsed["params"] : {};
-    return handleToolCall(id, unitId, params, bridge);
-  }
+  const params = isRecord(parsed["params"]) ? parsed["params"] : {};
+  if (method === "prompts/get") return handlePromptsGet(id, unitId, params, bridge);
+  if (method === "tools/call") return handleToolCall(id, unitId, params, bridge);
   return rpcError(id, -32601, `unsupported method: ${method}`);
 }
