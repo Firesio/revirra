@@ -83,7 +83,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "server-src" } },
     allow: [
-      { to: { element: { types: ["server-src", "kernel-src", "world-data"] } } },
+      { to: { element: { types: ["server-src", "kernel-src", "link-cli-src", "world-data"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["react", "react-*", "react/*"] } } }],
@@ -91,7 +91,11 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "server-test" } },
     allow: [
-      { to: { element: { types: ["server-src", "server-test", "kernel-src", "world-data"] } } },
+      {
+        to: {
+          element: { types: ["server-src", "server-test", "kernel-src", "link-cli-src", "world-data"] },
+        },
+      },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["react", "react-*", "react/*"] } } }],
