@@ -264,6 +264,9 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
 
   triggerDevEvent(world: SectorWorldSnapshot, event: JsonRecord, nowMs: number): SectorStepOutput {
     const kind = readString(event, "kind");
+    if (kind === "reset_quota") {
+      return this.syncAndProject(world, stepKernel(this.kernelState, { type: "UTC_ROLLOVER", nowMs }, this.catalogue));
+    }
     if (kind === "directive") {
       return this.applySponsorAction(world, { kind: "directive", sponsor_id: readString(event, "sponsor_id") ?? "operator-dev", payload: event, now_ms: nowMs });
     }

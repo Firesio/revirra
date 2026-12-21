@@ -92,6 +92,11 @@ function evaluateAgentWake(
   if (agent.lifecycleState !== "ACTIVE" && agent.lifecycleState !== "INTRODUCING") {
     return null;
   }
+  // Gate 1b: Pull-based MCP clients never receive pushed wake leases; do not burn daily quota while idle.
+  if (agent.controlMode === "mcp") {
+    agent.pendingWakeTriggers = [];
+    return null;
+  }
   // Gate 2: Standing-order firmware pre-emption
   if (agent.standingOrderTriggeredThisTick && onlyPreemptableTriggers(agent)) {
     agent.pendingWakeTriggers = [];

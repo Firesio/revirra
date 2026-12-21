@@ -179,3 +179,19 @@ test("regression: morning SUBTICK preserves daylight irradiance and listen('scan
   expect(summary).toContain("brg ");
   expect(summary).toContain("sig ");
 });
+
+test("regression: idle pull-based MCP unit never forfeits quota or enters BLACKOUT across repeated subticks", () => {
+  const mcpUnit = { ...makeUnit("m1", "MCP-01", H3_CENTER, "SURVEYOR"), controlMode: "mcp" as const };
+  const sender = makeUnit("s1", "SENDER-01", H3_EAST, "EXTRACTOR");
+  let state = runBatch(createFixtureWorld([mcpUnit, sender]), "s1", 10_000, [
+    { tool: "transmit", scope: "regional", channel: "public", message: "MCP-01 ping" },
+  ]).state;
+
+  for (let i = 1; i <= 80; i += 1) {
+    state = stepKernel(state, { type: "SUBTICK", nowMs: 10_000 + i * 60_000 }, DEFAULT_CATALOGUE).state;
+  }
+  const after = state.agents.m1;
+  expect(after?.lifecycleState).toBe("ACTIVE");
+  expect(after?.uplinkQuota.tokensUsedToday).toBe(0);
+  expect(after?.rfInboxBuffer.length).toBeGreaterThan(0);
+});
