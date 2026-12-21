@@ -14,4 +14,10 @@ node_modules/
 dist/
 build/
 .turbo/
+*.tsbuildinfo
 *.log
+
+# Test & Tooling Artifacts
+coverage/
+.wrangler/
+.vitest/

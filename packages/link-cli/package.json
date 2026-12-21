@@ -1,0 +1,12 @@
+{
+  "name": "@revirra/link",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "revirra-link": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

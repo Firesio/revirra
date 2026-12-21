@@ -1,0 +1,184 @@
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { ESLint } from "eslint";
+import { afterAll, beforeAll, expect, test } from "vitest";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+const PROBE_FILES = [
+  {
+    rel: "packages/kernel/src/__boundary_probe__/helper.ts",
+    content: "export const probeValue = 1;\n",
+  },
+  {
+    rel: "apps/server/src/__boundary_probe__/entry.ts",
+    content: "export const serverProbe = 1;\n",
+  },
+  {
+    rel: "apps/web/src/__boundary_probe__/entry.ts",
+    content: "export const webProbe = 1;\n",
+  },
+  {
+    rel: "packages/spike-cli/src/__boundary_probe__/entry.ts",
+    content: "export const spikeProbe = 1;\n",
+  },
+] as const;
+
+const createdDirs: string[] = [];
+const eslint = new ESLint({ cwd: REPO_ROOT });
+
+function ensureDirTracked(dirPath: string): void {
+  const missing: string[] = [];
+  let cursor = dirPath;
+  while (!existsSync(cursor) && cursor !== REPO_ROOT) {
+    missing.push(cursor);
+    cursor = path.dirname(cursor);
+  }
+  mkdirSync(dirPath, { recursive: true });
+  for (const dir of missing.reverse()) {
+    createdDirs.push(dir);
+  }
+}
+
+async function lintVirtual(relPath: string, code: string) {
+  const filePath = path.join(REPO_ROOT, relPath);
+  const results = await eslint.lintText(code, { filePath });
+  const first = results[0];
+  return first ? first.messages : [];
+}
+
+beforeAll(() => {
+  for (const probe of PROBE_FILES) {
+    const absPath = path.join(REPO_ROOT, probe.rel);
+    ensureDirTracked(path.dirname(absPath));
+    writeFileSync(absPath, probe.content, "utf8");
+  }
+});
+
+afterAll(() => {
+  for (const probe of PROBE_FILES) {
+    rmSync(path.join(REPO_ROOT, probe.rel), { force: true });
+  }
+  for (const dir of [...createdDirs].reverse()) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("allows packages/kernel/src to import sibling kernel modules via TS resolver", async () => {
+  const bareImport = await lintVirtual(
+    "packages/kernel/src/__boundary_probe__/consumer.ts",
+    'import { probeValue } from "./helper";\nexport const doubled = probeValue * 2;\n',
+  );
+  const esmJsImport = await lintVirtual(
+    "packages/kernel/src/__boundary_probe__/consumer-esm.ts",
+    'import { probeValue } from "./helper.js";\nexport const tripled = probeValue * 3;\n',
+  );
+  expect(bareImport).toEqual([]);
+  expect(esmJsImport).toEqual([]);
+});
+
+test("allows packages/spike-cli/src to import packages/kernel/src", async () => {
+  const messages = await lintVirtual(
+    "packages/spike-cli/src/__boundary_probe__/consumer.ts",
+    'import { probeValue } from "../../../kernel/src/__boundary_probe__/helper";\nexport const x = probeValue;\n',
+  );
+  expect(messages).toEqual([]);
+});
+
+test("blocks packages/kernel/src from importing apps/server, apps/web, and packages/spike-cli", async () => {
+  const cases = [
+    {
+      specifier: "../../../../apps/server/src/__boundary_probe__/entry",
+      targetType: "server-src",
+    },
+    {
+      specifier: "../../../../apps/web/src/__boundary_probe__/entry",
+      targetType: "web-src",
+    },
+    {
+      specifier: "../../../spike-cli/src/__boundary_probe__/entry",
+      targetType: "spike-cli-src",
+    },
+  ] as const;
+
+  for (const entry of cases) {
+    const messages = await lintVirtual(
+      "packages/kernel/src/__boundary_probe__/bad-local.ts",
+      `import * as target from "${entry.specifier}";\nexport const ref = target;\n`,
+    );
+    const err = messages.find((m) => m.ruleId === "boundaries/dependencies");
+    expect(err?.message).toContain(entry.targetType);
+  }
+});
+
+test("blocks packages/kernel/src from importing cloudflare:*, node:*, and react", async () => {
+  const forbiddenSources = ["cloudflare:workers", "node:fs", "react"] as const;
+  for (const source of forbiddenSources) {
+    const messages = await lintVirtual(
+      "packages/kernel/src/__boundary_probe__/bad-ext.ts",
+      `import mod from "${source}";\nexport const ref = mod;\n`,
+    );
+    const err = messages.find((m) => m.ruleId === "boundaries/dependencies");
+    expect(err?.message).toContain(source);
+  }
+});
+
+test("blocks cross-runtime leakage in apps/server and apps/web", async () => {
+  const serverReact = await lintVirtual(
+    "apps/server/src/__boundary_probe__/bad-react.ts",
+    'import React from "react";\nexport const ref = React;\n',
+  );
+  const webCloudflare = await lintVirtual(
+    "apps/web/src/__boundary_probe__/bad-cf.ts",
+    'import { DurableObject } from "cloudflare:workers";\nexport const ref = DurableObject;\n',
+  );
+  const webNode = await lintVirtual(
+    "apps/web/src/__boundary_probe__/bad-node.ts",
+    'import fs from "node:fs";\nexport const ref = fs;\n',
+  );
+  expect(serverReact.some((m) => m.ruleId === "boundaries/dependencies")).toBe(true);
+  expect(webCloudflare.some((m) => m.ruleId === "boundaries/dependencies")).toBe(true);
+  expect(webNode.some((m) => m.ruleId === "boundaries/dependencies")).toBe(true);
+});
+
+test("flags files outside declared architecture via boundaries/no-unknown-files", async () => {
+  const messages = await lintVirtual(
+    "untracked-layer/rogue.ts",
+    "export const rogue = 1;\n",
+  );
+  const unknownError = messages.find((m) => m.ruleId === "boundaries/no-unknown-files");
+  expect(unknownError).toBeDefined();
+});
+
+test("enforces kernel purity, type discipline, and function length limits", async () => {
+  const longBody = Array.from({ length: 42 }, (_, i) => `  const v${i} = ${i};`).join("\n");
+  const badKernel = await lintVirtual(
+    "packages/kernel/src/__boundary_probe__/impure.ts",
+    [
+      "export const t = Date.now();",
+      "export const r = Math.random();",
+      "export const f = fetch;",
+      "export const badAny: any = 1;",
+      "export const badCast = t as number;",
+      "// @ts-expect-error",
+      "export const ignored = 2;",
+      `export function tooLong(): number {\n${longBody}\n  return v0;\n}`,
+    ].join("\n"),
+  );
+  const ruleIds = new Set(badKernel.map((m) => m.ruleId));
+  expect(ruleIds.has("no-restricted-properties")).toBe(true);
+  expect(ruleIds.has("no-restricted-globals")).toBe(true);
+  expect(ruleIds.has("@typescript-eslint/no-explicit-any")).toBe(true);
+  expect(ruleIds.has("@typescript-eslint/consistent-type-assertions")).toBe(true);
+  expect(ruleIds.has("@typescript-eslint/ban-ts-comment")).toBe(true);
+  expect(ruleIds.has("max-lines-per-function")).toBe(true);
+});
+
+test("allows `as const` assertions while disallowing other `as` casts", async () => {
+  const goodConst = await lintVirtual(
+    "packages/kernel/src/__boundary_probe__/good-const.ts",
+    'export const MODES = ["basic", "standard"] as const;\n',
+  );
+  expect(goodConst).toEqual([]);
+});
