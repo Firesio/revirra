@@ -1,4 +1,11 @@
 #!/usr/bin/env sh
 set -eu
 
-pnpm verify && node world-data/validate-catalogue.mjs && python3 -m unittest discover -s scripts -p "test_*.py"
+pnpm verify \
+  && pnpm --filter @revirra/server test \
+  && pnpm --filter @revirra/web typecheck \
+  && pnpm --filter @revirra/web test \
+  && pnpm --filter @revirra/web build \
+  && node world-data/validate-catalogue.mjs \
+  && python3 scripts/check-docs.py \
+  && python3 -m unittest discover -s scripts -p "test_*.py"

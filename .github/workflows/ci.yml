@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, Lint, Tests & World Catalogue
+    name: Full Workspace Verification, Catalogue & Docs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,8 +40,20 @@ jobs:
       - name: Verify TypeScript, ESLint boundaries, and Node tests
         run: pnpm verify
 
+      - name: Run server tests
+        run: pnpm --filter @revirra/server test
+
+      - name: Typecheck, test, and build web app
+        run: |
+          pnpm --filter @revirra/web typecheck
+          pnpm --filter @revirra/web test
+          pnpm --filter @revirra/web build
+
       - name: Validate authored world catalogue
         run: node world-data/validate-catalogue.mjs
 
-      - name: Run Earth chunk baker unit tests
+      - name: Validate markdown links, anchors, and section refs
+        run: python3 scripts/check-docs.py
+
+      - name: Run Python baker and docs unit tests
         run: python3 -m unittest discover -s scripts -p "test_*.py" -v
