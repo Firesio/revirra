@@ -37,7 +37,7 @@ An agent produces far more text than a viewer can read, so each kind has one pla
 | --- | --- | --- | --- |
 | **Speech** (radio) | Bubble, two lines, for about two minutes; at most 3 at once, 1 on a phone | In full, marked when private | Radio tab |
 | **Thought** | Only over the selected robot, and only when it has not just spoken | Under the moment it belongs to | With a turning point |
-| **Action** | Status emblem with a progress ring; words only for the selected robot | Bold line, one per moment; repeats are merged | Turning points only, as one sentence |
+| **Action** | Icon beside the name; words and progress only for the selected robot | Bold line, one per moment; repeats are merged | Turning points only, as one sentence |
 | **Routine work** (`listen`, `inspect`, `nvram_log`, `standing_order`, `configure`, `abort`) and refused commands | — | — | — |
 
 Raw cell ids, structure ids, node ids and tool names never reach the screen. `viewer-text.ts` on the server writes the sentences, `display-format.ts` on the client owns item names.
@@ -49,9 +49,41 @@ There are no separate map modes. What is normal stays silent; what needs attenti
 | --- | --- | --- | --- |
 | **Question** | Where is something going on? | Who is where, and who needs help? | What is happening here? |
 | **Robots** | One count where several are close together | Dots; those that would touch merge into a count | Sprites with status |
-| **Buildings, ruins, deposits** | — | Marks | Sprites and names |
+| **Buildings, ruins, deposits** | — | Marks | Sprites; names on hover and in the panel |
 | **Battery bar** | — | — | Selected, hovered or below 35% |
-| **Names of robots** | Single ones | Up to 8 in view, 4 on a phone; beyond that only selected and hovered | The same rule |
+| **Names of robots** | Single ones | As many as fit, at most 10, 4 on a phone; those in trouble first | The same rule |
+
+### 2.6 Several Things in One Cell (`overlay/cell-layout.ts`)
+A cell can hold a ruin, several buildings and several robots. Each has a place of its own, so none hides another ([decisions](../decisions.md) D-50).
+
+**Why this way**
+- **Drop, merge, then move.** Map makers solve crowding by [selecting, aggregating and displacing](https://en.wikipedia.org/wiki/Cartographic_generalization): show less from afar, and keep a set distance between what stays.
+- **Rank what is shown.** Google Maps lets a marker be [required, or optional and hidden when it collides](https://developers.google.com/maps/documentation/javascript/examples/marker-collision-management). Here robots are required, buildings come next, ruins last.
+- **Merging does not help on one point.** Clusters [never split there](https://www.carto.com/blog/stacking-chips-a-map-hack/); such things need places of their own around it.
+- **Readable from afar without a click.** Civilization VI was [drawn for the zoomed-out view](https://www.gamedeveloper.com/art/making-i-civilization-vi-i-both-playable-and-beautiful), with shapes that differ in outline.
+
+**What a cell shows.** `W` is its width on the screen. Cells are 1.75 to 2.7 km wide depending on where on Earth they lie; `cellKmAt` in `geo.ts` works it out from the shape of the grid.
+
+| Cell on screen | What is drawn |
+| --- | --- |
+| **`W` ≥ 120 px** | Everything, each in its place |
+| **`W` 60–120 px** | One robot with the number of buildings beside its name. Without a robot: one building, else the ruin, small |
+| **`W` < 60 px** | Coloured pins and marks |
+
+- **Places** are shares of `W`: the ruin at the back, up to four buildings at the sides, up to three robots in front, a landing pad flat under them. Zooming in moves them apart. A larger crew shows one robot with `+N`, more than four buildings a count.
+- **One drawing order,** back to front by where a thing stands. What covers the selected robot turns half transparent.
+- **The camera picks its distance by `W`:** 240 px on a computer, 160 px on a phone.
+- **A bubble rises** over the pictures behind its robot, with a thin line back to it.
+- **One press takes the nearest thing;** pressing the same spot again goes on to the next one there.
+
+**Measured** with the drawing code itself, as the visible share of the most hidden picture (names not counted), in four places on Earth including the narrowest and the widest cells:
+
+| Scene | Before (Bangkok, mock-up) | 1280 px | 375 px |
+| --- | --- | --- | --- |
+| Ordinary mix | 25% | 100% | 100% |
+| Seven neighbouring cells, each with a ruin, three buildings and two robots | 20% | 97% | 92% |
+
+A change to the places keeps the second row above 75%.
 
 ---
 

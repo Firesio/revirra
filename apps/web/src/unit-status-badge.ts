@@ -1,8 +1,7 @@
 /** One status per robot: the emblem, the roster, the inspector and the map all read this. */
 
-import type { Canvas2DSink } from "./canvas-port.js";
 import { humanizeAgentText } from "./display-format.js";
-import { type IconName, drawIcon } from "./icons.js";
+import type { IconName } from "./icons.js";
 import type { UnitView } from "./types.js";
 
 export interface UnitStatus {
@@ -11,7 +10,7 @@ export interface UnitStatus {
   readonly bg: string;
   readonly border: string;
   readonly textColor: string;
-  readonly pulse: boolean;
+  readonly urgent: boolean;
   /** Nothing to report: the robot wears no emblem. */
   readonly quiet: boolean;
 }
@@ -33,11 +32,11 @@ const TASKS: Readonly<Record<string, { readonly label: string; readonly icon: Ic
   move_plate: { label: "Moving plate", icon: "log" },
 };
 
-const ALERT = { bg: "#dc2626", border: "#fca5a5", textColor: "#ffffff", pulse: true, quiet: false } as const;
-const WARN = { bg: "#d97706", border: "#fde68a", textColor: "#0f172a", pulse: true, quiet: false } as const;
-const REST = { bg: "#1d4ed8", border: "#93c5fd", textColor: "#eff6ff", pulse: false, quiet: true } as const;
-const WORK = { bg: "#0f766e", border: "#5eead4", textColor: "#f0fdfa", pulse: false, quiet: false } as const;
-const IDLE = { bg: "#334155", border: "#94a3b8", textColor: "#e2e8f0", pulse: false, quiet: true } as const;
+const ALERT = { bg: "#dc2626", border: "#fca5a5", textColor: "#ffffff", urgent: true, quiet: false } as const;
+const WARN = { bg: "#d97706", border: "#fde68a", textColor: "#0f172a", urgent: true, quiet: false } as const;
+const REST = { bg: "#1d4ed8", border: "#93c5fd", textColor: "#eff6ff", urgent: false, quiet: true } as const;
+const WORK = { bg: "#0f766e", border: "#5eead4", textColor: "#f0fdfa", urgent: false, quiet: false } as const;
+const IDLE = { bg: "#334155", border: "#94a3b8", textColor: "#e2e8f0", urgent: false, quiet: true } as const;
 
 export function taskTool(unit: UnitView): string {
   return unit.taskProgress?.tool ?? "idle";
@@ -64,24 +63,4 @@ export function taskProgressRatio(unit: UnitView): number | undefined {
   const tp = unit.taskProgress;
   if (!tp || tp.totalMin <= 0) return undefined;
   return Math.max(0.03, Math.min(1, 1 - tp.remainingMin / tp.totalMin));
-}
-
-export function drawOverheadStatusEmblem(
-  ctx: Canvas2DSink, status: UnitStatus, x: number, y: number, radius: number,
-  timeMs: number, reducedMotion: boolean, progress?: number,
-): void {
-  if (status.pulse && !reducedMotion) {
-    ctx.setStroke(status.border, 1.4);
-    ctx.beginPath(); ctx.arc(x, y, radius + 2 + ((timeMs / 55) % 8), 0, Math.PI * 2); ctx.stroke();
-  }
-  ctx.setFill("rgba(2, 6, 12, 0.85)");
-  ctx.beginPath(); ctx.arc(x, y, radius + 2.4, 0, Math.PI * 2); ctx.fill();
-  ctx.setFill(status.bg);
-  ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
-  ctx.setStroke(progress === undefined ? status.border : "rgba(148, 163, 184, 0.45)", 1.8); ctx.stroke();
-  if (progress !== undefined) {
-    ctx.setStroke(status.border, 2.6);
-    ctx.beginPath(); ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress); ctx.stroke();
-  }
-  drawIcon(ctx, status.icon, x, y, radius * 1.35, status.textColor);
 }

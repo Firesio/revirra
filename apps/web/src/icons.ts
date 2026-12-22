@@ -5,7 +5,7 @@
 
 import {
   ArrowRight, BatteryMedium, Brain, Bridge, Building, CassetteTape, CircleDotDashed, CircleExclamationPoint, CircleQuestionMark, Cpu, Crosshair,
-  Droplet, Ellipsis, Factory, Flame, FlaskConical, Globe, Hammer, Hexagon, Leaf, LocateFixed, MessageSquareText, Minus, Mountain, Package, Pickaxe,
+  Droplet, Ellipsis, Factory, Flame, FlaskConical, Globe, Hammer, Hexagon, House, Leaf, LocateFixed, MessageSquareText, Minus, Mountain, Package, Pickaxe,
   PlaneLanding, Plus, RadioTower, Rocket, SatelliteDish, ScrollText, Search, Share, Shield, SlidersHorizontal, Snowflake, Sprout, Sun, Video, Volcano,
   Wind, X, Zap,
   type IconNode,
@@ -33,6 +33,7 @@ const ICONS = {
   flask: FlaskConical,
   hammer: Hammer,
   hex: Hexagon,
+  house: House,
   landing: PlaneLanding,
   leaf: Leaf,
   log: ScrollText,

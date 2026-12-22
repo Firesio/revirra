@@ -3,15 +3,17 @@
 import { project, type View } from "../camera.js";
 import { namesNear } from "../place-names.js";
 import type { MapScene } from "../scene.js";
-import type { WeatherKind } from "../types.js";
+import type { GroundView, WeatherKind } from "../types.js";
 import { drawAir } from "./air.js";
 import { drawUnitBubbles, pickUnitBubbles } from "./bubbles.js";
+import { cellScale, drawThings, PICTURES_FROM_PX } from "./cell-layout.js";
 import { drawFlights, drawTouchdowns, type Touchdown } from "./flights.js";
 import { drawTags, type Frame, glow } from "./marks.js";
 import { drawNames } from "./names.js";
 import { drawOutlines } from "./outlines.js";
-import { cellsInView, drawSitesClose, drawSitesFar } from "./sites.js";
-import { drawUnitsClose, drawUnitsFar, type HitArea, type MapHit, SPRITE_PX_PER_KM, type UnitsLayer } from "./units.js";
+import { drawPins } from "./pins.js";
+import { cellsInView, drawGroundCover, drawSitesFar, placeSites, siteThings } from "./sites.js";
+import { drawRoutes, type HitArea, type MapHit, placeRobots, robotThings, type UnitFocus, type UnitsLayer } from "./units.js";
 
 export interface OverlayState {
   readonly scene: MapScene;
@@ -38,12 +40,22 @@ function drawPlaceRing(frame: Frame, view: View, at: { readonly lat: number; rea
   ctx.beginPath(); ctx.ellipse(p.x, p.y, r * wave, r * wave * Math.max(0.5, view.cosPitch), 0, 0, Math.PI * 2); ctx.stroke();
 }
 
+/** Close by, everything on the ground is drawn in one order, from back to front. */
+function drawClose(frame: Frame, view: View, state: OverlayState, focus: UnitFocus, layer: UnitsLayer, cells: readonly GroundView[]): void {
+  const { scene, hovered } = state;
+  const sites = placeSites(frame, view, cells);
+  const robots = placeRobots(frame, view, scene, focus.selectedId);
+  drawGroundCover(frame, sites);
+  drawRoutes(frame, view, robots);
+  drawThings(frame.ctx, [...siteThings({ frame, layer, hovered }, view, scene, sites), ...robotThings(frame, scene, robots, focus, layer)]);
+}
+
 export function drawOverlay(frame: Frame, view: View, state: OverlayState): HitArea[] {
   const { scene, hovered } = state;
   const { selection } = scene;
   const pxPerKm = 1 / view.kmPerPx;
-  const close = pxPerKm >= SPRITE_PX_PER_KM;
-  const layer: UnitsLayer = { anchors: new Map(), hits: [], tags: [] };
+  const close = cellScale(view.camera, pxPerKm).widthPx >= PICTURES_FROM_PX;
+  const layer: UnitsLayer = { anchors: new Map(), hits: [], tags: [], pictures: [] };
   const focus = { selectedId: selection.kind === "unit" ? selection.unitId : null, hoveredId: hovered?.kind === "unit" ? hovered.unitId : null };
   frame.ctx.clearRect(0, 0, frame.width, frame.height);
   const cells = view.camera.distKm < 1200 ? cellsInView(view, scene) : [];
@@ -51,27 +63,33 @@ export function drawOverlay(frame: Frame, view: View, state: OverlayState): HitA
   if (selection.kind === "ground") drawPlaceRing(frame, view, selection.at, "253, 224, 71", false);
   if (scene.marker) drawPlaceRing(frame, view, scene.marker, "56, 189, 248", true);
   if (close) {
-    drawSitesClose(frame, view, scene, cells, hovered?.kind === "structure" ? hovered.structureId : null, layer, pxPerKm);
-    drawUnitsClose(frame, view, scene, focus, layer, pxPerKm);
+    drawClose(frame, view, state, focus, layer, cells);
   } else {
     drawSitesFar(frame, view, cells, pxPerKm);
-    drawUnitsFar(frame, view, scene, focus, layer);
+    drawPins(frame, view, scene, focus, layer);
   }
   drawFlights(frame, view, scene, layer.tags);
   drawTouchdowns(frame, view, state.touchdowns);
   if (view.camera.distKm < AIR_DIST_KM) drawAir(frame, state.weather);
-  if (scene.showBubbles) drawUnitBubbles(frame, pickUnitBubbles(scene.world.units, focus.selectedId, scene.world.epochMin, frame.width < 700 ? 1 : 3), layer.anchors);
+  if (scene.showBubbles) drawUnitBubbles(frame, pickUnitBubbles(scene.world.units, focus.selectedId, scene.world.epochMin, frame.width < 700 ? 1 : 3), layer.anchors, layer.pictures);
   drawTags(frame, layer.tags);
+  frame.taken.push(...layer.pictures);
   drawNames(frame, view, namesNear(scene.names, view.camera, view.camera.distKm, frame.width < 700 ? 24 : 50));
   return layer.hits;
 }
 
-/** The topmost thing under a finger or pointer. */
-export function pickHit(hits: readonly HitArea[], x: number, y: number): MapHit | null {
-  let best: HitArea | null = null; let bestShare = 1;
-  for (const area of hits) {
-    const share = Math.hypot(area.x - x, area.y - y) / area.r;
-    if (share < bestShare) { best = area; bestShare = share; }
-  }
-  return best?.hit ?? null;
+/** What a press leads to. Everything on the ground of one cell opens the same panel. */
+export function hitKey(hit: MapHit): string {
+  return hit.kind === "unit" ? hit.unitId : hit.kind === "cluster" ? hit.unitIds.join() : hit.h3Index;
+}
+
+/** What lies under a finger or pointer, the nearest first. Pressing again goes on to the next. */
+export function pickHit(hits: readonly HitArea[], x: number, y: number, current: string | null = null): MapHit | null {
+  const under = hits
+    .map((area) => ({ hit: area.hit, share: Math.hypot(area.x - x, area.y - y) / area.r }))
+    .filter((h) => h.share < 1)
+    .sort((a, b) => a.share - b.share)
+    .filter((h, i, all) => all.findIndex((o) => hitKey(o.hit) === hitKey(h.hit)) === i);
+  const at = under.findIndex((h) => hitKey(h.hit) === current);
+  return under[(at + 1) % Math.max(1, under.length)]?.hit ?? null;
 }

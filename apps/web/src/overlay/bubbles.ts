@@ -77,11 +77,28 @@ export interface BubbleAnchor {
 /** Room at the top of the screen that belongs to the heading. */
 const HEAD_PX = 76;
 
+/** Space between a bubble and what is under it. */
+const GAP_PX = 14;
+const MAX_LIFT_PX = 190;
+
+/** Just over the robot, or higher where the bubble would hide buildings and ruins. */
+export function liftClear(box: ScreenBox, obstacles: readonly ScreenBox[]): ScreenBox {
+  let lifted = box;
+  for (let step = 0; step < 6; step += 1) {
+    const under = obstacles.find((o) => boxesOverlap(lifted, o));
+    if (!under) return lifted;
+    lifted = { ...lifted, y: under.y - lifted.h - GAP_PX / 2 };
+    if (lifted.y < HEAD_PX || box.y - lifted.y > MAX_LIFT_PX) return box;
+  }
+  return box;
+}
+
 /** Draws the bubbles that fit and marks the space they take, so labels keep clear of them. */
-export function drawUnitBubbles(frame: Frame, bubbles: readonly UnitBubble[], anchors: ReadonlyMap<string, BubbleAnchor>): void {
+export function drawUnitBubbles(frame: Frame, bubbles: readonly UnitBubble[], anchors: ReadonlyMap<string, BubbleAnchor>, pictures: readonly ScreenBox[]): void {
   const { ctx, width, textScale, taken } = frame;
   const fs = MAP_FONT_PX * textScale;
   const drawn: ScreenBox[] = [];
+  const obstacles = [...pictures, ...taken];
   for (const bubble of bubbles) {
     const anchor = anchors.get(bubble.unitId);
     if (!anchor || anchor.x < 0 || anchor.x > width) continue;
@@ -90,7 +107,7 @@ export function drawUnitBubbles(frame: Frame, bubbles: readonly UnitBubble[], an
     if (lines.length === 0) continue;
     const w = Math.max(...lines.map((l) => ctx.measureTextWidth(l))) + fs + 24;
     const h = lines.length * (fs + 4) + 13;
-    const box = { x: Math.max(8, Math.min(width - w - 8, anchor.x - w / 2)), y: anchor.topY - h - 14, w, h };
+    const box = liftClear({ x: Math.max(8, Math.min(width - w - 8, anchor.x - w / 2)), y: anchor.topY - h - GAP_PX, w, h }, obstacles);
     if (box.y < HEAD_PX || drawn.some((t) => boxesOverlap(box, t))) continue;
     drawn.push(box);
     drawBubble(ctx, bubble, box, lines, anchor, fs);
@@ -99,6 +116,10 @@ export function drawUnitBubbles(frame: Frame, bubbles: readonly UnitBubble[], an
 }
 
 function drawTail(ctx: Canvas2DSink, bubble: UnitBubble, x: number, bottom: number, tipY: number, fill: string, stroke: string): void {
+  if (tipY - bottom > GAP_PX + 2) {
+    ctx.setStroke(stroke, 1.4);
+    ctx.beginPath(); ctx.moveTo(x, bottom); ctx.lineTo(x, tipY); ctx.stroke();
+  }
   ctx.setFill(fill);
   if (bubble.kind === "radio") {
     ctx.beginPath(); ctx.moveTo(x - 7, bottom - 1); ctx.lineTo(x, Math.min(tipY, bottom + 10)); ctx.lineTo(x + 7, bottom - 1); ctx.closePath(); ctx.fill();

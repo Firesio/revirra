@@ -71,3 +71,19 @@ export function fromLocal(frame: LocalFrame, p: Vec3): LatLon {
   const axis = (i: 0 | 1 | 2): number => p[0] * frame.east[i] + p[1] * frame.north[i] + u * frame.up[i];
   return toLatLon([axis(0), axis(1), axis(2)]);
 }
+
+/** The grid is folded from an icosahedron: directions to six of its corners, the others lie opposite. */
+const GRID_CORNERS: readonly Vec3[] = [
+  [0.4202, 0.0781, 0.9041], [-0.5155, -0.3817, 0.7672], [-0.4147, 0.656, 0.6307], [0.3558, -0.8436, 0.4022], [0.5188, 0.8354, 0.1813], [0.995, -0.0913, 0.0401],
+];
+/** Length of the sum of the three corners of one face. */
+const FACE_SUM = Math.sqrt(3 + 6 / Math.sqrt(5));
+const WIDEST_CELL_KM = 2.7;
+
+/** From one side of a cell to the opposite one: 2.7 km in the middle of a face, 1.75 km at its corners. */
+export function cellKmAt({ lat, lon }: LatLon): number {
+  const cosLat = Math.cos(lat * RAD);
+  const at: Vec3 = [cosLat * Math.cos(lon * RAD), cosLat * Math.sin(lon * RAD), Math.sin(lat * RAD)];
+  const [a = 1, b = 1, c = 1] = GRID_CORNERS.map((corner) => Math.abs(dot(at, corner))).sort((x, y) => y - x);
+  return WIDEST_CELL_KM * ((a + b + c) / FACE_SUM) ** 2;
+}

@@ -1,14 +1,14 @@
 /** Picks what is worth watching right now, and says it in one sentence. */
 
 import { humanizeAgentText } from "./display-format.js";
-import type { Camera } from "./camera.js";
-import { alongPath, clamp, distanceKm, type LatLon } from "./geo.js";
+import type { Sight } from "./camera.js";
+import { alongPath, clamp, distanceKm } from "./geo.js";
 import type { IconName } from "./icons.js";
 import { isSpeaking } from "./overlay/bubbles.js";
 import type { HighlightItem, UnitView, WorldView } from "./types.js";
 import { resolveUnitStatus } from "./unit-status-badge.js";
 
-export interface Story extends LatLon {
+export interface Story extends Sight {
   readonly key: string;
   /** Happening now, or something that already passed. */
   readonly live: boolean;
@@ -22,8 +22,6 @@ export interface Story extends LatLon {
   readonly unitId?: string;
   readonly callsign?: string;
   readonly epochLabel?: string;
-  /** How far away to watch it from. */
-  readonly distKm: number;
 }
 
 const DOING: Readonly<Record<string, string>> = {
@@ -54,11 +52,9 @@ export function momentOf(unit: UnitView, epochMin: number): Moment {
   return { tension: 8 + speaking, text: speaking > 0 ? "is on the radio" : "is standing by" };
 }
 
-const ROBOT_KM = 26;
-
 /** Where to stand to see a robot, or the whole arc of one in flight. */
-export function cameraFor(unit: UnitView): Camera {
-  if (!unit.transit) return { lat: unit.lat, lon: unit.lon, distKm: ROBOT_KM };
+export function cameraFor(unit: UnitView): Sight {
+  if (!unit.transit) return { lat: unit.lat, lon: unit.lon };
   const { from, to } = unit.transit;
   return { ...alongPath(from, to, 0.5), distKm: clamp(distanceKm(from, to) * 1.7, 400, 19_000) };
 }
@@ -85,15 +81,15 @@ export function highlightIcon(category: HighlightItem["category"]): IconName {
 const RECENT_MIN = 45;
 
 /** Close to what happened, or far enough to see all of a storm. */
-export function highlightDistKm(item: HighlightItem): number {
-  return item.radiusKm ? item.radiusKm * 4 : 32;
+export function highlightSight(item: HighlightItem & Sight): Sight {
+  return { lat: item.lat, lon: item.lon, ...(item.radiusKm ? { distKm: item.radiusKm * 4 } : {}) };
 }
 
 export function highlightStory(item: HighlightItem, epochMin: number, place: string): Story | null {
   if (item.lat === undefined || item.lon === undefined) return null;
   const live = epochMin - item.epochMin <= RECENT_MIN;
   return {
-    key: item.id, live, label: live ? "Just now" : `Earlier · ${item.epochLabel}`, icon: highlightIcon(item.category), lat: item.lat, lon: item.lon, place, distKm: highlightDistKm(item),
+    key: item.id, live, label: live ? "Just now" : `Earlier · ${item.epochLabel}`, icon: highlightIcon(item.category), ...highlightSight({ ...item, lat: item.lat, lon: item.lon }), place,
     headline: humanizeAgentText(item.title), epochLabel: item.epochLabel,
     ...(item.radio ? { says: item.radio, ...(item.radioChannel ? { channel: item.radioChannel } : {}) } : {}), ...(item.thought ? { thinks: item.thought } : {}),
     ...(item.unitId ? { unitId: item.unitId } : {}), ...(item.callsign ? { callsign: item.callsign } : {}),

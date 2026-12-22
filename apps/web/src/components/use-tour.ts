@@ -24,7 +24,7 @@ export interface Tour {
 function useSteadyView(story: Story | null, onVisit: (story: Story) => void): void {
   const visit = useRef(onVisit);
   visit.current = onVisit;
-  const shownFrom = useRef<{ readonly key: string; readonly distKm: number } | null>(null);
+  const shownFrom = useRef<{ readonly key: string; readonly distKm: number | undefined } | null>(null);
   useEffect(() => {
     const before = shownFrom.current;
     shownFrom.current = story ? { key: story.key, distKm: story.distKm } : null;

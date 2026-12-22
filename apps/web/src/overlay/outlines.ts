@@ -1,7 +1,7 @@
 /** Borders of claimed ground, and the outline of every charted cell for those who want it. */
 
 import { project, type View } from "../camera.js";
-import { type LatLon, RAD, wrapLon } from "../geo.js";
+import { cellKmAt, type LatLon, RAD, wrapLon } from "../geo.js";
 import type { MapScene } from "../scene.js";
 import type { GroundView } from "../types.js";
 import type { GroundMap } from "../world-state.js";
@@ -10,8 +10,6 @@ import type { Frame } from "./marks.js";
 const KM_PER_DEG = 111.2;
 /** Neighbours in the grid stand between 1.9 and 3 km apart, wherever on Earth. */
 const NEIGHBOUR_KM = 3.05;
-/** The usual distance to the next cell. */
-const NEXT_KM = 2.4;
 const BUCKET_DEG = 0.05;
 
 interface Edge {
@@ -50,8 +48,8 @@ function guessBeside(a: Flat, turn: number): Flat {
   return { x: Math.cos(angle) * reach, y: Math.sin(angle) * reach };
 }
 
-function straightOn(angle: number): Flat {
-  return { x: Math.cos(angle) * NEXT_KM, y: Math.sin(angle) * NEXT_KM };
+function straightOn(angle: number, reach: number): Flat {
+  return { x: Math.cos(angle) * reach, y: Math.sin(angle) * reach };
 }
 
 /**
@@ -67,7 +65,7 @@ function cellEdges(cell: GroundView, buckets: ReadonlyMap<string, GroundView[]>)
   /** Between side `i - 1` and side `i`. */
   const corner = (i: number): LatLon => {
     const before = around[(i + 5) % 6]; const after = around[i % 6];
-    const a = before ?? (after ? guessBeside(after, -Math.PI / 3) : straightOn(turn + ((i - 1) * Math.PI) / 3));
+    const a = before ?? (after ? guessBeside(after, -Math.PI / 3) : straightOn(turn + ((i - 1) * Math.PI) / 3, cellKmAt(cell)));
     const b = after ?? guessBeside(a, Math.PI / 3);
     return { lat: cell.lat + (a.y + b.y) / 3 / KM_PER_DEG, lon: cell.lon + (a.x + b.x) / 3 / (KM_PER_DEG * cosLat) };
   };

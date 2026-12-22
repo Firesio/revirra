@@ -8,9 +8,10 @@ import { drawIcon, poiIcon } from "../icons.js";
 import type { MapScene } from "../scene.js";
 import { getSprite, poiSpriteKey, structureSpriteKey } from "../sprite-atlas.js";
 import { drawStructureStageOverlay } from "../structure-stages.js";
-import type { GroundView, StructureView } from "../types.js";
+import type { GroundView, PoiKind, StructureView } from "../types.js";
+import { BUILDING_PLACES, type CellScale, cellScale, MIDDLE, pictureBox, type Place, RUIN_PLACE, type Thing, WRECK_PLACE } from "./cell-layout.js";
 import type { Frame } from "./marks.js";
-import { slotOffset, type UnitsLayer } from "./units.js";
+import type { MapHit, UnitsLayer } from "./units.js";
 
 /** Charted cells near the middle of the view. */
 export function cellsInView(view: View, scene: MapScene): GroundView[] {
@@ -46,15 +47,19 @@ function drawSmokeAndSignal(frame: Frame, st: StructureView, x: number, y: numbe
 
 const TIER_COLOR = { 2: "#38bdf8", 3: "#f59e0b" } as const;
 
-function drawStructure(frame: Frame, st: StructureView, x: number, y: number, z: number, hovered: boolean): void {
+/** Marks drawn with a building or a ruin are sized for pictures this wide. */
+const BUILDING_PX = 58;
+const RUIN_PX = 62;
+
+function drawStructure(frame: Frame, st: StructureView, x: number, y: number, widthPx: number, hovered: boolean): void {
   const { ctx } = frame;
-  const size = Math.max(44, Math.min(88, 58 * z)) * (hovered ? 1.08 : 1);
+  const z = widthPx / BUILDING_PX; const size = widthPx * (hovered ? 1.08 : 1);
   if (st.tier > 1 || hovered) {
     ctx.setStroke(st.tier === 3 ? TIER_COLOR[3] : st.tier === 2 ? TIER_COLOR[2] : "#4ade80", 2);
     ctx.beginPath(); ctx.ellipse(x, y + z, size * 0.52, size * 0.25, 0, 0, Math.PI * 2); ctx.stroke();
   }
   const key = structureSpriteKey(st.template);
-  if (!key) { drawPad(ctx, x, y, size); return; }
+  if (!key) return;
   ctx.setFill("rgba(2, 4, 8, 0.48)");
   ctx.beginPath(); ctx.ellipse(x, y + z, size * 0.36, size * 0.16, 0, 0, Math.PI * 2); ctx.fill();
   const picture = getSprite(key);
@@ -68,17 +73,17 @@ function drawPicture(ctx: Canvas2DSink, picture: object | null, x: number, y: nu
   return picture !== null;
 }
 
-function drawPoi(frame: Frame, cell: GroundView, x: number, y: number, z: number, layer: UnitsLayer, named: boolean): void {
-  if (!cell.poi) return;
-  const { ctx } = frame;
-  const key = poiSpriteKey(cell.poi.kind);
-  const py = y - 22 * z;
-  if (!key || !drawPicture(ctx, getSprite(key), x, py, 62 * z)) {
-    ctx.setFill("rgba(8, 10, 14, 0.78)"); ctx.beginPath(); ctx.arc(x, py - 8 * z, 12 * z, 0, Math.PI * 2); ctx.fill();
-    drawIcon(ctx, poiIcon(cell.poi.kind), x, py - 8 * z, 15 * z, "#e2d4bc");
+/** Ruins are the background of a cell and a shade fainter than what works there. */
+const RUIN_ALPHA = 0.88;
+
+function drawRuin(ctx: Canvas2DSink, kind: PoiKind, x: number, y: number, size: number, alpha: number): void {
+  const key = poiSpriteKey(kind);
+  const z = size / RUIN_PX;
+  ctx.setAlpha(alpha * RUIN_ALPHA);
+  if (!key || !drawPicture(ctx, getSprite(key), x, y, size)) {
+    ctx.setFill("rgba(8, 10, 14, 0.78)"); ctx.beginPath(); ctx.arc(x, y - 8 * z, 12 * z, 0, Math.PI * 2); ctx.fill();
+    drawIcon(ctx, poiIcon(kind), x, y - 8 * z, 15 * z, "#e2d4bc");
   }
-  layer.hits.push({ x, y: py - 14 * z, r: 26 * z, hit: { kind: "landmark", h3Index: cell.h3Index } });
-  if (named) layer.tags.push({ x, y: py + 13 * z, altY: py - 49 * z, text: formatPoi(cell.poi.kind), accent: "rgba(226, 212, 188, 0.5)", priority: 20 });
 }
 
 /** Steady for one cell, different for the next, so nothing stands in rows. */
@@ -88,36 +93,101 @@ function chance(id: string, salt: number): number {
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 }
 
-function drawGrowth(frame: Frame, cell: GroundView, x: number, y: number, z: number): void {
+function drawGrowth(ctx: Canvas2DSink, { cell, x, y, scale: { widthPx: w } }: Site): void {
   const picture = getSprite("flora-canopy");
   const count = 1 + Math.floor(chance(cell.h3Index, 1) * 3);
   for (let i = 0; i < count; i += 1) {
-    const dx = (chance(cell.h3Index, i * 3 + 2) - 0.5) * 76; const dy = (chance(cell.h3Index, i * 3 + 3) - 0.5) * 56;
-    drawPicture(frame.ctx, picture, x + dx * z, y + dy * z, (17 + chance(cell.h3Index, i * 3 + 4) * 15) * z);
+    const dx = (chance(cell.h3Index, i * 3 + 2) - 0.5) * 0.8; const dy = (chance(cell.h3Index, i * 3 + 3) - 0.5) * 0.45;
+    drawPicture(ctx, picture, x + dx * w, y + dy * w, (0.09 + chance(cell.h3Index, i * 3 + 4) * 0.07) * w);
   }
 }
 
-/** From further off the names of neighbouring ruins would stand on top of each other. */
-const NAMED_PX_PER_KM = 45;
+/** One charted cell and where its middle is on the screen. */
+interface Site {
+  readonly cell: GroundView;
+  readonly x: number;
+  readonly y: number;
+  readonly scale: CellScale;
+}
 
-export function drawSitesClose(frame: Frame, view: View, scene: MapScene, cells: readonly GroundView[], hoveredId: string | null, layer: UnitsLayer, pxPerKm: number): void {
-  const z = Math.max(0.75, Math.min(1.5, pxPerKm / 32));
-  const seen = cells.flatMap((cell) => { const p = project(view, cell); return p.visible && p.x > -80 && p.x < frame.width + 80 && p.y > -80 && p.y < frame.height + 120 ? [{ cell, p }] : []; });
-  for (const { cell, p } of seen.sort((a, b) => a.p.y - b.p.y)) {
-    if (cell.living) drawGrowth(frame, cell, p.x, p.y, z);
-    drawPoi(frame, cell, p.x, p.y, z, layer, pxPerKm > NAMED_PX_PER_KM);
-    cell.structures.forEach((st, i) => {
-      const off = slotOffset(i, cell.structures.length, 52 * z);
-      const x = p.x + off.x; const y = p.y + off.y + (cell.structures.length === 1 ? 6 * z : 0);
-      drawStructure(frame, st, x, y, z, hoveredId === st.id);
-      layer.hits.push({ x, y: y - 18 * z, r: 26 * z, hit: { kind: "structure", h3Index: cell.h3Index, structureId: st.id } });
-      if (hoveredId === st.id) layer.tags.push({ x, y: y + 12 * z, altY: y - 42 * z, text: formatStructure(st.template), accent: "#4ade80", priority: 60 });
-    });
+export function placeSites(frame: Frame, view: View, cells: readonly GroundView[]): Site[] {
+  return cells.flatMap((cell) => {
+    const p = project(view, cell);
+    const scale = cellScale(cell, p.pxPerKm);
+    const edge = scale.widthPx;
+    return p.visible && p.x > -edge && p.x < frame.width + edge && p.y > -edge && p.y < frame.height + edge ? [{ cell, x: p.x, y: p.y, scale }] : [];
+  });
+}
+
+/** What lies flat or grows low: always under the things that stand. */
+export function drawGroundCover(frame: Frame, sites: readonly Site[]): void {
+  for (const site of [...sites].sort((a, b) => a.y - b.y)) {
+    if (site.cell.living) drawGrowth(frame.ctx, site);
+    if (site.cell.structures.some((st) => st.template === "landing_pad")) drawPad(frame.ctx, site.x, site.y + PAD_PLACE.y * site.scale.widthPx, site.scale.buildingPx);
   }
-  for (const wreck of scene.world.wrecks) {
+}
+
+/** Where a robot in its cell stands, so it lands on the pad. */
+const PAD_PLACE: Place = { x: 0, y: 0.18 };
+
+interface Stage {
+  readonly frame: Frame;
+  readonly layer: UnitsLayer;
+  readonly hovered: MapHit | null;
+}
+
+function ruinThing({ frame, layer, hovered }: Stage, { cell, x: cx, y: cy, scale }: Site, kind: PoiKind, place: Place): Thing {
+  const x = cx + place.x * scale.widthPx; const y = cy + place.y * scale.widthPx; const size = scale.ruinPx;
+  const box = pictureBox(x, y, size);
+  layer.pictures.push(box);
+  layer.hits.push({ x, y: y - size * 0.24, r: Math.max(16, size * 0.42), hit: { kind: "landmark", h3Index: cell.h3Index } });
+  if (hovered?.kind === "landmark" && hovered.h3Index === cell.h3Index) layer.tags.push({ x, y: y + size * 0.21, altY: y - size * 0.79, text: formatPoi(kind), accent: "rgba(226, 212, 188, 0.5)", priority: 60 });
+  return { depth: y, box, draw: (alpha) => { drawRuin(frame.ctx, kind, x, y, size, alpha); } };
+}
+
+function buildingThing({ frame, layer, hovered }: Stage, { cell, x: cx, y: cy, scale }: Site, st: StructureView, place: Place): Thing {
+  const x = cx + place.x * scale.widthPx; const y = cy + place.y * scale.widthPx; const size = scale.buildingPx;
+  const isHovered = hovered?.kind === "structure" && hovered.structureId === st.id;
+  const box = pictureBox(x, y, size);
+  layer.pictures.push(box);
+  layer.hits.push({ x, y: y - size * 0.31, r: Math.max(16, size * 0.45), hit: { kind: "structure", h3Index: cell.h3Index, structureId: st.id } });
+  if (isHovered) layer.tags.push({ x, y: y + size * 0.21, altY: y - size * 0.79, text: formatStructure(st.template), accent: "#4ade80", priority: 60 });
+  return { depth: y, box, draw: () => { drawStructure(frame, st, x, y, size, isHovered); } };
+}
+
+/** How many buildings there are, where not every one can be shown. */
+function countBuildings(layer: UnitsLayer, { x, y, scale }: Site, count: number): void {
+  layer.tags.push({ x, y: y + scale.widthPx * 0.08 + 9, altY: y - scale.buildingPx, text: "", accent: "rgba(203, 213, 225, 0.5)", priority: 30, count: { icon: "house", text: String(count) } });
+}
+
+function thingsOf(stage: Stage, site: Site, hasRobot: boolean): Thing[] {
+  const { cell, scale } = site;
+  const buildings = cell.structures.filter((st) => st.template !== "landing_pad");
+  if (scale.roomy) {
+    if (buildings.length > BUILDING_PLACES.length) countBuildings(stage.layer, site, buildings.length);
+    return [
+      ...(cell.poi ? [ruinThing(stage, site, cell.poi.kind, RUIN_PLACE)] : []),
+      ...BUILDING_PLACES.flatMap((place, i) => { const st = buildings[i]; return st ? [buildingThing(stage, site, st, place)] : []; }),
+    ];
+  }
+  if (hasRobot) return [];
+  const first = buildings[0];
+  if (buildings.length > 1) countBuildings(stage.layer, site, buildings.length);
+  if (first) return [buildingThing(stage, site, first, MIDDLE)];
+  return cell.poi ? [ruinThing(stage, site, cell.poi.kind, MIDDLE)] : [];
+}
+
+/** Everything that stands on charted ground, and the wrecks. Names and touch areas are noted at once. */
+export function siteThings(stage: Stage, view: View, scene: MapScene, sites: readonly Site[]): Thing[] {
+  const withRobot = new Set(scene.world.units.flatMap((u) => (u.transit ? [] : [u.h3Index])));
+  const wrecks = scene.world.wrecks.flatMap((wreck): Thing[] => {
     const p = project(view, wreck);
-    if (p.visible) drawPicture(frame.ctx, getSprite("unit-wreck"), p.x + 18 * z, p.y + 10 * z, 48 * z);
-  }
+    if (!p.visible) return [];
+    const { widthPx, wreckPx } = cellScale(wreck, p.pxPerKm);
+    const x = p.x + WRECK_PLACE.x * widthPx; const y = p.y + WRECK_PLACE.y * widthPx;
+    return [{ depth: y, box: pictureBox(x, y, wreckPx), draw: () => { drawPicture(stage.frame.ctx, getSprite("unit-wreck"), x, y, wreckPx); } }];
+  });
+  return [...sites.flatMap((site) => thingsOf(stage, site, withRobot.has(site.cell.h3Index))), ...wrecks];
 }
 
 /** From afar a building is a small square, new growth a green dot. */

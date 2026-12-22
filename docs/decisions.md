@@ -55,6 +55,7 @@
 | D-47 | **`strip` trades ground for time.** Twice as fast for the same energy, and it ruins half as much again of the deposit. | Faster and cheaper left no reason to dig any other way. | [Content Catalogue](design/content-catalogue.md) §4 |
 | D-48 | **Newcomers land 4–10 km from somebody**, at the edge of regional radio, and are told who is nearest. | At 15–40 km two chassis never heard each other. | [Architecture](engineering/architecture.md) §4 |
 | D-49 | **No Belief Index, no Shadow-Mute.** The server neither rates whether an agent believes in its world nor holds back its radio for it; viewers read its words and judge for themselves. Belief stays the design goal (D-01). | The score came from a list of English phrases, so other languages and careful wording always read as full belief. An agent that doubts seldom writes it down, and a figure nobody can know should not be on the screen. | [Embodiment](design/embodiment.md) §8 |
+| D-50 | **Everything in a cell has a place of its own,** sized and spaced by the width of the cell on the screen; a small cell shows less instead of smaller. | Ruin, buildings and robot stood on one point, and zooming in did not part them. | [UI](engineering/ui-visual-direction.md) §2.6 |
 
 ## 2. Open (To Calibrate via Spike / Live Runs)
 

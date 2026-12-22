@@ -4,14 +4,14 @@
  */
 
 import type { GroundSample } from "@revirra/kernel";
-import { type Camera, clampCamera, makeView, panByPixels, type ScreenPoint, unproject, type View } from "../camera.js";
+import { type Camera, clampCamera, closeUpKm, makeView, panByPixels, type ScreenPoint, type Sight, unproject, type View } from "../camera.js";
 import type { Canvas2DSink } from "../canvas-port.js";
 import { weatherOver } from "../fronts.js";
 import { clamp, type LatLon } from "../geo.js";
 import type { InputMode } from "../input.js";
 import { type Frame, spaceUnderHud } from "../overlay/marks.js";
 import { TOUCHDOWN_MS, type Touchdown } from "../overlay/flights.js";
-import { drawOverlay, pickHit } from "../overlay/overlay.js";
+import { drawOverlay, hitKey, pickHit } from "../overlay/overlay.js";
 import type { HitArea, MapHit } from "../overlay/units.js";
 import type { MapScene } from "../scene.js";
 import { canvasSink } from "./canvas-sink.js";
@@ -47,6 +47,7 @@ export class MapEngine {
   private mode: InputMode = "auto";
   private hits: readonly HitArea[] = [];
   private hovered: MapHit | null = null;
+  private lastPick: string | null = null;
   private touchdowns: readonly Touchdown[] = [];
   private frameId = 0;
   private restTimer = 0;
@@ -86,8 +87,10 @@ export class MapEngine {
   }
 
   /** `park` leaves the target that many pixels off the middle, beside an open panel. */
-  flyTo(to: Camera, park: ScreenPoint = { x: 0, y: 0 }, instantly = false): void {
-    const parked = panByPixels(makeView(clampCamera(to), this.rig.width, this.rig.height), park.x, park.y);
+  flyTo(to: Sight, park: ScreenPoint = { x: 0, y: 0 }, instantly = false): void {
+    const { width, height } = this.rig;
+    const camera = clampCamera({ lat: to.lat, lon: to.lon, distKm: to.distKm ?? closeUpKm(to, width, height) });
+    const parked = panByPixels(makeView(camera, width, height), park.x, park.y);
     this.rig.flyTo(parked, performance.now(), instantly || this.scene.reducedMotion);
     this.moved = true;
     this.wake();
@@ -124,7 +127,11 @@ export class MapEngine {
   }
 
   private tap(at: ScreenPoint): void {
-    this.events.onPick(pickHit(this.hits, at.x, at.y), unproject(this.rig.view(), at.x, at.y));
+    const { selection } = this.scene;
+    const current = selection.kind === "unit" ? selection.unitId : selection.kind === "ground" ? this.lastPick : null;
+    const hit = pickHit(this.hits, at.x, at.y, current);
+    this.lastPick = hit ? hitKey(hit) : null;
+    this.events.onPick(hit, unproject(this.rig.view(), at.x, at.y));
   }
 
   private hover(at: ScreenPoint | null): void {

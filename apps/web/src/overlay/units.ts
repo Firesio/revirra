@@ -1,4 +1,4 @@
-/** Robots on the ground: pictures close by, coloured pins from afar. */
+/** Robots on the ground, as pictures. */
 
 import { project, type View } from "../camera.js";
 import type { Canvas2DSink } from "../canvas-port.js";
@@ -6,14 +6,12 @@ import type { MapScene } from "../scene.js";
 import { unitSpot } from "../scene.js";
 import { getSprite, unitSpriteKey } from "../sprite-atlas.js";
 import type { UnitView, VisorState } from "../types.js";
-import { drawOverheadStatusEmblem, jobText, resolveUnitStatus, taskProgressRatio, type UnitStatus } from "../unit-status-badge.js";
+import { jobText, resolveUnitStatus, taskProgressRatio } from "../unit-status-badge.js";
 import { drawUnitVariantLayers, resolveUnitVisualState } from "../unit-visual-variants.js";
 import { drawActionFx, drawRoute } from "./actions.js";
 import type { BubbleAnchor } from "./bubbles.js";
-import { type Frame, glow, type Tag } from "./marks.js";
-
-/** Pixels per kilometre from which robots and buildings are drawn as pictures. */
-export const SPRITE_PX_PER_KM = 19;
+import { type Berth, berthsFor, cellScale, pictureBox, type Thing } from "./cell-layout.js";
+import { type Frame, glow, type ScreenBox, type Tag } from "./marks.js";
 
 export type MapHit =
   | { readonly kind: "unit"; readonly unitId: string }
@@ -33,6 +31,8 @@ export interface UnitsLayer {
   readonly anchors: Map<string, BubbleAnchor>;
   readonly hits: HitArea[];
   readonly tags: Tag[];
+  /** Buildings and ruins: names of towns keep off them. */
+  readonly pictures: ScreenBox[];
 }
 
 export interface UnitFocus {
@@ -83,7 +83,7 @@ function drawRimmed(ctx: Canvas2DSink, sprite: object, { x, y, size, selected }:
   ctx.drawCanvasImage(sprite, left, top, size, size);
 }
 
-function drawBody(frame: Frame, unit: UnitView, pose: Pose): void {
+function drawBody(frame: Frame, unit: UnitView, pose: Pose, alpha: number): void {
   const { ctx } = frame;
   const { x, y, z, size } = pose;
   const looks = resolveUnitVisualState(unit, false);
@@ -91,10 +91,9 @@ function drawBody(frame: Frame, unit: UnitView, pose: Pose): void {
   drawShadow(ctx, unit, pose);
   const sprite = getSprite(unitSpriteKey(unit.loadout));
   if (sprite) {
-    ctx.save();
-    if (looks.powerTier === "blackout") ctx.setAlpha(0.62);
+    if (looks.powerTier === "blackout") ctx.setAlpha(0.62 * alpha);
     drawRimmed(ctx, sprite, pose);
-    ctx.restore();
+    ctx.setAlpha(alpha);
   } else {
     ctx.setFill(unit.color);
     ctx.beginPath(); ctx.roundRect(x - 10 * z, y - 15 * z, 20 * z, 14 * z, 4 * z); ctx.fill();
@@ -104,16 +103,18 @@ function drawBody(frame: Frame, unit: UnitView, pose: Pose): void {
   if (pose.hovered) drawBrackets(ctx, pose, "#5eead4");
 }
 
-/** Name and job when selected, the bare name while few are in view. */
-function tagFor(unit: UnitView, status: UnitStatus, x: number, y: number, altY: number, selected: boolean, roomForNames: boolean): Tag[] {
-  if (selected) {
-    const progress = taskProgressRatio(unit);
-    return [{
-      x, y, altY, text: `${unit.callsign} · ${jobText(unit)}`, accent: status.quiet ? unit.color : status.border,
-      priority: 100, ...(status.quiet ? {} : { icon: status.icon }), ...(progress === undefined ? {} : { progress }),
-    }];
-  }
-  return roomForNames ? [{ x, y, altY, text: unit.callsign, accent: unit.color, priority: 40 }] : [];
+/** The name with the icon of its work; the job in words when selected. */
+function tagFor(robot: PlacedRobot, pose: Pose, buildings: number): Tag {
+  const { unit, crew } = robot;
+  const status = resolveUnitStatus(unit);
+  const progress = pose.selected ? taskProgressRatio(unit) : undefined;
+  const name = crew.length > 1 ? `${unit.callsign} +${String(crew.length - 1)}` : unit.callsign;
+  return {
+    x: robot.x, y: robot.y + 8 * pose.z + 9, altY: robot.y - pose.size * 0.78 - 3, text: pose.selected ? `${name} · ${jobText(unit)}` : name,
+    accent: unit.color, tint: status.border, priority: pose.selected ? 100 : status.urgent ? 60 : 40,
+    ...(status.quiet ? {} : { icon: status.icon }), ...(progress === undefined ? {} : { progress }),
+    ...(buildings > 0 ? { count: { icon: "house", text: String(buildings) } } : {}),
+  };
 }
 
 /** A healthy battery is not news: the bar shows on the robot in focus and on those running low. */
@@ -125,103 +126,74 @@ function drawBattery(ctx: Canvas2DSink, unit: UnitView, { x, y, z, size, selecte
   ctx.setFill(share > 0.35 ? "#2dd4bf" : share > 0.18 ? "#f59e0b" : "#ef4444"); ctx.fillRect(x - w / 2, y + 8 * z, w * share, 3.5);
 }
 
-/** Robots in one cell stand in a loose ring instead of inside each other. */
-export function slotOffset(index: number, count: number, size: number): { readonly x: number; readonly y: number } {
-  if (count < 2) return { x: 0, y: 0 };
-  const angle = (index / count) * Math.PI * 2 + Math.PI / 6;
-  const r = size * (0.42 + Math.min(count, 8) * 0.06);
-  return { x: Math.cos(angle) * r, y: Math.sin(angle) * r * 0.62 };
-}
-
-function groupByCell(units: readonly UnitView[]): Map<string, string[]> {
-  const cells = new Map<string, string[]>();
-  for (const u of units) cells.set(u.h3Index, [...(cells.get(u.h3Index) ?? []), u.unitId]);
-  return cells;
-}
-
-interface Placed {
+export interface PlacedRobot extends Berth<Resident> {
   readonly unit: UnitView;
   readonly x: number;
   readonly y: number;
+  readonly size: number;
+  readonly roomy: boolean;
 }
 
-/** Robots standing on the visible side and inside the picture. */
-function placeUnits(frame: Frame, view: View, scene: MapScene, size: number): Placed[] {
-  const cells = groupByCell(scene.world.units);
-  return scene.world.units.flatMap((unit) => {
-    if (unit.transit) return [];
-    const p = project(view, unitSpot(unit, scene, frame.timeMs));
-    if (!p.visible || p.x < -size || p.x > frame.width + size || p.y < -size || p.y > frame.height + size) return [];
-    const mates = cells.get(unit.h3Index) ?? [];
-    const off = size > 0 ? slotOffset(mates.indexOf(unit.unitId), mates.length, size) : { x: 0, y: 0 };
-    return [{ unit, x: p.x + off.x, y: p.y + off.y }];
+interface Resident {
+  readonly unitId: string;
+  readonly isDriving: boolean;
+  readonly unit: UnitView;
+}
+
+function groupByCell(units: readonly UnitView[]): Map<string, Resident[]> {
+  const cells = new Map<string, Resident[]>();
+  for (const unit of units) {
+    if (unit.transit) continue;
+    const resident = { unitId: unit.unitId, isDriving: unit.taskProgress?.tool === "navigate", unit };
+    cells.set(unit.h3Index, [...(cells.get(unit.h3Index) ?? []), resident]);
+  }
+  return cells;
+}
+
+/** Robots on the visible side and inside the picture, each in its place in its cell. */
+export function placeRobots(frame: Frame, view: View, scene: MapScene, selectedId: string | null): PlacedRobot[] {
+  return [...groupByCell(scene.world.units).values()].flatMap((residents) => {
+    const first = residents[0];
+    if (!first) return [];
+    const { roomy } = cellScale(first.unit, project(view, first.unit).pxPerKm);
+    return berthsFor(residents, roomy, selectedId).flatMap((berth) => {
+      const { unit } = berth.robot;
+      const p = project(view, unitSpot(unit, scene, frame.timeMs));
+      const { widthPx, robotPx: size } = cellScale(unit, p.pxPerKm);
+      const x = p.x + berth.place.x * widthPx; const y = p.y + berth.place.y * widthPx;
+      const isInside = p.visible && x > -size && x < frame.width + size && y > -size && y < frame.height + size;
+      return isInside ? [{ ...berth, unit, x, y, size, roomy }] : [];
+    });
   });
 }
 
-function drawUnitRoute(frame: Frame, view: View, unit: UnitView, x: number, y: number, z: number): void {
-  const task = unit.taskProgress;
-  if (task?.tool !== "navigate" || !task.target) return;
-  const leg = project(view, task.leg ?? task.target); const end = project(view, task.target);
-  if (leg.visible && end.visible) drawRoute(frame, { x, y }, leg, end, z);
+/** The way ahead of those driving, under everything that stands on the ground. */
+export function drawRoutes(frame: Frame, view: View, robots: readonly PlacedRobot[]): void {
+  for (const { unit, x, y, size } of robots) {
+    const task = unit.taskProgress;
+    if (task?.tool !== "navigate" || !task.target) continue;
+    const leg = project(view, task.leg ?? task.target); const end = project(view, task.target);
+    if (leg.visible && end.visible) drawRoute(frame, { x, y }, leg, end, size / UNIT_PX);
+  }
 }
 
-export function drawUnitsClose(frame: Frame, view: View, scene: MapScene, focus: UnitFocus, layer: UnitsLayer, pxPerKm: number): void {
-  const z = Math.max(0.8, Math.min(1.5, pxPerKm / 32));
-  const size = Math.max(50, Math.min(96, 62 * z)); const badge = Math.max(11, Math.min(14, 11 * z));
-  const placed = placeUnits(frame, view, scene, size);
-  const roomForNames = placed.length <= (frame.width < 700 ? 4 : 8);
-  const front = (p: Placed): number => Number(p.unit.unitId === focus.hoveredId || p.unit.unitId === focus.selectedId);
-  for (const { unit, x, y } of placed.sort((a, b) => front(a) - front(b) || a.y - b.y)) {
-    const status = resolveUnitStatus(unit);
+/** Marks drawn with a robot are sized for a picture this wide. */
+const UNIT_PX = 62;
+
+/** The robots as things to draw. Their names, bubbles and touch areas are noted at once. */
+export function robotThings(frame: Frame, scene: MapScene, robots: readonly PlacedRobot[], focus: UnitFocus, layer: UnitsLayer): Thing[] {
+  return robots.map((robot) => {
+    const { unit, x, y, roomy } = robot;
     const selected = unit.unitId === focus.selectedId; const hovered = unit.unitId === focus.hoveredId;
-    const bob = frame.still || status.quiet ? 0 : Math.sin(frame.timeMs / 240 + x) * 1.2 * z;
-    const pose: Pose = { x, y: y + bob, z, size: hovered ? size * 1.08 : size, selected, hovered };
-    drawUnitRoute(frame, view, unit, x, y, z);
-    drawActionFx(frame, unit, { x, y }, z);
-    drawBody(frame, unit, pose);
-    drawBattery(frame.ctx, unit, pose);
-    const topY = y - size * 0.78 - (status.quiet ? 0 : badge + 3);
-    if (!status.quiet) drawOverheadStatusEmblem(frame.ctx, status, x, y - size * 0.78, badge, frame.timeMs, frame.still, taskProgressRatio(unit));
-    layer.tags.push(...tagFor(unit, status, x, y + 8 * z + 9, topY - 3, selected, roomForNames));
-    layer.anchors.set(unit.unitId, { x, topY });
-    layer.hits.push({ x, y: y - size * 0.32, r: size * 0.5, hit: { kind: "unit", unitId: unit.unitId } });
-    frame.taken.push({ x: x - size * 0.36, y: y - size * 0.72, w: size * 0.72, h: size * 0.72 + 8 * z });
-  }
-}
-
-const PIN_GATHER_PX = 30;
-
-/** Pins that would touch are drawn as one, with a count. */
-export function gatherPins(placed: readonly Placed[]): Placed[][] {
-  const groups: Placed[][] = [];
-  for (const p of placed) {
-    const near = groups.find((g) => g[0] !== undefined && Math.hypot(g[0].x - p.x, g[0].y - p.y) < PIN_GATHER_PX);
-    if (near) near.push(p); else groups.push([p]);
-  }
-  return groups;
-}
-
-function drawPin(frame: Frame, group: readonly Placed[], focus: UnitFocus, layer: UnitsLayer): void {
-  const { ctx } = frame;
-  const lead = group.find((p) => p.unit.unitId === focus.selectedId) ?? group[0];
-  if (!lead) return;
-  const { x, y, unit } = lead;
-  const selected = unit.unitId === focus.selectedId;
-  const r = group.length > 1 ? 11 : selected ? 8 : 6.5;
-  glow(ctx, x, y, r * 3.2, "94, 234, 212", 0.42);
-  ctx.setFill(unit.color); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.setStroke(selected ? "#fde047" : "rgba(248, 250, 252, 0.95)", selected ? 2.6 : 1.6); ctx.stroke();
-  if (group.length > 1) {
-    ctx.setFont("bold 12px ui-sans-serif, system-ui, sans-serif"); ctx.setFill("#06080b");
-    const text = String(group.length); ctx.fillText(text, x - ctx.measureTextWidth(text) / 2, y + 4.2);
-  }
-  frame.taken.push({ x: x - r - 2, y: y - r - 2, w: r * 2 + 4, h: r * 2 + 4 });
-  layer.anchors.set(unit.unitId, { x, topY: y - r });
-  layer.hits.push({ x, y, r: Math.max(20, r + 8), hit: group.length > 1 ? { kind: "cluster", unitIds: group.map((p) => p.unit.unitId) } : { kind: "unit", unitId: unit.unitId } });
-  const text = group.length > 1 && !selected ? `${String(group.length)} robots` : unit.callsign;
-  layer.tags.push({ x, y: y + r + 6, altY: y - r - 6, text, accent: unit.color, priority: selected ? 100 : 50 });
-}
-
-export function drawUnitsFar(frame: Frame, view: View, scene: MapScene, focus: UnitFocus, layer: UnitsLayer): void {
-  for (const group of gatherPins(placeUnits(frame, view, scene, 0))) drawPin(frame, group, focus, layer);
+    const size = robot.size * (hovered ? 1.08 : 1); const z = robot.size / UNIT_PX;
+    const bob = frame.still || resolveUnitStatus(unit).quiet ? 0 : Math.sin(frame.timeMs / 240 + x) * 1.2 * z;
+    const pose: Pose = { x, y: y + bob, z, size, selected, hovered };
+    layer.tags.push(tagFor(robot, pose, roomy ? 0 : scene.ground.get(unit.h3Index)?.structures.length ?? 0));
+    layer.anchors.set(unit.unitId, { x, topY: y - size * 0.78 - 3 });
+    for (const mate of robot.crew) layer.hits.push({ x, y: y - size * 0.32, r: Math.max(20, size * 0.5), hit: { kind: "unit", unitId: mate.unitId } });
+    const box = pictureBox(x, y, robot.size);
+    frame.taken.push({ ...box, h: box.h + 8 * z });
+    const draw = (alpha: number): void => { drawActionFx(frame, unit, { x, y }, z); drawBody(frame, unit, pose, alpha); drawBattery(frame.ctx, unit, pose); };
+    return { depth: y, box, isFocus: selected, draw };
+  });
 }

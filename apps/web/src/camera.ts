@@ -4,13 +4,18 @@
  * ground, so there are no separate map levels to switch between.
  */
 
-import { alongPath, clamp, distanceKm, EARTH_KM, fromLocal, type LatLon, lerp, type LocalFrame, localFrame, RAD, smoothstep, toLocal, type Vec3, wrapLon } from "./geo.js";
+import { alongPath, cellKmAt, clamp, distanceKm, EARTH_KM, fromLocal, type LatLon, lerp, type LocalFrame, localFrame, RAD, smoothstep, toLocal, type Vec3, wrapLon } from "./geo.js";
 
 export interface Camera extends LatLon {
   readonly distKm: number;
 }
 
-export const MIN_DIST_KM = 9;
+/** Somewhere to look. Without a distance: near enough to see one cell well on this screen. */
+export interface Sight extends LatLon {
+  readonly distKm?: number;
+}
+
+export const MIN_DIST_KM = 7;
 export const MAX_DIST_KM = 24_000;
 export const GLOBE_DIST_KM = 20_500;
 const MAX_LAT = 84;
@@ -51,10 +56,20 @@ export interface View {
   readonly kmPerPx: number;
 }
 
+const focalFor = (width: number, height: number): number => 1.6 * Math.min(width, height);
+
+/** Width of a watched cell on the screen. */
+const WATCHED_CELL_PX = 240;
+const WATCHED_CELL_PHONE_PX = 160;
+
+export function closeUpKm(at: LatLon, width: number, height: number): number {
+  return Math.max(MIN_DIST_KM, (cellKmAt(at) * focalFor(width, height)) / (width < 700 ? WATCHED_CELL_PHONE_PX : WATCHED_CELL_PX));
+}
+
 export function makeView(camera: Camera, width: number, height: number): View {
   const pitch = pitchFor(camera.distKm);
   const sinPitch = Math.sin(pitch); const cosPitch = Math.cos(pitch);
-  const focal = 1.6 * Math.min(width, height);
+  const focal = focalFor(width, height);
   return {
     camera, width, height, focal, sinPitch, cosPitch, frame: localFrame(camera),
     eye: [0, -sinPitch * camera.distKm, cosPitch * camera.distKm], kmPerPx: camera.distKm / focal,

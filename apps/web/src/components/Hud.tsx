@@ -1,8 +1,8 @@
 /** Everything around the map. Panels are loaded when first opened. */
 
 import { lazy, Suspense, type ReactElement, type RefObject } from "react";
-import { type Camera, GLOBE_DIST_KM, makeView } from "../camera.js";
-import { highlightDistKm, type Story } from "../director.js";
+import { type Camera, GLOBE_DIST_KM, makeView, type Sight } from "../camera.js";
+import { highlightSight, type Story } from "../director.js";
 import { weatherOver } from "../fronts.js";
 import type { LatLon } from "../geo.js";
 import { REGION_DIST_KM } from "../heading.js";
@@ -35,7 +35,7 @@ export interface Stage {
   readonly data: ReturnType<typeof useWorld>;
   readonly ui: Ui;
   readonly tour: Tour;
-  readonly moves: { readonly showPoint: (at: LatLon, distKm?: number) => void; readonly showUnit: (unitId: string) => void; readonly zoomOut: (distKm: number) => void };
+  readonly moves: { readonly showPoint: (at: Sight) => void; readonly showUnit: (unitId: string) => void; readonly zoomOut: (distKm: number) => void };
   readonly actions: ReturnType<typeof useSponsorActions>;
   readonly camera: Camera;
   readonly engine: RefObject<MapEngine | null>;
@@ -96,7 +96,7 @@ function OpenPanel(props: Stage): ReactElement | null {
   return (
     <ChroniclePanel
       world={data.live.world} node={node} describe={props.describe} onShowUnit={moves.showUnit} onClose={() => { ui.setShowChronicle(false); }}
-      onShowStory={(item) => { if (units.some((u) => u.unitId === item.unitId)) moves.showUnit(item.unitId ?? ""); else if (item.lat !== undefined && item.lon !== undefined) moves.showPoint({ lat: item.lat, lon: item.lon }, highlightDistKm(item)); }}
+      onShowStory={(item) => { if (units.some((u) => u.unitId === item.unitId)) moves.showUnit(item.unitId ?? ""); else if (item.lat !== undefined && item.lon !== undefined) moves.showPoint(highlightSight({ ...item, lat: item.lat, lon: item.lon })); }}
       onShare={(item) => { share(ui, { callsign: item.callsign, place: "", epochLabel: item.epochLabel, thought: item.thought ?? "", radio: item.radio ?? "", radioChannel: item.radioChannel }); }}
     />
   );
@@ -134,7 +134,7 @@ function BottomBar(props: Stage): ReactElement | null {
   const { data, ui, tour, moves } = props;
   const { units } = data.live.world;
   if (data.phase !== "ready" || ui.picking !== "none") return null;
-  const follow = (story: Story): void => { if (story.unitId && units.some((u) => u.unitId === story.unitId)) moves.showUnit(story.unitId); else moves.showPoint(story, story.distKm); };
+  const follow = (story: Story): void => { if (story.unitId && units.some((u) => u.unitId === story.unitId)) moves.showUnit(story.unitId); else moves.showPoint(story); };
   const { story } = tour;
   return (
     <div className="bottom-bar">

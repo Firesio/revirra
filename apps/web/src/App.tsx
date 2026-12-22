@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { playSfx } from "./audio-fx.js";
-import { type Camera, GLOBE_DIST_KM } from "./camera.js";
+import { type Camera, GLOBE_DIST_KM, type Sight } from "./camera.js";
 import { BootOverlay } from "./components/BootOverlay.js";
 import { EarthView } from "./components/EarthView.js";
 import { Hud, type Stage } from "./components/Hud.js";
@@ -23,7 +23,6 @@ import type { MapScene } from "./scene.js";
 import { groundAt } from "./world-state.js";
 
 const NO_IDS: readonly string[] = [];
-const PLACE_KM = 32;
 /** Closer than this a tap on bare ground asks about that ground. */
 const ASK_GROUND_KM = 2600;
 /** How long a place that was pointed out stays marked. */
@@ -69,7 +68,7 @@ function useScene(data: ReturnType<typeof useWorld>, ui: Ui, ownedIds: readonly 
 /** Moves the camera to robots, places and back out. */
 function useMoves(data: ReturnType<typeof useWorld>, ui: Ui, engine: React.RefObject<MapEngine | null>) {
   const { units } = data.live.world;
-  const showPoint = (at: LatLon, distKm = PLACE_KM): void => { ui.setSelection({ kind: "ground", at }); engine.current?.flyTo({ ...at, distKm }, parkFor(true)); };
+  const showPoint = (at: Sight): void => { ui.setSelection({ kind: "ground", at }); engine.current?.flyTo(at, parkFor(true)); };
   const showUnit = (unitId: string): void => {
     const unit = units.find((u) => u.unitId === unitId);
     if (!unit) return;
