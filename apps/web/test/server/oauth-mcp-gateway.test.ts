@@ -8,6 +8,7 @@ import { handleMcpRequest } from "../../server/mcp/handler.ts";
 import { MCP_INITIALIZE_INSTRUCTIONS } from "../../server/mcp/instructions.ts";
 import type { McpReply, McpWorldBridge } from "../../server/mcp/types.ts";
 import { isRecord, readString, sha256Base64Url } from "../../server/util.ts";
+import { MCP_HEADERS } from "./mcp-cases.ts";
 import { createTestEnv } from "./test-env.ts";
 import { FORBIDDEN_VOCAB, bootWorld } from "./world-fixtures.ts";
 
@@ -103,13 +104,13 @@ function makeBridge(overrides: Partial<McpWorldBridge>): McpWorldBridge {
 }
 
 async function rpc(bridge: McpWorldBridge, method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-  const req = new Request("https://revirra.org/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const req = new Request("https://revirra.org/mcp", { method: "POST", headers: MCP_HEADERS, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
   const body = await readJsonRecord(await handleMcpRequest(req, "sp_01", bridge));
   return isRecord(body["result"]) ? body["result"] : {};
 }
 
 async function verifyInitializeAndDiagNote(): Promise<void> {
-  const init = await rpc(makeBridge({}), "initialize");
+  const init = await rpc(makeBridge({}), "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "c", version: "1" } });
   const serverInfo = isRecord(init["serverInfo"]) ? init["serverInfo"] : {};
   expect(readString(serverInfo, "name")).toBe("leo-recovery-node-01");
   expect(readString(init, "instructions")).toContain("public mission archive");
