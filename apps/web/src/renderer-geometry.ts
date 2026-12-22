@@ -62,6 +62,23 @@ export function elevationHeightPx(cell: MapHexCell): number {
   return 8 + Math.round((normalized / 110) * 24);
 }
 
+export function prioritizeVisibleHexes(
+  visible: readonly VisibleHex[],
+  width: number,
+  height: number,
+  maxHexes: number,
+): VisibleHex[] {
+  const cx = width / 2;
+  const cy = height / 2;
+  const ranked = [...visible].sort((a, b) => {
+    if (a.cell.explored !== b.cell.explored) return a.cell.explored ? -1 : 1;
+    const da = (a.cx - cx) * (a.cx - cx) + (a.cy - cy) * (a.cy - cy);
+    const db = (b.cx - cx) * (b.cx - cx) + (b.cy - cy) * (b.cy - cy);
+    return da - db;
+  });
+  return ranked.slice(0, maxHexes).sort((a, b) => a.depth - b.depth);
+}
+
 export function cullVisibleHexes(
   cells: readonly MapHexCell[],
   camera: CameraState,
@@ -84,10 +101,10 @@ export function cullVisibleHexes(
     }
     visible.push({ cell, cx: screen.x, cy: screen.y, depth: cell.r * 100 + cell.q });
   }
-  visible.sort((a, b) => a.depth - b.depth);
   if (visible.length > maxHexes) {
-    return visible.slice(0, maxHexes);
+    return prioritizeVisibleHexes(visible, width, height, maxHexes);
   }
+  visible.sort((a, b) => a.depth - b.depth);
   return visible;
 }
 

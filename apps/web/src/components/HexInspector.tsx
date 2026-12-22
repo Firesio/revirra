@@ -29,21 +29,38 @@ function MetricBar(props: { readonly label: string; readonly value: number; read
   );
 }
 
+function formatTierBadge(tier?: 1 | 2 | 3): string {
+  if (tier === 3) return "MK-III";
+  if (tier === 2) return "MK-II";
+  return "MK-I";
+}
+
 function StructureFocusBody(props: { readonly st: StructureView; readonly onSwitchToHex?: () => void }): ReactElement {
   const { st } = props;
   const stage = resolveConstructionStage(st);
   const progress = st.progressPct ?? stage;
   const integrity = st.integrityPct ?? 100;
+  const tierLabel = formatTierBadge(st.tier);
   return (
     <div className="card">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
         <h4 style={{ margin: 0 }}>Structure Telemetry</h4>
-        <span className={st.status === "OPERATIONAL" ? "pill pill-green" : "pill pill-warn"}>{st.status === "OPERATIONAL" ? "Online" : st.status === "IN_PROGRESS" ? `Stage ${String(stage)}%` : "Faulted"}</span>
+        <div style={{ display: "flex", gap: 4 }}>
+          <span className={st.tier && st.tier >= 2 ? "pill pill-green" : "pill"}>{tierLabel}</span>
+          <span className={st.status === "OPERATIONAL" ? "pill pill-green" : "pill pill-warn"}>{st.status === "OPERATIONAL" ? "Online" : st.status === "IN_PROGRESS" ? `Stage ${String(stage)}%` : "Faulted"}</span>
+        </div>
       </div>
       <div className="muted" style={{ marginBottom: 6 }}>{STRUCT_DESC[st.template]}</div>
       <MetricBar label="Construction Progress" value={progress / 100} warnBelow={1} />
       <MetricBar label="Structural Integrity" value={integrity / 100} warnBelow={0.6} />
       <div className="muted" style={{ marginTop: 8 }}>Owner unit: <strong className="mono">{st.ownerUnitId}</strong></div>
+      {st.ownerNodeId ? <div className="muted" style={{ marginTop: 3 }}>Owner node: <strong className="mono">{st.ownerNodeId}</strong></div> : null}
+      {st.gridTag ? <div className="muted" style={{ marginTop: 3 }}>Grid tag: <span className="pill pill-green mono">{st.gridTag}</span></div> : null}
+      {st.allowedNodes && st.allowedNodes.length > 0 ? (
+        <div className="muted" style={{ marginTop: 6 }}>
+          Allowed nodes: <div className="chip-row" style={{ marginTop: 3 }}>{st.allowedNodes.map((n) => <span key={n} className="pill mono">{n}</span>)}</div>
+        </div>
+      ) : null}
       {props.onSwitchToHex ? <button type="button" className="mini-btn" style={{ marginTop: 8 }} onClick={props.onSwitchToHex}>View Terrain Tile</button> : null}
     </div>
   );
@@ -71,7 +88,16 @@ function ExploredDetails(props: { readonly cell: MapHexCell }): ReactElement {
   return (
     <>
       <div className="card"><h4>Ecological Status</h4><MetricBar label="Soil Health" value={cell.soilHealth} warnBelow={0.35} /><MetricBar label="Biomass Growth" value={cell.biomass} /><MetricBar label="Air Purity" value={cell.airPurity} warnBelow={0.45} /></div>
-      {cell.structures.length > 0 ? <div className="card"><h4>Built Structures</h4>{cell.structures.map((s) => <div key={s.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginTop: 4 }}><span>{formatStructure(s.template)}</span><span className={s.status === "OPERATIONAL" ? "pill pill-green" : "pill pill-warn"}>{s.status === "OPERATIONAL" ? "Online" : `${String(s.progressPct ?? 0)}%`}</span></div>)}</div> : null}
+      {cell.territoryNodeId || cell.territoryGridTag ? (
+        <div className="card">
+          <h4>Operational Grid</h4>
+          <div className="chip-row">
+            {cell.territoryNodeId ? <span className="pill mono">{cell.territoryNodeId}</span> : null}
+            {cell.territoryGridTag ? <span className="pill pill-green mono">{cell.territoryGridTag}</span> : null}
+          </div>
+        </div>
+      ) : null}
+      {cell.structures.length > 0 ? <div className="card"><h4>Built Structures</h4>{cell.structures.map((s) => <div key={s.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginTop: 4 }}><span>{formatStructure(s.template)}{s.tier && s.tier >= 2 ? ` (${formatTierBadge(s.tier)})` : ""}</span><span className={s.status === "OPERATIONAL" ? "pill pill-green" : "pill pill-warn"}>{s.status === "OPERATIONAL" ? "Online" : `${String(s.progressPct ?? 0)}%`}</span></div>)}</div> : null}
       {groundEntries.length > 0 ? <div className="card"><h4>Staged Ground Cache</h4><div className="chip-row">{groundEntries.map(([m, q]) => <span key={m} className="pill">{formatMaterial(m)}: {q} kg</span>)}</div></div> : null}
       {cell.depositTags && cell.depositTags.length > 0 ? <div className="card"><h4>Rich Surface Deposits</h4><div className="chip-row">{cell.depositTags.map((m) => <span key={m} className="pill">{formatMaterial(m)}</span>)}</div></div> : null}
     </>

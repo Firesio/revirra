@@ -100,6 +100,10 @@ export interface StructureView {
     | "sensor_mast"
     | "water_condenser";
   readonly ownerUnitId: string;
+  readonly ownerNodeId?: string;
+  readonly tier?: 1 | 2 | 3;
+  readonly allowedNodes?: readonly string[];
+  readonly gridTag?: string;
   readonly status: "IN_PROGRESS" | "OPERATIONAL" | "FAULTED";
   readonly progressPct?: number;
   readonly integrityPct?: number;
@@ -124,6 +128,9 @@ export interface MapHexCell {
   readonly airPurity: number;
   readonly stripScar?: boolean;
   readonly clusterMature?: boolean;
+  readonly territoryNodeId?: string;
+  readonly territoryColor?: string;
+  readonly territoryGridTag?: string;
   readonly poi?: HexPoi;
   readonly structures: readonly StructureView[];
   readonly groundItems?: Readonly<Record<string, number>>;
@@ -165,6 +172,8 @@ export interface ContactLedgerRow {
 
 export interface UnitView {
   readonly unitId: string;
+  readonly nodeId?: string;
+  readonly gridTag?: string;
   readonly serialNumber: string;
   readonly callsign: string;
   readonly sponsorTag: string;
@@ -255,6 +264,35 @@ export interface AwayRecapData {
   }[];
 }
 
+export interface CompactView {
+  readonly gridTag: string;
+  readonly nodeIds: readonly string[];
+  readonly habitableKm2: number;
+  readonly greenHexes: number;
+}
+
+export interface NodeMilestoneView {
+  readonly nodeId: string;
+  readonly id: string;
+  readonly label: string;
+  readonly epochLabel: string;
+}
+
+export interface SponsorRewardsView {
+  readonly relayCharges: number;
+  readonly foundryPriorityPct: number;
+  readonly activeUnits: number;
+  readonly maxUnits: number;
+}
+
+export interface GlobalFeedItem {
+  readonly id: string;
+  readonly epochLabel: string;
+  readonly nodeId: string;
+  readonly callsign: string;
+  readonly message: string;
+}
+
 export interface SectorBootstrap {
   readonly sectorId: string;
   readonly sectorTitle: string;
@@ -265,6 +303,11 @@ export interface SectorBootstrap {
   readonly windDeg: number;
   readonly windSpeedMs: number;
   readonly revivedGreenHexes: number;
+  readonly habitableKm2?: number;
+  readonly compacts?: readonly CompactView[];
+  readonly nodeMilestones?: readonly NodeMilestoneView[];
+  readonly sponsorRewards?: SponsorRewardsView;
+  readonly globalFeed?: readonly GlobalFeedItem[];
   readonly cells: readonly MapHexCell[];
   readonly units: readonly UnitView[];
   readonly wrecks: readonly WreckView[];
@@ -288,6 +331,10 @@ export interface ChronicleSnapshot {
     readonly greenHexes: number;
     readonly cleanSurvivals: number;
     readonly refusals: number;
+    readonly title?: string;
+    readonly habitableKm2?: number;
+    readonly cleanRun?: boolean;
+    readonly beliefPct?: number;
   }[];
 }
 

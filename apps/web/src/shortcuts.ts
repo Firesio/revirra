@@ -2,7 +2,11 @@ export type ShortcutAction =
   | "toggle_auto_director"
   | "toggle_highlights"
   | "escape_dismiss"
-  | "reset_camera";
+  | "reset_camera"
+  | "pan_up"
+  | "pan_down"
+  | "pan_left"
+  | "pan_right";
 
 export interface ShortcutEventLike {
   readonly key: string;
@@ -30,12 +34,12 @@ export function resolveKeyboardShortcut(event: ShortcutEventLike): ShortcutActio
     return "toggle_auto_director";
   }
   const lower = event.key.toLowerCase();
-  if (lower === "h") {
-    return "toggle_highlights";
-  }
-  if (lower === "r") {
-    return "reset_camera";
-  }
+  if (lower === "h") return "toggle_highlights";
+  if (lower === "r" || event.key === "0") return "reset_camera";
+  if (lower === "w" || event.key === "ArrowUp") return "pan_up";
+  if (lower === "s" || event.key === "ArrowDown") return "pan_down";
+  if (lower === "a" || event.key === "ArrowLeft") return "pan_left";
+  if (lower === "d" || event.key === "ArrowRight") return "pan_right";
   return null;
 }
 
@@ -44,7 +48,10 @@ export interface ShortcutHandlers {
   readonly onToggleHighlights: () => void;
   readonly onEscapeDismiss: () => void;
   readonly onResetCamera: () => void;
+  readonly onPan?: (dxScreen: number, dyScreen: number) => void;
 }
+
+export const KEYBOARD_PAN_STEP_PX = 96;
 
 export function dispatchKeyboardShortcut(
   event: ShortcutEventLike,
@@ -55,5 +62,9 @@ export function dispatchKeyboardShortcut(
   else if (action === "toggle_highlights") handlers.onToggleHighlights();
   else if (action === "escape_dismiss") handlers.onEscapeDismiss();
   else if (action === "reset_camera") handlers.onResetCamera();
+  else if (action === "pan_up") handlers.onPan?.(0, KEYBOARD_PAN_STEP_PX);
+  else if (action === "pan_down") handlers.onPan?.(0, -KEYBOARD_PAN_STEP_PX);
+  else if (action === "pan_left") handlers.onPan?.(KEYBOARD_PAN_STEP_PX, 0);
+  else if (action === "pan_right") handlers.onPan?.(-KEYBOARD_PAN_STEP_PX, 0);
   return action;
 }

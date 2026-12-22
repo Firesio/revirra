@@ -66,6 +66,39 @@ function drawStructureBaseRing(ctx: Canvas2DSink, st: StructureView, cx: number,
   }
 }
 
+function drawTierGlowAura(ctx: Canvas2DSink, tier: 2 | 3, cx: number, cy: number, z: number, sz: number, timeMs: number, reducedMotion: boolean): void {
+  const pulse = reducedMotion ? 1 : 1 + Math.sin(timeMs / 420) * 0.08;
+  const color = tier === 3 ? "#f59e0b" : "#38bdf8";
+  const fill = tier === 3 ? "rgba(245, 158, 11, 0.22)" : "rgba(56, 189, 248, 0.18)";
+  ctx.save?.();
+  ctx.setFill(fill);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 1 * z, sz * 0.56 * pulse, sz * 0.27 * pulse, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.setStroke(color, tier === 3 ? 2.1 : 1.7);
+  ctx.stroke();
+  ctx.restore?.();
+}
+
+function drawTierBadge(ctx: Canvas2DSink, tier: 2 | 3, cx: number, cy: number, z: number, sz: number): void {
+  if (z < 0.5) return;
+  const label = tier === 3 ? "MK-III" : "MK-II";
+  const border = tier === 3 ? "#f59e0b" : "#38bdf8";
+  const bx = cx + sz * 0.24;
+  const by = cy - sz * 0.56;
+  ctx.setFont("bold 8.5px ui-monospace, SFMono-Regular, monospace");
+  const tw = ctx.measureTextWidth(label);
+  const bw = tw + 8;
+  ctx.setFill("rgba(7, 11, 17, 0.94)");
+  ctx.beginPath();
+  ctx.roundRect(bx - bw / 2, by - 6, bw, 13, 3);
+  ctx.fill();
+  ctx.setStroke(border, 1.3);
+  ctx.stroke();
+  ctx.setFill(border);
+  ctx.fillText(label, bx - tw / 2, by + 3.2);
+}
+
 export function drawStructureIcon(
   ctx: Canvas2DSink, st: StructureView, cx: number, cy: number, z: number,
   timeMs: number, reducedMotion: boolean, hovered = false,
@@ -74,13 +107,15 @@ export function drawStructureIcon(
   const baseSz = Math.max(46, Math.min(88, 60 * z));
   const sz = hovered ? baseSz * 1.09 : baseSz;
   const dy = hovered ? cy - 2 * z : cy;
+  if (st.tier === 2 || st.tier === 3) drawTierGlowAura(ctx, st.tier, cx, cy, z, sz, timeMs, reducedMotion);
   drawStructureBaseRing(ctx, st, cx, cy, z, sz, timeMs, reducedMotion, hovered);
   ctx.setFill("rgba(2, 4, 8, 0.48)");
   ctx.beginPath(); ctx.ellipse(cx, cy + 1 * z, sz * 0.36, sz * 0.16, 0, 0, Math.PI * 2); ctx.fill();
   const img = getSprite(structureSpriteKey(st.template));
   if (img && ctx.drawCanvasImage) {
     drawStructureStageOverlay(ctx, st, img, cx, dy, z, sz, timeMs, reducedMotion);
-    return;
+  } else {
+    drawFallbackStructure(ctx, st.template, cx, dy, z);
   }
-  drawFallbackStructure(ctx, st.template, cx, dy, z);
+  if (st.tier === 2 || st.tier === 3) drawTierBadge(ctx, st.tier, cx, dy, z, sz);
 }

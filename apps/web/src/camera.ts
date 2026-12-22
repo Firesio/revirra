@@ -1,8 +1,148 @@
-import { axialToWorld, type CameraState } from "./renderer-geometry.js";
-import type { HighlightItem, SectorBootstrap, ViewTier } from "./types.js";
+import { axialToWorld, HEX_RADIUS, type CameraState } from "./renderer-geometry.js";
+import type { HighlightItem, MapHexCell, SectorBootstrap, ViewTier } from "./types.js";
+
+export type InputMode = "auto" | "trackpad" | "mouse";
+
+export interface WheelIntentEvent {
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly deltaMode: number;
+}
+
+export interface CameraBounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+}
+
+export interface ZoomDampTarget {
+  readonly targetZoom: number;
+  readonly anchorSx: number;
+  readonly anchorSy: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface PanVelocity {
+  readonly vx: number;
+  readonly vy: number;
+}
 
 export const MIN_CAMERA_ZOOM = 0.06;
 export const MAX_CAMERA_ZOOM = 2.4;
+export const DRAG_CLICK_THRESHOLD_PX = 6;
+
+export function classifyWheelIntent(e: WheelIntentEvent, mode: InputMode): "pan" | "zoom" {
+  if (e.ctrlKey || e.metaKey) return "zoom";
+  if (mode === "trackpad") return "pan";
+  if (mode === "mouse") return "zoom";
+  if (Math.abs(e.deltaX) > 0 || (e.deltaMode === 0 && Math.abs(e.deltaY) < 42 && !Number.isInteger(e.deltaY / 100))) {
+    return "pan";
+  }
+  return "zoom";
+}
+
+export function cycleInputMode(mode: InputMode): InputMode {
+  if (mode === "auto") return "trackpad";
+  if (mode === "trackpad") return "mouse";
+  return "auto";
+}
+
+export function isDragDisplacement(
+  startX: number,
+  startY: number,
+  currX: number,
+  currY: number,
+  threshold = DRAG_CLICK_THRESHOLD_PX,
+): boolean {
+  return Math.hypot(currX - startX, currY - startY) > threshold;
+}
+
+export function computeSectorBounds(cells: readonly MapHexCell[]): CameraBounds {
+  if (cells.length === 0) {
+    return { minX: -800, maxX: 800, minY: -600, maxY: 600 };
+  }
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const cell of cells) {
+    const pt = axialToWorld(cell.q, cell.r);
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+  const padX = Math.max(HEX_RADIUS * 5, (maxX - minX) * 0.4);
+  const padY = Math.max(HEX_RADIUS * 5, (maxY - minY) * 0.4);
+  return { minX: minX - padX, maxX: maxX + padX, minY: minY - padY, maxY: maxY + padY };
+}
+
+export function clampCameraToBounds(camera: CameraState, bounds: CameraBounds): CameraState {
+  if (camera.zoom < 0.22) return camera;
+  return {
+    x: Math.max(bounds.minX, Math.min(bounds.maxX, camera.x)),
+    y: Math.max(bounds.minY, Math.min(bounds.maxY, camera.y)),
+    zoom: camera.zoom,
+  };
+}
+
+export function stepZoomDamp(
+  camera: CameraState,
+  target: ZoomDampTarget,
+  dtMs: number,
+  bounds?: CameraBounds,
+): { readonly camera: CameraState; readonly done: boolean } {
+  const goal = clampZoom(target.targetZoom);
+  const diff = goal - camera.zoom;
+  if (Math.abs(diff) < 0.0015) {
+    const snapped = zoomCameraByRatio(camera, goal / camera.zoom, target.anchorSx, target.anchorSy, target.width, target.height);
+    return { camera: bounds ? clampCameraToBounds(snapped, bounds) : snapped, done: true };
+  }
+  const dt = Math.max(0, Math.min(100, dtMs));
+  const alpha = 1 - Math.exp(-dt / 72);
+  const nextZoom = clampZoom(camera.zoom + diff * alpha);
+  const moved = zoomCameraByRatio(camera, nextZoom / camera.zoom, target.anchorSx, target.anchorSy, target.width, target.height);
+  return { camera: bounds ? clampCameraToBounds(moved, bounds) : moved, done: false };
+}
+
+export function zoomCameraByRatio(
+  camera: CameraState,
+  ratio: number,
+  anchorSx: number,
+  anchorSy: number,
+  width: number,
+  height: number,
+): CameraState {
+  if (!Number.isFinite(ratio) || ratio <= 0) return camera;
+  const nextZoom = clampZoom(camera.zoom * ratio);
+  if (nextZoom === camera.zoom) return camera;
+  const wx = (anchorSx - width / 2) / camera.zoom + camera.x;
+  const wy = (anchorSy - height / 2) / camera.zoom + camera.y;
+  return {
+    x: wx - (anchorSx - width / 2) / nextZoom,
+    y: wy - (anchorSy - height / 2) / nextZoom,
+    zoom: nextZoom,
+  };
+}
+
+export function stepPanInertia(
+  camera: CameraState,
+  velocity: PanVelocity,
+  dtMs: number,
+  bounds?: CameraBounds,
+): { readonly camera: CameraState; readonly velocity: PanVelocity; readonly done: boolean } {
+  const dt = Math.max(0, Math.min(80, dtMs));
+  const panned = panCameraByScreenDelta(camera, velocity.vx * dt, velocity.vy * dt);
+  const nextCam = bounds ? clampCameraToBounds(panned, bounds) : panned;
+  const decay = Math.exp(-dt / 155);
+  const nextVel: PanVelocity = { vx: velocity.vx * decay, vy: velocity.vy * decay };
+  const done = Math.hypot(nextVel.vx, nextVel.vy) < 0.015;
+  return { camera: nextCam, velocity: done ? { vx: 0, vy: 0 } : nextVel, done };
+}
 
 export interface CameraFlyTarget {
   readonly fromX: number;

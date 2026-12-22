@@ -1,10 +1,11 @@
 import { useState, type ReactElement } from "react";
-import type { AwayRecapData, ChronicleSnapshot, HighlightItem, HighlightsSnapshot } from "../types.js";
+import type { AwayRecapData, ChronicleSnapshot, HighlightItem, HighlightsSnapshot, SectorBootstrap } from "../types.js";
 
 export interface HighlightsDrawerProps {
   readonly highlights: HighlightsSnapshot;
   readonly chronicle: ChronicleSnapshot;
   readonly recap: AwayRecapData;
+  readonly sector?: SectorBootstrap;
   readonly onJumpToHex: (h3Index: string, unitId?: string) => void;
   readonly onExportCard: (item: HighlightItem) => void;
   readonly onClose: () => void;
@@ -18,6 +19,13 @@ const CATEGORY_LABEL: Readonly<Record<HighlightItem["category"], string>> = {
   rescue: "Rescue",
   debris: "Debris",
 };
+
+const CHARTER_AXES = [
+  "Biosphere Architect",
+  "Clean Steward",
+  "Coalition Broker",
+  "Reality Keeper",
+] as const;
 
 function HighlightCard(props: { readonly item: HighlightItem; readonly onJump: () => void; readonly onExport: () => void }): ReactElement {
   const { item } = props;
@@ -63,8 +71,102 @@ function ChronicleSummaryTab(props: { readonly chronicle: ChronicleSnapshot; rea
   );
 }
 
+function SponsorRewardsCard(props: { readonly sector?: SectorBootstrap }): ReactElement {
+  const rewards = props.sector?.sponsorRewards;
+  const active = rewards?.activeUnits ?? props.sector?.units.length ?? 0;
+  const max = rewards?.maxUnits ?? 4;
+  return (
+    <div className="card">
+      <h4>Sponsor Rewards</h4>
+      <div className="chip-row">
+        <span className="pill pill-green">Relay Charges: {rewards?.relayCharges ?? 0}</span>
+        <span className="pill">Foundry Priority: +{rewards?.foundryPriorityPct ?? 0}%</span>
+        <span className="pill mono">Units: {active}/{max}</span>
+      </div>
+    </div>
+  );
+}
+
+function CompactsAndMilestonesCards(props: { readonly sector?: SectorBootstrap }): ReactElement {
+  const compacts = props.sector?.compacts ?? [];
+  const milestones = props.sector?.nodeMilestones ?? [];
+  return (
+    <>
+      <div className="card">
+        <h4>Emergent Compacts</h4>
+        {compacts.length === 0 ? <div className="muted">No shared grid compacts formed yet.</div> : compacts.map((c) => (
+          <div key={c.gridTag} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, marginTop: 5 }}>
+            <span><strong className="mono" style={{ color: "#22d3ee" }}>{c.gridTag}</strong> · {c.nodeIds.length} nodes</span>
+            <span className="pill pill-green">{c.habitableKm2.toFixed(1)} km² · {c.greenHexes}g</span>
+          </div>
+        ))}
+      </div>
+      <div className="card">
+        <h4>EQA Resupply Milestones</h4>
+        {milestones.length === 0 ? <div className="muted">No milestone drop-pods recorded yet.</div> : milestones.map((ms) => (
+          <div key={ms.id} style={{ marginTop: 5, fontSize: 12 }}>
+            <div><strong>{ms.label}</strong> <span className="muted mono">({ms.nodeId})</span></div>
+            <div className="muted mono" style={{ fontSize: 10.5 }}>{ms.epochLabel}</div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function GlobalBeaconAndStandings(props: { readonly chronicle: ChronicleSnapshot; readonly sector?: SectorBootstrap }): ReactElement {
+  const feed = props.sector?.globalFeed ?? [];
+  return (
+    <>
+      <div className="card">
+        <h4>CH-00 Global Beacon</h4>
+        {feed.length === 0 ? <div className="muted">Awaiting orbital beacon dispatches.</div> : feed.slice(0, 6).map((f) => (
+          <div key={f.id} style={{ marginTop: 6, paddingLeft: 7, borderLeft: "2px solid #22d3ee" }}>
+            <div className="mono muted" style={{ fontSize: 10.5 }}>{f.epochLabel} · {f.callsign} ({f.nodeId})</div>
+            <div style={{ fontSize: 12 }}>{f.message}</div>
+          </div>
+        ))}
+      </div>
+      <div className="card">
+        <h4>Multi-Axis Standings</h4>
+        <div className="chip-row" style={{ marginBottom: 6 }}>
+          {CHARTER_AXES.map((axis) => <span key={axis} className="pill">{axis}</span>)}
+        </div>
+        {props.chronicle.modelStandings.map((m) => (
+          <div key={m.modelShort} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, marginTop: 5 }}>
+            <div><strong>{m.modelShort}</strong>{m.title ? <span className="muted"> · {m.title}</span> : null}</div>
+            <div className="mono muted">
+              {m.habitableKm2 !== undefined ? `${m.habitableKm2.toFixed(1)}km²` : `${m.greenHexes}g`}
+              {m.cleanRun ? " · Clean" : ""}
+              {m.beliefPct !== undefined ? ` · ${m.beliefPct}%` : ""}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function CharterTab(props: { readonly chronicle: ChronicleSnapshot; readonly sector?: SectorBootstrap }): ReactElement {
+  const km2 = props.sector?.habitableKm2 ?? (props.sector ? props.sector.revivedGreenHexes * 0.74 : 0);
+  return (
+    <>
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+          <h4 style={{ margin: 0 }}>Habitable Territory</h4>
+          <strong className="mono" style={{ color: "#2dd4bf", fontSize: 16 }}>{km2.toFixed(1)} km²</strong>
+        </div>
+        <div className="muted" style={{ marginTop: 3 }}>Earth Reclamation Charter 2427 · EQA allocation active.</div>
+      </div>
+      <SponsorRewardsCard sector={props.sector} />
+      <CompactsAndMilestonesCards sector={props.sector} />
+      <GlobalBeaconAndStandings chronicle={props.chronicle} sector={props.sector} />
+    </>
+  );
+}
+
 export function HighlightsDrawer(props: HighlightsDrawerProps): ReactElement {
-  const [tab, setTab] = useState<"highlights" | "chronicle">("highlights");
+  const [tab, setTab] = useState<"highlights" | "chronicle" | "charter">("highlights");
   return (
     <aside className="drawer-left" aria-label="Chronicle Drawer">
       <div className="inspector-sticky">
@@ -72,15 +174,18 @@ export function HighlightsDrawer(props: HighlightsDrawerProps): ReactElement {
           <strong>World Chronicle</strong>
           <button type="button" className="btn" onClick={props.onClose}>Close</button>
         </div>
-        <div className="tab-row two" style={{ marginBottom: 0 }}>
+        <div className="tab-row" style={{ marginBottom: 0 }}>
           <button type="button" className={tab === "highlights" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("highlights")}>Highlights</button>
-          <button type="button" className={tab === "chronicle" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("chronicle")}>Day Summary</button>
+          <button type="button" className={tab === "chronicle" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("chronicle")}>Summary</button>
+          <button type="button" className={tab === "charter" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("charter")}>Charter</button>
         </div>
       </div>
       <div className="inspector-body">
         {tab === "highlights"
           ? props.highlights.items.map((item) => <HighlightCard key={item.id} item={item} onJump={() => props.onJumpToHex(item.h3Index, item.unitId)} onExport={() => props.onExportCard(item)} />)
-          : <ChronicleSummaryTab chronicle={props.chronicle} recap={props.recap} />}
+          : tab === "chronicle"
+            ? <ChronicleSummaryTab chronicle={props.chronicle} recap={props.recap} />
+            : <CharterTab chronicle={props.chronicle} sector={props.sector} />}
       </div>
     </aside>
   );

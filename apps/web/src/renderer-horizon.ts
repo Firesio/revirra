@@ -64,7 +64,7 @@ export function drawOuterHorizonHexes(
   const occupied = occupiedSet(cells);
   const b = viewportAxialBounds(camera, width, height, 2);
   const r = HEX_RADIUS * camera.zoom * (tactical ? 1.0 : 1.04);
-  const cap = tactical ? 220 : 900;
+  const cap = tactical ? 650 : 900;
   let count = 0;
   for (let row = b.rMin; row <= b.rMax && count < cap; row += 1) {
     for (let q = b.qMin; q <= b.qMax && count < cap; q += 1) {

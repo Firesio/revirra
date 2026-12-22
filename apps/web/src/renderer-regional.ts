@@ -3,6 +3,7 @@ import { drawRegionalFogOverlay } from "./renderer-fog.js";
 import { axialToWorld, type CameraState, HEX_RADIUS, ISO_Y_SCALE, worldToScreen } from "./renderer-geometry.js";
 import { hexPalette } from "./renderer-hex.js";
 import { drawOuterHorizonFog, drawOuterHorizonHexes } from "./renderer-horizon.js";
+import { drawTerritoryOverlay } from "./renderer-territory.js";
 import { biomeSpriteKey, getSprite, poiSpriteKey, structureSpriteKey, unitSpriteKey } from "./sprite-atlas.js";
 import type { MapHexCell, SectorBootstrap, StructureView, UnitView } from "./types.js";
 import { drawOverheadStatusEmblem, formatRegionalJobShort, resolveUnitStatusEmblem } from "./unit-status-badge.js";
@@ -109,10 +110,11 @@ function drawNetworkArcs(ctx: Canvas2DSink, state: SectorBootstrap, camera: Came
 
 export function renderRegionalLayer(
   ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number,
-  timeMs: number, reducedMotion: boolean, showLabels = true,
+  timeMs: number, reducedMotion: boolean, showLabels = true, showTerritory = true,
 ): void {
   drawOuterHorizonHexes(ctx, state.cells, camera, width, height, false);
   for (const c of state.cells) drawHexTileFlat(ctx, c, camera, width, height);
+  drawTerritoryOverlay(ctx, state.cells, camera, width, height, { tactical: false, showTerritory });
   drawRegionalFogOverlay(ctx, state, camera, width, height, timeMs, reducedMotion);
   drawOuterHorizonFog(ctx, state.cells, camera, width, height, timeMs, reducedMotion, false);
   drawNetworkArcs(ctx, state, camera, width, height);
