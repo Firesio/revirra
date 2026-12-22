@@ -9,8 +9,7 @@ import {
   type LoadoutId,
   type WorldState,
 } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
-import { readString } from "../util.ts";
+import { readString, type JsonRecord } from "../util.ts";
 import type { LandingError } from "./landing-site.ts";
 import { hasAbuse } from "./public-text.ts";
 import type { ChassisSummary, NodeOverview } from "./world-types.ts";

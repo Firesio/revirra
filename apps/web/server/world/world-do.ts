@@ -4,7 +4,7 @@
  * in memory.
  */
 
-import type { DoStateLike, Env, HibernatableWebSocketLike } from "../cf-types.ts";
+import { DurableObject } from "cloudflare:workers";
 import { jsonResponse } from "../util.ts";
 import { armNextAlarm, ensureAlarmWatchdog } from "./alarm-mux.ts";
 import { GroundLoader } from "./ground-loader.ts";
@@ -32,9 +32,7 @@ interface World {
   readonly names: PlaceNames;
 }
 
-export class WorldDO {
-  private readonly ctx: DoStateLike;
-  private readonly env: Env;
+export class WorldDO extends DurableObject<Env> {
   private readonly now: () => number;
   private readonly store: WorldStore;
   private readonly tiles: TerrainTiles;
@@ -45,9 +43,8 @@ export class WorldDO {
   private mode: WorldMode = "UNINITIALIZED";
   private lastPublishMs = 0;
 
-  constructor(ctx: DoStateLike, env: Env, now: () => number = () => Date.now()) {
-    this.ctx = ctx;
-    this.env = env;
+  constructor(ctx: DurableObjectState, env: Env, now: () => number = () => Date.now()) {
+    super(ctx, env);
     this.now = now;
     this.store = new WorldStore(ctx.storage);
     this.tiles = new TerrainTiles(env.ASSETS);
@@ -119,7 +116,7 @@ export class WorldDO {
   }
 
   /** The viewer already has the cached snapshot; `since` says which sub-tick it shows. */
-  private acceptViewer(kernel: WorldKernel, ws: HibernatableWebSocketLike, since: number): void {
+  private acceptViewer(kernel: WorldKernel, ws: WebSocket, since: number): void {
     acceptSpectatorSocket(this.ctx, ws);
     ws.send(JSON.stringify(this.diffs.catchUp(kernel.viewer(), Number.isFinite(since) ? since : -1, this.now())));
   }

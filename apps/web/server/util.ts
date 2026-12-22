@@ -1,6 +1,7 @@
 /** Shared cast-free JSON, crypto and `< 1 KB` structured logger utilities. */
 
-import type { JsonRecord, VersionMetadata } from "./cf-types.ts";
+
+export type JsonRecord = Record<string, unknown>;
 
 const MAX_LOG_BYTES = 980;
 
@@ -87,7 +88,7 @@ export function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<
 }
 
 export function formatStructuredLog(
-  version: VersionMetadata,
+  version: WorkerVersionMetadata,
   event: string,
   fields: Record<string, string | number | boolean | null | undefined>,
 ): string {

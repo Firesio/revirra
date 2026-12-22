@@ -1,6 +1,5 @@
 /** Single-alarm multiplexer & self-healing alarm watchdog for `WorldDO`. */
 
-import type { DoStorageLike } from "../cf-types.ts";
 import type { WorldMode } from "./world-types.ts";
 
 export const SUBTICK_INTERVAL_MS = 15_000;
@@ -11,7 +10,7 @@ export function computeNextAlarmMs(mode: WorldMode, nowMs: number, intervalMs: n
 }
 
 export async function armNextAlarm(
-  storage: DoStorageLike,
+  storage: DurableObjectStorage,
   mode: WorldMode,
   nowMs: number,
   intervalMs: number = SUBTICK_INTERVAL_MS,
@@ -27,7 +26,7 @@ export async function armNextAlarm(
 
 /** Belt-and-suspenders watchdog invoked on every incoming request while active. */
 export async function ensureAlarmWatchdog(
-  storage: DoStorageLike,
+  storage: DurableObjectStorage,
   mode: WorldMode,
   nowMs: number,
   intervalMs: number = SUBTICK_INTERVAL_MS,

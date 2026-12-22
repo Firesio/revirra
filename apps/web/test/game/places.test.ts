@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { dayNumber, describePoint, headingFor, scaleBar } from "../src/heading.js";
-import { formatGround, humanizeAgentText } from "../src/display-format.js";
-import { stormPatches, weatherOver } from "../src/fronts.js";
-import { namesNear, nearestSettlement, NO_NAMES, parseNames, searchSettlements } from "../src/place-names.js";
-import { dayPartAt, solarClock } from "../src/sun.js";
+import { dayNumber, describePoint, headingFor, scaleBar } from "../../app/game/heading.js";
+import { formatGround, humanizeAgentText } from "../../app/game/display-format.js";
+import { stormPatches, weatherOver } from "../../app/game/fronts.js";
+import { namesNear, nearestSettlement, NO_NAMES, parseNames, searchSettlements } from "../../app/game/place-names.js";
+import { dayPartAt, solarClock } from "../../app/game/sun.js";
 import { cell } from "./samples.js";
 
-const raw: unknown = JSON.parse(readFileSync(new URL("../public/earth/v1/names.json", import.meta.url), "utf8"));
+const raw: unknown = JSON.parse(readFileSync(new URL("../../public/earth/v1/names.json", import.meta.url), "utf8"));
 const names = parseNames(raw);
 
 describe("where on Earth", () => {

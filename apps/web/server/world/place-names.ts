@@ -1,7 +1,6 @@
 /** Names from the maps of 2027: the settlement nearest to a point, for telemetry and for landings. */
 
 import { bearingDegrees, formatCompassDirection } from "@revirra/kernel";
-import type { AssetsBinding } from "../cf-types.ts";
 import { isRecord, parseJson } from "../util.ts";
 import { cellCentre, distanceKm, type LatLon } from "./earth-grid.ts";
 
@@ -33,7 +32,7 @@ export class PlaceNames {
     this.settlements = settlements;
   }
 
-  static async load(assets: AssetsBinding): Promise<PlaceNames> {
+  static async load(assets: Fetcher): Promise<PlaceNames> {
     const res = await assets.fetch(new Request("https://assets.internal/earth/v1/names.json"));
     if (!res.ok) throw new Error(`names.json: HTTP ${String(res.status)}`);
     const names = parseJson(await res.text());

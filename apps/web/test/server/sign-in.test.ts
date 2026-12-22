@@ -1,10 +1,9 @@
 import { expect, test } from "vitest";
-import { resolveSponsor } from "../src/auth/identity.ts";
-import { OAuthServer } from "../src/auth/oauth.ts";
-import { handleGatewayRequest, type GatewayDeps } from "../src/gateway.ts";
-import { isRecord, parseJson, readString, sha256Base64Url } from "../src/util.ts";
-import { createFakeEnv } from "./fakes.ts";
-import { MIGRATION_SQL } from "./world-fixtures.ts";
+import { resolveSponsor } from "../../server/auth/identity.ts";
+import { OAuthServer } from "../../server/auth/oauth.ts";
+import { handleGatewayRequest, type GatewayDeps } from "../../server/gateway.ts";
+import { isRecord, parseJson, readString, sha256Base64Url } from "../../server/util.ts";
+import { createTestEnv } from "./test-env.ts";
 
 const ORIGIN = "https://revirra.org";
 const REDIRECT = "http://127.0.0.1:9999/cb";
@@ -15,25 +14,26 @@ const fakeGitHub: GatewayDeps = {
     Response.json(input.endsWith("/access_token") ? { access_token: "gho_test" } : { id: 4242, login: "octo" }),
 };
 
-function setup() {
-  const fake = createFakeEnv({ GITHUB_CLIENT_ID: "test-client", GITHUB_CLIENT_SECRET: "test-client-secret", SESSION_SECRET: "test-session-secret" });
-  fake.d1.execSchema(MIGRATION_SQL);
-  const send = (pathAndQuery: string, init?: RequestInit) => handleGatewayRequest(new Request(`${ORIGIN}${pathAndQuery}`, init), fake.env, fakeGitHub);
-  return { ...fake, send };
+async function setup() {
+  const env = await createTestEnv({ GITHUB_CLIENT_ID: "test-client", GITHUB_CLIENT_SECRET: "test-client-secret", SESSION_SECRET: "test-session-secret" });
+  const send = (pathAndQuery: string, init?: RequestInit) => handleGatewayRequest(new Request(`${ORIGIN}${pathAndQuery}`, init), env, fakeGitHub);
+  return { env, send };
 }
+
+type Send = Awaited<ReturnType<typeof setup>>["send"];
 
 function cookieFrom(res: Response, name: string): string {
   const match = res.headers.getSetCookie().find((c) => c.startsWith(`${name}=`));
   return match?.split(";")[0] ?? "";
 }
 
-async function authorizeQuery(send: ReturnType<typeof setup>["send"]): Promise<string> {
+async function authorizeQuery(send: Send): Promise<string> {
   const reg = parseJson(await (await send("/oauth/register", { method: "POST", body: JSON.stringify({ client_name: "Claude Code", redirect_uris: [REDIRECT] }) })).text());
   const clientId = isRecord(reg) ? (readString(reg, "client_id") ?? "") : "";
   return new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: REDIRECT, code_challenge: await sha256Base64Url(VERIFIER), code_challenge_method: "S256", state: "xyz" }).toString();
 }
 
-async function signIn(send: ReturnType<typeof setup>["send"], returnTo: string): Promise<{ session: string; location: string }> {
+async function signIn(send: Send, returnTo: string): Promise<{ session: string; location: string }> {
   const start = await send(`/auth/login?return_to=${encodeURIComponent(returnTo)}`);
   const state = new URL(start.headers.get("location") ?? "").searchParams.get("state") ?? "";
   const done = await send(`/auth/github/callback?code=abc&state=${state}`, { headers: { cookie: cookieFrom(start, "rvr_login") } });
@@ -41,7 +41,7 @@ async function signIn(send: ReturnType<typeof setup>["send"], returnTo: string):
 }
 
 test("an MCP client gets a sponsor token after GitHub sign-in and explicit approval", async () => {
-  const { send, env } = setup();
+  const { send, env } = await setup();
   const query = await authorizeQuery(send);
   const anonymous = await send(`/oauth/authorize?${query}`);
   expect(anonymous.headers.get("location")).toContain("/auth/login?return_to=");
@@ -68,7 +68,7 @@ test("an MCP client gets a sponsor token after GitHub sign-in and explicit appro
 });
 
 test("sign-in rejects forged sessions, foreign return paths and script redirect URIs", async () => {
-  const { send } = setup();
+  const { send } = await setup();
   const forged = await send("/api/sponsor/deploy", { method: "POST", headers: { cookie: "rvr_session=%7B%7D.bad", origin: ORIGIN }, body: "{}" });
   expect(forged.status).toBe(401);
   const { location } = await signIn(send, "//evil.example/steal");
@@ -78,7 +78,7 @@ test("sign-in rejects forged sessions, foreign return paths and script redirect 
 });
 
 test("a cancelled or expired GitHub sign-in shows a page with the way back", async () => {
-  const { send } = setup();
+  const { send } = await setup();
   const start = await send(`/auth/login?return_to=${encodeURIComponent("/oauth/authorize?client_id=c1")}`);
   const denied = await send("/auth/github/callback?error=access_denied&state=x", { headers: { cookie: cookieFrom(start, "rvr_login") } });
   expect(denied.status).toBe(403);
@@ -89,7 +89,7 @@ test("a cancelled or expired GitHub sign-in shows a page with the way back", asy
 });
 
 test("the name-only sign-in exists on loopback alone", async () => {
-  const { send } = setup();
+  const { send } = await setup();
   const res = await send("/auth/login", { method: "POST", headers: { origin: ORIGIN }, body: "name=intruder" });
   expect(res.status).toBe(404);
   expect(res.headers.getSetCookie()).toEqual([]);

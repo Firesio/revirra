@@ -4,8 +4,7 @@
  */
 
 import { wrapUntrustedRf } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
-import { isRecord, jsonResponse, parseJson, readNumber, readString } from "../util.ts";
+import { isRecord, jsonResponse, parseJson, readNumber, readString, type JsonRecord } from "../util.ts";
 import { MAX_AWAIT_TELEMETRY_S, MAX_DIAG_NOTE_CHARS, MCP_TOOLS } from "./catalog-tools.ts";
 import { findArgumentFault } from "./check-arguments.ts";
 import { MCP_INITIALIZE_INSTRUCTIONS } from "./instructions.ts";

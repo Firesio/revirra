@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { closeUpKm, makeView } from "../src/camera.js";
-import type { Canvas2DSink } from "../src/canvas-port.js";
-import { cellKmAt } from "../src/geo.js";
-import { berthsFor, cellScale, drawThings, pictureBox, type Thing } from "../src/overlay/cell-layout.js";
-import { liftClear } from "../src/overlay/bubbles.js";
-import { pickHit } from "../src/overlay/overlay.js";
-import type { HitArea } from "../src/overlay/units.js";
+import { closeUpKm, makeView } from "../../app/game/camera.js";
+import type { Canvas2DSink } from "../../app/game/canvas-port.js";
+import { cellKmAt } from "../../app/game/geo.js";
+import { berthsFor, cellScale, drawThings, pictureBox, type Thing } from "../../app/game/overlay/cell-layout.js";
+import { liftClear } from "../../app/game/overlay/bubbles.js";
+import { pickHit } from "../../app/game/overlay/overlay.js";
+import type { HitArea } from "../../app/game/overlay/units.js";
 
 const robot = (unitId: string, isDriving = false): { unitId: string; isDriving: boolean } => ({ unitId, isDriving });
 const ids = (berths: readonly { robot: { unitId: string } }[]): string[] => berths.map((b) => b.robot.unitId);

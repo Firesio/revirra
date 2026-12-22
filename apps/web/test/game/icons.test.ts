@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { Canvas2DSink } from "../src/canvas-port.js";
-import { drawIcon, iconPath, poiIcon, structureIcon } from "../src/icons.js";
+import type { Canvas2DSink } from "../../app/game/canvas-port.js";
+import { drawIcon, iconPath, poiIcon, structureIcon } from "../../app/game/icons.js";
 
 describe("icons", () => {
   test("circles, rectangles and lines become one path", () => {

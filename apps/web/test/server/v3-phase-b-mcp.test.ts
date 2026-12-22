@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { MCP_TOOLS } from "../src/mcp/catalog-tools.ts";
-import { translateMcpToolCall } from "../src/world/mcp-tool-bridge.ts";
-import type { WorldKernel } from "../src/world/world-kernel.ts";
+import { MCP_TOOLS } from "../../server/mcp/catalog-tools.ts";
+import { translateMcpToolCall } from "../../server/world/mcp-tool-bridge.ts";
+import type { WorldKernel } from "../../server/world/world-kernel.ts";
 import { FAR_H3, FORBIDDEN_VOCAB, deploy, emptyKernel } from "./world-fixtures.ts";
 
 /** `unit-01` (trust-alpha) and `unit-02` (trust-beta) at the landing hex. */

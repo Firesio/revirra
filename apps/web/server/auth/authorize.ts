@@ -3,7 +3,6 @@
  * which then receives a token for that Sponsor (deploy and command their own chassis).
  */
 
-import type { Env } from "../cf-types.ts";
 import { sponsorNodeId } from "../world/sponsor-actions.ts";
 import { jsonResponse } from "../util.ts";
 import type { OAuthServer } from "./oauth.ts";

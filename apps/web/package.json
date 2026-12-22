@@ -4,22 +4,33 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "dev": "wrangler d1 migrations apply DB --local && react-router dev --port 8787 --strictPort",
+    "build": "react-router build",
+    "preview": "react-router build && vite preview --port 8787 --strictPort",
+    "types": "wrangler types --strict-vars=false",
+    "types:check": "wrangler types --strict-vars=false --check",
+    "typecheck": "wrangler types --strict-vars=false --check && react-router typegen && tsc -p tsconfig.json && tsc -p tsconfig.worker.json",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@react-router/node": "^8.5.5",
     "@revirra/kernel": "workspace:*",
+    "h3-js": "4.5.0",
+    "isbot": "^5.2.6",
     "lucide": "1.92.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.3",
+    "@cloudflare/vitest-plugin": "^1.13.0",
+    "@react-router/dev": "^8.5.5",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "vite": "^8.4.4"
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5",
+    "wrangler": "^4.176.0"
   }
 }

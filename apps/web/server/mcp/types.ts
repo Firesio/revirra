@@ -1,6 +1,6 @@
 /** Shapes shared by the MCP endpoint and the world it drives. */
 
-import type { JsonRecord } from "../cf-types.ts";
+import type { JsonRecord } from "../util.ts";
 import type { ChassisBriefing } from "../world/world-types.ts";
 
 export interface McpTelemetryDelta {

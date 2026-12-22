@@ -5,10 +5,13 @@ const ELEMENT_DESCRIPTORS = [
   { type: "kernel-test", pattern: "packages/kernel/test", partialMatch: false },
   { type: "spike-cli-src", pattern: "packages/spike-cli/src", partialMatch: false },
   { type: "spike-cli-test", pattern: "packages/spike-cli/test", partialMatch: false },
-  { type: "server-src", pattern: "apps/server/src", partialMatch: false },
-  { type: "server-test", pattern: "apps/server/test", partialMatch: false },
-  { type: "web-src", pattern: "apps/web/src", partialMatch: false },
-  { type: "web-test", pattern: "apps/web/test", partialMatch: false },
+  // The first match wins: the game is listed before the rest of `app`.
+  { type: "game", pattern: "apps/web/app/game", partialMatch: false },
+  { type: "routes", pattern: "apps/web/app", partialMatch: false },
+  { type: "server", pattern: "apps/web/server", partialMatch: false },
+  { type: "workers", pattern: "apps/web/workers", partialMatch: false },
+  { type: "game-test", pattern: "apps/web/test/game", partialMatch: false },
+  { type: "server-test", pattern: "apps/web/test/server", partialMatch: false },
   { type: "world-data", pattern: "world-data", partialMatch: false },
   { type: "tools", pattern: "tools", partialMatch: false },
 ];
@@ -21,12 +24,16 @@ const FILE_DESCRIPTORS = [
       "vitest.node.config.ts",
       "vitest.*.config.ts",
       "apps/web/vite.config.ts",
+      "apps/web/vitest.config.ts",
+      "apps/web/react-router.config.ts",
+      "knip.config.ts",
     ],
     category: "root-config",
   },
 ];
 
-const NON_UI_FORBIDDEN_EXTERNALS = ["cloudflare:*", "react", "react-*", "react/*"];
+const REACT = ["react", "react-*", "react/*"];
+const NON_UI_FORBIDDEN_EXTERNALS = ["cloudflare:*", ...REACT];
 
 const BOUNDARY_POLICIES = [
   {
@@ -64,40 +71,53 @@ const BOUNDARY_POLICIES = [
     disallow: [{ to: { module: { source: NON_UI_FORBIDDEN_EXTERNALS } } }],
   },
   {
-    from: { element: { type: "server-src" } },
+    from: { element: { type: "game" } },
     allow: [
-      { to: { element: { types: ["server-src", "kernel-src", "world-data"] } } },
-      { to: { module: { origin: ["core", "external"] } } },
-    ],
-    disallow: [{ to: { module: { source: ["react", "react-*", "react/*"] } } }],
-  },
-  {
-    from: { element: { type: "server-test" } },
-    allow: [
-      {
-        to: {
-          element: { types: ["server-src", "server-test", "kernel-src", "world-data"] },
-        },
-      },
-      { to: { module: { origin: ["core", "external"] } } },
-    ],
-    disallow: [{ to: { module: { source: ["react", "react-*", "react/*"] } } }],
-  },
-  {
-    from: { element: { type: "web-src" } },
-    allow: [
-      { to: { element: { types: ["web-src", "kernel-src", "world-data"] } } },
+      { to: { element: { types: ["game", "kernel-src", "world-data"] } } },
       { to: { module: { origin: "external" } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
   },
   {
-    from: { element: { type: "web-test" } },
+    from: { element: { type: "routes" } },
     allow: [
-      { to: { element: { types: ["web-src", "web-test", "kernel-src", "world-data"] } } },
+      { to: { element: { types: ["routes", "game", "kernel-src", "world-data"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
+  },
+  {
+    from: { element: { type: "server" } },
+    allow: [
+      { to: { element: { types: ["server", "kernel-src", "world-data"] } } },
+      { to: { module: { origin: ["core", "external"] } } },
+    ],
+    disallow: [{ to: { module: { source: REACT } } }],
+  },
+  {
+    from: { element: { type: "workers" } },
+    allow: [
+      { to: { element: { types: ["workers", "server"] } } },
+      // `react-router` renders the pages in `vite dev`.
+      { to: { module: { origin: "external" } } },
+    ],
+    disallow: [{ to: { module: { source: ["react", "react/*", "react-dom", "react-dom/*"] } } }],
+  },
+  {
+    from: { element: { type: "game-test" } },
+    allow: [
+      { to: { element: { types: ["game", "game-test", "kernel-src", "world-data"] } } },
+      { to: { module: { origin: ["core", "external"] } } },
+    ],
+    disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
+  },
+  {
+    from: { element: { type: "server-test" } },
+    allow: [
+      { to: { element: { types: ["server", "server-test", "kernel-src", "world-data"] } } },
+      { to: { module: { origin: ["core", "external"] } } },
+    ],
+    disallow: [{ to: { module: { source: REACT } } }],
   },
   {
     from: { element: { type: "world-data" } },
@@ -133,7 +153,7 @@ export const boundariesConfig = {
     "boundaries/flag-as-external": {
       unresolvableAlias: true,
       inNodeModules: true,
-      customSourcePatterns: ["cloudflare:*"],
+      customSourcePatterns: ["cloudflare:*", "virtual:*"],
     },
     "import/resolver": {
       typescript: {
@@ -143,6 +163,7 @@ export const boundariesConfig = {
           "./tsconfig.json",
           "./packages/*/tsconfig.json",
           "./apps/*/tsconfig.json",
+          "./apps/*/tsconfig.worker.json",
         ],
       },
     },

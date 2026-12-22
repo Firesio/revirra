@@ -4,7 +4,7 @@
  */
 
 import { MAX_DRIVE_KM, bearingDegrees, formatCompassDirection, type AgentUnit, type WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
+import type { JsonRecord } from "../util.ts";
 import { cellAt, cellsWithin, distanceKm, pointAway, readGeoPoint, siteOf, type LatLon } from "./earth-grid.ts";
 import type { PlaceNames } from "./place-names.ts";
 import type { TerrainTiles } from "./terrain-tiles.ts";

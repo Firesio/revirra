@@ -1,7 +1,6 @@
 /** Holds call arguments to the schema published for the tool, and says exactly what is wrong. */
 
-import type { JsonRecord } from "../cf-types.ts";
-import { isRecord, readNumber, readString, readStringArray } from "../util.ts";
+import { isRecord, readNumber, readString, readStringArray, type JsonRecord } from "../util.ts";
 
 const nested = (path: string, key: string): string => (path ? `${path}.${key}` : key);
 

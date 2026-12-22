@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { clientGuides } from "../src/connect-guides.js";
-import { drawShareCardOnContext, wrapCardLines } from "../src/share-card.js";
-import { dispatchKeyboardShortcut, resolveKeyboardShortcut } from "../src/shortcuts.js";
-import { deployErrorText, fetchSponsorSession, postSponsorDeploy, postSponsorPing } from "../src/sponsor-client.js";
+import { clientGuides } from "../../app/game/connect-guides.js";
+import { drawShareCardOnContext, wrapCardLines } from "../../app/game/share-card.js";
+import { dispatchKeyboardShortcut, resolveKeyboardShortcut } from "../../app/game/shortcuts.js";
+import { deployErrorText, fetchSponsorSession, postSponsorDeploy, postSponsorPing } from "../../app/game/sponsor-client.js";
 
 function answer(status: number, body: object): { readonly sent: () => unknown } {
   let sent: unknown = null;

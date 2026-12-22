@@ -1,18 +1,17 @@
 /** Terrain tiles from the static assets: requests to them are free and they never change. */
 
 import { OPEN_OCEAN, decodeTerrainTile, hasTerrainTile, sampleTerrain, terrainTileId, type GroundSample, type TerrainTile } from "@revirra/kernel";
-import type { AssetsBinding } from "../cf-types.ts";
 import type { LatLon } from "./earth-grid.ts";
 
 /** A decoded tile takes about 270 KB. */
 const MAX_TILES = 48;
 
 export class TerrainTiles {
-  private readonly assets: AssetsBinding;
+  private readonly assets: Fetcher;
   /** Least recently used first. */
   private readonly tiles = new Map<string, TerrainTile>();
 
-  constructor(assets: AssetsBinding) {
+  constructor(assets: Fetcher) {
     this.assets = assets;
   }
 

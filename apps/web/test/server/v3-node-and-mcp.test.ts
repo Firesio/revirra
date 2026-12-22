@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
-import { MCP_TOOLS } from "../src/mcp/catalog-tools.ts";
-import { MCP_INITIALIZE_INSTRUCTIONS } from "../src/mcp/instructions.ts";
-import { MAX_UNITS_PER_NODE } from "../src/world/chassis.ts";
-import type { WorldKernel } from "../src/world/world-kernel.ts";
-import { translateMcpToolCall } from "../src/world/mcp-tool-bridge.ts";
-import { projectGround } from "../src/world/web-ground.ts";
-import { buildWorldSnapshot } from "../src/world/web-world.ts";
-import { isRecord } from "../src/util.ts";
+import { MCP_TOOLS } from "../../server/mcp/catalog-tools.ts";
+import { MCP_INITIALIZE_INSTRUCTIONS } from "../../server/mcp/instructions.ts";
+import { MAX_UNITS_PER_NODE } from "../../server/world/chassis.ts";
+import type { WorldKernel } from "../../server/world/world-kernel.ts";
+import { translateMcpToolCall } from "../../server/world/mcp-tool-bridge.ts";
+import { projectGround } from "../../server/world/web-ground.ts";
+import { buildWorldSnapshot } from "../../server/world/web-world.ts";
+import { isRecord } from "../../server/util.ts";
 import { FORBIDDEN_VOCAB, HOME_H3, NEAR_H3, START_MS, bootWorld, deploy, emptyKernel, savedKernel } from "./world-fixtures.ts";
 
 /** `unit-01`/`unit-02` belong to trust-alpha, `unit-03` to trust-beta; all at the landing hex. */
@@ -58,7 +58,7 @@ test("translates v3 transmit, service, and configure params cleanly", () => {
   expect(cfg).toEqual({ tool: "configure", structureId: "str_00001", settings: { allow_nodes: ["trust-beta"], grid_tag: "BAY-EAST" } });
 });
 
-test("chassis of one node share their charts and other nodes learn nothing", () => {
+test("chassis of one node share their charts and other nodes learn nothing", async () => {
   const adapter = makeAdapter();
   const uncharted = (unitId: string) => /UNCHARTED: (.*)/.exec(adapter.readTelemetry(unitId).telemetry)?.[1];
   for (const unitId of ["unit-02", "unit-03"]) expect(uncharted(unitId)).toContain("h3:");
@@ -67,8 +67,8 @@ test("chassis of one node share their charts and other nodes learn nothing", () 
   adapter.briefing("unit-03");
   expect(uncharted("unit-03")).toContain("h3:");
 
-  const { doState } = bootWorld(adapter);
-  expect(savedKernel(doState).viewer().charted).toEqual(adapter.viewer().charted);
+  const { world } = await bootWorld(adapter);
+  expect((await savedKernel(world)).viewer().charted).toEqual(adapter.viewer().charted);
 });
 
 function seedCharterScenario(adapter: WorldKernel, homeH3: string): void {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { whatIsMissing } from "../src/draft.js";
-import { edgesOf } from "../src/overlay/outlines.js";
+import { whatIsMissing } from "../../app/game/draft.js";
+import { edgesOf } from "../../app/game/overlay/outlines.js";
 import { cell } from "./samples.js";
 
 const DRAFT = { loadout: "BUILDER", callsign: "", rule: "Come home by dusk.", mission: "Grow something." } as const;

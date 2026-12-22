@@ -4,8 +4,7 @@
  * `initialize` and are answered in the shape they expect.
  */
 
-import type { JsonRecord } from "../cf-types.ts";
-import { isRecord, jsonResponse, readString } from "../util.ts";
+import { isRecord, jsonResponse, readString, type JsonRecord } from "../util.ts";
 
 export const STATELESS_VERSION = "2026-07-28";
 const HANDSHAKE_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;

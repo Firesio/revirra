@@ -1,10 +1,33 @@
-import react from "@vitejs/plugin-react";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { reactRouter } from "@react-router/dev/vite";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
-export default defineConfig({
-  plugins: [react()],
-  build: {
-    outDir: "dist",
-    sourcemap: false,
+/**
+ * The build prerenders pages through a Vite preview server, which React Router marks with this
+ * variable. The Worker does not render pages, so it stays out of that one server.
+ */
+const isPrerendering = (): boolean => process.env["IS_RR_BUILD_REQUEST"] === "yes";
+
+export default defineConfig(({ command, isPreview }) => ({
+  plugins: [
+    isPrerendering()
+      ? null
+      : cloudflare({
+          viteEnvironment: { name: "worker" },
+          // In `vite dev` a browser's page load must reach the Worker: there is no `404.html` to serve yet.
+          config: (worker) => {
+            if (command === "serve" && !isPreview && worker.assets) worker.assets.not_found_handling = "none";
+          },
+        }),
+    tailwindcss(),
+    reactRouter(),
+  ],
+  // Found at startup, not on the first request: a late find reloads the Worker with two copies of React Router.
+  environments: {
+    worker: { optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/server", "react-router", "lucide", "h3-js"] } },
   },
-});
+  // The host the Worker names when it reads its own static assets.
+  server: { allowedHosts: ["assets.internal"] },
+  preview: { allowedHosts: ["assets.internal"] },
+}));

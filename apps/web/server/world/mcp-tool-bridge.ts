@@ -14,8 +14,7 @@ import {
   type ToolCallInput,
   type WorldState,
 } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
-import { isRecord, readNumber, readString, readStringArray } from "../util.ts";
+import { isRecord, readNumber, readString, readStringArray, type JsonRecord } from "../util.ts";
 import { cellAt, isGroundCell } from "./earth-grid.ts";
 import { isDrivable } from "./ground-loader.ts";
 import { standingOrderCall } from "./standing-order-tool.ts";

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/wrangler",
-  "name": "revirra-server",
-  "main": "src/index.ts",
-  "compatibility_date": "2026-04-01",
+  "name": "revirra",
+  "main": "workers/app.ts",
+  "compatibility_date": "2026-11-13",
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true,
@@ -11,8 +11,10 @@
     }
   },
   "assets": {
-    "directory": "../web/dist",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "drop-trailing-slash",
+    "run_worker_first": ["/mcp", "/oauth/*", "/auth/*", "/.well-known/*", "/api/*", "/cdn/*", "/ws/*", "/healthz"]
   },
   "version_metadata": {
     "binding": "CF_VERSION_METADATA"
@@ -27,7 +29,7 @@
   },
   "vars": {
     "PUBLIC_ORIGIN": "http://localhost:8787",
-    "ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:8787"
+    "ALLOWED_ORIGINS": "http://localhost:8787"
   },
   "d1_databases": [
     {
@@ -82,7 +84,7 @@
   ],
   "env": {
     "production": {
-      "name": "revirra-server-prod",
+      "name": "revirra-prod",
       "observability": {
         "enabled": true,
         "traces": {
@@ -90,8 +92,10 @@
         }
       },
       "assets": {
-        "directory": "../web/dist",
-        "binding": "ASSETS"
+        "binding": "ASSETS",
+        "not_found_handling": "404-page",
+        "html_handling": "drop-trailing-slash",
+        "run_worker_first": ["/mcp", "/oauth/*", "/auth/*", "/.well-known/*", "/api/*", "/cdn/*", "/ws/*", "/healthz"]
       },
       "version_metadata": {
         "binding": "CF_VERSION_METADATA"

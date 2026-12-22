@@ -1,8 +1,7 @@
 /** Sponsor node ownership rules and `directive` / `ping` kernel envelopes. */
 
 import { maskSponsorOperatorTag, sanitizeNodeId, type KernelEnvelope, type WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
-import { readNumber, readString } from "../util.ts";
+import { readNumber, readString, type JsonRecord } from "../util.ts";
 import { cellAt, readGeoPoint } from "./earth-grid.ts";
 
 const MAX_DIRECTIVE_CHARS = 200;

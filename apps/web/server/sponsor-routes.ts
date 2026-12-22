@@ -2,9 +2,8 @@
 
 import { disconnectAgent, listConnectedAgents } from "./auth/connected-agents.ts";
 import { resolveSponsor } from "./auth/identity.ts";
-import type { Env, JsonRecord } from "./cf-types.ts";
 import { worldStub } from "./world-stub.ts";
-import { isLocalDevRequest, isRecord, jsonResponse, parseJson, readString } from "./util.ts";
+import { isLocalDevRequest, isRecord, jsonResponse, parseJson, readString, type JsonRecord } from "./util.ts";
 
 const WORLD_ACTIONS = new Set(["deploy", "directive", "ping"]);
 const ROUTES = new Set(["GET me", "GET agents", "POST deploy", "POST directive", "POST ping", "POST disconnect"]);

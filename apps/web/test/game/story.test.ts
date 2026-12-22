@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { cameraFor, momentOf, pickStory, storyByKey } from "../src/director.js";
-import { pickUnitBubbles, wrapToWidth } from "../src/overlay/bubbles.js";
-import { podSpot } from "../src/scene.js";
-import { resolveUnitStatus } from "../src/unit-status-badge.js";
+import { cameraFor, momentOf, pickStory, storyByKey } from "../../app/game/director.js";
+import { pickUnitBubbles, wrapToWidth } from "../../app/game/overlay/bubbles.js";
+import { podSpot } from "../../app/game/scene.js";
+import { resolveUnitStatus } from "../../app/game/unit-status-badge.js";
 import { highlight, unit, world } from "./samples.js";
 
 const speaking = { latestRadio: "I need shelter.", latestRadioAtMin: 598, latestThought: "They will not come." };

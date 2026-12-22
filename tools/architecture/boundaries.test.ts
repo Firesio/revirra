@@ -12,11 +12,11 @@ const PROBE_FILES = [
     content: "export const probeValue = 1;\n",
   },
   {
-    rel: "apps/server/src/__boundary_probe__/entry.ts",
+    rel: "apps/web/server/__boundary_probe__/entry.ts",
     content: "export const serverProbe = 1;\n",
   },
   {
-    rel: "apps/web/src/__boundary_probe__/entry.ts",
+    rel: "apps/web/app/game/__boundary_probe__/entry.ts",
     content: "export const webProbe = 1;\n",
   },
   {
@@ -86,15 +86,15 @@ test("allows packages/spike-cli/src to import packages/kernel/src", async () => 
   expect(messages).toEqual([]);
 });
 
-test("blocks packages/kernel/src from importing apps/server, apps/web, and packages/spike-cli", async () => {
+test("blocks packages/kernel/src from importing the server, the game, and packages/spike-cli", async () => {
   const cases = [
     {
-      specifier: "../../../../apps/server/src/__boundary_probe__/entry",
-      targetType: "server-src",
+      specifier: "../../../../apps/web/server/__boundary_probe__/entry",
+      targetType: "server",
     },
     {
-      specifier: "../../../../apps/web/src/__boundary_probe__/entry",
-      targetType: "web-src",
+      specifier: "../../../../apps/web/app/game/__boundary_probe__/entry",
+      targetType: "game",
     },
     {
       specifier: "../../../spike-cli/src/__boundary_probe__/entry",
@@ -124,22 +124,20 @@ test("blocks packages/kernel/src from importing cloudflare:*, node:*, and react"
   }
 });
 
-test("blocks cross-runtime leakage in apps/server and apps/web", async () => {
-  const serverReact = await lintVirtual(
-    "apps/server/src/__boundary_probe__/bad-react.ts",
-    'import React from "react";\nexport const ref = React;\n',
-  );
-  const webCloudflare = await lintVirtual(
-    "apps/web/src/__boundary_probe__/bad-cf.ts",
-    'import { DurableObject } from "cloudflare:workers";\nexport const ref = DurableObject;\n',
-  );
-  const webNode = await lintVirtual(
-    "apps/web/src/__boundary_probe__/bad-node.ts",
-    'import fs from "node:fs";\nexport const ref = fs;\n',
-  );
-  expect(serverReact.some((m) => m.ruleId === "boundaries/dependencies")).toBe(true);
-  expect(webCloudflare.some((m) => m.ruleId === "boundaries/dependencies")).toBe(true);
-  expect(webNode.some((m) => m.ruleId === "boundaries/dependencies")).toBe(true);
+test("blocks cross-runtime leakage between the server and the game", async () => {
+  const cases = [
+    ["apps/web/server/__boundary_probe__/bad-react.ts", "react"],
+    ["apps/web/app/game/__boundary_probe__/bad-cf.ts", "cloudflare:workers"],
+    ["apps/web/app/game/__boundary_probe__/bad-node.ts", "node:fs"],
+    ["apps/web/app/game/__boundary_probe__/bad-server.ts", "../../../server/__boundary_probe__/entry"],
+    ["apps/web/app/routes/__boundary_probe__/bad-server.ts", "../../../server/__boundary_probe__/entry"],
+    ["apps/web/server/__boundary_probe__/bad-game.ts", "../../app/game/__boundary_probe__/entry"],
+  ] as const;
+
+  for (const [file, specifier] of cases) {
+    const messages = await lintVirtual(file, `import * as target from "${specifier}";\nexport const ref = target;\n`);
+    expect(messages.map((m) => m.ruleId), file).toContain("boundaries/dependencies");
+  }
 });
 
 test("flags files outside declared architecture via boundaries/no-unknown-files", async () => {

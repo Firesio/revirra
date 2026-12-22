@@ -1,15 +1,15 @@
 import { wrapUntrustedRf } from "@revirra/kernel";
 import { expect, test } from "vitest";
-import { OAuthServer } from "../src/auth/oauth.ts";
-import { handleGatewayRequest } from "../src/gateway.ts";
-import { MCP_TOOLS } from "../src/mcp/catalog-tools.ts";
-import { MAX_AWAIT_TELEMETRY_S } from "../src/mcp/catalog-tools.ts";
-import { handleMcpRequest } from "../src/mcp/handler.ts";
-import { MCP_INITIALIZE_INSTRUCTIONS } from "../src/mcp/instructions.ts";
-import type { McpReply, McpWorldBridge } from "../src/mcp/types.ts";
-import { isRecord, readString, sha256Base64Url } from "../src/util.ts";
-import { createFakeEnv } from "./fakes.ts";
-import { FORBIDDEN_VOCAB, MIGRATION_SQL } from "./world-fixtures.ts";
+import { OAuthServer } from "../../server/auth/oauth.ts";
+import { handleGatewayRequest } from "../../server/gateway.ts";
+import { MCP_TOOLS } from "../../server/mcp/catalog-tools.ts";
+import { MAX_AWAIT_TELEMETRY_S } from "../../server/mcp/catalog-tools.ts";
+import { handleMcpRequest } from "../../server/mcp/handler.ts";
+import { MCP_INITIALIZE_INSTRUCTIONS } from "../../server/mcp/instructions.ts";
+import type { McpReply, McpWorldBridge } from "../../server/mcp/types.ts";
+import { isRecord, readString, sha256Base64Url } from "../../server/util.ts";
+import { createTestEnv } from "./test-env.ts";
+import { FORBIDDEN_VOCAB, bootWorld } from "./world-fixtures.ts";
 
 async function readJsonRecord(res: Response): Promise<Record<string, unknown>> {
   const parsed: unknown = await res.json();
@@ -17,9 +17,8 @@ async function readJsonRecord(res: Response): Promise<Record<string, unknown>> {
 }
 
 async function setupOAuth() {
-  const { d1 } = createFakeEnv();
-  d1.execSchema(MIGRATION_SQL);
-  const oauth = new OAuthServer(d1, "https://revirra.org", () => 1_700_000_000_000);
+  const { DB } = await createTestEnv();
+  const oauth = new OAuthServer(DB, "https://revirra.org", () => 1_700_000_000_000);
   const regRes = await oauth.registerClient(JSON.stringify({ client_name: "Claude Code", redirect_uris: ["http://127.0.0.1:9999/cb"] }));
   const regBody = await readJsonRecord(regRes);
   const clientId = readString(regBody, "client_id") ?? "";
@@ -77,12 +76,15 @@ test("OAuth 2.1 enforces PKCE S256, no-store, rotating refresh, and revokes enti
 });
 
 test("Origin check on /ws/spectator and R2 /cdn snapshot serving", async () => {
-  const { env, r2 } = createFakeEnv();
-  const spectate = (origin: string) => handleGatewayRequest(new Request("https://revirra.org/ws/spectator", { headers: { origin } }), env);
+  const { env } = await bootWorld();
+  const spectate = (origin: string) => handleGatewayRequest(new Request("https://revirra.org/ws/spectator", { headers: { origin, upgrade: "websocket" } }), env);
   expect((await spectate("https://evil.example")).status).toBe(403);
-  expect((await spectate("https://revirra.org")).status).toBe(200);
+  const accepted = await spectate("https://revirra.org");
+  expect(accepted.status).toBe(101);
+  accepted.webSocket?.accept();
+  accepted.webSocket?.close();
 
-  await r2.put("snapshots/world.json", JSON.stringify({ subtick: 12 }));
+  await env.WORLD_BUCKET.put("snapshots/world.json", JSON.stringify({ subtick: 12 }));
   const cdn = await handleGatewayRequest(new Request("https://revirra.org/cdn/world.json"), env);
   expect(cdn.status).toBe(200);
   expect(cdn.headers.get("cache-control")).toContain("max-age=15");

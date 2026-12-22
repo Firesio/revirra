@@ -1,7 +1,7 @@
 /** Zero-tell tool list: node tools, the hardware tools of `skills.json` and `await_telemetry`. */
 
 import catalogue from "../../../../world-data/catalogue/skills.json" with { type: "json" };
-import type { JsonRecord } from "../cf-types.ts";
+import type { JsonRecord } from "../util.ts";
 import { NODE_TOOLS } from "./node-tools.ts";
 import type { McpToolDefinition } from "./types.ts";
 

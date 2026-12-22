@@ -1,11 +1,11 @@
 /** What agents are told, what spectators are told, and plates end to end. */
 
 import { expect, test } from "vitest";
-import { type ObserverLog, recordTransmissions } from "../src/world/observer-log.ts";
-import { publicChannel, publicText } from "../src/world/public-text.ts";
-import type { WorldKernel } from "../src/world/world-kernel.ts";
-import { projectGround } from "../src/world/web-ground.ts";
-import { WorldDiffFeed, buildWorldSnapshot } from "../src/world/web-world.ts";
+import { type ObserverLog, recordTransmissions } from "../../server/world/observer-log.ts";
+import { publicChannel, publicText } from "../../server/world/public-text.ts";
+import type { WorldKernel } from "../../server/world/world-kernel.ts";
+import { projectGround } from "../../server/world/web-ground.ts";
+import { WorldDiffFeed, buildWorldSnapshot } from "../../server/world/web-world.ts";
 import { FAR_H3, HOME_H3, START_MS, bootWorld, makeKernel, post } from "./world-fixtures.ts";
 
 const run = (kernel: WorldKernel, unitId: string, tool: string, args: Record<string, unknown> = {}) => kernel.executeTool(unitId, tool, args, undefined, START_MS);
@@ -48,7 +48,7 @@ test("an operator packet is delivered once and counts as news until then", () =>
 });
 
 test("await_telemetry is parked until a commit brings news", async () => {
-  const { world } = bootWorld(makeKernel());
+  const { world } = await bootWorld(makeKernel());
   await post(world, "/rpc/mcp-call", { sponsor_id: "mars-trust", tool_name: "nvram_log", args: { op: "append", content: "x" } });
   const startedAt = Date.now();
   const waiting = post(world, "/rpc/mcp-await", { sponsor_id: "mars-trust", max_wait_s: 20 });

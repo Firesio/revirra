@@ -1,14 +1,14 @@
 /** `McpWorldBridge` backed by the world's Durable Object. */
 
-import type { Env, JsonRecord, WorldDoStub } from "../cf-types.ts";
+import type { WorldDO } from "../world/world-do.ts";
 import { worldStub } from "../world-stub.ts";
-import { isRecord, parseJson, readString } from "../util.ts";
+import { isRecord, parseJson, readString, type JsonRecord } from "../util.ts";
 import type { ChassisBriefing } from "../world/world-types.ts";
 import type { McpReply, McpWorldBridge, McpTelemetryDelta, NodeBriefing } from "./types.ts";
 
 const NO_SIGNAL = "[CARRIER: NO_SIGNAL] surface uplink not ready; retry shortly";
 
-async function rpc(stub: WorldDoStub, path: string, body: JsonRecord): Promise<{ status: number; body: JsonRecord }> {
+async function rpc(stub: DurableObjectStub<WorldDO>, path: string, body: JsonRecord): Promise<{ status: number; body: JsonRecord }> {
   const res = await stub.fetch(new Request(`https://world.internal${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
   const parsed = parseJson(await res.text());
   return { status: res.status, body: isRecord(parsed) ? parsed : {} };

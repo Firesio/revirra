@@ -4,8 +4,7 @@
  * `Cache-Control: no-store`). A token stands for one sponsor, never a single chassis.
  */
 
-import type { D1DatabaseLike, JsonRecord } from "../cf-types.ts";
-import { isRecord, jsonResponse, parseJson, randomToken, readNumber, readString, readStringArray, sha256Base64Url, sha256Hex } from "../util.ts";
+import { isRecord, jsonResponse, parseJson, randomToken, readNumber, readString, readStringArray, sha256Base64Url, sha256Hex, type JsonRecord } from "../util.ts";
 import { purgeDeadOAuthRows, revokeGrant } from "./connected-agents.ts";
 
 const NO_STORE_HEADERS = { "cache-control": "no-store", pragma: "no-cache" } as const;
@@ -38,11 +37,11 @@ function isSafeRedirectUri(raw: string): boolean {
 }
 
 export class OAuthServer {
-  private readonly db: D1DatabaseLike;
+  private readonly db: D1Database;
   private readonly publicOrigin: string;
   private readonly now: () => number;
 
-  constructor(db: D1DatabaseLike, publicOrigin: string, now: () => number = () => Date.now()) {
+  constructor(db: D1Database, publicOrigin: string, now: () => number = () => Date.now()) {
     this.db = db;
     this.publicOrigin = publicOrigin.replace(/\/+$/, "");
     this.now = now;

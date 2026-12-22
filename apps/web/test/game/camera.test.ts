@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { type Camera, dragTo, flightAt, GLOBE_DIST_KM, makeView, MIN_DIST_KM, pitchFor, planFlight, project, unproject, zoomAt } from "../src/camera.js";
-import { distanceKm } from "../src/geo.js";
-import { isLandTile, tileAt, tileKey, wantedTiles } from "../src/earth/tile-atlas.js";
+import { type Camera, dragTo, flightAt, GLOBE_DIST_KM, makeView, MIN_DIST_KM, pitchFor, planFlight, project, unproject, zoomAt } from "../../app/game/camera.js";
+import { distanceKm } from "../../app/game/geo.js";
+import { isLandTile, tileAt, tileKey, wantedTiles } from "../../app/game/earth/tile-atlas.js";
 
 const PLACES: readonly Camera[] = [
   { lat: 0, lon: 0, distKm: GLOBE_DIST_KM }, { lat: -33.4, lon: -70.6, distKm: 1500 }, { lat: 64.1, lon: -21.9, distKm: 260 }, { lat: -17.7, lon: 179.9, distKm: 26 },

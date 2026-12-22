@@ -1,6 +1,6 @@
-import type { Env, WorldDoStub } from "./cf-types.ts";
+import type { WorldDO } from "./world/world-do.ts";
 
 /** There is one Earth, so there is one Durable Object. */
-export function worldStub(env: Env): WorldDoStub {
+export function worldStub(env: Env): DurableObjectStub<WorldDO> {
   return env.WORLD_DO.getByName("earth");
 }

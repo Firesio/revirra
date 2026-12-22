@@ -8,7 +8,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @revirra/web build && pnpm --filter @revirra/server db:migrate:local && pnpm --filter @revirra/server dev",
+    "dev": "pnpm --filter @revirra/web dev",
     "verify": "pnpm typecheck && pnpm lint && pnpm test:boundaries && pnpm test:node",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -21,8 +21,9 @@
     "eslint": "^10.17.0",
     "eslint-import-resolver-typescript": "^4.4.6",
     "eslint-plugin-boundaries": "^7.4.5",
-    "typescript": "^5.9.3",
+    "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "knip": "^6.57.0"
   }
 }

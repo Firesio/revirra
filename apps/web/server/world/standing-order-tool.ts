@@ -9,8 +9,7 @@ import {
   type StandingOrderRule,
   type ToolCallInput,
 } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
-import { readString, readStringArray } from "../util.ts";
+import { readString, readStringArray, type JsonRecord } from "../util.ts";
 import { isGroundCell } from "./earth-grid.ts";
 import { isDrivable } from "./ground-loader.ts";
 

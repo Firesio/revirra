@@ -1,13 +1,13 @@
 /** What the console says back: bad arguments are named, good ones are never bent into something else. */
 
 import { expect, test } from "vitest";
-import { findArgumentFault } from "../src/mcp/check-arguments.ts";
-import { MCP_TOOLS } from "../src/mcp/catalog-tools.ts";
-import { describeLanding } from "../src/world/landing-site.ts";
-import { cellCentre, cellsWithin } from "../src/world/earth-grid.ts";
-import { buildHighlights } from "../src/world/web-highlights.ts";
-import { dayNumber, epochLabel } from "../src/world/viewer-text.ts";
-import type { WorldKernel } from "../src/world/world-kernel.ts";
+import { findArgumentFault } from "../../server/mcp/check-arguments.ts";
+import { MCP_TOOLS } from "../../server/mcp/catalog-tools.ts";
+import { describeLanding } from "../../server/world/landing-site.ts";
+import { cellCentre, cellsWithin } from "../../server/world/earth-grid.ts";
+import { buildHighlights } from "../../server/world/web-highlights.ts";
+import { dayNumber, epochLabel } from "../../server/world/viewer-text.ts";
+import type { WorldKernel } from "../../server/world/world-kernel.ts";
 import { FAR_H3, HOME_H3, RING2_H3, START_MS, bootWorld, deploy, emptyKernel, makeKernel, post } from "./world-fixtures.ts";
 
 const run = (kernel: WorldKernel, tool: string, args: Record<string, unknown> = {}) => kernel.executeTool("unit-01", tool, args, undefined, START_MS);
@@ -42,7 +42,7 @@ test("unknown names are refused with the ones that exist", () => {
 });
 
 test("a chassis answers to its callsign, and a wrong name gets the list of one's own", async () => {
-  const { world } = bootWorld(makeKernel());
+  const { world } = await bootWorld(makeKernel());
   const call = (unit_id: string) => post(world, "/rpc/mcp-call", { sponsor_id: "mars-trust", unit_id, tool_name: "survey", args: {} });
   const callsign = makeKernel().state.agents["unit-01"]?.callsign ?? "";
   expect(await call(callsign.toLowerCase())).toMatchObject({ ok: true, unit_id: "unit-01" });

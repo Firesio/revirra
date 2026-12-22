@@ -1,26 +1,20 @@
 /** Shared worlds for kernel, `WorldDO` and MCP tests. */
 
 import { buildGroundCell, type GroundSample, type HexCell } from "@revirra/kernel";
-import { readFileSync, readdirSync } from "node:fs";
-import path from "node:path";
-import { cellAt, cellsWithin, siteOf } from "../src/world/earth-grid.ts";
-import { WorldKernel, type WorldKernelConfig } from "../src/world/world-kernel.ts";
-import { WorldStore } from "../src/world/world-store.ts";
-import { WorldDO } from "../src/world/world-do.ts";
-import { isRecord } from "../src/util.ts";
-import { FakeDoState, createFakeEnv } from "./fakes.ts";
+import { runInDurableObject } from "cloudflare:test";
+import { vi } from "vitest";
+import { cellAt, cellsWithin, siteOf } from "../../server/world/earth-grid.ts";
+import { WorldKernel, type WorldKernelConfig } from "../../server/world/world-kernel.ts";
+import { WorldStore } from "../../server/world/world-store.ts";
+import type { WorldDO } from "../../server/world/world-do.ts";
+import { isRecord } from "../../server/util.ts";
+import { createTestEnv } from "./test-env.ts";
 
 /** Dry upland outside Nairobi, far from any coast. */
 export const HOME_H3 = cellAt({ lat: -1.35, lon: 36.95 });
 export const [NEAR_H3 = "", RING2_H3 = "", FAR_H3 = ""] = [cellsWithin(HOME_H3, 1)[1], cellsWithin(HOME_H3, 2).at(-1), cellsWithin(HOME_H3, 3).at(-1)];
-export const START_MS = 1_700_000_000_000;
-const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../migrations");
-export const MIGRATION_SQL = readdirSync(MIGRATIONS_DIR)
-  .filter((f) => f.endsWith(".sql"))
-  .sort()
-  .map((f) => readFileSync(path.join(MIGRATIONS_DIR, f), "utf8"))
-  .join("\n");
-
+/** Ahead of the real clock, so no alarm ever fires on its own: tests run alarms themselves. */
+export const START_MS = 4_000_000_000_000;
 export const FORBIDDEN_VOCAB = [
   "game", "player", "turn", "score", "level", "xp", "class", "unlock",
   "blueprint", "quest", "menu", "charges", "decode", "log_thought",
@@ -62,27 +56,36 @@ export function makeKernel(): WorldKernel {
 }
 
 /** What a `WorldDO` with this storage would wake up with, without its ground. */
-export function savedKernel(doState: FakeDoState): WorldKernel {
-  const store = new WorldStore(doState.storage);
-  const saved = store.readWorld();
-  if (!saved) throw new Error("nothing saved");
-  return WorldKernel.restore(saved, store.readCharted(), describePlace);
+export function savedKernel(world: DurableObjectStub<WorldDO>): Promise<WorldKernel> {
+  return runInDurableObject(world, (_, state) => {
+    const store = new WorldStore(state.storage);
+    const saved = store.readWorld();
+    if (!saved) throw new Error("nothing saved");
+    return WorldKernel.restore(saved, store.readCharted(), describePlace);
+  });
 }
 
-/** A `WorldDO` over the real Earth with fake storage, reachable through `env.WORLD_DO`. */
-export function bootWorld(kernel: WorldKernel | null = null, envOverrides: Parameters<typeof createFakeEnv>[0] = {}) {
-  const clock = { ms: START_MS };
-  const doState = new FakeDoState();
-  const fake = createFakeEnv(envOverrides);
-  fake.d1.execSchema(MIGRATION_SQL);
-  if (kernel) new WorldStore(doState.storage).save(kernel.takeChanges());
-  const boot = () => new WorldDO(doState, fake.env, () => clock.ms);
-  const world = boot();
-  fake.env.WORLD_DO = { getByName: () => world };
-  return { ...fake, clock, doState, world, boot };
+export const setClock = (ms: number): void => {
+  vi.setSystemTime(ms);
+};
+
+/** A `WorldDO` over the real Earth on empty storage, its clock standing at `START_MS`. */
+export async function bootWorld(kernel: WorldKernel | null = null, envOverrides: Partial<Env> = {}) {
+  const env = await createTestEnv(envOverrides);
+  vi.useFakeTimers({ toFake: ["Date"], now: START_MS });
+  const world = env.WORLD_DO.getByName("earth");
+  if (kernel) {
+    await runInDurableObject(world, (_, state) => {
+      new WorldStore(state.storage).save(kernel.takeChanges());
+    });
+  }
+  return { env, world };
 }
 
-export async function post(world: WorldDO, route: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+export const alarmOf = (world: DurableObjectStub<WorldDO>): Promise<number | null> =>
+  runInDurableObject(world, (_, state) => state.storage.getAlarm());
+
+export async function post(world: DurableObjectStub<WorldDO>, route: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const res = await world.fetch(new Request(`https://world.internal${route}`, { method: "POST", body: JSON.stringify(body) }));
   const parsed: unknown = await res.json();
   return isRecord(parsed) ? parsed : {};

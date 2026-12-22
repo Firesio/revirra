@@ -1,11 +1,11 @@
 /** Spectators read plain sentences; routine console work and raw ids never reach them. */
 
 import { expect, test } from "vitest";
-import type { WorldKernel } from "../src/world/world-kernel.ts";
-import { epochLabel, highlightSentence } from "../src/world/viewer-text.ts";
-import { buildHighlights } from "../src/world/web-highlights.ts";
-import { detailUnit } from "../src/world/web-units.ts";
-import { isRecord } from "../src/util.ts";
+import type { WorldKernel } from "../../server/world/world-kernel.ts";
+import { epochLabel, highlightSentence } from "../../server/world/viewer-text.ts";
+import { buildHighlights } from "../../server/world/web-highlights.ts";
+import { detailUnit } from "../../server/world/web-units.ts";
+import { isRecord } from "../../server/util.ts";
 import { START_MS, makeKernel } from "./world-fixtures.ts";
 
 const run = (kernel: WorldKernel, tool: string, args: Record<string, unknown>, note?: string) => kernel.executeTool("unit-01", tool, args, note, START_MS);

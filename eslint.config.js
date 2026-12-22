@@ -76,6 +76,9 @@ export default [
       "**/build/**",
       "**/coverage/**",
       "**/.wrangler/**",
+      "**/.react-router/**",
+      // Written by `wrangler types`.
+      "apps/web/worker-configuration.d.ts",
       "docs/**",
       "scripts/**",
     ],

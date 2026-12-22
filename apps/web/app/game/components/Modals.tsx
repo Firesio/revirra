@@ -23,7 +23,7 @@ export interface DeployModalProps extends LandingProps {
 function SignedInAs(props: { readonly session: SponsorSession }): ReactElement | null {
   if (props.session.status !== "ready") return null;
   return (
-    <form className="row-between signed-in" method="post" action="/auth/logout?return_to=/">
+    <form className="row-between signed-in" method="post" action="/auth/logout?return_to=/play">
       <span className="muted">Signed in as <strong>{props.session.node.sponsorId.replace(/^(?:dev|github|gh)[-:]/, "")}</strong></span>
       <button type="submit" className="mini-btn">Sign out</button>
     </form>

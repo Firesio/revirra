@@ -3,7 +3,6 @@
  * most requests. The world snapshot is read from R2 and does not wake the Durable Object.
  */
 
-import type { Env } from "./cf-types.ts";
 import { jsonResponse } from "./util.ts";
 import { worldStub } from "./world-stub.ts";
 import { WORLD_SNAPSHOT_KEY, publicJson } from "./world/snapshots.ts";

@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import { isRecord } from "../src/util.ts";
 
-const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 function extractBindingNames(config: Record<string, unknown>): Record<string, string[]> {
   const listNames = (key: string, field: string): string[] => {
@@ -74,6 +77,7 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
   const cachedEntrypoint = { PublicSnapshots: { type: "worker", cache: { enabled: true } } };
   for (const block of [parsed, prod]) {
     expect(block["exports"]).toEqual(cachedEntrypoint);
+    expect(block["assets"], "pages are static: only the API reaches the Worker first").toEqual(parsed["assets"]);
     expect(block["cache"], "caching the default entrypoint would cache private replies").toBeUndefined();
     expect(block["limits"]).toBeUndefined();
   }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { backoffMs, fetchWorld, type SocketLike, WorldStream } from "../src/world-client.js";
-import { applyDiff, groundAt, mergeGround, regionsToLoad } from "../src/world-state.js";
-import type { WorldDiff } from "../src/types.js";
+import { backoffMs, fetchWorld, type SocketLike, WorldStream } from "../../app/game/world-client.js";
+import { applyDiff, groundAt, mergeGround, regionsToLoad } from "../../app/game/world-state.js";
+import type { WorldDiff } from "../../app/game/types.js";
 import { cell, highlight, unit, world } from "./samples.js";
 
 const diff = (more: Partial<WorldDiff> = {}): WorldDiff => ({ type: "WORLD_DIFF", epochMin: 603, subtick: 201, ...more });

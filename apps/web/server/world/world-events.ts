@@ -1,8 +1,7 @@
 /** Localhost director: builds a weather or debris event for the kernel's event queue. */
 
 import type { ActiveWorldEvent, WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
-import { readNumber, readString } from "../util.ts";
+import { readNumber, readString, type JsonRecord } from "../util.ts";
 
 const DEFAULT_DURATION_MIN = { acid_dust_front: 720, acid_monsoon: 360, orbital_debris_reentry: 60 } as const;
 const PRECURSOR_LEAD_MIN = 120;

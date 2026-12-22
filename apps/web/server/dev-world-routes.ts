@@ -3,7 +3,6 @@
  * pacing, inspect. Always 404 unless both the configured origin and the host are loopback.
  */
 
-import type { Env } from "./cf-types.ts";
 import { worldStub } from "./world-stub.ts";
 import { isLocalDevRequest, jsonResponse } from "./util.ts";
 

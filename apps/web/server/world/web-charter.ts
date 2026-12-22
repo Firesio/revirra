@@ -1,7 +1,7 @@
 /** Charter standings for spectators: living land, compacts, milestones and the global beacon feed. */
 
 import { CELL_AREA_KM2, type AgentUnit, type WorldState, type computeHabitableStats } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
+import type { JsonRecord } from "../util.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import { publicText } from "./public-text.ts";
 import { epochLabel } from "./viewer-text.ts";

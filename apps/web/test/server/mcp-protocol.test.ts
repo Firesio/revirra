@@ -1,11 +1,11 @@
 /** MCP revisions, limits and disconnecting an agent, through the real gateway. */
 
 import { expect, test } from "vitest";
-import { handleGatewayRequest } from "../src/gateway.ts";
-import { handleMcpRequest } from "../src/mcp/handler.ts";
-import type { McpWorldBridge } from "../src/mcp/types.ts";
-import { isRecord, parseJson, readString, sha256Base64Url } from "../src/util.ts";
-import { OAuthServer } from "../src/auth/oauth.ts";
+import { handleGatewayRequest } from "../../server/gateway.ts";
+import { handleMcpRequest } from "../../server/mcp/handler.ts";
+import type { McpWorldBridge } from "../../server/mcp/types.ts";
+import { isRecord, parseJson, readString, sha256Base64Url } from "../../server/util.ts";
+import { OAuthServer } from "../../server/auth/oauth.ts";
 import { bootWorld } from "./world-fixtures.ts";
 
 const ORIGIN = "http://localhost:8787";
@@ -54,7 +54,7 @@ test("older clients keep the handshake and get the version they asked for", asyn
 });
 
 async function connectedSponsor() {
-  const booted = bootWorld(null, { PUBLIC_ORIGIN: ORIGIN, ALLOWED_ORIGINS: ORIGIN });
+  const booted = await bootWorld(null, { PUBLIC_ORIGIN: ORIGIN, ALLOWED_ORIGINS: ORIGIN });
   const oauth = new OAuthServer(booted.env.DB, ORIGIN);
   const verifier = "v".repeat(50);
   const redirectUri = "http://127.0.0.1:9999/cb";

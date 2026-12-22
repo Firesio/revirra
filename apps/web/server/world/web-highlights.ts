@@ -1,7 +1,7 @@
 /** Observer highlights reel, directive refusals and the daily chronicle for `apps/web`. */
 
 import type { ScoredHighlight, WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
+import type { JsonRecord } from "../util.ts";
 import { cellCentre } from "./earth-grid.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import { publicText } from "./public-text.ts";

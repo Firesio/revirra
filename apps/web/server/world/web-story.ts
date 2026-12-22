@@ -1,7 +1,7 @@
 /** The public story of one chassis: what it did or said, and the thought behind it. */
 
 import type { AgentUnit } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
+import type { JsonRecord } from "../util.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import { publicChannel, publicText } from "./public-text.ts";
 import { epochLabel } from "./viewer-text.ts";

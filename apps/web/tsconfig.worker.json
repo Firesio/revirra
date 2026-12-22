@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["vite/client", "@cloudflare/vitest-plugin/types"]
+  },
+  "include": ["worker-configuration.d.ts", ".react-router/types/+server-build.d.ts", "server", "workers", "test/server"],
+  "exclude": ["test/server/wrangler-and-migrations.test.ts"]
+}

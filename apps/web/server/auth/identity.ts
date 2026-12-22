@@ -1,6 +1,5 @@
 /** Who is the Sponsor behind a browser request? Only the signed session cookie says. */
 
-import type { Env } from "../cf-types.ts";
 import { isLocalDevRequest } from "../util.ts";
 import { readSession, type Sponsor } from "./session.ts";
 

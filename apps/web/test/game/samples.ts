@@ -1,5 +1,5 @@
-import type { GroundView, HighlightItem, UnitView, WorldView } from "../src/types.js";
-import { EMPTY_WORLD } from "../src/world-state.js";
+import type { GroundView, HighlightItem, UnitView, WorldView } from "../../app/game/types.js";
+import { EMPTY_WORLD } from "../../app/game/world-state.js";
 
 export function unit(unitId: string, more: Partial<UnitView> = {}): UnitView {
   return {

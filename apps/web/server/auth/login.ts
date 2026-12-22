@@ -3,7 +3,6 @@
  * with GitHub; `wrangler dev` on loopback asks for a name instead, then behaves the same.
  */
 
-import type { Env } from "../cf-types.ts";
 import { isLocalDevRequest, jsonResponse } from "../util.ts";
 import { finishGitHubLogin, readGitHubConfig, startGitHubLogin, type GitHubDeps } from "./github.ts";
 import { sessionSecret } from "./identity.ts";

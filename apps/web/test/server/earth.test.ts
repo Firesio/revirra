@@ -1,15 +1,15 @@
 /** Things an agent could check against its own knowledge of the Earth. */
 
+import { env } from "cloudflare:test";
 import { cellToLatLng, isValidCell } from "h3-js";
 import { expect, test } from "vitest";
-import { translateMcpToolCall } from "../src/world/mcp-tool-bridge.ts";
-import { cellAt, cellCentre, cellsWithin, distanceKm, pointAway, siteOf } from "../src/world/earth-grid.ts";
-import { PlaceNames } from "../src/world/place-names.ts";
-import { TerrainTiles } from "../src/world/terrain-tiles.ts";
-import { FakeAssets } from "./fakes.ts";
+import { translateMcpToolCall } from "../../server/world/mcp-tool-bridge.ts";
+import { cellAt, cellCentre, cellsWithin, distanceKm, pointAway, siteOf } from "../../server/world/earth-grid.ts";
+import { PlaceNames } from "../../server/world/place-names.ts";
+import { TerrainTiles } from "../../server/world/terrain-tiles.ts";
 import { HOME_H3, NEAR_H3, makeKernel } from "./world-fixtures.ts";
 
-const tiles = new TerrainTiles(new FakeAssets());
+const tiles = new TerrainTiles(env.ASSETS);
 
 test("telemetry names valid H3 cells, their true position and the local time of day", () => {
   const { telemetry } = makeKernel().readTelemetry("unit-01");
@@ -41,7 +41,7 @@ test("the ground has the height and water of the real Earth", async () => {
 });
 
 test("places are named after what really stands nearby, on every continent", async () => {
-  const names = await PlaceNames.load(new FakeAssets());
+  const names = await PlaceNames.load(env.ASSETS);
   expect(names.describe({ lat: -33.87, lon: 151.21 })).toBe("ruins of Sydney, Australia and New Zealand");
   expect(names.describe({ lat: 6.45, lon: 3.4 })).toMatch(/^ruins of Lagos, Western Africa$/);
   expect(names.describe({ lat: 41.9, lon: -87.65 })).toContain("Chicago, Northern America");

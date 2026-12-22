@@ -3,7 +3,6 @@
  * public snapshots only ever carry a random `sp-…` sponsor id.
  */
 
-import type { Env } from "../cf-types.ts";
 import { isRecord, parseJson, randomToken, readNumber, readString } from "../util.ts";
 import { problemPage, redirect, safeReturnPath } from "./responses.ts";
 import { LOGIN_COOKIE, SESSION_COOKIE, SESSION_TTL_SEC, cookieHeader, openCookie, readCookie, sealCookie } from "./session.ts";

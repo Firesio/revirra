@@ -5,7 +5,7 @@
  */
 
 import { DEFAULT_CATALOGUE, computeMaterialMassKg, hasActiveWeather, minutesToFinish, platesHeldBy, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
+import type { JsonRecord } from "../util.ts";
 import { cellCentre } from "./earth-grid.ts";
 import { publicChannel, publicText } from "./public-text.ts";
 import type { ViewerContext } from "./viewer.ts";

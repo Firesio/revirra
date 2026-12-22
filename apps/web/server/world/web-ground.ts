@@ -4,7 +4,7 @@
  */
 
 import { computeOperationalTerritory, plateCell, type HexCell, type InscribedPlate, type StructureInstance, type WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
+import type { JsonRecord } from "../util.ts";
 import { publicText } from "./public-text.ts";
 import { epochLabel } from "./viewer-text.ts";
 import { nodeTerritoryColor } from "./web-charter.ts";

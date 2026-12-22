@@ -1,8 +1,7 @@
 /** Internal RPC of `WorldDO` for the sponsor console and the MCP endpoint. */
 
 import { plannedH3, type AgentUnit } from "@revirra/kernel";
-import type { DoStorageLike, JsonRecord } from "../cf-types.ts";
-import { isRecord, jsonResponse, parseJson, readNumber, readString } from "../util.ts";
+import { isRecord, jsonResponse, parseJson, readNumber, readString, type JsonRecord } from "../util.ts";
 import { routeCells } from "./ground-loader.ts";
 import { chooseLandingSite, describeLanding } from "./landing-site.ts";
 import { readTargetCell } from "./mcp-tool-bridge.ts";
@@ -14,7 +13,7 @@ import type { ChassisBriefing } from "./world-types.ts";
 import { sponsorNodeId } from "./sponsor-actions.ts";
 
 export interface WorldRpcHost {
-  storage: DoStorageLike;
+  storage: DurableObjectStorage;
   kernel: WorldKernel;
   nowMs: number;
   names: PlaceNames;

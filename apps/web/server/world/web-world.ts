@@ -1,7 +1,7 @@
 /** The public snapshot of the whole Earth and the small updates sent to viewers. */
 
 import { computeHabitableStats, type StructureInstance, type WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
+import type { JsonRecord } from "../util.ts";
 import { cellCentre, regionOf } from "./earth-grid.ts";
 import { publicText } from "./public-text.ts";
 import type { ViewerContext } from "./viewer.ts";

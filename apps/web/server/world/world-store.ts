@@ -5,8 +5,7 @@
  */
 
 import type { HexCell, WorldState } from "@revirra/kernel";
-import type { DoStorageLike, JsonRecord } from "../cf-types.ts";
-import { isRecord, parseJson, readNumber, readString } from "../util.ts";
+import { isRecord, parseJson, readNumber, readString, type JsonRecord } from "../util.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import type { WorldMode } from "./world-types.ts";
 
@@ -85,11 +84,11 @@ function toRows(world: SavedWorld): Map<string, string> {
 }
 
 export class WorldStore {
-  private readonly storage: DoStorageLike;
+  private readonly storage: DurableObjectStorage;
   /** What is on disk already, so unchanged rows are not written again. */
   private readonly written = new Map<string, string>();
 
-  constructor(storage: DoStorageLike) {
+  constructor(storage: DurableObjectStorage) {
     this.storage = storage;
     for (const statement of SCHEMA) storage.sql.exec(statement);
   }

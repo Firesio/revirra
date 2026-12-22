@@ -7,9 +7,6 @@
     "vitest.node.config.ts",
     "tools/**/*.ts",
     "packages/*/src/**/*.ts",
-    "packages/*/test/**/*.ts",
-    "apps/*/src/**/*.ts",
-    "apps/*/test/**/*.ts"
-  ],
-  "exclude": ["**/node_modules", "apps/web/src/components"]
+    "packages/*/test/**/*.ts"
+  ]
 }

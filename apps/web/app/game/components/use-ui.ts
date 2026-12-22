@@ -22,11 +22,11 @@ export function useToast() {
 }
 
 /** Signing in leaves the page. The address brings the viewer back to the form they came from. */
-export const RETURN_TO_FORM = "/?join=deploy";
+export const RETURN_TO_FORM = "/play?join=deploy";
 
 function takeReturnedTab(): JoinTab | null {
   if (new URLSearchParams(window.location.search).get("join") !== "deploy") return null;
-  window.history.replaceState(null, "", window.location.pathname);
+  window.history.replaceState(window.history.state, "", window.location.pathname);
   return "deploy";
 }
 

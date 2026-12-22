@@ -14,7 +14,6 @@ import type { GitHubDeps } from "./auth/github.ts";
 import { resolveSponsor } from "./auth/identity.ts";
 import { handleAuthRoute } from "./auth/login.ts";
 import { OAuthServer } from "./auth/oauth.ts";
-import type { Env } from "./cf-types.ts";
 import { handleDevWorldRoute } from "./dev-world-routes.ts";
 import { handleMcpRequest } from "./mcp/handler.ts";
 import { createWorldBridge } from "./mcp/world-bridge.ts";
@@ -30,6 +29,8 @@ export interface GatewayDeps {
   fetchImpl?: GitHubDeps["fetchImpl"];
   /** The cached entrypoint for `/cdn/*`; without one the snapshot is read directly. */
   fetchSnapshot?: (request: Request) => Promise<Response>;
+  /** Answers a path that is no API route; without one the static assets do. */
+  fetchPage?: (request: Request) => Promise<Response>;
 }
 
 async function isRateLimited(request: Request, env: Env): Promise<boolean> {
@@ -92,5 +93,5 @@ export async function handleGatewayRequest(request: Request, env: Env, deps: Gat
   if (url.pathname === "/mcp") return handleMcpRoute(request, url, env, oauth, deps);
   const res = (await routeAuth(request, url, env, oauth, deps)) ?? routeMetadata(url, env, oauth) ?? (await routeWorld(request, url, env, deps));
   if (res) return res;
-  return env.ASSETS.fetch(request);
+  return deps.fetchPage?.(request) ?? env.ASSETS.fetch(request);
 }

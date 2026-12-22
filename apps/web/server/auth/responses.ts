@@ -18,7 +18,7 @@ export function escapeHtml(raw: string): string {
 /** Tells a person what went wrong and offers the way back; `retryPath` must be a safe path. */
 export function problemPage(heading: string, detail: string, retryPath: string, status: number): Response {
   const again = `/auth/login?return_to=${encodeURIComponent(retryPath)}`;
-  return htmlPage(heading, `<h1>${escapeHtml(heading)}</h1><p>${escapeHtml(detail)}</p><p><a href="${escapeHtml(again)}">Try again</a> · <a href="/">Back to the map</a></p>`, status);
+  return htmlPage(heading, `<h1>${escapeHtml(heading)}</h1><p>${escapeHtml(detail)}</p><p><a href="${escapeHtml(again)}">Try again</a> · <a href="/play">Back to the map</a></p>`, status);
 }
 
 /** `body` must already be escaped. */

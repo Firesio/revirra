@@ -14,9 +14,8 @@ import {
   type StepResult,
   type WorldState,
 } from "@revirra/kernel";
-import type { JsonRecord } from "../cf-types.ts";
 import type { McpTelemetryDelta } from "../mcp/types.ts";
-import { readString } from "../util.ts";
+import { readString, type JsonRecord } from "../util.ts";
 import { SUBTICK_INTERVAL_MS } from "./alarm-mux.ts";
 import { buildNodeOverview, prepareChassis, summarizeChassis, type DeployError } from "./chassis.ts";
 import { getDevPacingProfile, parseDevPacingMode, stepRealtimeMcpTask, type DevPacingMode } from "./dev-pacing.ts";
