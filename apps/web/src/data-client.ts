@@ -122,7 +122,7 @@ export interface DeployResponse {
 
 export async function postSponsorDeploy(
   sectorId: string,
-  payload: { loadout: string; rank0: string; rank1: string; callsign?: string; hosting_mode?: "mcp" | "house" },
+  payload: { loadout: string; rank0: string; rank1: string; callsign?: string; hosting_mode?: "mcp" | "house"; mcp_mode?: "multi_core" | "unified_detachment" },
 ): Promise<DeployResponse> {
   const res = await postJson("/api/sponsor/deploy", { sector_id: sectorId, payload });
   return {

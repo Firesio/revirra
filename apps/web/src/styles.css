@@ -81,7 +81,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .sev-drama { color: #c4b5fd; }
 
 .cam-controls { position: fixed; right: 12px; bottom: 14px; z-index: 18; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
-.cam-strip { display: flex; gap: 4px; padding: 5px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+.cam-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+.cam-mode-btn { height: 34px; padding: 0 9px; font-size: 11px; font-weight: 700; }
 .popover-panel { width: 228px; background: var(--panel-solid); border: 1px solid var(--accent-line); border-radius: 10px; padding: 10px; box-shadow: var(--shadow); }
 
 .inspector-portrait { width: 58px; height: 58px; object-fit: contain; border-radius: 10px; background: radial-gradient(circle, rgba(245, 158, 11, 0.2), rgba(4, 6, 10, 0.92)); border: 1px solid var(--accent-line); padding: 3px; flex-shrink: 0; }
@@ -141,6 +142,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   .hud-corner-right { top: auto; bottom: 118px; right: 64px; }
   .btn, .crumb-btn, .tab-btn { min-height: 40px; }
   .btn-icon { width: 40px; height: 40px; }
+  .cam-mode-btn { height: 40px; }
+  .cam-mode-btn span { display: none; }
   .drawer-left, .inspector-right { top: auto; left: 8px; right: 8px; bottom: 82px; width: auto; max-height: 52vh; border-radius: 14px; }
   .mobile-sheet-open .hud-corner-right, .mobile-sheet-open .cam-controls { display: none; }
 }

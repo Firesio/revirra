@@ -10,6 +10,7 @@ import { drawHexPrism } from "./renderer-hex.js";
 import { drawOuterHorizonFog, drawOuterHorizonHexes } from "./renderer-horizon.js";
 import { drawResolvedLabels, type FloatingLabelItem } from "./renderer-labels.js";
 import { renderRegionalLayer } from "./renderer-regional.js";
+import { drawTerritoryOverlay } from "./renderer-territory.js";
 import { drawUnitsLayer } from "./renderer-units.js";
 import { getSprite } from "./sprite-atlas.js";
 import type { PlanetOverview, SectorBootstrap, WreckView } from "./types.js";
@@ -22,6 +23,7 @@ export interface RenderDioramaOptions {
   readonly hoverTarget?: HoverTarget | null;
   readonly planetOverview: PlanetOverview;
   readonly showBubbles: boolean;
+  readonly showTerritory?: boolean;
   readonly reducedMotion: boolean;
   readonly timeMs: number;
   readonly orbitalPingH3?: string | null;
@@ -61,7 +63,7 @@ function drawBackdrop(ctx: Canvas2DSink, width: number, height: number): void {
 }
 
 function drawTacticalTier(ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number, opts: RenderDioramaOptions): number {
-  const visible = cullVisibleHexes(state.cells, camera, width, height, 240);
+  const visible = cullVisibleHexes(state.cells, camera, width, height, 900);
   const labels: FloatingLabelItem[] = [];
   const ht = opts.hoverTarget ?? null;
   const hovStructId = ht?.kind === "structure" ? ht.structureId : null;
@@ -73,6 +75,7 @@ function drawTacticalTier(ctx: Canvas2DSink, state: SectorBootstrap, camera: Cam
     drawHexPrism(ctx, item.cell, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion, highlighted, labels, hovPoi, hovStructId);
     if (opts.orbitalPingH3 === item.cell.h3Index) drawOrbitalPingReticle(ctx, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion);
   }
+  drawTerritoryOverlay(ctx, state.cells, camera, width, height, { tactical: true, showTerritory: opts.showTerritory !== false });
   drawTacticalFogPass(ctx, visible, state.cells, camera.zoom, opts.timeMs, opts.reducedMotion);
   drawOuterHorizonFog(ctx, state.cells, camera, width, height, opts.timeMs, opts.reducedMotion, true);
   for (const wreck of state.wrecks) drawWreckHusk(ctx, wreck, camera, width, height, opts.timeMs, opts.reducedMotion);
@@ -97,7 +100,7 @@ export function renderDioramaFrame(
   let visibleCount = 0;
   if (alphas.regional > 0.02) {
     ctx.save?.(); ctx.setAlpha?.(alphas.regional);
-    renderRegionalLayer(ctx, state, camera, width, height, opts.timeMs, opts.reducedMotion, alphas.tactical < 0.15);
+    renderRegionalLayer(ctx, state, camera, width, height, opts.timeMs, opts.reducedMotion, alphas.tactical < 0.15, opts.showTerritory !== false);
     ctx.restore?.();
   }
   if (alphas.tactical > 0.02) {
