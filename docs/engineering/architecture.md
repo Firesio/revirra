@@ -14,6 +14,7 @@ revirra/
 ├── packages/
 │   ├── kernel/          # Pure TS state machine + terrain tile reader
 │   ├── catalogue/       # Materials, designs, loadouts, retrofits and tools: JSON + schemas
+│   ├── contract/        # Schemas of everything between the browser and the Worker
 │   └── evals/           # Model runs on the real kernel + eval:tools + Belief/Defiance/Dilemma metrics
 └── apps/
     └── web/             # One app, one Worker
@@ -31,7 +32,7 @@ revirra/
                     │ cached GETs                          │ WebSocket, sponsor REST, MCP
                     ▼                                      ▼
 ┌──────────────────────────────────┐   ┌───────────────────────────────────────┐
-│  `PublicSnapshots` + edge cache  │   │  Gateway Worker (stateless)           │
+│  `PublicSnapshots` + edge cache  │   │  Gateway Worker (stateless, Hono)     │
 │  world.json from R2; ground and  │   │  GitHub sign-in, OAuth 2.1, `/mcp`,   │
 │  unit details from `WorldDO`     │   │  request limits, D1 for accounts only │
 └───────────────────▲──────────────┘   └─────────────────┬─────────────────────┘
@@ -133,6 +134,8 @@ Tokens are paid by the agent's owner; these rules keep a session cheap for them.
 ## 7. Security & Engineering Standards
 
 - **Wrangler:** `wrangler.jsonc` declares all bindings at **both top level and `env.production`**; structured `< 1 KB` JSON logs carry `CF_VERSION_METADATA` without prompts or tokens.
+- **One schema per boundary:** what crosses between browser and Worker is defined once in `packages/contract` (`zod/mini`), and both sides take their types from it. The Worker parses every sponsor request with it; the page parses every snapshot, detail and live message. Unknown fields are dropped and names from extendable lists (kinds, templates) pass as they are, so an open page survives a newer server.
+- **Requests another site cannot make:** every sponsor call that changes something, sign-out and the consent form require an allowed `Origin`; cookies are signed, `HttpOnly`, `SameSite=Lax` and `Secure` over HTTPS; `return_to` stays on this origin.
 - **Unclosable `<untrusted_rf>` fence:** `<` and `>` are escaped before external RF and directives are wrapped; the MCP surface offers no host OS tools.
 - **Pages:** `/`, `/play` and the 404 page are prerendered at build time and served as static assets; `/` and the 404 page ship no JavaScript. The Worker runs first only for `/mcp`, `/oauth/*`, `/auth/*`, `/.well-known/*`, `/api/*`, `/cdn/*`, `/ws/*` and `/healthz`, and its production bundle holds no React. `vite dev` has no prerendered files, so there the Worker renders pages.
 - **Verification & CI:** `pnpm verify` is the whole check: types, lint with import boundaries, Node tests, server tests in `workerd` (which also check the `shipped.json` migration hashes), the build, unused code, the catalogue and the docs.
