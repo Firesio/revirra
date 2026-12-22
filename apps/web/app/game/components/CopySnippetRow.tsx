@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactElement } from "react";
+import { Button } from "../../ui/button.tsx";
 
 type CopyState = "ready" | "copied" | "refused";
 
@@ -14,9 +15,9 @@ export function CopySnippetRow(props: { readonly label: string; readonly command
     try { await navigator.clipboard.writeText(props.command); show("copied"); } catch { selectText(); }
   };
   return (
-    <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
-      <code ref={text} className="mono snippet">{props.command}</code>
-      <button type="button" className="btn" aria-label={`Copy ${props.label}`} onClick={() => void copy()}>{LABEL[state]}</button>
+    <div className="mt-1.5 flex items-center gap-2">
+      <code ref={text} className="min-w-0 flex-1 rounded-[7px] bg-[#040d18] px-2 py-1.5 font-mono text-f13 break-all select-all">{props.command}</code>
+      <Button aria-label={`Copy ${props.label}`} onClick={() => void copy()}>{LABEL[state]}</Button>
     </div>
   );
 }

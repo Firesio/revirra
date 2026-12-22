@@ -1,6 +1,6 @@
 /** Words for what the server sends as ids. Raw ids never reach the screen. */
 
-import type { AuxRetrofitId, GroundView, LoadoutId, PoiKind, StructureTemplate, UnitView, WeatherKind } from "./types.js";
+import type { AuxRetrofitId, FrontView, GroundView, LoadoutId, PoiKind, StructureTemplate, UnitView } from "./types.js";
 
 const BIOME_LABEL: Readonly<Record<string, string>> = {
   acid_sea: "Acid sea",
@@ -28,7 +28,8 @@ const POI_LABEL: Readonly<Record<PoiKind, string>> = {
   fordable_ruin: "Bridge Ford",
   black_box: "Black Box Recorder",
   alkaline_ridge: "Alkaline Outcrop",
-  debris_crater: "Orbital Debris Crater",
+  orbital_debris_crater: "Orbital Debris Crater",
+  supply_drop_pod: "Supply Drop Pod",
 };
 
 const STRUCTURE_LABEL: Readonly<Record<StructureTemplate, string>> = {
@@ -94,7 +95,9 @@ export function formatRetrofit(id: AuxRetrofitId | null): string {
   return id ? RETROFIT_LABEL[id] : "Open Slot";
 }
 
-export function formatWeather(weather: WeatherKind): string {
+export function formatWeather(weather: FrontView["kind"]): string {
+  if (weather === "orbital_debris_reentry") return "Falling Debris";
+  if (weather === "subsurface_collapse") return "Ground Collapse";
   if (weather === "acid_dust_front") return "Acid Dust";
   if (weather === "acid_monsoon") return "Acid Monsoon";
   if (weather === "thermal_inversion") return "Thermal Haze";

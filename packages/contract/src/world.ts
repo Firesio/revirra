@@ -10,7 +10,7 @@ const ack = openName<"ACCEPT" | "DEFER" | "MODIFY" | "DECLINE">();
 
 export const poiKindName = openName<
   | "bio_vault" | "geothermal_vent" | "clean_spring" | "tech_ruin" | "urban_ruin"
-  | "refinery_slag" | "fordable_ruin" | "black_box" | "alkaline_ridge" | "debris_crater"
+  | "refinery_slag" | "fordable_ruin" | "black_box" | "alkaline_ridge" | "orbital_debris_crater" | "supply_drop_pod"
 >();
 
 export const structureTemplateName = openName<
@@ -131,7 +131,7 @@ export const unitDetailSchema = z.object({
 /** `/cdn/ground/<region>.json` */
 export const groundRegionSchema = z.object({ region: z.string(), ground: z.array(ground) });
 
-export const frontKindName = openName<"clear" | "acid_dust_front" | "acid_monsoon" | "thermal_inversion" | "orbital_debris_reentry">();
+export const frontKindName = openName<"clear" | "acid_dust_front" | "acid_monsoon" | "thermal_inversion" | "orbital_debris_reentry" | "subsurface_collapse">();
 
 const front = z.object({
   ...latLon.shape,

@@ -7,10 +7,16 @@ import { namesNear, nearestSettlement, NO_NAMES, parseNames, searchSettlements }
 import { dayPartAt, solarClock } from "../../app/game/sun.js";
 import { cell } from "./samples.js";
 
-const raw: unknown = JSON.parse(readFileSync(new URL("../../public/earth/v1/names.json", import.meta.url), "utf8"));
+const raw: unknown = JSON.parse(readFileSync(new URL("../../public/earth/v1/names.web.json", import.meta.url), "utf8"));
 const names = parseNames(raw);
 
 describe("where on Earth", () => {
+  test("the page's list says what the server's list says", () => {
+    const rows: unknown = JSON.parse(readFileSync(new URL("../../public/earth/v1/names.json", import.meta.url), "utf8"));
+    const places: unknown = typeof rows === "object" && rows !== null ? Reflect.get(rows, "places") : [];
+    expect(names.settlements.map((s) => [s.name, s.region, s.lat, s.lon, s.population])).toEqual(places);
+  });
+
   test("the heading gets finer on the way down", () => {
     const lima = { lat: -12.05, lon: -77.04 };
     expect(headingFor(names, { ...lima, distKm: 20_000 })).toEqual({ region: null, place: null });

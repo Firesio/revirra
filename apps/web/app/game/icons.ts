@@ -89,7 +89,8 @@ const POI_ICON: Readonly<Record<PoiKind, IconName>> = {
   fordable_ruin: "bridge",
   black_box: "recorder",
   alkaline_ridge: "mountain",
-  debris_crater: "crater",
+  orbital_debris_crater: "crater",
+  supply_drop_pod: "box",
 };
 
 export function structureIcon(template: StructureView["template"]): IconName {

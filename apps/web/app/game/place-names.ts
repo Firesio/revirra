@@ -31,9 +31,19 @@ function parseRow(row: unknown): { name: string; note: string; lat: number; lon:
   return ok ? { name, note, lat, lon, size } : null;
 }
 
+function listAt(value: unknown, key: string | number): unknown[] {
+  const list: unknown = typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
+  return Array.isArray(list) ? list : [];
+}
+
+/** `names.web.json` holds each list as columns: names, note indexes, hundredths of a degree and sizes. */
 function rowsOf(value: unknown, key: string): unknown[] {
-  const rows: unknown = typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
-  return Array.isArray(rows) ? rows : [];
+  const columns = listAt(value, key);
+  const [names] = columns;
+  if (typeof names !== "string") return [];
+  const notes = listAt(value, "notes");
+  const [notesAt, lats, lons, sizes] = [1, 2, 3, 4].map((i) => listAt(columns, i).map(Number));
+  return names.split("\n").map((name, i) => [name, notes[notesAt?.[i] ?? -1], (lats?.[i] ?? NaN) / 100, (lons?.[i] ?? NaN) / 100, sizes?.[i]]);
 }
 
 /** Seas and continents, the only names large enough for the whole globe. */

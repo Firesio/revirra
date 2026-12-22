@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import type { LinksFunction, MetaFunction } from "react-router";
 import { App } from "../game/App.tsx";
-import "../game/styles.css";
+import "../game/game.css";
 import { pageMeta } from "./page-meta.ts";
 
 /** Asked for while the scripts are still loading. */

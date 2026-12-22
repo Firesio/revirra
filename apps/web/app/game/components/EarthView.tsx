@@ -35,10 +35,10 @@ export function EarthView(props: EarthViewProps): ReactElement {
   }, [engineRef]);
   useEffect(() => { engineRef.current?.setScene(scene, inputMode); }, [engineRef, scene, inputMode]);
   return (
-    <div className="earth">
-      <canvas ref={groundRef} className="earth-layer" />
-      <canvas ref={topRef} className="earth-layer earth-top" role="img" aria-label="Map of the Earth with the robots on it" />
-      {isSupported ? null : <p className="earth-missing">This browser cannot draw the Earth. Turn on hardware acceleration, or open Revirra in another browser.</p>}
+    <div className="absolute inset-0 size-full">
+      <canvas ref={groundRef} className="absolute inset-0 block size-full" />
+      <canvas ref={topRef} className="absolute inset-0 block size-full cursor-grab touch-none active:cursor-grabbing" role="img" aria-label="Map of the Earth with the robots on it" />
+      {isSupported ? null : <p className="absolute inset-0 grid place-items-center p-6 text-center">This browser cannot draw the Earth. Turn on hardware acceleration, or open Revirra in another browser.</p>}
     </div>
   );
 }

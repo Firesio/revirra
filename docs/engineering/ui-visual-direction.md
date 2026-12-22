@@ -97,7 +97,8 @@ The page opens on what matters most right now and moves on by itself: danger and
 - **The ground stays under the finger** while dragging, pinching and zooming. A trackpad scroll pans, a pinch or a mouse wheel zooms; Settings can fix either.
 - **Flying somewhere** rises first and comes down at the end, so a viewer sees where the new place lies.
 - **Where am I:** a heading with region, place and local solar time; a scale bar; a small globe close to the ground that also leads back out.
-- **Keys:** `Space` tour, `H` Chronicle, `R` or `0` back to the robots, `WASD` or arrows to pan, `Esc` to close.
+- **Keys:** `Space` tour, `H` Chronicle, `R` or `0` back to the robots, `WASD` or arrows to pan, `Esc` to close. No key moves the map while typing or while a dialog or popover is open.
+- **Links:** the address of `/play` holds what is open (D-UI): `?robot=<public unit id>`, `?cell=<lat>,<lon>`, `?chronicle=stories|radio|robots|charter`, `?join=agent|deploy`. Opening one flies there; back and forward work; a robot that is gone gets a calm notice. The share dialog copies the robot's link.
 
 ### 3.3 Weak Phones and Slow Networks
 - The first open stays **below 500 KB** on a phone. Place names follow once the picture stands, panels load when they are first opened.
@@ -109,7 +110,7 @@ The page opens on what matters most right now and moves on by itself: danger and
 ## 4. Interface
 
 1. **Top left:** the heading (Earth › region › place, each one a way back up), connection, day, solar time and weather.
-2. **Top right:** **Chronicle** and **Connect agent**.
+2. **Top right:** **Chronicle** and **Join**.
 3. **Bottom left:** the tour's card. Beside it the signed-in Sponsor's own robots.
 4. **Bottom right:** scale bar, zoom, back to the robots, tour, Settings (text size, scrolling, bubbles, territory, cell outlines, sound, reduced motion), small globe.
 5. **Panels open on the right,** as a bottom sheet below 900 px, and in one row above and below on a phone lying on its side:
@@ -123,4 +124,5 @@ The page opens on what matters most right now and moves on by itself: danger and
 ## 5. Accessibility
 
 Moderation policy: [Society](../design/society.md) §7.
+- Dialogs have names, hold the focus, close on `Esc` and give the focus back; tabs move with the arrow keys; notices are announced; on phones touch targets are at least 40 px.
 - Node colours safe for colour-blind viewers and never the only sign; no text under 12 px, three text sizes that also scale the map; a reduced-motion option that follows the system setting; every action also works from the keyboard or a button.

@@ -1,13 +1,14 @@
 /** Everything around the map. Panels are loaded when first opened. */
 
 import { lazy, Suspense, type ReactElement, type RefObject } from "react";
-import { type Camera, GLOBE_DIST_KM, makeView, type Sight } from "../camera.js";
+import { type Camera, GLOBE_DIST_KM, makeView } from "../camera.js";
 import { highlightSight, type Story } from "../director.js";
-import { weatherOver } from "../fronts.js";
+import { warningOver } from "../fronts.js";
 import type { LatLon } from "../geo.js";
 import { REGION_DIST_KM } from "../heading.js";
 import type { SponsorSession } from "../sponsor-client.js";
 import type { SponsorNodeView } from "../types.js";
+import { linkedRobot } from "../url-state.js";
 import { groundAt } from "../world-state.js";
 import { CameraControls } from "./CameraControls.js";
 import { FleetBar } from "./FleetBar.js";
@@ -20,11 +21,14 @@ import { PlaceHeading } from "./PlaceHeading.js";
 import { exportShareCardPng } from "./share-card-export.js";
 import { StoryCard } from "./StoryCard.js";
 import { TopActions } from "./TopActions.js";
+import type { Moves } from "./use-moves.js";
 import type { useSponsorActions } from "./use-sponsor-actions.js";
 import type { Tour } from "./use-tour.js";
-import type { JoinTab, Ui } from "./use-ui.js";
+import type { Ui } from "./use-ui.js";
+import type { JoinTab } from "../url-state.js";
 import { useUnitDetail, type useWorld } from "./use-world.js";
 
+const UnknownRobot = lazy(() => import("./UnknownRobot.js").then((m) => ({ default: m.UnknownRobot })));
 const ChroniclePanel = lazy(() => import("./ChroniclePanel.js").then((m) => ({ default: m.ChroniclePanel })));
 const UnitInspector = lazy(() => import("./UnitInspector.js").then((m) => ({ default: m.UnitInspector })));
 const SitePanel = lazy(() => import("./SitePanel.js").then((m) => ({ default: m.SitePanel })));
@@ -35,7 +39,7 @@ export interface Stage {
   readonly data: ReturnType<typeof useWorld>;
   readonly ui: Ui;
   readonly tour: Tour;
-  readonly moves: { readonly showPoint: (at: Sight) => void; readonly showUnit: (unitId: string) => void; readonly zoomOut: (distKm: number) => void };
+  readonly moves: Moves;
   readonly actions: ReturnType<typeof useSponsorActions>;
   readonly camera: Camera;
   readonly engine: RefObject<MapEngine | null>;
@@ -58,22 +62,25 @@ interface Said {
   readonly radioChannel?: string | undefined;
 }
 
-function share(ui: Ui, said: Said): void {
+/** `robot` is who the link beside the card leads to, if it is still on the ground. */
+function share({ ui, data }: Stage, robot: string | undefined, said: Said): void {
   const { callsign = "A robot", epochLabel = "", radioChannel, ...rest } = said;
-  ui.setShareUrl(exportShareCardPng({ ...rest, callsign, epochLabel, isPrivate: radioChannel !== undefined && /private|node/i.test(radioChannel) }));
+  const image = exportShareCardPng({ ...rest, callsign, epochLabel, isPrivate: radioChannel !== undefined && /private|node/i.test(radioChannel) });
+  if (image) ui.setShareCard({ image, robot: data.live.world.units.find((u) => u.unitId === robot)?.unitId ?? null });
 }
 
 function UnitPanel(props: Stage & { readonly unitId: string }): ReactElement | null {
   const { data, ui, node } = props;
-  const unit = data.live.world.units.find((u) => u.unitId === props.unitId);
+  const linked = linkedRobot(data.live.world.units, props.unitId, data.phase === "ready");
+  const unit = linked.kind === "found" ? linked.unit : undefined;
   const detail = useUnitDetail(unit);
-  if (!unit) return null;
+  if (!unit) return linked.kind === "gone" ? <UnknownRobot onClose={ui.clearSelection} /> : null;
   return (
     <UnitInspector
       unit={unit} detail={detail} owned={node?.units.find((u) => u.unitId === unit.unitId)} pingArmed={ui.picking === "ping"} onClose={ui.clearSelection}
       onConnect={() => { props.onConnect(); }} onShowGround={() => { props.moves.showPoint({ lat: unit.lat, lon: unit.lon }); }}
       onArmPing={() => { if (ui.picking === "ping") ui.stopPicking(); else ui.setPicking("ping"); }} onSendDirective={props.actions.sendDirective}
-      onExportEntryCard={(u, e) => { share(ui, { callsign: u.callsign, place: u.place, epochLabel: e.epochLabel, thought: e.thought, radio: e.radio ?? "", radioChannel: e.radioChannel }); }}
+      onExportEntryCard={(u, e) => { share(props, u.unitId, { callsign: u.callsign, place: u.place, epochLabel: e.epochLabel, thought: e.thought, radio: e.radio ?? "", radioChannel: e.radioChannel }); }}
     />
   );
 }
@@ -92,12 +99,12 @@ function OpenPanel(props: Stage): ReactElement | null {
       />
     );
   }
-  if (!ui.showChronicle) return null;
+  if (!ui.chronicleTab) return null;
   return (
     <ChroniclePanel
-      world={data.live.world} node={node} describe={props.describe} onShowUnit={moves.showUnit} onClose={() => { ui.setShowChronicle(false); }}
+      world={data.live.world} node={node} tab={ui.chronicleTab} onTab={ui.setChronicleTab} describe={props.describe} onShowUnit={moves.showUnit} onClose={() => { ui.setChronicleTab(null); }}
       onShowStory={(item) => { if (units.some((u) => u.unitId === item.unitId)) moves.showUnit(item.unitId ?? ""); else if (item.lat !== undefined && item.lon !== undefined) moves.showPoint(highlightSight({ ...item, lat: item.lat, lon: item.lon })); }}
-      onShare={(item) => { share(ui, { callsign: item.callsign, place: "", epochLabel: item.epochLabel, thought: item.thought ?? "", radio: item.radio ?? "", radioChannel: item.radioChannel }); }}
+      onShare={(item) => { share(props, item.unitId, { callsign: item.callsign, place: "", epochLabel: item.epochLabel, thought: item.thought ?? "", radio: item.radio ?? "", radioChannel: item.radioChannel }); }}
     />
   );
 }
@@ -111,7 +118,7 @@ function Dialogs(props: Stage): ReactElement {
   return (
     <>
       {ui.joinTab ? <DeployModal session={props.session} tab={ui.joinTab} onTab={ui.setJoinTab} names={data.names} landing={ui.landing} onLanding={ui.setLanding} isHidden={ui.picking === "landing"} onPickOnGlobe={pickOnGlobe} onDeployed={props.onDeployed} onClose={() => { ui.setJoinTab(null); }} /> : null}
-      {ui.shareUrl ? <SharePreviewModal dataUrl={ui.shareUrl} onClose={() => { ui.setShareUrl(null); }} /> : null}
+      {ui.shareCard ? <SharePreviewModal card={ui.shareCard} onClose={() => { ui.setShareCard(null); }} /> : null}
     </>
   );
 }
@@ -137,9 +144,9 @@ function BottomBar(props: Stage): ReactElement | null {
   const follow = (story: Story): void => { if (story.unitId && units.some((u) => u.unitId === story.unitId)) moves.showUnit(story.unitId); else moves.showPoint(story); };
   const { story } = tour;
   return (
-    <div className="bottom-bar">
+    <div className="pointer-events-none fixed right-[330px] bottom-3.5 left-3 z-20 flex items-end gap-2.5 *:pointer-events-auto in-data-panel:right-[640px] phone:right-2 phone:bottom-[calc(8px+env(safe-area-inset-bottom))] phone:left-2 phone:flex-col phone:items-stretch phone:gap-1.5 phone:in-data-panel:hidden short:right-16 short:flex-row short:items-end">
       {ui.hasPanel ? null : ui.showIntro ? <IntroCard isEmpty={units.length === 0} onWatch={ui.closeIntro} onJoin={() => { ui.closeIntro(); props.onConnect("deploy"); }} /> : story ? (
-        <StoryCard story={story} onOpen={() => { follow(story); }} onNext={tour.next} onShare={() => { share(ui, { callsign: story.callsign, place: story.place, epochLabel: story.epochLabel, thought: story.thinks ?? "", radio: story.says ?? "", radioChannel: story.channel }); }} />
+        <StoryCard story={story} onOpen={() => { follow(story); }} onNext={tour.next} onShare={() => { share(props, story.unitId, { callsign: story.callsign, place: story.place, epochLabel: story.epochLabel, thought: story.thinks ?? "", radio: story.says ?? "", radioChannel: story.channel }); }} />
       ) : null}
       <FleetBar units={units} ownedIds={props.ownedIds} selectedId={ui.selection.kind === "unit" ? ui.selection.unitId : null} onSelect={(u) => { moves.showUnit(u.unitId); }} />
     </div>
@@ -152,13 +159,15 @@ export function Hud(props: Stage): ReactElement {
   const zoom = (ratio: number): void => { tour.stop(); engine.current?.zoomBy(ratio); };
   return (
     <>
-      <PlaceHeading camera={camera} names={data.names} epochMin={world.epochMin} weather={weatherOver(world.fronts, camera)} streamStatus={data.streamStatus} isLand={engine.current?.terrainAt(camera)?.isLand} onAbout={() => { ui.closePanels(); ui.openIntro(); }} onEarth={() => { tour.stop(); moves.zoomOut(GLOBE_DIST_KM); }} onRegion={() => { tour.stop(); moves.zoomOut(REGION_DIST_KM); }} />
-      <TopActions showChronicle={ui.showChronicle && ui.selection.kind === "none"} isLocal={window.location.hostname === "localhost"} onConnect={() => { props.onConnect(); }} onLocalAction={(a) => { void props.actions.runLocal(a, camera); }} onToggleChronicle={() => { data.refreshIfOld(); ui.toggleChronicle(); }} />
-      <Suspense fallback={null}><OpenPanel {...props} /><Dialogs {...props} /></Suspense>
+      <PlaceHeading camera={camera} names={data.names} epochMin={world.epochMin} weather={warningOver(world.fronts, camera)} streamStatus={data.streamStatus} isLand={engine.current?.terrainAt(camera)?.isLand} onAbout={() => { ui.closePanels(); ui.openIntro(); }} onEarth={() => { tour.stop(); moves.zoomOut(GLOBE_DIST_KM); }} onRegion={() => { tour.stop(); moves.zoomOut(REGION_DIST_KM); }} />
+      <TopActions showChronicle={ui.chronicleTab !== null && ui.selection.kind === "none"} isLocal={window.location.hostname === "localhost"} onConnect={() => { props.onConnect(); }} onLocalAction={(a) => { void props.actions.runLocal(a, camera); }} onToggleChronicle={() => { data.refreshIfOld(); ui.toggleChronicle(); }} />
+      {/* Apart, so that loading a dialog never takes the open panel away. */}
+      <Suspense fallback={null}><OpenPanel {...props} /></Suspense>
+      <Suspense fallback={null}><Dialogs {...props} /></Suspense>
       <Picker {...props} />
       <BottomBar {...props} />
       <CameraControls
-        touring={tour.touring} kmPerPx={makeView(camera, window.innerWidth, window.innerHeight).kmPerPx} hasMiniGlobe={showsMiniGlobe(camera.distKm, window.innerWidth)} settings={ui.settings} onChangeSettings={ui.changeSettings} isOpen={ui.showSettings} onOpen={ui.setShowSettings}
+        touring={tour.touring} kmPerPx={makeView(camera, window.innerWidth, window.innerHeight).kmPerPx} hasMiniGlobe={showsMiniGlobe(camera.distKm, window.innerWidth)} settings={ui.settings} onChangeSettings={ui.changeSettings}
         onZoomIn={() => { zoom(1.9); }} onZoomOut={() => { zoom(1 / 1.9); }} onHome={() => { tour.stop(); props.goHome(); }} onEarth={() => { tour.stop(); moves.zoomOut(GLOBE_DIST_KM); }}
         onToggleTour={() => { if (tour.touring) tour.stop(); else { ui.closePanels(); tour.start(); } }}
       />

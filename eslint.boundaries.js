@@ -10,6 +10,7 @@ const ELEMENT_DESCRIPTORS = [
   { type: "evals-test", pattern: "packages/evals/test", partialMatch: false },
   // The first match wins: the game is listed before the rest of `app`.
   { type: "game", pattern: "apps/web/app/game", partialMatch: false },
+  { type: "ui", pattern: "apps/web/app/ui", partialMatch: false },
   { type: "shared", pattern: "apps/web/app/shared", partialMatch: false },
   { type: "routes", pattern: "apps/web/app", partialMatch: false },
   { type: "server-ai", pattern: "apps/web/server/ai", partialMatch: false },
@@ -100,13 +101,21 @@ const BOUNDARY_POLICIES = [
     disallow: [{ to: { module: { source: NON_UI_FORBIDDEN_EXTERNALS } } }],
   },
   {
+    from: { element: { type: "ui" } },
+    allow: [
+      { to: { element: { type: "ui" } } },
+      { to: { module: { origin: "external" } } },
+    ],
+    disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
+  },
+  {
     from: { element: { type: "shared" } },
     allow: [{ to: { element: { type: "shared" } } }],
   },
   {
     from: { element: { type: "game" } },
     allow: [
-      { to: { element: { types: ["game", "shared", "kernel-src", "contract-src"] } } },
+      { to: { element: { types: ["game", "ui", "shared", "kernel-src", "contract-src"] } } },
       { to: { module: { origin: "external" } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
@@ -114,7 +123,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "routes" } },
     allow: [
-      { to: { element: { types: ["routes", "game", "shared", "kernel-src", "contract-src"] } } },
+      { to: { element: { types: ["routes", "game", "ui", "shared", "kernel-src", "contract-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],

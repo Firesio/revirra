@@ -6,7 +6,7 @@ describe("icons", () => {
   test("circles, rectangles and lines become one path", () => {
     expect(iconPath("search")).toMatch(/a8 8 0 1 0 16 0/);
     expect(iconPath("chip")).toMatch(/^M0 0/);
-    for (const name of ["search", "chip", "dots", "sun", structureIcon("landing_pad"), poiIcon("black_box")] as const) {
+    for (const name of ["search", "chip", "dots", "sun", structureIcon("landing_pad"), poiIcon("black_box"), poiIcon("orbital_debris_crater"), poiIcon("supply_drop_pod")] as const) {
       expect(iconPath(name)).not.toMatch(/NaN|undefined|M0 0(M0 0|$)/);
     }
   });

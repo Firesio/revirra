@@ -1,0 +1,40 @@
+/* Tailwind for /play alone: the theme of the game and the few rules utilities cannot say. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+@source "../ui";
+
+@theme inline {
+  /* Gaps stay in pixels: the text size setting scales words, not the layout. */
+  --spacing: 4px;
+  --color-bg: #07090d;
+  --color-panel: rgba(10, 14, 20, 0.92);
+  --color-solid: #0b0f16;
+  --color-edge: rgba(148, 163, 184, 0.24);
+  --color-line: rgba(45, 212, 191, 0.42);
+  --color-ink: #f1f5f9;
+  --color-muted: #94a3b8;
+  --color-teal: #2dd4bf;
+  --color-amber: #f59e0b;
+  --color-danger: #f87171;
+  --color-warn: #fcd34d;
+  --shadow-hud: 0 14px 40px rgba(0, 0, 0, 0.72);
+  --text-f12: 0.75rem;
+  --text-f13: 0.8125rem;
+  --text-f14: 0.875rem;
+  --text-f15: 0.9375rem;
+  --text-f16: 1rem;
+}
+
+/* `short` is a phone on its side. It is declared second, so it wins where both fit. */
+@custom-variant phone (@media (max-width: 900px));
+@custom-variant short (@media (max-height: 500px));
+
+@layer base {
+  :root { color-scheme: dark; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--color-bg); color: var(--color-ink); font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif; line-height: normal; }
+  :focus-visible { outline: 2px solid var(--color-amber); outline-offset: 2px; }
+  [data-reduced-motion] *, [data-reduced-motion] *::before, [data-reduced-motion] *::after { transition: none !important; animation: none !important; }
+}
