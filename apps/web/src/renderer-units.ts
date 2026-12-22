@@ -80,11 +80,11 @@ function drawBadgeAndBattery(ctx: Canvas2DSink, unit: UnitView, x: number, y: nu
   ctx.setFill("#f8fafc"); ctx.fillText(unit.callsign, x - tw / 2, ly + 9.5);
   if (unit.activeTask !== "idle") {
     const label = formatTaskShort(unit.activeTask);
-    ctx.setFont("bold 8.5px ui-sans-serif, system-ui, sans-serif");
+    ctx.setFont("bold 9px ui-sans-serif, system-ui, sans-serif");
     const aw = ctx.measureTextWidth(label);
     ctx.setFill("rgba(45, 212, 191, 0.94)");
-    ctx.beginPath(); ctx.roundRect(x - aw / 2 - 4, y - 36 * z, aw + 8, 12, 3); ctx.fill();
-    ctx.setFill("#042f2e"); ctx.fillText(label, x - aw / 2, y - 36 * z + 9);
+    ctx.beginPath(); ctx.roundRect(x - aw / 2 - 6, y - 38 * z, aw + 12, 15, 3); ctx.fill();
+    ctx.setFill("#042f2e"); ctx.fillText(label, x - aw / 2, y - 38 * z + 10.5);
   }
 }
 

@@ -33,13 +33,32 @@ export async function publishBootstrapSnapshot(bucket: R2BucketLike, world: Sect
   return key;
 }
 
+function mapHighlightItem(raw: unknown): Record<string, unknown> {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const rec = Object.fromEntries(Object.entries(raw));
+  if (typeof rec["id"] === "string" && typeof rec["title"] === "string") return rec;
+  const cat = typeof rec["category"] === "string" ? rec["category"] : "dilemma";
+  const mappedCat = cat === "recovery" || cat === "betrayal" || cat === "humorous" ? cat : "dilemma";
+  return {
+    id: typeof rec["highlight_id"] === "string" ? rec["highlight_id"] : `hl-${String(rec["score"] ?? 0)}`,
+    score: typeof rec["score"] === "number" ? rec["score"] : 50,
+    category: mappedCat,
+    title: cat === "world_event" ? "World Event" : cat.replace(/_/g, " "),
+    summary: typeof rec["summary"] === "string" ? rec["summary"] : "",
+    epochLabel: typeof rec["epoch_iso"] === "string" ? rec["epoch_iso"] : "Live",
+    h3Index: typeof rec["h3_index"] === "string" ? rec["h3_index"] : "",
+    unitId: typeof rec["unit_id"] === "string" ? rec["unit_id"] : undefined,
+  };
+}
+
 export async function publishHighlightsSnapshot(
   bucket: R2BucketLike,
   sectorId: string,
   highlights: readonly unknown[],
 ): Promise<string> {
   const key = snapshotKey(sectorId, "highlights.json");
-  await bucket.put(key, JSON.stringify({ sector_id: sectorId, highlights }), {
+  const payload = { sectorId, updatedAt: new Date().toISOString(), items: highlights.map(mapHighlightItem) };
+  await bucket.put(key, JSON.stringify(payload), {
     httpMetadata: { contentType: "application/json; charset=utf-8", cacheControl: SNAPSHOT_CACHE_CONTROL },
   });
   return key;
