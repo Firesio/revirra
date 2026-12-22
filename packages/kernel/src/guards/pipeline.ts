@@ -25,6 +25,7 @@ const TOOL_META_TABLE: Readonly<Record<ToolName, ToolMeta>> = {
   survey: { executionClass: 1, subsystem: "sensors" },
   inspect: { executionClass: 1, subsystem: "sensors" },
   navigate: { executionClass: 2, subsystem: "drive" },
+  lift: { executionClass: 2, subsystem: "drive" },
   extract: { executionClass: 2, subsystem: "manipulator" },
   scavenge: { executionClass: 2, subsystem: "manipulator" },
   cargo: { executionClass: 2, subsystem: "manipulator" },

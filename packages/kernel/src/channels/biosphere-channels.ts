@@ -10,7 +10,7 @@ import type {
   EmissionChannelSpec,
   SoilRemediationChannelSpec,
 } from "../types/index";
-import { drawHexMaterial } from "./power-channels";
+import { countHexMaterial, drawHexMaterial } from "./power-channels";
 import type { ChannelContext } from "./registry";
 
 export function handleEmission(
@@ -20,9 +20,8 @@ export function handleEmission(
   if (!ctx.structure.activeBurnFuel) {
     return;
   }
-  const inversionMult = hasActiveWeather(ctx.state, "thermal_inversion") ? 2.0 : 1.0;
-  const rawThrottle = ctx.structure.settings.throttle;
-  const throttle = typeof rawThrottle === "number" ? clamp(rawThrottle, 0, 1) : 1.0;
+  const inversionMult = hasActiveWeather(ctx.state, "thermal_inversion", ctx.cell) ? 2.0 : 1.0;
+  const throttle = (ctx.structure.throttlePct ?? 100) / 100;
   const pollutantDelta = spec.pollutantRatePerHour * ctx.dtHours * throttle;
   const biomassDecayDelta = spec.biomassDecayPerHour * ctx.dtHours * throttle;
 
@@ -58,12 +57,13 @@ export function handleSoilRemediation(
   const tailingsPenalty = ctx.cell.tailingsLoad > 0.05 ? 3.0 : 1.0;
   const chemNeed = spec.chemKgPerHour * ctx.dtHours * tailingsPenalty;
   const waterNeed = spec.waterKgPerHour * ctx.dtHours * tailingsPenalty;
-  const chemPulled = drawHexMaterial(ctx, "neutralizer_chem", chemNeed);
-  const waterPulled = drawHexMaterial(ctx, "fresh_water", waterNeed);
-  const eff = Math.min(chemPulled / chemNeed, waterPulled / waterNeed);
-  if (eff <= 0) {
+  // The process stops when either runs out, so neither is ever wasted on its own.
+  const eff = Math.min(1, countHexMaterial(ctx, "neutralizer_chem") / chemNeed, countHexMaterial(ctx, "fresh_water") / waterNeed);
+  if (eff <= 0.01) {
     return;
   }
+  drawHexMaterial(ctx, "neutralizer_chem", chemNeed * eff);
+  drawHexMaterial(ctx, "fresh_water", waterNeed * eff);
   ctx.hexPool.demandKw += spec.powerKw;
   ctx.cell.tailingsLoad = clamp(ctx.cell.tailingsLoad - 0.1 * eff, 0, 1);
   const soilGain = spec.soilGainPerHour * ctx.dtHours * eff;
@@ -103,7 +103,7 @@ export function handleBiomassGrowth(
   if (!ensureSeedBedSeeded(ctx)) {
     return;
   }
-  const storm = hasActiveWeather(ctx.state, "acid_dust_front");
+  const storm = hasActiveWeather(ctx.state, "acid_dust_front", ctx.cell);
   const powerNeed = storm ? spec.stormHeatPowerKw : spec.powerKw;
   if (!hasPowerFor(powerNeed, ctx)) {
     if (storm) {

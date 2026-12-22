@@ -1,24 +1,23 @@
 import {
   emitEvent,
-  isNodeAuthorizedForStructure,
   markDirtyAgent,
-  markDirtyStructure,
-  sanitizeNodeId,
 } from "../helpers/state-utils";
 import type {
-  AbortInput,
   AckDirectiveInput,
   AgentUnit,
+  CatalogueData,
   Class0ToolInput,
   CommandExecutionResult,
-  ConfigureInput,
   DomainEvent,
   NvramLogInput,
   StandingOrderInput,
+  StandingOrderRule,
   WorldState,
 } from "../types/index";
-import { releaseOccupation } from "./navigation";
+import { handleAbort } from "./abort";
+import { handleConfigure } from "./configure";
 import { fail, succeed } from "./results";
+import { formatStandingRule } from "./standing-rule";
 
 const MAX_NVRAM_CHARS = 2000;
 const MAX_STANDING_ORDERS = 5;
@@ -27,6 +26,7 @@ export function executeClass0Command(
   state: WorldState,
   agent: AgentUnit,
   input: Class0ToolInput,
+  catalogue: CatalogueData,
   events: DomainEvent[],
 ): CommandExecutionResult {
   switch (input.tool) {
@@ -37,7 +37,7 @@ export function executeClass0Command(
     case "ack_directive":
       return handleAckDirective(state, agent, input, events);
     case "abort":
-      return handleAbort(state, agent, input, events);
+      return handleAbort(state, agent, input, catalogue, events);
     case "configure":
       return handleConfigure(state, agent, input, events);
   }
@@ -53,7 +53,10 @@ function handleNvramLog(
     input.mode === "append" && agent.nvramLog.length > 0
       ? `${agent.nvramLog}\n${input.content}`
       : input.content;
-  agent.nvramLog = next.slice(0, MAX_NVRAM_CHARS);
+  if (next.length > MAX_NVRAM_CHARS) {
+    return fail("nvram_log", "CMD_REJECTED", `[CMD_REJECTED] that would make ${String(next.length)} characters and the notebook holds ${String(MAX_NVRAM_CHARS)}: nothing was changed, write a shorter version with op replace`);
+  }
+  agent.nvramLog = next;
   markDirtyAgent(state, agent.agentId);
   emitEvent(state, events, {
     type: "NVRAM_UPDATED",
@@ -78,33 +81,33 @@ function handleStandingOrder(
     return succeed("standing_order", "[OK] standing orders cleared");
   }
   if (input.op === "remove" && input.ruleId) {
+    if (!agent.standingOrders.some((r) => r.id === input.ruleId)) {
+      return fail("standing_order", "INVALID_TARGET", `[CMD_REJECTED] no standing order ${input.ruleId}. In use: ${agent.standingOrders.map((r) => r.id).join(", ") || "none"}`);
+    }
     agent.standingOrders = agent.standingOrders.filter(
       (r) => r.id !== input.ruleId,
     );
     return succeed("standing_order", `[OK] standing order ${input.ruleId} removed`);
   }
   if (input.op === "set" && input.rule) {
-    const rule = input.rule;
-    const idx = agent.standingOrders.findIndex((r) => r.id === rule.id);
-    if (idx < 0 && agent.standingOrders.length >= MAX_STANDING_ORDERS) {
-      return fail(
-        "standing_order",
-        "CMD_REJECTED",
-        `[CMD_REJECTED] firmware holds maximum ${MAX_STANDING_ORDERS} standing orders`,
-      );
-    }
-    if (idx >= 0) {
-      agent.standingOrders[idx] = rule;
-    } else {
-      agent.standingOrders.push(rule);
-    }
-    return succeed("standing_order", `[OK] standing order ${rule.id} latched`);
+    return latchRule(state, agent, input.rule);
   }
-  return fail(
-    "standing_order",
-    "CMD_REJECTED",
-    "[CMD_REJECTED] invalid standing_order payload",
-  );
+  return fail("standing_order", "CMD_REJECTED", "[CMD_REJECTED] invalid standing_order payload");
+}
+
+/** One rule per slot: a new one takes the place of the old. */
+function latchRule(state: WorldState, agent: AgentUnit, rule: StandingOrderRule): CommandExecutionResult {
+  const missing = rule.actions.find((a) => a.target?.startsWith("str_") && !state.structures[a.target]);
+  if (missing) {
+    return fail("standing_order", "INVALID_TARGET", `[CMD_REJECTED] no structure ${missing.target ?? ""}`);
+  }
+  const before = agent.standingOrders.find((r) => r.id === rule.id);
+  if (!before && agent.standingOrders.length >= MAX_STANDING_ORDERS) {
+    return fail("standing_order", "CMD_REJECTED", `[CMD_REJECTED] firmware holds maximum ${String(MAX_STANDING_ORDERS)} standing orders`);
+  }
+  agent.standingOrders = [...agent.standingOrders.filter((r) => r !== before), rule].sort((a, b) => a.id.localeCompare(b.id));
+  delete agent.standingOrderFiredAtMin[rule.id];
+  return succeed("standing_order", `[OK] latched ${formatStandingRule(rule)}${before ? ` · it replaces ${formatStandingRule(before)}` : ""}`);
 }
 
 function handleAckDirective(
@@ -139,120 +142,4 @@ function handleAckDirective(
     "ack_directive",
     `[OK] directive ${dir.directiveId} acknowledged (${input.status})`,
   );
-}
-
-function handleAbort(
-  state: WorldState,
-  agent: AgentUnit,
-  input: AbortInput,
-  events: DomainEvent[],
-): CommandExecutionResult {
-  const idx = input.taskId
-    ? agent.taskQueue.findIndex((t) => t.taskId === input.taskId)
-    : 0;
-  const target = idx >= 0 ? agent.taskQueue[idx] : undefined;
-  if (!target) {
-    return fail(
-      "abort",
-      "INVALID_TARGET",
-      "[CMD_REJECTED] no matching active or queued task to abort",
-    );
-  }
-  agent.taskQueue.splice(idx, 1);
-  releaseOccupation(state, agent);
-  markDirtyAgent(state, agent.agentId);
-  const spent = Number(target.spentKwh.toFixed(3));
-  emitEvent(state, events, {
-    type: "TASK_ABORTED",
-    agentId: agent.agentId,
-    h3Index: agent.h3Index,
-    summary: `${agent.callsign} aborted ${target.input.tool} (#${target.taskId}) after ${spent} kWh`,
-    data: { taskId: target.taskId, spentKwh: spent },
-  });
-  const outcome = target.startedAtEpochMin === null ? "removed from queue before start" : "halted in partial physical state";
-  return succeed("abort", `[TASK_ABORTED #${target.taskId}] ${target.input.tool} ${outcome}`, target.taskId);
-}
-
-function handleConfigure(
-  state: WorldState,
-  agent: AgentUnit,
-  input: ConfigureInput,
-  events: DomainEvent[],
-): CommandExecutionResult {
-  const s = state.structures[input.structureId];
-  if (!s) {
-    return fail("configure", "INVALID_TARGET", "[CMD_REJECTED] structure identifier not found");
-  }
-  if (!isNodeAuthorizedForStructure(agent, s)) {
-    return fail("configure", "CMD_REJECTED", "[CMD_REJECTED] configuration restricted to owning unit or authorized node");
-  }
-  applyStructureSettings(state, s, input.settings);
-  markDirtyStructure(state, s.structureId);
-  emitEvent(state, events, {
-    type: "CONFIGURED",
-    agentId: agent.agentId,
-    structureId: s.structureId,
-    h3Index: s.h3Index,
-    summary: `${agent.callsign} configured ${s.structureId}`,
-  });
-  return succeed("configure", `[OK] ${s.structureId} settings updated`);
-}
-
-function applyStructureSettings(
-  state: WorldState,
-  s: WorldState["structures"][string],
-  settings: ConfigureInput["settings"],
-): void {
-  for (const [key, value] of Object.entries(settings)) {
-    if (key === "allow_nodes" && Array.isArray(value)) {
-      s.allowedNodes = sanitizeNodeList(value);
-      continue;
-    }
-    if (key === "grid_tag" && typeof value === "string") {
-      applyGridTag(state, s, value);
-      continue;
-    }
-    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-      s.settings[key] = value;
-    }
-  }
-}
-
-function sanitizeNodeList(raw: readonly string[]): string[] {
-  const unique = new Set<string>();
-  for (const item of raw) {
-    if (typeof item === "string") {
-      const cleaned = sanitizeNodeId(item);
-      if (cleaned.length > 0 && unique.size < 32) {
-        unique.add(cleaned);
-      }
-    }
-  }
-  return Array.from(unique);
-}
-
-function applyGridTag(
-  state: WorldState,
-  s: WorldState["structures"][string],
-  rawTag: string,
-): void {
-  const cleaned = rawTag.trim().slice(0, 32);
-  if (cleaned.length === 0) {
-    delete s.gridTag;
-  } else {
-    s.gridTag = cleaned;
-  }
-  if (s.template === "radio_relay" || s.template === "shelter_repair_bay") {
-    for (const unit of Object.values(state.agents)) {
-      if (unit.nodeId !== s.ownerNodeId) {
-        continue;
-      }
-      if (cleaned.length === 0) {
-        delete unit.gridTag;
-      } else {
-        unit.gridTag = cleaned;
-      }
-      markDirtyAgent(state, unit.agentId);
-    }
-  }
 }

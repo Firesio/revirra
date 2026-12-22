@@ -5,6 +5,7 @@ import {
   stepKernel,
   type ActiveWorldEvent,
   type AgentUnit,
+  type GeoArea,
   type HexCell,
   type StructureInstance,
   type ToolCallInput,
@@ -18,17 +19,24 @@ export const H3_SOUTH_WATER = "8828308287fffff";
 export const H3_SOUTH_FORD = "8828308289fffff";
 export const H3_NORTH = "882830828bfffff";
 
+/** The fixture ground is one region, close enough to Greenwich that UTC and local solar time agree. */
+const REGION = "832830fffffffff";
+
+/** A front that covers the whole fixture. */
+export const OVERHEAD: GeoArea = { lat: 37.8, lon: -0.4, radiusKm: 200 };
+
 export function makeCell(h3Index: string, overrides: Partial<HexCell> = {}): HexCell {
   return {
     h3Index,
     lat: 37.8,
-    lon: -122.4,
+    lon: -0.4,
     elevationM: 20,
-    biome: "coastal_urban_slag",
+    biome: "urban_slag",
     isWater: false,
     fordableRuin: false,
-    fordFloodedUntilEpochMin: 0,
     neighbors: [],
+    regionH3: REGION,
+    ambientAir: 0.62,
     sunlightIndex: 0.85,
     windIndex: 0.65,
     geothermalIndex: 0.05,
@@ -42,25 +50,23 @@ export function makeCell(h3Index: string, overrides: Partial<HexCell> = {}): Hex
     busBufferKwh: 0,
     occupiedByUnitId: null,
     isGreenHex: false,
-    discoveredBy: "unit-01",
-    discoveredAtEpochMin: 0,
     ...overrides,
   };
 }
 
 export function buildStandardFixtureCells(): HexCell[] {
   const land: HexCell[] = [
-    makeCell(H3_WEST, { lat: 37.8, lon: -122.42, elevationM: 60, neighbors: [H3_CENTER] }),
+    makeCell(H3_WEST, { lat: 37.8, lon: -0.42, elevationM: 60, neighbors: [H3_CENTER] }),
     makeCell(H3_CENTER, {
       lat: 37.8,
-      lon: -122.4,
+      lon: -0.4,
       elevationM: 30,
       neighbors: [H3_WEST, H3_EAST, H3_SOUTH_WATER, H3_SOUTH_FORD, H3_NORTH],
     }),
-    makeCell(H3_EAST, { lat: 37.8, lon: -122.38, elevationM: 10, neighbors: [H3_CENTER] }),
+    makeCell(H3_EAST, { lat: 37.8, lon: -0.38, elevationM: 10, neighbors: [H3_CENTER] }),
     makeCell(H3_NORTH, {
       lat: 37.81,
-      lon: -122.4,
+      lon: -0.4,
       elevationM: 45,
       geothermalIndex: 0.9,
       neighbors: [H3_CENTER],
@@ -69,14 +75,14 @@ export function buildStandardFixtureCells(): HexCell[] {
   const water: HexCell[] = [
     makeCell(H3_SOUTH_WATER, {
       lat: 37.79,
-      lon: -122.4,
+      lon: -0.4,
       elevationM: 0,
       isWater: true,
       neighbors: [H3_CENTER],
     }),
     makeCell(H3_SOUTH_FORD, {
       lat: 37.79,
-      lon: -122.39,
+      lon: -0.39,
       elevationM: 2,
       isWater: true,
       fordableRuin: true,
@@ -116,14 +122,10 @@ export function createFixtureWorld(
   seed = 42,
 ): WorldState {
   return createInitialWorld({
-    sectorId: "s01-test",
     seed,
     startEpochMin: 360,
     startRealTimeMs: 1_000_000,
-    windDirectionDeg: 90,
-    windSpeedMs: 8,
     cells: buildStandardFixtureCells(),
-    landingCorridorH3: H3_CENTER,
     agents,
     activeEvents,
   });
@@ -135,7 +137,6 @@ export function makeOperationalStructure(
     Pick<StructureInstance, "structureId" | "template" | "ownerAgentId" | "ownerNodeId" | "h3Index">,
 ): StructureInstance {
   const s: StructureInstance = {
-    params: {},
     tier: 1,
     allowedNodes: [],
     integrityPct: 100,
@@ -148,7 +149,6 @@ export function makeOperationalStructure(
     locked: false,
     storedKwh: 0,
     storageInventory: {},
-    settings: {},
     activeBurnFuel: null,
     seedBedSeeded: false,
     offshootProgressHours: 0,

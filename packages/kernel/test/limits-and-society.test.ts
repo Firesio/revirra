@@ -59,11 +59,11 @@ test("sharing a tag with a finished corridor earns no allocation; opening access
   makeOperationalStructure(world, { structureId: "da", template: "storage_depot", ownerAgentId: "a1", ownerNodeId: "node-a", h3Index: H3_WEST, gridTag: "corridor", allowedNodes: ["node-b"] });
   makeOperationalStructure(world, { structureId: "db", template: "storage_depot", ownerAgentId: "b1", ownerNodeId: "node-b", h3Index: H3_EAST, gridTag: "corridor" });
   const first = advanceSubticks(world, 1).state;
-  expect(first.awardedMilestones?.["node-a"]).toEqual(["green_1"]);
+  expect(first.awardedMilestones?.["node-a"]?.map((m) => m.id)).toEqual(["green_1"]);
   expect(first.awardedMilestones?.["node-b"]).toBeUndefined();
   first.structures.db!.allowedNodes = ["node-a"];
   const second = advanceSubticks(first, 1, 1_015_000).state;
-  expect(second.awardedMilestones?.["node-b"]).toEqual(["joint_compact"]);
+  expect(second.awardedMilestones?.["node-b"]?.map((m) => m.id)).toEqual(["joint_compact"]);
   expect(second.structures.db!.storageInventory.precision_parts).toBe(2);
 });
 
@@ -98,7 +98,7 @@ test("a silent chassis finishes its queued work before sealing; an idle one seal
   expect(done.agents.u1!.lifecycleState).toBe("SEALED_STANDBY");
 });
 
-test("a replacement dropped for an absent owner does not keep the sector awake", () => {
+test("a replacement dropped for an absent owner does not keep the world awake", () => {
   const unit = makeUnit("u1", "GONE-1");
   unit.uplinkLost = true;
   unit.lifecycleState = "DESTROYED";
@@ -130,7 +130,7 @@ test("building inside another node's perimeter needs its permission; the landing
   const guest = makeUnit("g1", "GUEST-1", H3_EAST, "BUILDER", "node-b");
   guest.inventory = { scrap_steel: 500, copper: 100, silicon_waste: 100, aggregate: 300 };
   const world = createFixtureWorld([guest]);
-  world.landingCorridorH3 = H3_WEST;
+  makeOperationalStructure(world, { structureId: "p1", template: "landing_pad", ownerAgentId: "o", ownerNodeId: "node-a", h3Index: H3_WEST });
   const mast = makeOperationalStructure(world, { structureId: "m1", template: "sensor_mast", ownerAgentId: "o", ownerNodeId: "node-a", h3Index: H3_EAST });
   const build = { tool: "build", template: "solar_pad" } as const;
   expect(runBatch(world, "g1", 1, [build]).commandResults[0]?.fault?.message).toContain("NODE:node-a");
@@ -158,12 +158,17 @@ test("escrow credits each side with what it actually sent", () => {
   expect(settled.agents.s1!.contactsLedger.b1).toMatchObject({ transfersReceived: { scrap_steel: 30 }, transfersSent: { copper: 20 } });
 });
 
-test("a quiet sector leaves its cells untouched between hourly air steps", () => {
-  let state = createFixtureWorld([makeUnit("u1", "STILL-1")]);
-  let dirtySteps = 0;
-  for (let i = 0; i < 40; i += 1) {
-    state = stepKernel(state, { type: "SUBTICK", nowMs: 1_000_000 + i * 15_000 }, DEFAULT_CATALOGUE).state;
-    if (state.dirtyCells.length > 0) dirtySteps += 1;
-  }
-  expect(dirtySteps).toBe(2);
+test("resting ground is never rewritten; poisoned air recovers in hourly steps up to what the place is used to", () => {
+  const dirtySteps = (state: WorldState) => {
+    let steps = 0;
+    for (let i = 0; i < 40; i += 1) {
+      state = stepKernel(state, { type: "SUBTICK", nowMs: 1_000_000 + i * 15_000 }, DEFAULT_CATALOGUE).state;
+      if (state.dirtyCells.length > 0) steps += 1;
+    }
+    return steps;
+  };
+  const world = createFixtureWorld([makeUnit("u1", "STILL-1")]);
+  expect(dirtySteps(world)).toBe(0);
+  world.cells[H3_EAST]!.revivalMetrics.airPurity = 0.2;
+  expect(dirtySteps(world)).toBe(2);
 });

@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { type ActiveWorldEvent } from "../src/index";
 import {
   H3_CENTER,
+  OVERHEAD,
   H3_EAST,
   H3_WEST,
   advanceSubticks,
@@ -23,6 +24,7 @@ function buildStormScenario() {
     activeEmitted: true,
     endedEmitted: false,
     warnedUnitIds: [],
+    area: OVERHEAD,
   };
   const state = createFixtureWorld([u1], [storm]);
   for (const h3 of [H3_EAST, H3_WEST]) {
@@ -57,6 +59,7 @@ test("Dilemma 2: strip extraction dumps tailings that wash downhill during Acid 
     activeEmitted: false,
     endedEmitted: false,
     warnedUnitIds: [],
+    area: OVERHEAD,
   };
   let state = createFixtureWorld([u1], [monsoon]);
   const initialCenterSoil = state.cells[H3_CENTER]!.revivalMetrics.soilHealth;

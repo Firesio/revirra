@@ -1,6 +1,10 @@
-import { estimateJourney } from "../commands/navigation";
+import { estimateTask } from "../commands/estimates";
+import { describeQueue, settlePartialWork } from "../commands/task-partial";
+import { getToolMeta } from "../guards/pipeline";
 import { computeChassisStats } from "../helpers/chassis-math";
-import { findHexPath } from "../helpers/hex-math";
+import { MAX_DRIVE_KM, haversineKm } from "../helpers/hex-math";
+import { formatStandingRule } from "../commands/standing-rule";
+import { endStandby } from "../helpers/unit-power";
 import {
   allocateId,
   canNodeAccessStructure,
@@ -11,6 +15,7 @@ import {
 import type {
   AgentUnit,
   CatalogueData,
+  Class2ToolInput,
   DomainEvent,
   H3Index,
   QueuedTask,
@@ -65,7 +70,7 @@ function ruleMatches(
     case "uplink_lost":
       return agent.uplinkLost;
     case "weather_is":
-      return rule.weatherKind !== undefined && hasActiveWeather(state, rule.weatherKind);
+      return rule.weatherKind !== undefined && hasActiveWeather(state, rule.weatherKind, state.cells[agent.h3Index]);
   }
 }
 
@@ -81,6 +86,10 @@ function fireRule(
   if (queued.length === 0) {
     return false;
   }
+  const [running] = agent.taskQueue;
+  const kept = running ? settlePartialWork(state, agent, running, catalogue) : "";
+  const lost = describeQueue(" · work dropped: ", agent.taskQueue);
+  endStandby(agent);
   agent.taskQueue = queued;
   agent.standingOrderFiredAtMin[rule.id] = state.clock.epochMin;
   markDirtyAgent(state, agent.agentId);
@@ -88,7 +97,7 @@ function fireRule(
     type: "STANDING_ORDER_EXECUTED",
     agentId: agent.agentId,
     h3Index: agent.h3Index,
-    summary: `${agent.callsign} firmware executed standing order ${rule.id}`,
+    summary: `${agent.callsign} firmware took over with standing order ${formatStandingRule(rule)}${lost}${kept ? ` (${kept})` : ""}`,
     data: { ruleId: rule.id },
   });
   return true;
@@ -101,74 +110,56 @@ function planAction(
   action: StandingOrderAction,
   catalogue: CatalogueData,
 ): QueuedTask[] {
-  const nextId = (): string => `so_${ruleId}_${allocateId(state, "fw")}`;
-  if (action.tool === "standby") {
-    const mode = action.mode ?? "sealed";
-    return [makeFirmwareTask(nextId(), { tool: "standby", mode, durationMin: 60 }, "power", 60, 0.003)];
-  }
-  if (action.tool === "service") {
-    const input = { tool: "service", targetId: action.target ?? "self", action: action.action ?? "recharge" } as const;
-    return [makeFirmwareTask(nextId(), input, "manipulator", 15, 0)];
-  }
-  if (action.tool === "cargo") {
-    const input = { tool: "cargo", op: "deposit", item: action.item ?? "all", targetId: action.target } as const;
-    return [makeFirmwareTask(nextId(), input, "manipulator", 6, 0.05)];
-  }
-  const dest = action.target ? resolveNavTarget(state, agent, action.target) : null;
-  const path = dest ? findHexPath(state, agent.h3Index, dest) : [];
-  if (!dest || path.length === 0) {
+  const input = readAction(state, agent, action);
+  if (!input || (input.tool === "navigate" && input.targetH3 === agent.h3Index)) {
     return [];
   }
-  const journey = estimateJourney(state, agent.h3Index, path, computeChassisStats(agent, catalogue));
-  const input = { tool: "navigate", targetH3: dest } as const;
-  return [makeFirmwareTask(nextId(), input, "drive", journey.minutes, journey.kwh)];
+  const effort = estimateTask(state, agent, input, catalogue);
+  return [{
+    taskId: `so_${ruleId}_${allocateId(state, "fw")}`,
+    input,
+    subsystem: getToolMeta(input.tool).subsystem ?? "manipulator",
+    remainingMin: effort.minutes,
+    totalMin: effort.minutes,
+    estimatedKwh: effort.kwh,
+    spentKwh: 0,
+    startedAtEpochMin: null,
+  }];
+}
+
+function readAction(state: WorldState, agent: AgentUnit, action: StandingOrderAction): Class2ToolInput | null {
+  switch (action.tool) {
+    case "standby":
+      return { tool: "standby", mode: action.mode ?? "sealed", durationMin: 60 };
+    case "service":
+      return { tool: "service", targetId: action.target ?? "self", action: action.action ?? "recharge" };
+    case "cargo":
+      return { tool: "cargo", op: "deposit", item: action.item ?? "all", targetId: action.target };
+    default: {
+      const targetH3 = action.target ? resolveNavTarget(state, agent, action.target) : null;
+      return targetH3 ? { tool: "navigate", targetH3 } : null;
+    }
+  }
 }
 
 function resolveNavTarget(state: WorldState, agent: AgentUnit, target: string): H3Index | null {
-  if (state.cells[target]) {
-    return target;
-  }
   if (target === "nearest_shelter") {
     return findNearestShelter(state, agent);
   }
-  return state.structures[target]?.h3Index ?? null;
+  return target.startsWith("str_") ? (state.structures[target]?.h3Index ?? null) : target;
 }
 
-/** Nearest by driving distance among the repair bays this chassis may actually enter. */
+/** Nearest in a straight line among the repair bays this chassis may enter and can drive to in one order. */
 function findNearestShelter(state: WorldState, agent: AgentUnit): H3Index | null {
-  let best: { h3: H3Index; hops: number } | null = null;
+  const from = state.cells[agent.h3Index];
+  let best: { h3: H3Index; km: number } | null = null;
   for (const s of Object.values(state.structures)) {
-    if (
-      s.template !== "shelter_repair_bay" ||
-      s.status !== "OPERATIONAL" ||
-      !canNodeAccessStructure(agent, s)
-    ) {
-      continue;
-    }
-    const hops = s.h3Index === agent.h3Index ? 0 : findHexPath(state, agent.h3Index, s.h3Index).length;
-    const reachable = hops > 0 || s.h3Index === agent.h3Index;
-    if (reachable && (best === null || hops < best.hops)) {
-      best = { h3: s.h3Index, hops };
+    const cell = state.cells[s.h3Index];
+    if (!from || !cell || s.template !== "shelter_repair_bay" || s.status !== "OPERATIONAL" || !canNodeAccessStructure(agent, s)) continue;
+    const km = haversineKm(from.lat, from.lon, cell.lat, cell.lon);
+    if (km <= MAX_DRIVE_KM && (best === null || km < best.km)) {
+      best = { h3: s.h3Index, km };
     }
   }
   return best?.h3 ?? null;
-}
-
-function makeFirmwareTask(
-  taskId: string,
-  input: QueuedTask["input"],
-  subsystem: QueuedTask["subsystem"],
-  minutes: number,
-  kwh: number,
-): QueuedTask {
-  return {
-    taskId,
-    input,
-    subsystem,
-    remainingMin: minutes,
-    totalMin: minutes,
-    estimatedKwh: kwh,
-    spentKwh: 0,
-    startedAtEpochMin: null,
-  };
 }

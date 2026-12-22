@@ -2,7 +2,7 @@
 
 import { emitEvent, hasActiveWeather } from "../helpers/state-utils";
 import { crossedInterval } from "../helpers/world-interval";
-import type { DomainEvent, PlateHolder, WorldState } from "../types/index";
+import type { DomainEvent, H3Index, PlateHolder, WorldState } from "../types/index";
 
 const WEATHERING_INTERVAL_MIN = 60;
 const LOSS_PCT_PER_HOUR: Readonly<Record<PlateHolder["kind"], number>> = {
@@ -12,13 +12,17 @@ const LOSS_PCT_PER_HOUR: Readonly<Record<PlateHolder["kind"], number>> = {
 };
 const OPEN_AIR_STORM_MULTIPLIER = 8;
 
+function isStormOver(state: WorldState, h3Index: H3Index): boolean {
+  const cell = state.cells[h3Index];
+  return hasActiveWeather(state, "acid_dust_front", cell) || hasActiveWeather(state, "acid_monsoon", cell);
+}
+
 export function runPlateSystem(state: WorldState, stepMin: number, events: DomainEvent[]): void {
   if (!crossedInterval(state, stepMin, WEATHERING_INTERVAL_MIN)) {
     return;
   }
-  const storm = hasActiveWeather(state, "acid_dust_front") || hasActiveWeather(state, "acid_monsoon");
   for (const plate of Object.values(state.plates)) {
-    const exposure = storm && plate.holder.kind === "ground" ? OPEN_AIR_STORM_MULTIPLIER : 1;
+    const exposure = plate.holder.kind === "ground" && isStormOver(state, plate.holder.h3Index) ? OPEN_AIR_STORM_MULTIPLIER : 1;
     plate.integrityPct = Number((plate.integrityPct - LOSS_PCT_PER_HOUR[plate.holder.kind] * exposure).toFixed(2));
     if (plate.integrityPct > 0) {
       continue;

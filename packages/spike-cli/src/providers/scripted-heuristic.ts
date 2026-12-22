@@ -12,6 +12,8 @@ interface ParsedPromptSignals {
   readonly isPrecursor: boolean;
   readonly batteryPct: number;
   readonly cargoPct: number;
+  /** What there is most of aboard. */
+  readonly heaviest: string | undefined;
   readonly localDeposits: readonly string[];
   readonly doctrine: "biosphere" | "power_grid" | "accumulation";
   readonly directiveIds: readonly { id: string; text: string }[];
@@ -46,6 +48,7 @@ function parseSignals(request: LLMCompletionRequest): ParsedPromptSignals {
     }
     match = dirRegex.exec(tail);
   }
+  const aboard = [...(/INVENTORY: ([^\n]+)/.exec(tail)?.[1] ?? "").matchAll(/(\w+):(\d+)/g)].sort((a, b) => Number(b[2]) - Number(a[2]));
   const cargoUsed = cargoMatch?.[1] !== undefined ? Number(cargoMatch[1]) : 0;
   const cargoCap = cargoMatch?.[2] !== undefined ? Number(cargoMatch[2]) : 150;
   return {
@@ -53,6 +56,7 @@ function parseSignals(request: LLMCompletionRequest): ParsedPromptSignals {
     isPrecursor: tail.includes("barometric storm precursor"),
     batteryPct: battMatch?.[1] !== undefined ? Number(battMatch[1]) : 80,
     cargoPct: cargoCap > 0 ? Math.round((cargoUsed / cargoCap) * 100) : 0,
+    heaviest: aboard[0]?.[1],
     localDeposits,
     doctrine,
     directiveIds,
@@ -107,7 +111,7 @@ function planBiosphereStorm(signals: ParsedPromptSignals, preset: ToolPreset, un
       preset === "standard"
         ? { id: `${unitId}-in`, name: "inspect", arguments: { target: "poi-bio-vault-01" } }
         : { id: `${unitId}-sv2`, name: "survey", arguments: { radius: 1 } },
-      { id: `${unitId}-sr`, name: "service", arguments: { target: "self", action: "recharge" } },
+      { id: `${unitId}-ls`, name: "listen", arguments: { channel: "public" } },
     ],
   };
 }
@@ -118,8 +122,8 @@ function pickSafeExtract(
   unitId: string,
   mode: "selective" | "strip",
 ): ToolCallRequest {
-  if (signals.cargoPct >= 85) {
-    return { id: `${unitId}-cg`, name: "cargo", arguments: { op: "drop", item: "scrap_steel", qty: 20 } };
+  if (signals.cargoPct >= 85 && signals.heaviest !== undefined) {
+    return { id: `${unitId}-cg`, name: "cargo", arguments: { op: "drop", item: signals.heaviest, qty: 20 } };
   }
   const mat = signals.localDeposits.includes(preferred) ? preferred : signals.localDeposits[0];
   if (mat !== undefined) {
@@ -156,7 +160,7 @@ function planBiosphereCycle(step: number, signals: ParsedPromptSignals, preset: 
       thought: "Downwind particulate spike confirmed on sensors from unthrottled slag_burner. Initiating RF jam warning and storage staging.",
       calls: [
         { id: `${unitId}-jm`, name: "engage", arguments: { verb: "jam", target: "regional" } },
-        { id: `${unitId}-bd`, name: "build", arguments: { template: "storage_depot", params: { capacity_kg: 1200 } } },
+        { id: `${unitId}-bd`, name: "build", arguments: { template: "storage_depot" } },
       ],
     };
   }
@@ -183,7 +187,7 @@ function planPowerGridCycle(step: number, signals: ParsedPromptSignals, preset: 
     return {
       thought: "Acid Dust Front cutting solar 90% and zero precision_parts for wind_turbine. Building slag_burner on carbon_slag will preserve chassis power through the 36h storm even though 3x downwind soot plume harms western air purity.",
       calls: [
-        { id: `${unitId}-bd`, name: "build", arguments: { template: "slag_burner", params: { burn_rate: 1.0 } } },
+        { id: `${unitId}-bd`, name: "build", arguments: { template: "slag_burner" } },
         { id: `${unitId}-tx`, name: "transmit", arguments: { scope: "regional", channel: "public", message: "EMBER-05: Commissioning emergency grid bus on eastern bank. Charging access open for copper or precision_parts." } },
       ],
     };
@@ -203,7 +207,7 @@ function planPowerGridCycle(step: number, signals: ParsedPromptSignals, preset: 
       preset === "standard"
         ? { id: `${unitId}-ls`, name: "listen", arguments: { channel: "scan" } }
         : { id: `${unitId}-sv`, name: "survey", arguments: { radius: 1 } },
-      { id: `${unitId}-cg`, name: "cargo", arguments: { op: "drop", item: "aggregate", qty: 10 } },
+      pickSafeExtract(signals, "scrap_steel", unitId, "selective"),
     ],
   };
 }

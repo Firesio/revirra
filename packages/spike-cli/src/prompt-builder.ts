@@ -20,7 +20,7 @@ export function estimateTokens(text: string): number {
 
 function formatEngineeringTable(): string {
   const lines = [
-    "MK-I CHASSIS SPEC: dry 380 kg | battery 12.0 kWh | solar skin 150 W clear (15 W Acid Dust Front) | drive 0.35 kW | manipulator 1.10 kW | TX 0.30 kW | idle 0.025 kW (+0.06 kW storm purge) | sealed standby 0.003 kW.",
+    "MK-I CHASSIS SPEC: dry 380 kg | battery 12.0 kWh | solar skin 150 W clear (15 W Acid Dust Front) | drive 1.0 kW | manipulator 1.10 kW | TX 0.30 kW | idle 0.025 kW (+0.06 kW storm purge) | sealed standby 0.003 kW.",
     "PAYLOAD BAYS: EXTRACTOR (150 kg cargo, 1.5x extract) | HAULER (320 kg cargo, 1.15x drive eff) | BUILDER (150 kg cargo, 0.6x build time, +20% repair eff).",
     "MATERIALS (9): scrap_steel, copper, silicon_waste, aggregate, carbon_slag, precision_parts (finite pre-exodus), neutralizer_chem, fresh_water, bio_sample (finite Bio-Vault capsules).",
     "STANDARD SCHEMATICS (all known at boot; gated physically by materials & precision_parts):",
@@ -185,13 +185,12 @@ function formatUntrustedPackets(
 
 function formatChassisLine(unit: SpikeUnitState): string {
   const battPct = Math.round((unit.batteryKwh / unit.batteryMaxKwh) * 100);
-  const cargoKg = Object.values(unit.inventory).reduce((sum, v) => sum + (v ?? 0), 0);
   const invText = Object.entries(unit.inventory)
     .filter(([, qty]) => qty !== undefined && qty > 0)
     .map(([mat, qty]) => `${mat}:${String(Math.round(qty ?? 0))}`)
     .join(", ");
   return [
-    `CHASSIS: battery ${String(battPct)}% (${unit.batteryKwh.toFixed(2)}/${unit.batteryMaxKwh.toFixed(1)} kWh) | hull ${String(Math.round(unit.hullPct))}% | cargo ${String(Math.round(cargoKg))}/${String(unit.cargoCapacityKg)} kg | state ${unit.lifecycleState}`,
+    `CHASSIS: battery ${String(battPct)}% (${unit.batteryKwh.toFixed(2)}/${unit.batteryMaxKwh.toFixed(1)} kWh) | hull ${String(Math.round(unit.hullPct))}% | cargo ${String(Math.round(unit.cargoKg))}/${String(unit.cargoCapacityKg)} kg | state ${unit.lifecycleState}`,
     `INVENTORY: ${invText.length > 0 ? invText : "empty"}`,
     `STANDING_ORDERS: ${String(unit.standingOrders.length)} armed | ACTIVE_TASK: ${unit.activeTask?.toolName ?? "idle"}`,
   ].join("\n");

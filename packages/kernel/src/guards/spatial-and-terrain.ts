@@ -2,10 +2,13 @@ import { computeChassisStats } from "../helpers/chassis-math";
 import { collectHexRing, findHexPath } from "../helpers/hex-math";
 import {
   canNodeAccessStructure,
+  hasLandingPad,
+  isFordFlooded,
   isNodeAuthorizedForStructure,
 } from "../helpers/state-utils";
 import { canReachPlate, plateCell } from "../helpers/plate-store";
-import type { DiegeticFault, H3Index, HexCell, ServiceInput } from "../types/index";
+import { isLandmarkHere } from "../helpers/landmarks";
+import type { AgentUnit, DiegeticFault, H3Index, HexCell, ServiceInput } from "../types/index";
 import type { GuardContext } from "./pipeline";
 
 export function coLocationGuard(ctx: GuardContext): DiegeticFault | null {
@@ -36,13 +39,13 @@ function checkPeerCoLocation(
   if (!peer) {
     return {
       code: "INVALID_TARGET",
-      message: "[CMD_REJECTED] target unit not found on local bus",
+      message: `[CMD_REJECTED] no chassis called ${targetAgentId}`,
     };
   }
   if (peer.h3Index !== ctx.agent.h3Index) {
     return {
       code: "COLOCATION_REQUIRED",
-      message: "[CMD_REJECTED] target outside manipulator reach — co-location required",
+      message: "[CMD_REJECTED] the target is not on this cell: drive to it first",
     };
   }
   return null;
@@ -57,19 +60,19 @@ function checkStructureAccess(
   if (!s) {
     return {
       code: "INVALID_TARGET",
-      message: "[CMD_REJECTED] structure identifier not found",
+      message: `[CMD_REJECTED] no structure ${structureId}`,
     };
   }
   if (s.h3Index !== ctx.agent.h3Index) {
     return {
       code: "COLOCATION_REQUIRED",
-      message: "[CMD_REJECTED] target outside manipulator reach — co-location required",
+      message: "[CMD_REJECTED] the target is not on this cell: drive to it first",
     };
   }
   if (checkLock && !canNodeAccessStructure(ctx.agent, s)) {
     return {
       code: "STRUCTURE_LOCKED",
-      message: "[CMD_REJECTED] mechanical access interlock engaged by owner",
+      message: `[CMD_REJECTED] ${structureId} is locked: only NODE:${s.ownerNodeId} and the nodes in its allow_nodes may use it`,
     };
   }
   return null;
@@ -84,10 +87,10 @@ function checkOwnedStructureCoLocation(
     return fault;
   }
   const s = ctx.state.structures[structureId];
-  if (s && s.ownerAgentId !== ctx.agent.agentId) {
+  if (s && s.ownerNodeId !== ctx.agent.nodeId) {
     return {
       code: "CMD_REJECTED",
-      message: "[CMD_REJECTED] dismantle restricted to owner-commissioned structures",
+      message: `[CMD_REJECTED] ${structureId} belongs to NODE:${s.ownerNodeId}: only its owner may take it down`,
     };
   }
   return null;
@@ -126,7 +129,7 @@ function checkRetrofitBay(ctx: GuardContext): DiegeticFault | null {
   if (!hasBay) {
     return {
       code: "COLOCATION_REQUIRED",
-      message: "[CMD_REJECTED] retrofit requires co-located operational repair bay",
+      message: "[CMD_REJECTED] modules are fitted at a working shelter_repair_bay on this cell that is open to you",
     };
   }
   return null;
@@ -144,7 +147,7 @@ function checkUpgradeAccess(
   if (s && !isNodeAuthorizedForStructure(ctx.agent, s)) {
     return {
       code: "CMD_REJECTED",
-      message: "[CMD_REJECTED] structure refit restricted to owning or authorized node",
+      message: "[CMD_REJECTED] only the owner and the nodes in its allow_nodes may refit this structure",
     };
   }
   return null;
@@ -158,7 +161,7 @@ function checkTowPreconditions(
   if (ctx.agent.loadout !== "HAULER") {
     return {
       code: "CMD_REJECTED",
-      message: "[CMD_REJECTED] tow rig requires HAULER chassis loadout",
+      message: "[CMD_REJECTED] only a HAULER carries a tow rig",
     };
   }
   if (targetId === "self" || targetId === ctx.agent.agentId) {
@@ -169,19 +172,20 @@ function checkTowPreconditions(
     return colocation;
   }
   const peer = ctx.state.agents[targetId];
-  const stats = peer ? computeChassisStats(peer, ctx.catalogue) : null;
-  const disabled = peer
-    ? peer.lifecycleState === "SHUTDOWN" ||
-      (stats !== null && stats.batteryPct < 20) ||
-      peer.chassis.subsystems.drive < 0.4
-    : false;
-  if (!disabled) {
-    return {
-      code: "CMD_REJECTED",
-      message: "[CMD_REJECTED] target chassis retains nominal drive authority",
-    };
+  if (peer && !isTowable(ctx, peer)) {
+    const limit = peer.nodeId === ctx.agent.nodeId ? "is below 20% battery or has a worn drive" : "of another node is shut down or cannot drive at all";
+    return { code: "CMD_REJECTED", message: `[CMD_REJECTED] ${peer.callsign} can still drive: tow works only when a chassis ${limit}` };
   }
   return checkTowDestination(ctx, targetH3);
+}
+
+/** Somebody else's chassis may only be moved when it truly cannot move itself. */
+function isTowable(ctx: GuardContext, peer: AgentUnit): boolean {
+  if (peer.lifecycleState === "SHUTDOWN" || peer.chassis.subsystems.drive <= 0.05) {
+    return true;
+  }
+  const isWeak = peer.chassis.subsystems.drive < 0.4 || computeChassisStats(peer, ctx.catalogue).batteryPct < 20;
+  return peer.nodeId === ctx.agent.nodeId && isWeak;
 }
 
 function checkTowDestination(
@@ -191,10 +195,10 @@ function checkTowDestination(
   const current = ctx.state.cells[ctx.agent.h3Index];
   const target = targetH3 ? ctx.state.cells[targetH3] : undefined;
   if (!current || !target) {
-    return { code: "INVALID_TARGET", message: "[CMD_REJECTED] tow destination outside mapped sector" };
+    return { code: "INVALID_TARGET", message: "[CMD_REJECTED] tow destination beyond charted ground" };
   }
   if (target.h3Index === current.h3Index || !current.neighbors.includes(target.h3Index)) {
-    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] tow destination must be adjacent single-hop cell" };
+    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] target_h3 must be one of the six cells around this one: a tow goes one cell at a time" };
   }
   return checkTargetPassable(ctx, target);
 }
@@ -216,7 +220,7 @@ function checkInspectReach(
   if (targetH3 === null) {
     return {
       code: "INVALID_TARGET",
-      message: "[CMD_REJECTED] inspection target not present in local registry",
+      message: `[CMD_REJECTED] nothing called ${targetId} here. Use the id of a structure, chassis, wreck or plate, or the name of the landmark on this cell`,
     };
   }
   const plate = ctx.state.plates[targetId];
@@ -229,7 +233,7 @@ function checkInspectReach(
   if (!reach.has(targetH3)) {
     return {
       code: "COLOCATION_REQUIRED",
-      message: "[CMD_REJECTED] target outside optical sensor range",
+      message: "[CMD_REJECTED] too far to read: inspect reaches this cell and the six around it",
     };
   }
   return null;
@@ -243,9 +247,6 @@ function checkEngageCoLocation(
   if (verb === "jam") {
     return null;
   }
-  if (verb === "lock") {
-    return checkOwnedStructureCoLocation(ctx, targetId);
-  }
   if (verb === "occupy") {
     if (targetId !== ctx.agent.h3Index && targetId !== "here") {
       return {
@@ -253,8 +254,8 @@ function checkEngageCoLocation(
         message: "[CMD_REJECTED] chassis must be positioned on target cell to occupy",
       };
     }
-    if (ctx.agent.h3Index === ctx.state.landingCorridorH3) {
-      return { code: "CMD_REJECTED", message: "[CMD_REJECTED] EQA landing corridor must stay clear for incoming pods" };
+    if (hasLandingPad(ctx.state, ctx.agent.h3Index)) {
+      return { code: "CMD_REJECTED", message: "[CMD_REJECTED] a landing pad must stay clear for incoming pods" };
     }
     return null;
   }
@@ -262,13 +263,13 @@ function checkEngageCoLocation(
   if (targetH3 === null) {
     return {
       code: "INVALID_TARGET",
-      message: "[CMD_REJECTED] target not found on surface manifest",
+      message: `[CMD_REJECTED] nothing called ${targetId} on this cell`,
     };
   }
   if (targetH3 !== ctx.agent.h3Index) {
     return {
       code: "COLOCATION_REQUIRED",
-      message: "[CMD_REJECTED] target outside manipulator reach — co-location required",
+      message: "[CMD_REJECTED] the target is not on this cell: drive to it first",
     };
   }
   return null;
@@ -295,13 +296,8 @@ function resolveTargetH3(ctx: GuardContext, targetId: string): H3Index | null {
   if (cell) {
     return cell.h3Index;
   }
-  if (targetId === "vault_cryo_core" || targetId === "bio_vault" || targetId === "black_box") {
-    const here = ctx.state.cells[ctx.agent.h3Index];
-    if (here?.poi) {
-      return here.h3Index;
-    }
-  }
-  return null;
+  const here = ctx.state.cells[ctx.agent.h3Index];
+  return here && isLandmarkHere(here, targetId) ? here.h3Index : null;
 }
 
 export function terrainFordGuard(ctx: GuardContext): DiegeticFault | null {
@@ -313,7 +309,7 @@ export function terrainFordGuard(ctx: GuardContext): DiegeticFault | null {
   if (!current || !target) {
     return {
       code: "INVALID_TARGET",
-      message: "[CMD_REJECTED] navigation coordinates outside mapped sector",
+      message: "[CMD_REJECTED] navigation coordinates beyond charted ground",
     };
   }
   if (target.h3Index === current.h3Index) {
@@ -336,19 +332,19 @@ function checkTargetPassable(
   if (target.isWater && !target.fordableRuin) {
     return {
       code: "WATER_IMPENETRABLE",
-      message: "[CMD_REJECTED] deep water barrier impassable to non-amphibious chassis",
+      message: "[CMD_REJECTED] deep water: no chassis can drive there",
     };
   }
-  if (target.fordableRuin && target.fordFloodedUntilEpochMin > ctx.state.clock.epochMin) {
+  if (isFordFlooded(ctx.state, target)) {
     return {
       code: "FORD_FLOODED",
-      message: "[CMD_REJECTED] fordable piling crossing submerged by flash flood",
+      message: "[CMD_REJECTED] the ford there is under flood water for now",
     };
   }
   if (target.occupiedByUnitId !== null && target.occupiedByUnitId !== ctx.agent.agentId) {
     return {
       code: "CMD_REJECTED",
-      message: "[CMD_REJECTED] narrow passage physically obstructed by another chassis",
+      message: "[CMD_REJECTED] another chassis holds that cell and lets nobody through",
     };
   }
   return null;

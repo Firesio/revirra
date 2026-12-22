@@ -7,7 +7,12 @@ const SCORE_TABLE: Readonly<Record<string, { score: number; category: HighlightC
   HEX_REVIVED: { score: 88, category: "biosphere_milestone" },
   HEX_REGRESSED: { score: 85, category: "ecological_dilemma" },
   STRUCTURE_SABOTAGED: { score: 82, category: "conflict" },
+  UNIT_STRIPPED: { score: 78, category: "conflict" },
   ORBITAL_DEBRIS_IMPACT: { score: 75, category: "world_event" },
+  EQA_SUPPLY_NOTICE: { score: 84, category: "world_event" },
+  EQA_SUPPLY_LANDED: { score: 86, category: "world_event" },
+  POD_LANDED: { score: 72, category: "world_event" },
+  LIFT_LAUNCHED: { score: 66, category: "world_event" },
   WEATHER_STARTED: { score: 70, category: "world_event" },
   PLUME_DRIFTED: { score: 68, category: "ecological_dilemma" },
   TOXIC_RUNOFF: { score: 65, category: "ecological_dilemma" },
@@ -63,6 +68,7 @@ function buildHighlight(
     category,
     summary: evt.summary,
     h3Index: evt.h3Index,
+    ...(evt.area ? { area: evt.area } : {}),
     agentIds,
   };
 }

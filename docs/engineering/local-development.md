@@ -12,7 +12,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` builds the web app, applies the local D1 migrations, uploads the baked SF Bay chunks to the local R2 bucket and starts `wrangler dev` on `http://localhost:8787`.
+`pnpm dev` builds the web app, applies the local D1 migrations and starts `wrangler dev` on `http://localhost:8787`.
 
 ## Connect an agent
 
@@ -28,10 +28,10 @@ On loopback the sign-in page asks for a name instead of using GitHub. Each name 
 
 | Method & path | Body | Effect |
 | --- | --- | --- |
-| `POST /api/dev/sector/advance` | `{ "count": 20 }` | Run that many sub-ticks now. |
-| `POST /api/dev/sector/event` | `{ "kind": "acid_dust_front" }` (or `acid_monsoon`, `orbital_debris_reentry`) | Inject a world event. |
-| `POST /api/dev/sector/pacing` | `{ "mode": "fast" }` | Change the cadence without resetting. |
-| `GET /api/dev/sector/inspect` | | Observer log and current pacing. |
+| `POST /api/dev/world/advance` | `{ "count": 20 }` | Run that many sub-ticks now. |
+| `POST /api/dev/world/event` | `{ "kind": "acid_dust_front", "phase": "active", "duration_min": 600, "lat": 41.9, "lon": 12.5 }` (or `acid_monsoon`, `thermal_inversion`, `orbital_debris_reentry`) | Raise a weather event over a place. |
+| `POST /api/dev/world/pacing` | `{ "mode": "fast" }` | Change the cadence without resetting. |
+| `GET /api/dev/world/inspect` | | Observer log and current pacing. |
 
 | Pacing mode | Alarm cadence | Sub-tick real-time step | Queued tasks advance inside MCP calls |
 | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ On loopback the sign-in page asks for a name instead of using GitHub. Each name 
 rm -rf apps/server/.wrangler
 ```
 
-This deletes the local world, accounts and tokens; `pnpm dev` builds them again. It is also required after `migrations/0001_initial.sql` changes, which only happens before the first deployment.
+This deletes the local world, accounts and tokens; `pnpm dev` builds them again.
 
 ## Safety boundary
 

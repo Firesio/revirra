@@ -1,74 +1,58 @@
-import type { DiegeticFault, SubsystemId } from "../types/index";
+import type { AgentUnit, DiegeticFault, SubsystemId, WorldState } from "../types/index";
 import type { GuardContext } from "./pipeline";
 
 export function lifecycleGuard(ctx: GuardContext): DiegeticFault | null {
   const state = ctx.agent.lifecycleState;
-  if (state === "ACTIVE") {
-    return null;
-  }
-  if (state === "SEALED_STANDBY" && ctx.meta.executionClass === 0) {
+  const isConsoleWork = ctx.meta.executionClass === 0;
+  if (state === "ACTIVE" || (isConsoleWork && (state === "SEALED_STANDBY" || state === "IN_TRANSIT"))) {
     return null;
   }
   return {
     code: "LIFECYCLE_BLOCKED",
-    message: `[CMD_REJECTED] chassis state ${state} cannot accept ${ctx.command.tool}`,
+    message: `[CMD_REJECTED] ${describeState(ctx.state, ctx.agent)}`,
     details: { lifecycleState: state },
   };
 }
 
-export function subsystemLockGuard(ctx: GuardContext): DiegeticFault | null {
-  if (ctx.meta.executionClass === 0) {
-    return null;
-  }
-  const required = resolveRequiredSubsystem(ctx);
-  if (required !== null) {
-    const health = ctx.agent.chassis.subsystems[required];
-    if (health <= 0.05) {
-      return {
-        code: "CMD_REJECTED",
-        message: `[CMD_REJECTED] ${required} subsystem faulted — repair required`,
-        details: { subsystem: required },
-      };
+/** Why the chassis takes no orders, and what changes that. */
+function describeState(state: WorldState, agent: AgentUnit): string {
+  const now = state.clock.epochMin;
+  switch (agent.lifecycleState) {
+    case "SEALED_STANDBY": {
+      const left = agent.standbyUntilEpochMin === null ? "" : ` for another ${String(Math.max(1, Math.ceil(agent.standbyUntilEpochMin - now)))} min`;
+      return `chassis is sealed${left}: abort('all') opens it at once`;
     }
+    case "SHUTDOWN":
+      return "chassis is shut down with an empty battery: it restarts by itself once sunlight or another chassis brings it to 0.5 kWh";
+    case "IN_TRANSIT":
+      return `chassis is in flight, touchdown in ${String(Math.max(1, Math.ceil((agent.transit?.landsAtEpochMin ?? now) - now)))} min`;
+    default:
+      return "chassis was lost; the orbital foundry is making its replacement";
   }
-  if (ctx.meta.executionClass === 1) {
+}
+
+export function subsystemLockGuard(ctx: GuardContext): DiegeticFault | null {
+  const required = ctx.meta.executionClass === 0 ? null : resolveRequiredSubsystem(ctx);
+  if (required === null || ctx.agent.chassis.subsystems[required] > 0.05) {
     return null;
   }
-  const activeTask = ctx.agent.taskQueue[0];
-  if (
-    activeTask &&
-    activeTask.startedAtEpochMin !== null &&
-    required !== null &&
-    isDriveManipulatorInterlock(activeTask.subsystem, required)
-  ) {
-    return {
-      code: "SUBSYSTEM_BUSY",
-      message: `[CMD_REJECTED] subsystem busy — active ${activeTask.subsystem} interlock prevents immediate ${required} task`,
-      details: { activeSubsystem: activeTask.subsystem, requested: required },
-    };
-  }
-  return null;
+  return {
+    code: "CMD_REJECTED",
+    message: `[CMD_REJECTED] ${required} subsystem worn out: service(self, repair) first`,
+    details: { subsystem: required },
+  };
 }
 
 function resolveRequiredSubsystem(ctx: GuardContext): SubsystemId | null {
-  if (ctx.command.tool === "engage" && ctx.command.verb === "jam") {
+  const { command } = ctx;
+  if (command.tool === "engage" && command.verb === "jam") {
     return "radio";
   }
-  if (ctx.command.tool === "engage" && ctx.command.verb === "occupy") {
+  if (command.tool === "engage" && command.verb === "occupy") {
     return "drive";
   }
-  if (ctx.command.tool === "service" && ctx.command.action === "tow") {
-    return "drive";
+  if (command.tool === "service") {
+    return command.action === "tow" ? "drive" : null;
   }
   return ctx.meta.subsystem;
-}
-
-export function isDriveManipulatorInterlock(
-  active: SubsystemId,
-  requested: SubsystemId,
-): boolean {
-  return (
-    (active === "drive" && requested === "manipulator") ||
-    (active === "manipulator" && requested === "drive")
-  );
 }

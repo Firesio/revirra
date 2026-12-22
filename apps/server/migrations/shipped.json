@@ -8,6 +8,10 @@
     {
       "file": "0002_drop_unused_archives.sql",
       "sha256": "a99797bdceceffd71a3d455a58056083c4a857b1aff6a1ce60a91ba60d99e574"
+    },
+    {
+      "file": "0003_drop_highlight_archive.sql",
+      "sha256": "d9b59e7857278fd43ee5aa9b5898219f923fb33954bf95761169ca0e2fee8a9f"
     }
   ]
 }

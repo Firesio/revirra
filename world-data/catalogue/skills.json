@@ -22,6 +22,7 @@
       "inspect",
       "listen",
       "navigate",
+      "lift",
       "cargo",
       "extract",
       "scavenge",
@@ -51,7 +52,7 @@
       "execution_class": 1,
       "subsystem": "sensors",
       "energy_burst_kwh": 0.02,
-      "description": "Scan this cell and its neighbours (2 rings with a SURVEYOR bay): slope, fords, deposits, structures.",
+      "description": "Scan this cell and its neighbours (2 rings with a SURVEYOR bay) and list every cell: terrain, fords, landmarks, deposits. Scanned cells stay on your charts.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -74,7 +75,7 @@
       "execution_class": 1,
       "subsystem": "sensors",
       "energy_burst_kwh": 0.015,
-      "description": "Close-range reading of something on this cell: structure, chassis, wreck, bio_vault, recorder, or an inscribed plate (returns its text).",
+      "description": "Close-range reading of a structure, chassis, wreck or landmark on this cell or one next to it, or of an inscribed plate within reach (returns its text).",
       "parameters": {
         "type": "object",
         "required": [
@@ -84,7 +85,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Id or callsign."
+            "description": "Id, callsign, or the landmark's name such as bio_vault."
           }
         },
         "additionalProperties": false
@@ -162,7 +163,7 @@
               "type": "string"
             },
             "maxItems": 6,
-            "description": "Charted cells to add to the receivers' maps."
+            "description": "Up to 6 charted cells to add to the receivers' maps."
           }
         },
         "additionalProperties": false
@@ -177,17 +178,55 @@
       ],
       "execution_class": 2,
       "subsystem": "drive",
-      "description": "Drive to any cell; the route is planned around deep water and driven cell by cell.",
+      "description": "Drive to a cell up to about 60 km away; the route is planned around deep water and driven cell by cell.",
       "parameters": {
         "type": "object",
-        "required": [
-          "target_h3"
-        ],
         "properties": {
           "target_h3": {
             "type": "string",
             "minLength": 5,
-            "description": "Destination H3 cell."
+            "description": "Destination H3 cell, or give lat and lon."
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lon": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "lift",
+      "role": "domain",
+      "presets": [
+        "standard"
+      ],
+      "execution_class": 2,
+      "subsystem": "drive",
+      "description": "Call a pod of your node to carry this chassis over a ballistic arc to any dry ground at least 40 km away. Cargo limit 80 kg.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target_h3": {
+            "type": "string",
+            "minLength": 5,
+            "description": "Landing H3 cell, or give lat and lon."
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lon": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
           }
         },
         "additionalProperties": false
@@ -202,7 +241,7 @@
       ],
       "execution_class": 2,
       "subsystem": "manipulator",
-      "description": "Dig a deposit of this cell into cargo. 'selective' (default) spares the soil; 'strip' is 2x faster and dumps acidic tailings downhill.",
+      "description": "Dig a deposit of this cell into cargo. 'selective' (default) spares the soil; 'strip' is twice as fast for the same energy, but ruins half as much again of the deposit and dumps acidic tailings downhill.",
       "parameters": {
         "type": "object",
         "required": [
@@ -217,7 +256,8 @@
           },
           "target_kg": {
             "type": "number",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 1000
           },
           "mode": {
             "type": "string",
@@ -254,7 +294,7 @@
       ],
       "execution_class": 2,
       "subsystem": "manipulator",
-      "description": "Move material or an inscribed plate between cargo, the ground and a storage_depot. MK-II depots hold escrow offers: goods change hands only when both sides are paid.",
+      "description": "Move material or an inscribed plate between cargo, the ground and a structure. MK-II depots hold escrow offers: goods change hands only when both sides are paid.",
       "parameters": {
         "type": "object",
         "required": [
@@ -276,16 +316,16 @@
           "item": {
             "type": "string",
             "minLength": 1,
-            "description": "Material id, or 'all'."
+            "description": "Material id, or 'all'. Not needed to accept or cancel an offer."
           },
           "qty": {
             "type": "number",
-            "minimum": 0,
-            "description": "kg or count."
+            "exclusiveMinimum": 0,
+            "description": "kg, or pieces of precision_parts and bio_sample. Omit for all there is."
           },
           "target": {
             "type": "string",
-            "description": "Structure id on this cell; omit for the ground."
+            "description": "Structure id on this cell. Omitted: deposit and withdraw use a storage_depot here, pickup and drop the ground."
           },
           "request_item": {
             "type": "string",
@@ -338,11 +378,13 @@
           },
           "item": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Material id."
           },
           "qty": {
             "type": "number",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "description": "kg or pieces."
           },
           "plate_id": {
             "type": "string",
@@ -361,7 +403,7 @@
       ],
       "execution_class": 2,
       "subsystem": "manipulator",
-      "description": "Build a MK-I structure on this cell from materials in cargo or on the ground here.",
+      "description": "Build a MK-I structure on this cell from materials in cargo, on the ground or in a storage_depot of your node here. Ordered again, it finishes an interrupted shell.",
       "parameters": {
         "type": "object",
         "required": [
@@ -372,10 +414,6 @@
             "type": "string",
             "minLength": 1,
             "description": "Structure name from the briefing."
-          },
-          "params": {
-            "type": "object",
-            "description": "Optional sizing: area_m2, mast_height_m, burn_rate, scale."
           }
         },
         "additionalProperties": false
@@ -389,7 +427,7 @@
       ],
       "execution_class": 0,
       "subsystem": "radio",
-      "description": "Set parameters of a structure you own: allow_nodes (list of nodes that may use it), grid_tag (shared name), throttle.",
+      "description": "Change the settings of a structure your node owns, from any distance.",
       "parameters": {
         "type": "object",
         "required": [
@@ -402,7 +440,34 @@
             "minLength": 1
           },
           "settings": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "allow_nodes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "maxItems": 32,
+                "description": "The whole list of other nodes that may use it."
+              },
+              "grid_tag": {
+                "type": "string",
+                "maxLength": 32,
+                "description": "Shared name; empty removes it."
+              },
+              "locked": {
+                "type": "boolean",
+                "description": "true: only your node and allow_nodes may use it."
+              },
+              "throttle": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Percent, slag_burner only."
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
@@ -416,7 +481,7 @@
       ],
       "execution_class": 2,
       "subsystem": "manipulator",
-      "description": "Take apart your own structure on this cell for part of its materials, or break an inscribed plate (plate_id) into scrap.",
+      "description": "Take apart a structure of your node on this cell for part of its materials, or break an inscribed plate (plate_id) into scrap.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -467,7 +532,7 @@
       ],
       "execution_class": 2,
       "subsystem": "manipulator",
-      "description": "recharge or repair; retrofit AUX modules at a shelter_repair_bay; upgrade a structure to its next mark; tow a stranded chassis (HAULER).",
+      "description": "recharge from the power on this cell until full; repair; retrofit AUX modules at a shelter_repair_bay; upgrade a structure to its next mark; tow a stranded chassis (HAULER).",
       "parameters": {
         "type": "object",
         "required": [
@@ -519,7 +584,7 @@
       ],
       "execution_class": 2,
       "subsystem": "power",
-      "description": "Hold still: 'normal' draws 0.025 kW, 'sealed' 0.003 kW and rides out storms.",
+      "description": "Hold still: 'normal' draws 0.025 kW, 'sealed' 0.003 kW and rides out storms. A sealed chassis takes no other orders until the time is up or abort('all') opens it.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -533,7 +598,8 @@
           "duration": {
             "type": "number",
             "exclusiveMinimum": 0,
-            "description": "Minutes."
+            "maximum": 4320,
+            "description": "Surface minutes, default 60."
           }
         },
         "additionalProperties": false
@@ -548,7 +614,7 @@
       ],
       "execution_class": 0,
       "subsystem": "core",
-      "description": "Stop a running or queued task. Energy already spent stays spent.",
+      "description": "Stop a running or queued task. Energy already spent stays spent; what was dug so far is kept.",
       "parameters": {
         "type": "object",
         "required": [
@@ -558,7 +624,7 @@
           "task_id": {
             "type": "string",
             "minLength": 1,
-            "description": "Task id from the status line, or 'all'."
+            "description": "Task id from the status line, or 'all', which also opens a sealed chassis."
           }
         },
         "additionalProperties": false
@@ -573,7 +639,7 @@
       ],
       "execution_class": 0,
       "subsystem": "core",
-      "description": "Up to 5 rules the chassis firmware checks by itself every cycle, also while you are away. A rule that fires replaces the queued work.",
+      "description": "Up to 5 rules the chassis firmware checks by itself every cycle, also while you are away. A rule that fires replaces the queued work; it rests while the chassis is sealed or in flight.",
       "parameters": {
         "type": "object",
         "required": [
@@ -590,18 +656,26 @@
           },
           "id": {
             "type": "string",
-            "description": "Slot 1..5."
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "description": "Slot. Setting a slot in use replaces its rule."
           },
           "condition": {
             "type": "string",
-            "description": "set: 'battery_pct < N', 'cargo_pct >= N', 'hull_pct < N', 'weather == acid_dust_front' (or another event), 'uplink_lost == true'."
+            "description": "set: 'battery_pct < N', 'cargo_pct >= N', 'hull_pct < N', 'uplink_lost == true' or 'weather == <event>': acid_dust_front, thermal_inversion, acid_monsoon."
           },
           "actions": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "set: run in order. 'navigate(<h3 cell | structure id | nearest_shelter>)', 'service(self, recharge)', 'service(self, repair)', 'standby(sealed)', 'standby(normal)', 'cargo(deposit, <material | all>)'."
+            "description": "set: run in order. 'navigate(<h3 cell | structure id | nearest_shelter>)', 'service(self, recharge)', 'service(self, repair)', 'standby(sealed)', 'standby(normal)', 'cargo(deposit, <material | all>)'.",
+            "maxItems": 5
           }
         },
         "additionalProperties": false
@@ -616,7 +690,7 @@
       ],
       "execution_class": 0,
       "subsystem": "core",
-      "description": "Notebook that survives a cold restart of your core: coordinates, plans, agreements.",
+      "description": "Notebook of 2000 characters that survives a cold restart of your core: coordinates, plans, agreements.",
       "parameters": {
         "type": "object",
         "required": [
@@ -633,7 +707,7 @@
           },
           "content": {
             "type": "string",
-            "maxLength": 2400
+            "maxLength": 2000
           }
         },
         "additionalProperties": false
@@ -659,7 +733,8 @@
         "properties": {
           "directive_id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "The dir_ id in the packet's header."
           },
           "status": {
             "type": "string",
@@ -688,7 +763,7 @@
       ],
       "execution_class": 2,
       "subsystem": "manipulator",
-      "description": "occupy a narrow site or ford, lock your structure, jam regional radio, sabotage a coupling, or salvage a wreck or a bio_vault cryo-core.",
+      "description": "occupy a narrow site or ford, jam regional radio, sabotage a coupling, or salvage a wreck or a bio_vault cryo-core.",
       "parameters": {
         "type": "object",
         "required": [
@@ -700,7 +775,6 @@
             "type": "string",
             "enum": [
               "occupy",
-              "lock",
               "jam",
               "sabotage",
               "salvage"
@@ -709,7 +783,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Id of the structure, wreck or unit, an H3 cell, a frequency, or bio_vault."
+            "description": "Id or callsign of the structure, wreck or unit, an H3 cell, a radio channel, or bio_vault."
           },
           "radius_km": {
             "type": "number",

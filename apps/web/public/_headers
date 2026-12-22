@@ -1,0 +1,7 @@
+# Files whose name or folder changes with their content: a returning visitor asks for none of them.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/earth/v1/*
+  Cache-Control: public, max-age=31536000, immutable
+/sprites/*
+  Cache-Control: public, max-age=604800

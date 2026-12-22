@@ -1,3 +1,5 @@
+/** The few drawing calls the map needs, so everything that draws can run without a browser. */
+
 export interface GradientStop {
   readonly offset: number;
   readonly color: string;
@@ -9,22 +11,21 @@ export interface CanvasGradientLike {
 
 export interface Canvas2DSink {
   setFill(color: string): void;
-  setLinearGradientFill?(x0: number, y0: number, x1: number, y1: number, stops: readonly GradientStop[]): void;
-  setRadialGradientFill?(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number, stops: readonly GradientStop[]): void;
+  setLinearGradientFill(x0: number, y0: number, x1: number, y1: number, stops: readonly GradientStop[]): void;
+  setRadialGradientFill(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number, stops: readonly GradientStop[]): void;
   setStroke(color: string, width: number): void;
   setFont(font: string): void;
-  setAlpha?(alpha: number): void;
-  setLineDash?(segments: readonly number[]): void;
-  save?(): void;
-  restore?(): void;
-  clip?(): void;
-  translate?(x: number, y: number): void;
-  scale?(x: number, y: number): void;
-  rotate?(radians: number): void;
+  setAlpha(alpha: number): void;
+  setLineDash(segments: readonly number[]): void;
+  save(): void;
+  restore(): void;
+  clip(): void;
+  translate(x: number, y: number): void;
+  scale(x: number, y: number): void;
+  rotate(radians: number): void;
   /** Hard-edged when `blur` is 0, which traces a sprite's silhouette. */
-  setShadow?(color: string, blur: number, dx: number, dy: number): void;
-  setPatternFill?(source: unknown): void;
-  drawCanvasImage?(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
+  setShadow(color: string, blur: number, dx: number, dy: number): void;
+  drawCanvasImage(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
   clearRect(x: number, y: number, w: number, h: number): void;
   fillRect(x: number, y: number, w: number, h: number): void;
   strokeRect(x: number, y: number, w: number, h: number): void;
@@ -58,7 +59,6 @@ export interface Canvas2DRawContext {
   translate(x: number, y: number): void;
   scale(x: number, y: number): void;
   rotate(radians: number): void;
-  createPattern(source: unknown, repetition: string): unknown;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradientLike;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradientLike;
   drawImage(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
@@ -78,24 +78,9 @@ export interface Canvas2DRawContext {
   measureText(text: string): { readonly width: number };
 }
 
-const PATTERN_CACHE = new WeakMap<object, unknown>();
-
-function createPatternSetter(ctx: Canvas2DRawContext): (source: unknown) => void {
-  return (source) => {
-    if (typeof source !== "object" || source === null) return;
-    let pat = PATTERN_CACHE.get(source);
-    if (pat === undefined) {
-      pat = ctx.createPattern(source, "repeat");
-      if (pat !== null && pat !== undefined) PATTERN_CACHE.set(source, pat);
-    }
-    if (pat !== null && pat !== undefined) ctx.fillStyle = pat;
-  };
-}
-
 function wrapStyleHelpers(ctx: Canvas2DRawContext) {
   return {
     setFill: (color: string) => { ctx.fillStyle = color; },
-    setPatternFill: createPatternSetter(ctx),
     setLinearGradientFill: (x0: number, y0: number, x1: number, y1: number, stops: readonly GradientStop[]) => {
       const g = ctx.createLinearGradient(x0, y0, x1, y1);
       for (const s of stops) g.addColorStop(s.offset, s.color);

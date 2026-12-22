@@ -197,6 +197,7 @@ function buildSpikeUnit(cfg: UnitSeedConfig): SpikeUnitState {
     hullPct: 100,
     dryMassKg: 380,
     cargoCapacityKg: cfg.loadout === "HAULER" ? 320 : 150,
+    cargoKg: 0,
     subsystems: { power: 1, drive: 1, manipulator: 1, sensors: 1, radio: 1, thermal: 1 },
     inventory: { ...cfg.startInventory },
     activeTask: null,

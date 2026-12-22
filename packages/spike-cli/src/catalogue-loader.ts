@@ -112,7 +112,6 @@ function loadLoadouts(dir: string): Record<LoadoutId, LoadoutSpec> {
       extractWearMult: readNumber(m, "cutter_wear_mult") ?? base.extractWearMult,
       buildSpeedMult: readNumber(m, "build_speed_mult") ?? base.buildSpeedMult,
       repairEfficiencyBonus: readNumber(m, "repair_material_efficiency_bonus") ?? base.repairEfficiencyBonus,
-      structuralMarginBonus: readNumber(m, "structural_margin_bonus") ?? base.structuralMarginBonus,
       driveEfficiencyMult: readNumber(m, "grade_efficiency_mult") ?? base.driveEfficiencyMult,
       driveSpeedMult: readNumber(m, "speed_mult") ?? base.driveSpeedMult,
       surveyRadiusHexes: readNumber(m, "survey_radius_hexes") ?? base.surveyRadiusHexes,
@@ -246,7 +245,6 @@ function mapUtilityChannel(raw: Record<string, unknown>): EffectChannelSpec | nu
       type: "SensorPrecursor",
       scanRadiusHexes: readNumber(raw, "scan_radius_hexes") ?? 4,
       precursorLeadHours: readNumber(raw, "weather_precursor_lead_hours") ?? 12,
-      forensicAttributionBonus: readNumber(raw, "sabotage_attribution_bonus") ?? 0.45,
       upkeepKw: readNumber(raw, "power_draw_kw") ?? 0.2,
     };
   }
@@ -271,7 +269,6 @@ function parseDesignFile(doc: Record<string, unknown>): StructureDesignSpec | nu
     if (mapped !== null) channels.push(mapped);
   }
   const placement = isRecord(doc["placement_constraints"]) ? doc["placement_constraints"] : {};
-  const stability = isRecord(doc["stability"]) ? doc["stability"] : {};
   return {
     id,
     name,
@@ -279,7 +276,6 @@ function parseDesignFile(doc: Record<string, unknown>): StructureDesignSpec | nu
     buildMinutes: buildMinutes > 0 ? buildMinutes : 30,
     buildStages: stages.length > 0 ? stages.length : 2,
     requiresGeothermal: readString(placement, "required_poi") === "geothermal_vent",
-    stabilityMinMargin: readNumber(stability, "min_stability_margin"),
     channels,
   };
 }

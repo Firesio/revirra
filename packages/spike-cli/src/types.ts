@@ -172,6 +172,8 @@ export interface SpikeUnitState {
   hullPct: number;
   readonly dryMassKg: number;
   readonly cargoCapacityKg: number;
+  /** Weight aboard; parts are counted in the inventory but weighed here. */
+  cargoKg: number;
   subsystems: ChassisSubsystems;
   inventory: Partial<Record<MaterialId, number>>;
   activeTask: ActiveChassisTask | null;

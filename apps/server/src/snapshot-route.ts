@@ -1,26 +1,29 @@
-/** `/cdn/*`: public snapshots from R2 and the planet overview, identical for every visitor. */
+/**
+ * `/cdn/*`: what every visitor may see, identical for all of them, so the edge cache answers
+ * most requests. The world snapshot is read from R2 and does not wake the Durable Object.
+ */
 
 import type { Env } from "./cf-types.ts";
-import { SNAPSHOT_CACHE_CONTROL, snapshotKey } from "./sector/snapshots.ts";
 import { jsonResponse } from "./util.ts";
+import { worldStub } from "./world-stub.ts";
+import { WORLD_SNAPSHOT_KEY, publicJson } from "./world/snapshots.ts";
 
-const SNAPSHOT_FILES = ["bootstrap.json", "highlights.json", "chronicle.json"] as const;
+/** `/cdn/ground/<region>.json` and `/cdn/units/<id>.json`, answered by the world itself. */
+const DETAIL_ROUTE = /^\/cdn\/(ground|units)\/([\w-]{1,40})\.json$/;
+
+async function readWorldSnapshot(env: Env): Promise<Response> {
+  let stored = await env.WORLD_BUCKET.get(WORLD_SNAPSHOT_KEY);
+  if (!stored) {
+    // First visitor ever: starting the world publishes the snapshot.
+    await worldStub(env).fetch(new Request("https://world.internal/status"));
+    stored = await env.WORLD_BUCKET.get(WORLD_SNAPSHOT_KEY);
+  }
+  return stored ? publicJson(await stored.text()) : jsonResponse({ error: "snapshot_not_found" }, 404);
+}
 
 export async function readPublicSnapshot(url: URL, env: Env): Promise<Response> {
-  const sector = env.SECTOR_DO.getByName(env.DEFAULT_SECTOR_ID);
-  if (url.pathname === "/cdn/planet.json") return sector.fetch(new Request("https://sector.internal/rpc/planet"));
-  const [, sectorId = "", fileName, extra] = url.pathname.split("/").filter(Boolean);
-  const file = SNAPSHOT_FILES.find((f) => f === fileName);
-  if (!file || extra !== undefined) return jsonResponse({ error: "not_found" }, 404);
-  const key = snapshotKey(sectorId, file);
-  let obj = await env.WORLD_BUCKET.get(key);
-  if (!obj && sectorId === env.DEFAULT_SECTOR_ID) {
-    // First visitor of a fresh sector: booting the Durable Object publishes the snapshots.
-    await sector.fetch(new Request("https://sector.internal/status"));
-    obj = await env.WORLD_BUCKET.get(key);
-  }
-  if (!obj) return jsonResponse({ error: "snapshot_not_found" }, 404);
-  return new Response(await obj.text(), {
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": SNAPSHOT_CACHE_CONTROL },
-  });
+  if (url.pathname === "/cdn/world.json") return readWorldSnapshot(env);
+  const [, kind, id] = DETAIL_ROUTE.exec(url.pathname) ?? [];
+  if (!kind || !id) return jsonResponse({ error: "not_found" }, 404);
+  return worldStub(env).fetch(new Request(`https://world.internal/rpc/${kind}/${id}`));
 }

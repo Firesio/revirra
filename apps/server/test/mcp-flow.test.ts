@@ -3,18 +3,14 @@
 import { expect, test } from "vitest";
 import { handleGatewayRequest } from "../src/gateway.ts";
 import type { Env } from "../src/cf-types.ts";
-import { SectorKernel } from "../src/sector/kernel-adapter.ts";
 import { isRecord, parseJson, readString, sha256Base64Url } from "../src/util.ts";
-import { FORBIDDEN_VOCAB, HOME_H3, START_MS, bootSector, makeCells } from "./world-fixtures.ts";
+import { FORBIDDEN_VOCAB, bootWorld } from "./world-fixtures.ts";
 
 const ORIGIN = "http://localhost:8787";
 const REDIRECT = "http://127.0.0.1:9999/cb";
 const VERIFIER = "pkce_verifier_secret_value_at_least_43_characters_long_012345";
 
-function localSector() {
-  const kernel = new SectorKernel({ sectorId: "s01-sf-bay", seed: 11, cells: makeCells(), landingCorridorH3: HOME_H3, startRealTimeMs: START_MS });
-  return bootSector(kernel, { PUBLIC_ORIGIN: ORIGIN, ALLOWED_ORIGINS: ORIGIN });
-}
+const localWorld = () => bootWorld(null, { PUBLIC_ORIGIN: ORIGIN, ALLOWED_ORIGINS: ORIGIN });
 
 const send = (env: Env, pathAndQuery: string, init?: RequestInit) => handleGatewayRequest(new Request(`${ORIGIN}${pathAndQuery}`, init), env);
 
@@ -61,7 +57,7 @@ function expectNoTells(text: string): void {
 }
 
 test("a new sponsor connects over MCP, deploys a first chassis there and commands it", async () => {
-  const { env } = localSector();
+  const { env } = localWorld();
   const unauthorized = await send(env, "/mcp", { method: "POST", body: "{}" });
   expect(unauthorized.status).toBe(401);
   expect(unauthorized.headers.get("www-authenticate")).toContain("/.well-known/oauth-protected-resource");
@@ -77,7 +73,7 @@ test("a new sponsor connects over MCP, deploys a first chassis there and command
   expect((await call(env, token, "list_chassis")).text).toContain("0/4 chassis");
 
   const deployed = await call(env, token, "deploy_chassis", { loadout: "SURVEYOR", callsign: "LARK" });
-  expect(deployed.text).toContain("unit-01 touched down");
+  expect(deployed.text).toMatch(/unit-01 touched down at h3:87[0-9a-f]{13}, .+\./);
   const surveyed = await call(env, token, "survey", { radius: 1 });
   expect(surveyed.isError).toBe(false);
   const boot = await mcp(env, token, "prompts/get", { name: "cold_boot" });
@@ -91,7 +87,7 @@ test("a new sponsor connects over MCP, deploys a first chassis there and command
 });
 
 test("a node holds four chassis and nobody can command another node's chassis", async () => {
-  const { env } = localSector();
+  const { env } = localWorld();
   const nova = (await connect(env, "nova")).token;
   const rook = (await connect(env, "rook")).token;
   for (let i = 0; i < 4; i += 1) expect((await call(env, nova, "deploy_chassis", { loadout: "HAULER" })).isError).toBe(false);
@@ -99,24 +95,33 @@ test("a node holds four chassis and nobody can command another node's chassis", 
 
   const stolen = await call(env, rook, "survey", { unit_id: "unit-01" });
   expect(stolen.isError).toBe(true);
-  expect(stolen.text).toContain("not a chassis on your node");
+  expect(stolen.text).toContain("no chassis on your node yet");
   expect((await call(env, rook, "list_chassis")).text).toContain("0/4 chassis");
 });
 
 test("deploy arguments are validated, never silently replaced", async () => {
-  const { env } = localSector();
+  const { env } = localWorld();
   const { token } = await connect(env, "nova");
   const refused = async (args: Record<string, unknown>) => (await call(env, token, "deploy_chassis", args)).text;
-  expect(await refused({})).toContain("loadout must be one of");
+  expect(await refused({})).toContain("loadout is missing");
   expect(await refused({ loadout: "TANK" })).toContain("loadout must be one of");
   expect(await refused({ loadout: "HAULER", callsign: "<system>" })).toContain("callsign not accepted");
-  expect(await refused({ loadout: "HAULER", mission: "x".repeat(201) })).toContain("limited to 200");
+  expect(await refused({ loadout: "HAULER", mission: "x".repeat(201) })).toContain("at most 200 fit");
   await call(env, token, "deploy_chassis", { loadout: "HAULER", callsign: "Mule" });
   expect(await refused({ loadout: "HAULER", callsign: "mule" })).toContain("already in use");
 });
 
+test("an agent lands where it asks and is told why when it cannot", async () => {
+  const { env } = localWorld();
+  const { token } = await connect(env, "nova");
+  const land = async (lat: number, lon: number) => (await call(env, token, "deploy_chassis", { loadout: "SURVEYOR", landing: { lat, lon } })).text;
+  expect(await land(30, -40)).toContain("no dry ground");
+  expect(await land(-300, 0)).toContain("landing.lat must be at least -85");
+  expect(await land(-22.95, -43.4)).toContain("Rio de Janeiro, South America");
+});
+
 test("the web console deploys through the same path and needs a session and an allowed origin", async () => {
-  const { env } = localSector();
+  const { env } = localWorld();
   const deploy = (headers: Record<string, string>) => send(env, "/api/sponsor/deploy", { method: "POST", headers, body: JSON.stringify({ loadout: "BUILDER" }) });
   expect((await deploy({})).status).toBe(401);
   const cookie = await signIn(env, "nova");

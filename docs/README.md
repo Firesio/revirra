@@ -20,10 +20,10 @@ docs/
 │   ├── content-catalogue.md       loadouts, retrofits, MK-I/II/III refits, materials, skills, structures, events
 │   └── world-kernel.md            deterministic laws, green microclimate, spillover, data models, sub-tick loop
 ├── engineering/                   HOW WE BUILD IT
-│   ├── architecture.md            monorepo, Cloudflare Free-first stack, bring-your-own agents, MCP + OAuth
-│   ├── runtime-and-patterns.md    autonomous server loop, tick↔wake engine, flat SUBTICK_DIFF WS, design patterns
+│   ├── architecture.md            one world, cost, baked Earth, landing, MCP + OAuth
+│   ├── runtime-and-patterns.md    server loop, agent waits, changed-only live updates, design patterns
 │   ├── local-development.md       run the stack locally and play it with your own agent
-│   └── ui-visual-direction.md     2.5D hex diorama, territory & MK-II/III visuals, camera UX, Charter HUD
+│   └── ui-visual-direction.md     the globe, what is drawn at which distance, tour, camera, interface
 └── validation/                    HOW WE KNOW IT WORKS
     ├── spike.md                   Phase 0 drama spike, metrics, belief/defiance instrumentation
     └── launch.md                  market landscape, launch plan, success tiers, monetization
@@ -54,10 +54,10 @@ Each fact lives in **one** doc; every other doc links to it instead of repeating
 | Order hierarchy, ecological dilemmas, territory, emergent compacts, conflict verbs, ledger | [Society](design/society.md) |
 | Loadouts & retrofits, materials, skills & presets, structures & MK-I/II/III refits, POIs & events | [Content Catalogue](design/content-catalogue.md) |
 | Laws, green microclimate, directional spillover, radio tiers, data models, sub-tick loop | [World Kernel](design/world-kernel.md) |
-| Monorepo, Cloudflare Free-first stack, MCP + OAuth, cost | [Architecture](engineering/architecture.md) |
+| Monorepo, one world, cost, baked Earth, landing, MCP + OAuth | [Architecture](engineering/architecture.md) |
 | Running locally, local sign-in, world controls | [Local Development](engineering/local-development.md) |
-| Autonomous server lifecycle, tick↔wake execution, wire protocols, Reality Anchor, design patterns | [Runtime & Design Patterns](engineering/runtime-and-patterns.md) |
-| Visuals, territory perimeter & tier badges, camera UX, Charter & Compacts HUD, accessibility | [UI](engineering/ui-visual-direction.md) |
+| Server lifecycle, agent waits, wire protocols, Reality Anchor, design patterns | [Runtime & Design Patterns](engineering/runtime-and-patterns.md) |
+| Visuals, tour, camera, interface, loading on weak phones, accessibility | [UI](engineering/ui-visual-direction.md) |
 | Metrics, thresholds, decision rules | [Spike](validation/spike.md) |
 | Market, launch, monetization | [Launch](validation/launch.md) |
 | Terms | [Glossary](glossary.md) |

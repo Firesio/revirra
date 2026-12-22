@@ -86,7 +86,7 @@
         "max": 12,
         "detected_by": ["SURVEYOR", "sensor_mast"]
       },
-      "precursor_telemetry": "Decay trajectory logged on pre-exodus LEO bus fragment; atmospheric entry corridor predicted over peripheral sector within 6-12 hours.",
+      "precursor_telemetry": "Decay trajectory logged on pre-exodus LEO bus fragment; atmospheric entry corridor predicted over charted ground within 6-12 hours.",
       "active_telemetry": "Luminous plasma trail and sonic impact logged; all active acoustic and optical sensors record approximate azimuth bearing and range band to impact hex.",
       "modifiers": {
         "spawns_poi_type": "orbital_debris_crater",

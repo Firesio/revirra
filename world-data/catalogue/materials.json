@@ -151,7 +151,7 @@
         "copper": 1.15
       },
       "primary_sources": ["smelter"],
-      "engineering_role": "Drawn low-resistance conductor spooling for high-output generators, inter-sector relays, and fabricator coils.",
+      "engineering_role": "Drawn low-resistance conductor spooling for high-output generators, long-range relays, and fabricator coils.",
       "physical_notes": "Refined and annealed copper filament with sulfate-resistant ceramic sheath."
     },
     {

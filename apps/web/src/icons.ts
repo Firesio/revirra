@@ -76,6 +76,7 @@ const STRUCTURE_ICON: Readonly<Record<StructureView["template"], IconName>> = {
   geothermal_tap: "steam",
   sensor_mast: "signal",
   slag_burner: "flame",
+  landing_pad: "target",
 };
 
 const POI_ICON: Readonly<Record<PoiKind, IconName>> = {

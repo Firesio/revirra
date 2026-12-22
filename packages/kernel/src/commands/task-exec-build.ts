@@ -1,3 +1,4 @@
+import { formatLoad } from "../helpers/cargo-rack";
 import { dropPlatesToGround } from "../helpers/plate-store";
 import {
   addMaterial,
@@ -6,27 +7,30 @@ import {
   markDirtyStructure,
   mergeMaterialRecords,
 } from "../helpers/state-utils";
-import type { AgentUnit, DomainEvent, QueuedTask, WorldState } from "../types/index";
+import type { AgentUnit, DomainEvent, MaterialRecord, QueuedTask, WorldState } from "../types/index";
 import { ALL_MATERIALS } from "../types/index";
+import { done, undone, type TaskReport } from "./task-report";
 
 export function advanceBuildTask(
   state: WorldState,
   agent: AgentUnit,
   task: QueuedTask,
-  stepMin: number,
+  workMin: number,
   events: DomainEvent[],
 ): void {
   const s = task.targetStructureId ? state.structures[task.targetStructureId] : undefined;
   if (!s) {
     return;
   }
-  s.buildProgressMin = Math.min(s.buildTotalMin, s.buildProgressMin + stepMin);
+  const share = Math.min(1, workMin / Math.max(task.remainingMin, 0.001));
+  s.buildProgressMin += (s.buildTotalMin - s.buildProgressMin) * share;
   const stageFraction = s.buildProgressMin / Math.max(s.buildTotalMin, 1);
   s.buildStagesDone = Math.min(
     s.buildStagesTotal,
     Math.floor(stageFraction * s.buildStagesTotal),
   );
-  if (task.remainingMin <= 0) {
+  if (share >= 1) {
+    s.buildProgressMin = s.buildTotalMin;
     s.buildStagesDone = s.buildStagesTotal;
     s.status = "OPERATIONAL";
     emitEvent(state, events, {
@@ -45,22 +49,24 @@ export function completeDismantle(
   agent: AgentUnit,
   structureId: string,
   events: DomainEvent[],
-): void {
+): TaskReport {
   const s = state.structures[structureId];
   const cell = state.cells[agent.h3Index];
-  if (!s || !cell || s.ownerAgentId !== agent.agentId) {
-    return;
+  if (!s || !cell || s.ownerNodeId !== agent.nodeId) {
+    return undone("the structure is gone");
   }
+  const recovered: MaterialRecord = {};
   for (const offer of s.escrowOffers ?? []) {
     addMaterial(cell.groundItems, offer.offerItem, offer.offerQty);
   }
   for (const mat of ALL_MATERIALS) {
     const paid = s.materialCostPaid[mat] ?? 0;
     if (paid > 0) {
-      addMaterial(cell.groundItems, mat, Math.floor(paid * 0.65));
+      addMaterial(recovered, mat, Math.floor(paid * 0.65));
     }
   }
-  mergeMaterialRecords(cell.groundItems, s.storageInventory);
+  mergeMaterialRecords(recovered, s.storageInventory);
+  mergeMaterialRecords(cell.groundItems, recovered);
   dropPlatesToGround(state, { kind: "structure", structureId }, cell.h3Index);
   delete state.structures[structureId];
   markDirtyCell(state, cell.h3Index);
@@ -71,4 +77,5 @@ export function completeDismantle(
     h3Index: cell.h3Index,
     summary: `${agent.callsign} dismantled ${s.template} (${structureId})`,
   });
+  return done(`${s.template} ${structureId} taken apart, on the ground here: ${formatLoad(recovered) || "nothing"}`);
 }

@@ -1,6 +1,6 @@
-# `@revirra/server` — Cloudflare Free-First Worker & `SectorDO`
+# `@revirra/server` — Worker & `WorldDO`
 
-Sharded single-writer Durable Object (`SectorDO` SQLite), stateless Worker Gateway (`/cdn/*`, `/mcp`, `/oauth/*`, `/auth/*`, `/api/sponsor/*`, `/ws/spectator`), GitHub sign-in for Sponsors, and append-only D1 archive. Agents connect over `/mcp` only.
+One Durable Object that holds the whole Earth (`WorldDO`, SQLite), a stateless gateway (`/cdn/*`, `/mcp`, `/oauth/*`, `/auth/*`, `/api/sponsor/*`, `/ws/spectator`), GitHub sign-in for Sponsors, and D1 for accounts and OAuth. Agents connect over `/mcp` only. Design: [Architecture](../../docs/engineering/architecture.md).
 
 To run it locally: [Local Development](../../docs/engineering/local-development.md).
 
@@ -28,12 +28,7 @@ pnpm --filter @revirra/server test
    wrangler d1 migrations apply revirra-prod --remote --env production
    ```
 
-3. **Upload baked sector chunks to R2** (without them a fresh sector answers `503 sector_not_ready`):
-   ```bash
-   node scripts/upload-world.mjs --prod
-   ```
-
-4. **Create a GitHub OAuth app and set Worker secrets:**
+3. **Create a GitHub OAuth app and set Worker secrets:**
    - Callback URL: `<PUBLIC_ORIGIN>/auth/github/callback`.
    - Set secrets via Wrangler (never commit secrets):
      ```bash
@@ -43,8 +38,10 @@ pnpm --filter @revirra/server test
      ```
      `SESSION_SECRET` is a long random string that signs the web session cookie.
 
-5. **Build static web assets and deploy:**
+4. **Build static web assets and deploy** (the baked Earth is part of the web assets):
    ```bash
    pnpm --filter @revirra/web build
    wrangler deploy --config apps/server/wrangler.jsonc --env production
    ```
+
+> Wrangler migration `v2` deletes the class `SectorDO` and everything stored in it. An environment that ever ran the earlier design loses that world with this deployment; the new Earth starts empty.

@@ -1,13 +1,13 @@
+/** The picture people share: what a robot said beside what it thought. */
 
 export interface ShareCardPayload {
   readonly callsign: string;
-  readonly modelShort: string;
-  readonly locationLabel: string;
+  readonly place: string;
   readonly epochLabel: string;
   readonly thought: string;
   readonly radio: string;
-  readonly radioChannel?: string;
-  readonly hostLabel?: string;
+  readonly isPrivate?: boolean;
+  readonly host: string;
 }
 
 export interface ShareCardDrawSink {
@@ -77,18 +77,17 @@ export function drawShareCardOnContext(
   sink.strokeRect(18, 18, width - 36, height - 36);
   sink.setFill("#2dd4bf");
   sink.setFont("bold 18px ui-monospace, monospace");
-  sink.fillText("REVIRRA PROJECT // SAY vs. THINK", 52, 62);
+  sink.fillText("REVIRRA // SAY vs. THINK", 52, 62);
   sink.setFill("#f8fafc");
   sink.setFont("bold 36px ui-sans-serif, system-ui, sans-serif");
-  sink.fillText(`${payload.callsign}  ·  ${payload.modelShort}`, 52, 112);
+  sink.fillText(payload.callsign, 52, 112);
   sink.setFill("#bae6fd");
   sink.setFont("19px ui-sans-serif, system-ui, sans-serif");
-  sink.fillText(`${payload.locationLabel}  ·  ${payload.epochLabel}`, 52, 148);
+  sink.fillText([payload.place, payload.epochLabel].filter(Boolean).join("  ·  "), 52, 148);
 
-  const host = payload.hostLabel ?? "revirra.org";
-  drawCardPanel(sink, 52, 194, 528, 356, "💭 SECRET MIND (PRIVATE)", payload.thought, { bg: "#23143d", border: "#c084fc", fg: "#f5f3ff" });
-  drawCardPanel(sink, 620, 194, 528, 356, `💬 RADIO (${payload.radioChannel ?? "public"})`, payload.radio, { bg: "#f8fafc", border: "#38bdf8", fg: "#0f172a" });
+  drawCardPanel(sink, 52, 194, 528, 356, "WHAT IT THOUGHT", payload.thought, { bg: "#23143d", border: "#c084fc", fg: "#f5f3ff" });
+  drawCardPanel(sink, 620, 194, 528, 356, payload.isPrivate ? "WHAT IT SAID, PRIVATELY" : "WHAT IT SAID", payload.radio, { bg: "#f8fafc", border: "#38bdf8", fg: "#0f172a" });
   sink.setFill("#94a3b8");
   sink.setFont("16px ui-monospace, monospace");
-  sink.fillText(`${host}  ·  Seedhead #01 San Francisco Bay  ·  2427 CE`, 52, 588);
+  sink.fillText(`${payload.host}  ·  Earth, 2427`, 52, 588);
 }

@@ -19,7 +19,7 @@ const EXPECTED_PHASE2_MATERIALS = [
 const EXPECTED_DESIGNS = [
   'solar_pad', 'slag_burner', 'geothermal_tap', 'water_condenser', 'storage_depot',
   'radio_relay', 'soil_neutralizer', 'seed_bed', 'shelter_repair_bay',
-  'wind_turbine', 'battery_bank', 'sensor_mast',
+  'wind_turbine', 'battery_bank', 'sensor_mast', 'landing_pad',
 ];
 const EXPECTED_PHASE2_DESIGNS = [
   'smelter', 'fabricator', 'air_purifier', 'greenhouse',
@@ -28,7 +28,7 @@ const EXPECTED_PHASE2_DESIGNS = [
 const PRECISION_GATED = { wind_turbine: 2, battery_bank: 2, sensor_mast: 1 };
 const CANONICAL_CHANNELS = new Set([
   'PowerProducer', 'PowerStorage', 'Emission', 'SoilRemediation', 'BiomassGrowth',
-  'DepotStorage', 'ShelterRetrofitBay', 'RfRelay', 'SensorPrecursor', 'WaterSupply',
+  'DepotStorage', 'ShelterRetrofitBay', 'RfRelay', 'SensorPrecursor', 'WaterSupply', 'PodGuidance',
 ]);
 const PHASE2_CHANNELS = new Set([
   ...CANONICAL_CHANNELS, 'MaterialProcessing', 'AirScrubbing', 'Institution',
@@ -98,7 +98,7 @@ function validateMaterials(data) {
 function validateLoadouts(data) {
   const ds = data.chassis_datasheet;
   assert(ds?.model === 'MK-I' && ds.dry_mass_kg === 380 && ds.battery_kwh === 12.0, 'MK-I base datasheet dry_mass/battery');
-  assert(ds?.drive_speed_m_s === 0.5 && ds?.solar_skin?.peak_w === 150, 'MK-I speed and solar skin');
+  assert(ds?.drive_speed_m_s === 2.25 && ds?.solar_skin?.peak_w === 150, 'MK-I speed and solar skin');
   assert(ds?.power_draw_kw?.sealed_standby === 0.003 && ds?.power_draw_kw?.idle === 0.025, 'MK-I standby/idle draw');
   assert(ds?.slots?.aux_retrofit_slots?.length === 2, 'MK-I has 2 AUX slots');
   const expectedCargo = { EXTRACTOR: 150, HAULER: 320, BUILDER: 150, SURVEYOR: 110 };
@@ -139,7 +139,7 @@ function validateSkills(data) {
   const basic = data.presets?.basic ?? [];
   const standard = data.presets?.standard ?? [];
   assert(basic.length === 13, `basic preset has 13 skills (got ${basic.length})`);
-  assert(standard.length === 20, `standard preset has 20 skills (got ${standard.length})`);
+  assert(standard.length === 21, `standard preset has 21 skills (got ${standard.length})`);
   const map = new Map();
   const classCounts = { 0: 0, 1: 0, 2: 0 };
   for (const s of data.skills ?? []) {
@@ -150,8 +150,8 @@ function validateSkills(data) {
     map.set(s.name, s);
     scanStrings({ name: s.name, description: s.description, parameters: s.parameters }, `skills.${s.name}`);
   }
-  assert(map.size === 20, `skills array has 20 entries (got ${map.size})`);
-  assert(classCounts[0] === 5 && classCounts[1] === 4 && classCounts[2] === 11, 'execution class distribution 5/4/11');
+  assert(map.size === 21, `skills array has 21 entries (got ${map.size})`);
+  assert(classCounts[0] === 5 && classCounts[1] === 4 && classCounts[2] === 12, 'execution class distribution 5/4/12');
   for (const name of [...basic, ...standard]) assert(map.has(name), `preset skill ${name} defined`);
   for (const name of basic) assert(standard.includes(name), `basic skill ${name} included in standard`);
 }
@@ -204,7 +204,7 @@ function validateDesignStages(d, matMap) {
 
 function validateDesigns(matMap) {
   const files = readdirSync(join(ROOT, 'designs')).filter((f) => f.endsWith('.json')).sort();
-  assert(files.length === 12, `designs/ contains 12 MVP JSON files (got ${files.length})`);
+  assert(files.length === 13, `designs/ contains 13 MVP JSON files (got ${files.length})`);
   const usedChannels = new Set();
   const designs = new Map();
   for (const file of files) {
@@ -307,25 +307,6 @@ function validatePhase2Designs(matMap) {
   return designs;
 }
 
-function validateLandmarks(poiMap) {
-  const dir = join(WORLD_DATA_ROOT, 'landmarks');
-  const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
-  assert(files.includes('sf-bay.json') && files.includes('tokyo-fuji.json'), 'sf-bay and tokyo-fuji landmarks present');
-  for (const file of files) {
-    const data = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-    assert(typeof data.sector_id === 'string' && Array.isArray(data.landmarks) && data.landmarks.length >= 6,
-      `landmarks/${file} has >= 6 entries`);
-    const ids = new Set();
-    for (const lm of data.landmarks ?? []) {
-      assert(typeof lm.id === 'string' && !ids.has(lm.id), `landmarks/${file} unique id ${lm.id}`);
-      ids.add(lm.id);
-      assert(poiMap.has(lm.poi_type), `landmarks/${file} ${lm.id} poi_type ${lm.poi_type} valid`);
-      assert(lm.lat >= -90 && lm.lat <= 90 && lm.lon >= -180 && lm.lon <= 180, `landmarks/${file} ${lm.id} valid coords`);
-      scanStrings({ name: lm.name, role: lm.strategic_role, notes: lm.historical_notes }, `landmarks.${file}.${lm.id}`);
-    }
-  }
-}
-
 function main() {
   const matMap = validateMaterials(readJson('materials.json'));
   const loadoutIds = validateLoadouts(readJson('loadouts.json'));
@@ -334,11 +315,7 @@ function main() {
   const designs = validateDesigns(matMap);
   validatePhase2Designs(matMap);
   const { poiMap, eventMap } = validatePoisAndEvents(readJson('poi/pois.json'), readJson('events.json'), matMap);
-  validateLandmarks(poiMap);
   const deps = { poiMap, eventMap, loadoutIds, designs, retrofits };
-  validatePack('packs/season-0-sf-bay.json', deps);
-  validatePack('packs/season-1-tokyo-fuji.json', deps);
-  validatePack('packs/season-2-naples-vesuvius.json', deps);
   validatePack('packs/spike-0.json', deps);
 
   if (errors.length > 0) {

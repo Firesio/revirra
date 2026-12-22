@@ -56,7 +56,7 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
   expect(extractBindingNames(parsed)).toEqual({
     d1: ["DB"],
     r2: ["WORLD_BUCKET"],
-    durable: ["SECTOR_DO"],
+    durable: ["WORLD_DO"],
     queueProducers: [],
     ratelimits: ["AUTH_LIMITER", "SPONSOR_LIMITER"],
     unsafe: [],
@@ -66,8 +66,10 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
   });
 
   const migrations = Array.isArray(parsed["migrations"]) ? parsed["migrations"] : [];
-  const firstMigration = isRecord(migrations[0]) ? migrations[0] : {};
-  expect(firstMigration["new_sqlite_classes"]).toEqual(["SectorDO"]);
+  expect(migrations).toEqual([
+    { tag: "v1", new_sqlite_classes: ["SectorDO"] },
+    { tag: "v2", new_sqlite_classes: ["WorldDO"], deleted_classes: ["SectorDO"] },
+  ]);
 
   const cachedEntrypoint = { PublicSnapshots: { type: "worker", cache: { enabled: true } } };
   for (const block of [parsed, prod]) {

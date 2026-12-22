@@ -1,6 +1,8 @@
 import {
+  computeChassisStats,
   createAgentUnit,
   createInitialWorld,
+  windAt,
   type ActiveWorldEvent,
   type AgentUnit,
   type CatalogueData,
@@ -30,6 +32,10 @@ const BASE_MATERIALS_SET: readonly MaterialId[] = [
   "fresh_water",
   "bio_sample",
 ];
+
+/** The spike ground is one small region under one sky. */
+const SPIKE_REGION = "832830fffffffff";
+const WHOLE_EARTH = { lat: 0, lon: 0, radiusKm: 20_100 } as const;
 
 function computeGridNeighbors(q: number, r: number, cells: Readonly<Record<string, HexCellSpec>>): string[] {
   const offsets: readonly [number, number][] = [
@@ -69,8 +75,9 @@ function toKernelCell(cell: HexCellSpec, allCells: Readonly<Record<string, HexCe
     biome: cell.biome,
     isWater: cell.isWater,
     fordableRuin: cell.fordableRuin,
-    fordFloodedUntilEpochMin: 0,
     neighbors: computeGridNeighbors(cell.q, cell.r, allCells),
+    regionH3: SPIKE_REGION,
+    ambientAir: cell.revival.airPurity,
     sunlightIndex: cell.sunlightIndex,
     windIndex: cell.windIndex,
     geothermalIndex: cell.geothermalIndex,
@@ -84,8 +91,6 @@ function toKernelCell(cell: HexCellSpec, allCells: Readonly<Record<string, HexCe
     busBufferKwh: 0,
     occupiedByUnitId: cell.occupiedByUnitId,
     isGreenHex: false,
-    discoveredBy: cell.discoveredBy,
-    discoveredAtEpochMin: cell.discoveredBy !== null ? 0 : null,
   };
 }
 
@@ -122,13 +127,13 @@ function toKernelWeather(spike: SpikeWorldState): ActiveWorldEvent[] {
       activeEmitted: false,
       endedEmitted: false,
       warnedUnitIds: [],
+      area: WHOLE_EARTH,
     }));
 }
 
 export function buildKernelWorldFromSpike(
   spike: SpikeWorldState,
   catalogue: CatalogueData,
-  sectorId: string,
 ): WorldState {
   const cells = spike.hexOrder
     .map((h3) => spike.cells[h3])
@@ -139,19 +144,15 @@ export function buildKernelWorldFromSpike(
     .filter((u): u is SpikeUnitState => u !== undefined)
     .map((u) => toKernelAgent(u, catalogue));
   const world = createInitialWorld({
-    sectorId,
     seed: spike.seed,
     startEpochMin: 0,
     startRealTimeMs: 0,
-    windDirectionDeg: spike.weather.windDeg,
-    windSpeedMs: spike.weather.windSpeedMs,
     cells,
-    landingCorridorH3: spike.hexOrder[0] ?? coordToH3(2, 2),
     agents,
     activeEvents: toKernelWeather(spike),
   });
   // The spike pack scripts its own weather; the seeded scheduler stays out of it.
-  world.nextWeatherAtEpochMin = Number.MAX_SAFE_INTEGER;
+  world.nextFrontAtByRegion = { [SPIKE_REGION]: Number.MAX_SAFE_INTEGER };
   return world;
 }
 
@@ -178,27 +179,30 @@ function syncWeatherToSpike(kernel: WorldState, spike: SpikeWorldState): void {
     active?.kind === "thermal_inversion"
       ? active.kind
       : "clear";
+  const home = kernel.cells[spike.hexOrder[0] ?? ""];
+  const wind = windAt(kernel, home ?? { lat: 37.8, lon: -122.4 });
   spike.weather = {
     kind,
     activeEventId: active?.eventId ?? null,
     precursorActive: active === undefined && precursor !== undefined,
     solarMultiplier: kind === "acid_dust_front" ? 0.1 : kind === "thermal_inversion" ? 1.3 : 1.0,
     purgeMultiplier: kind === "acid_dust_front" ? 2.0 : 1.0,
-    windDeg: Math.round(kernel.clock.windDirectionDeg),
-    windSpeedMs: Number(kernel.clock.windSpeedMs.toFixed(1)),
+    windDeg: Math.round(wind.towardDeg),
+    windSpeedMs: Number(wind.speedMs.toFixed(1)),
   };
 }
 
-function syncUnitsToSpike(kernel: WorldState, spike: SpikeWorldState): void {
+function syncUnitsToSpike(kernel: WorldState, spike: SpikeWorldState, catalogue: CatalogueData): void {
   for (const unitId of spike.unitOrder) {
     const su = spike.units[unitId];
     const ku = kernel.agents[unitId];
     if (su === undefined || ku === undefined) continue;
-    su.lifecycleState = ku.lifecycleState;
+    su.lifecycleState = ku.lifecycleState === "IN_TRANSIT" ? "ACTIVE" : ku.lifecycleState;
     su.h3Index = ku.h3Index;
     su.batteryKwh = ku.chassis.batteryKwh;
     su.hullPct = ku.chassis.hullPct;
     su.inventory = copyInventory(ku.inventory);
+    su.cargoKg = computeChassisStats(ku, catalogue).cargoMassKg;
     su.nvramLog = ku.nvramLog;
     su.standingOrders = ku.standingOrders.map((r) => ({
       id: r.id,
@@ -217,11 +221,11 @@ function syncUnitsToSpike(kernel: WorldState, spike: SpikeWorldState): void {
   }
 }
 
-export function syncKernelToSpikeState(kernel: WorldState, spike: SpikeWorldState): void {
+export function syncKernelToSpikeState(kernel: WorldState, spike: SpikeWorldState, catalogue: CatalogueData): void {
   spike.subtick = kernel.clock.subtickCount;
   spike.rngState = kernel.rngState;
   syncWeatherToSpike(kernel, spike);
-  syncUnitsToSpike(kernel, spike);
+  syncUnitsToSpike(kernel, spike, catalogue);
   for (const h3 of spike.hexOrder) {
     const sc = spike.cells[h3];
     const kc = kernel.cells[h3];
@@ -229,7 +233,6 @@ export function syncKernelToSpikeState(kernel: WorldState, spike: SpikeWorldStat
     sc.resources = copyInventory(kc.resources);
     sc.revival = { ...kc.revivalMetrics };
     sc.occupiedByUnitId = kc.occupiedByUnitId;
-    sc.discoveredBy = kc.discoveredBy;
     if (sc.poi !== null && kc.poi !== null) {
       sc.poi.intactCryoCore = kc.poi.intactCryoCore;
       sc.poi.bioSamplesRemaining = kc.poi.bioSamplesRemaining;
@@ -245,11 +248,20 @@ export function syncKernelToSpikeState(kernel: WorldState, spike: SpikeWorldStat
       status: st.status,
       integrityPct: st.integrityPct,
       locked: st.locked,
-      burnRate: typeof st.settings["burn_rate"] === "number" ? st.settings["burn_rate"] : 1,
+      burnRate: (st.throttlePct ?? 100) / 100,
       storedKwh: st.storedKwh,
       capacityKwh: 80,
       inventory: copyInventory(st.storageInventory),
     };
+  }
+}
+
+/** Charts the ground under a unit and whatever it has just scanned. */
+export function chartCells(spike: SpikeWorldState, unitId: string, scanned: readonly string[]): void {
+  const here = spike.units[unitId]?.h3Index;
+  for (const h3 of here === undefined ? scanned : [here, ...scanned]) {
+    const cell = spike.cells[h3];
+    if (cell !== undefined) cell.discoveredBy ??= unitId;
   }
 }
 

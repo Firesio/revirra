@@ -27,8 +27,7 @@
   },
   "vars": {
     "PUBLIC_ORIGIN": "http://localhost:8787",
-    "ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:8787",
-    "DEFAULT_SECTOR_ID": "s01-sf-bay"
+    "ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:8787"
   },
   "d1_databases": [
     {
@@ -47,8 +46,8 @@
   "durable_objects": {
     "bindings": [
       {
-        "name": "SECTOR_DO",
-        "class_name": "SectorDO"
+        "name": "WORLD_DO",
+        "class_name": "WorldDO"
       }
     ]
   },
@@ -56,6 +55,11 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["SectorDO"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["WorldDO"],
+      "deleted_classes": ["SectorDO"]
     }
   ],
   "ratelimits": [
@@ -102,8 +106,7 @@
       },
       "vars": {
         "PUBLIC_ORIGIN": "https://revirra.org",
-        "ALLOWED_ORIGINS": "https://revirra.org",
-        "DEFAULT_SECTOR_ID": "s01-sf-bay"
+        "ALLOWED_ORIGINS": "https://revirra.org"
       },
       "d1_databases": [
         {
@@ -122,8 +125,8 @@
       "durable_objects": {
         "bindings": [
           {
-            "name": "SECTOR_DO",
-            "class_name": "SectorDO"
+            "name": "WORLD_DO",
+            "class_name": "WorldDO"
           }
         ]
       },

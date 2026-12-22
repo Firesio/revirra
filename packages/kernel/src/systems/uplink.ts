@@ -1,9 +1,10 @@
 /**
  * The link between a chassis and its owner's agent. Silence never strands work: an unlinked
- * chassis finishes its queue and its firmware rules, then seals so an unattended sector can rest.
+ * chassis finishes its queue and its firmware rules, then seals so an unattended world can rest.
  */
 
 import { allocateId, emitEvent, markDirtyAgent } from "../helpers/state-utils";
+import { endStandby } from "../helpers/unit-power";
 import type { AgentUnit, DomainEvent, WorldState } from "../types/index";
 
 const DISCONNECT_GRACE_MS = 10 * 60 * 1000;
@@ -38,9 +39,7 @@ function relinkChassis(state: WorldState, agent: AgentUnit, nowMs: number, event
   dropUplinkLossTasks(agent);
   // Only a seal caused by silence is lifted; a commanded sealed standby stays.
   if (agent.lifecycleState === "SEALED_STANDBY" && agent.taskQueue[0]?.input.tool !== "standby") {
-    agent.lifecycleState = "ACTIVE";
-    agent.standbyMode = "none";
-    agent.standbyUntilEpochMin = null;
+    endStandby(agent);
   }
   emitEvent(state, events, {
     type: "UPLINK_RECONNECTED",

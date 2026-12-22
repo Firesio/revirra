@@ -6,22 +6,22 @@
 import { wrapUntrustedRf } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
 import { isRecord, jsonResponse, parseJson, readNumber, readString } from "../util.ts";
-import { MAX_DIAG_NOTE_CHARS, MCP_TOOLS } from "./catalog-tools.ts";
+import { MAX_AWAIT_TELEMETRY_S, MAX_DIAG_NOTE_CHARS, MCP_TOOLS } from "./catalog-tools.ts";
+import { findArgumentFault } from "./check-arguments.ts";
 import { MCP_INITIALIZE_INSTRUCTIONS } from "./instructions.ts";
 import { buildColdBootMessages, deployRefusal, formatRoster } from "./node-tools.ts";
 import { SUPPORTED_VERSIONS, negotiateEra, negotiateHandshakeVersion, rpcError, type McpEra } from "./protocol.ts";
-import type { McpReply, McpSectorBridge, McpTelemetryDelta } from "./types.ts";
+import type { McpReply, McpWorldBridge, McpTelemetryDelta } from "./types.ts";
 
-export const MAX_AWAIT_TELEMETRY_S = 25;
 /** Tools and briefing only change with a deployment. */
 const CATALOGUE_TTL_MS = 3_600_000;
 
 const SERVER_INFO = { name: "leo-recovery-node-01", version: "2427.1" };
 const CAPABILITIES = { tools: {}, prompts: {} };
 const PROMPTS = [{ name: "cold_boot", description: "Load your node's chassis, standing orders and surface status." }];
-const NO_SIGNAL = "[CARRIER: NO_SIGNAL] sector uplink not ready; retry shortly";
+const NO_SIGNAL = "[CARRIER: NO_SIGNAL] surface uplink not ready; retry shortly";
 
-const KNOWN_TOOL_NAMES = new Set(MCP_TOOLS.map((t) => t.name));
+const TOOLS_BY_NAME = new Map(MCP_TOOLS.map((t) => [t.name, t]));
 
 interface McpCall {
   id: unknown;
@@ -29,7 +29,7 @@ interface McpCall {
   method: string;
   params: JsonRecord;
   sponsorId: string;
-  bridge: McpSectorBridge;
+  bridge: McpWorldBridge;
 }
 
 function rpcOk(call: McpCall, result: JsonRecord): Response {
@@ -64,27 +64,41 @@ async function handleRoster(call: McpCall): Promise<Response> {
 async function handleDeploy(call: McpCall, args: JsonRecord): Promise<Response> {
   const outcome = await call.bridge.deploy(call.sponsorId, args);
   return outcome.ok
-    ? toolText(call, `[CMD_DONE] ${outcome.unitId} touched down at the landing corridor. Its first command returns complete telemetry.`)
+    ? toolText(call, `[CMD_DONE] ${outcome.unitId} touched down at h3:${outcome.h3Index}, ${outcome.place}${outcome.surroundings ? ` (${outcome.surroundings})` : ""}. Its first command returns complete telemetry.`)
     : toolText(call, deployRefusal(outcome.error), true);
 }
 
 async function handleHardwareCall(call: McpCall, toolName: string, args: JsonRecord): Promise<Response> {
-  const { unit_id: rawUnit, diag_note: rawDiag, ...cleanArgs } = args;
-  const unitId = typeof rawUnit === "string" ? rawUnit.trim() || undefined : undefined;
+  const unitId = readString(args, "unit_id")?.trim() || undefined;
   if (toolName === "await_telemetry") {
-    const waitS = Math.max(1, Math.min(MAX_AWAIT_TELEMETRY_S, Math.floor(readNumber(cleanArgs, "max_wait_s") ?? MAX_AWAIT_TELEMETRY_S)));
-    return replyResponse(call, await call.bridge.awaitTelemetry(call.sponsorId, unitId, waitS));
+    return replyResponse(call, await call.bridge.awaitTelemetry(call.sponsorId, unitId, readNumber(args, "max_wait_s") ?? MAX_AWAIT_TELEMETRY_S));
   }
-  const diagNote = typeof rawDiag === "string" ? rawDiag.trim().slice(0, MAX_DIAG_NOTE_CHARS) || undefined : undefined;
-  return replyResponse(call, await call.bridge.execute(call.sponsorId, { unitId, toolName, args: cleanArgs, diagNote }));
+  const diagNote = readString(args, "diag_note") || undefined;
+  const ownArgs = Object.fromEntries(Object.entries(args).filter(([key]) => key !== "unit_id" && key !== "diag_note"));
+  return replyResponse(call, await call.bridge.execute(call.sponsorId, { unitId, toolName, args: ownArgs, diagNote }));
+}
+
+/** A remark that is too long or a wait beyond what a connection holds is cut, not refused: the work matters more. */
+function readArguments(raw: unknown): JsonRecord {
+  if (!isRecord(raw)) return {};
+  const note = readString(raw, "diag_note");
+  const waitS = readNumber(raw, "max_wait_s");
+  return {
+    ...raw,
+    ...(note === undefined ? {} : { diag_note: note.trim().slice(0, MAX_DIAG_NOTE_CHARS) }),
+    ...(waitS === undefined ? {} : { max_wait_s: Math.min(MAX_AWAIT_TELEMETRY_S, Math.ceil(waitS)) }),
+  };
 }
 
 async function handleToolCall(call: McpCall): Promise<Response> {
   const toolName = readString(call.params, "name") ?? "";
-  if (!KNOWN_TOOL_NAMES.has(toolName)) {
+  const tool = TOOLS_BY_NAME.get(toolName);
+  if (!tool) {
     return rpcError(call.id, -32602, `[CMD_REJECTED] unknown hardware tool: ${toolName.slice(0, 60)}`);
   }
-  const args: JsonRecord = isRecord(call.params["arguments"]) ? call.params["arguments"] : {};
+  const args = readArguments(call.params["arguments"]);
+  const fault = findArgumentFault(args, tool.inputSchema);
+  if (fault) return toolText(call, `[CMD_REJECTED] ${toolName}: ${fault}`, true);
   if (toolName === "list_chassis") return handleRoster(call);
   if (toolName === "deploy_chassis") return handleDeploy(call, args);
   return handleHardwareCall(call, toolName, args);
@@ -127,7 +141,7 @@ async function dispatch(call: McpCall): Promise<Response> {
   return handleOpening(call) ?? rpcError(call.id, -32601, `unsupported method: ${call.method.slice(0, 60)}`, call.era === "stateless" ? 404 : 200);
 }
 
-export async function handleMcpRequest(request: Request, sponsorId: string, bridge: McpSectorBridge): Promise<Response> {
+export async function handleMcpRequest(request: Request, sponsorId: string, bridge: McpWorldBridge): Promise<Response> {
   if (request.method !== "POST") {
     return jsonResponse({ error: "method_not_allowed" }, 405, { allow: "POST" });
   }

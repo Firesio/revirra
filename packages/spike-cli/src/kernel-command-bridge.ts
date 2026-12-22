@@ -23,7 +23,7 @@ function findAckStatus(raw: string | undefined): DirectiveAckStatus {
 }
 
 function findEngageVerb(raw: string | undefined): EngageVerb {
-  if (raw === "occupy" || raw === "lock" || raw === "jam" || raw === "sabotage") return raw;
+  if (raw === "occupy" || raw === "jam" || raw === "sabotage") return raw;
   return "salvage";
 }
 
@@ -68,7 +68,7 @@ function translateMetaOrSensorCall(call: ToolCallRequest): ToolCallInput | null 
     };
   }
   if (call.name === "abort") {
-    return { tool: "abort", taskId: readString(a, "task_id") };
+    return { tool: "abort", taskId: readString(a, "task_id") ?? "all" };
   }
   if (call.name === "configure") {
     return {
@@ -141,7 +141,6 @@ function translatePhysicalCall(
     return {
       tool: "build",
       template: readString(a, "template") ?? "",
-      params: parseSettings(a["params"]),
     };
   }
   return translateSocialOrServiceCall(call, state, unit);

@@ -1,5 +1,6 @@
 /** `/api/sponsor/*` for the signed-in sponsor. The session cookie is the only credential. */
 
+import type { LatLon } from "./geo.js";
 import type { LoadoutId, OwnedUnitView, SponsorNodeView } from "./types.js";
 
 export interface SponsorResult {
@@ -13,6 +14,8 @@ export interface DeployPayload {
   readonly callsign?: string | undefined;
   readonly safety_rule: string;
   readonly mission: string;
+  /** Left out, the pod comes down near somebody. */
+  readonly landing?: LatLon | undefined;
 }
 
 export type SponsorSession =
@@ -84,11 +87,13 @@ export async function disconnectAgent(connectionId: string): Promise<boolean> {
 }
 
 const DEPLOY_ERRORS: Readonly<Record<string, string>> = {
-  unit_limit_reached: "Your node already has its full set of chassis.",
+  unit_limit_reached: "You already have four robots down there. That is the limit.",
   invalid_callsign: "Callsign: 1-24 letters, digits, space, _ or -, nothing offensive.",
   rate_limited: "Too many requests. Wait a minute and try again.",
   callsign_taken: "That callsign is already in use.",
   invalid_orders: "Safety rule and mission are limited to 200 characters.",
+  invalid_landing: "Pods cannot come down there. Pick another spot.",
+  landing_at_sea: "That is open sea. Pick a spot on land.",
 };
 
 export function postSponsorDeploy(payload: DeployPayload): Promise<SponsorResult> {
@@ -103,7 +108,6 @@ export function postSponsorDirective(unitId: string, text: string): Promise<Spon
   return post("directive", { unit_id: unitId, text });
 }
 
-/** Without `unitId` the sector sends the ping to the sponsor's first chassis. */
-export function postSponsorPing(targetH3: string, unitId: string | undefined, note: string): Promise<SponsorResult> {
-  return post("ping", { target_h3: targetH3, note, ...(unitId ? { unit_id: unitId } : {}) });
+export function postSponsorPing(target: LatLon, unitId: string, note: string): Promise<SponsorResult> {
+  return post("ping", { target, note, unit_id: unitId });
 }

@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@revirra/kernel": "workspace:*"
+    "@revirra/kernel": "workspace:*",
+    "h3-js": "4.5.0"
   },
   "scripts": {
     "dev": "wrangler dev --port 8787",

@@ -94,7 +94,7 @@ test("regression: morning SUBTICK preserves daylight irradiance and listen('scan
   const scan = runBatch(tick.state, "a1", 20_000, [{ tool: "listen", channel: "scan" }]);
   const summary = scan.commandResults[0]?.summary ?? "";
   expect(summary).toContain("brg ");
-  expect(summary).toContain("sig ");
+  expect(summary).toContain(" dBm");
 });
 
 test("regression: local RF delivers to 1-ring neighbors even when center distance exceeds 1.6 km", () => {

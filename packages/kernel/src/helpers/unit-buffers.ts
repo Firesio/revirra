@@ -1,6 +1,6 @@
 /**
  * Bounded per-unit buffers. Everything an agent has not read yet sits here, so without a limit
- * one talkative stranger could fill another unit's memory and the persisted sector.
+ * one talkative stranger could fill another unit's memory and the stored world.
  */
 
 import type { AgentUnit, DomainEvent, RfPacket, WorldState } from "../types/index";

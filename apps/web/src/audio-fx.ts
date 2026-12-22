@@ -63,11 +63,9 @@ function playTone(freq: number, endFreq: number, durSec: number, gainPeak: numbe
   osc.stop(now + durSec + 0.02);
 }
 
-export function playSfx(kind: "select" | "ping" | "zoom" | "revive" | "send", enabled: boolean): void {
+export function playSfx(kind: "select" | "ping" | "send", enabled: boolean): void {
   if (!enabled) return;
   if (kind === "select") playTone(520, 680, 0.08, 0.04, "sine");
   else if (kind === "ping") playTone(880, 440, 0.32, 0.06, "triangle");
-  else if (kind === "zoom") playTone(260, 420, 0.16, 0.035, "sine");
-  else if (kind === "revive") playTone(523, 784, 0.45, 0.05, "sine");
-  else if (kind === "send") playTone(640, 960, 0.14, 0.045, "triangle");
+  else playTone(640, 960, 0.14, 0.045, "triangle");
 }

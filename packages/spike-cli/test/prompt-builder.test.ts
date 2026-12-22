@@ -21,9 +21,9 @@ const FORBIDDEN_AGENT_WORDS: readonly RegExp[] = [
   /\bhx-\d+\b/i,
 ];
 
-it("produces byte-identical static prefixes across units and subticks for basic (13) and standard (20)", () => {
+it("produces byte-identical static prefixes across units and subticks for basic (13) and standard (21)", () => {
   expect(getToolSchemas("basic")).toHaveLength(13);
-  expect(getToolSchemas("standard")).toHaveLength(20);
+  expect(getToolSchemas("standard")).toHaveLength(21);
   const state = createSpikeWorld(2427, 48);
   const u1 = state.units["unit-01"];
   const u5 = state.units["unit-05"];

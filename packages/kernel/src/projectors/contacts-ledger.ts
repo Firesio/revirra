@@ -26,6 +26,8 @@ export function applyEventsToContactsLedger(
       recordTransfer(state, evt.agentId, evt.targetAgentId, evt.data?.paidItem, evt.data?.paidQty);
     } else if (evt.type === "STRUCTURE_SABOTAGED") {
       recordHostileAct(state, evt, "sabotaged owned structure");
+    } else if (evt.type === "UNIT_TOWED" && evt.agentId && evt.targetAgentId) {
+      noteSighting(state, evt.targetAgentId, evt.agentId);
     } else if (evt.type === "PLUME_DRIFTED") {
       recordPlumeDamage(state, evt);
     } else if (evt.type === "VAULT_STRIPPED") {
@@ -73,6 +75,13 @@ function getOrCreateContact(
   observer.contactsLedger[peerId] = created;
   forgetOldestContact(observer);
   return created;
+}
+
+function noteSighting(state: WorldState, observerId: AgentId, peerId: AgentId): void {
+  const observer = state.agents[observerId];
+  if (observer && getOrCreateContact(state, observer, peerId)) {
+    markDirtyAgent(state, observer.agentId);
+  }
 }
 
 function forgetOldestContact(observer: AgentUnit): void {

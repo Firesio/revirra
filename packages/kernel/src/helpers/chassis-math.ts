@@ -25,7 +25,6 @@ export interface EffectiveChassisStats {
   readonly extractWearMult: number;
   readonly buildSpeedMult: number;
   readonly repairEfficiencyBonus: number;
-  readonly structuralMarginBonus: number;
   readonly surveyRadiusHexes: number;
   readonly precursorLeadHours: number;
 }
@@ -67,8 +66,8 @@ export function computeChassisStats(
     batteryMaxKwh,
     batteryPct:
       batteryMaxKwh > 0 ? (agent.chassis.batteryKwh / batteryMaxKwh) * 100 : 0,
-    driveSpeedMs: 0.5 * loadout.driveSpeedMult * mods.driveSpeedMult,
-    drivePowerKw: (0.35 * massFactor * loadedMult) / loadout.driveEfficiencyMult,
+    driveSpeedMs: 2.25 * loadout.driveSpeedMult * mods.driveSpeedMult,
+    drivePowerKw: (1.0 * massFactor * loadedMult) / loadout.driveEfficiencyMult,
     stormWearMult: mods.stormWearMult,
     stormPurgeMult: mods.stormPurgeMult,
     solarPeakW: mods.solarPeakW,
@@ -79,7 +78,6 @@ export function computeChassisStats(
     extractWearMult: loadout.extractWearMult,
     buildSpeedMult: loadout.buildSpeedMult,
     repairEfficiencyBonus: loadout.repairEfficiencyBonus,
-    structuralMarginBonus: loadout.structuralMarginBonus,
     surveyRadiusHexes: loadout.surveyRadiusHexes,
     precursorLeadHours: loadout.precursorLeadHours,
   };

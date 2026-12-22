@@ -68,7 +68,7 @@ function checkReceiver(state: WorldState, agent: AgentUnit, input: MovePlateInpu
   }
   return peer.h3Index === agent.h3Index
     ? checkBayRoom(state, peer)
-    : reject("receiving unit outside manipulator reach — co-location required", "COLOCATION_REQUIRED");
+    : reject("the receiving chassis is not on this cell", "COLOCATION_REQUIRED");
 }
 
 function checkShelf(state: WorldState, agent: AgentUnit, input: MovePlateInput): DiegeticFault | null {
@@ -81,5 +81,5 @@ function checkShelf(state: WorldState, agent: AgentUnit, input: MovePlateInput):
   }
   return canNodeAccessStructure(agent, s)
     ? null
-    : reject("mechanical access interlock engaged by owner", "STRUCTURE_LOCKED");
+    : reject(`${s.structureId} is locked by its owner`, "STRUCTURE_LOCKED");
 }

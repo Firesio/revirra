@@ -51,7 +51,7 @@ export function handleNodeBackplaneTransmit(
   return {
     tool: "transmit",
     ok: true,
-    summary: `[RF_TX] node backplane delivered (${recipients} peers${urgentWakes ? ", urgent" : ", piggyback"})`,
+    summary: `[RF_TX] node backplane delivered to ${recipients} of your chassis${urgentWakes ? ", as an alarm" : input.urgent === true ? "; no alarm, one was raised within the last 3 minutes of your core's time" : ""}`,
     data: { recipients, urgent: urgentWakes },
   };
 }
@@ -122,7 +122,7 @@ export function handleOrbitalBeaconTransmit(
   return {
     tool: "transmit",
     ok: true,
-    summary: `[RF_TX] CH-00 orbital beacon broadcast (${recipients} units sector-wide)`,
+    summary: "[RF_TX] CH-00 orbital beacon sent to every receiver on Earth",
     data: { recipients, channel: "CH-00" },
   };
 }

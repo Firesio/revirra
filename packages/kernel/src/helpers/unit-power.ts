@@ -18,3 +18,21 @@ export function restartIfCharged(state: WorldState, unit: AgentUnit, events: Dom
     summary: `${unit.callsign} core restarted at ${unit.chassis.batteryKwh.toFixed(1)} kWh`,
   });
 }
+
+/** Ends a wait: the hatches open, unless the chassis sealed itself because its owner fell silent. */
+export function endStandby(unit: AgentUnit): void {
+  unit.standbyMode = "none";
+  unit.standbyUntilEpochMin = null;
+  if (unit.lifecycleState === "SEALED_STANDBY" && !unit.uplinkLost) {
+    unit.lifecycleState = "ACTIVE";
+  }
+}
+
+export function beginStandby(state: WorldState, unit: AgentUnit, mode: "normal" | "sealed", minutes: number): void {
+  unit.standbyMode = mode;
+  unit.standbyUntilEpochMin = state.clock.epochMin + minutes;
+  if (mode === "sealed") {
+    unit.lifecycleState = "SEALED_STANDBY";
+  }
+  markDirtyAgent(state, unit.agentId);
+}

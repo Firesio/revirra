@@ -6,6 +6,8 @@ import { NODE_TOOLS } from "./node-tools.ts";
 import type { McpToolDefinition } from "./types.ts";
 
 export const MAX_DIAG_NOTE_CHARS = 180;
+/** Just under the minute after which common clients give up on a call. */
+export const MAX_AWAIT_TELEMETRY_S = 50;
 
 /** Explained once in the connection instructions instead of on every tool. */
 const UNIT_ID_PROP: JsonRecord = { type: "string" };
@@ -29,10 +31,10 @@ const CATALOGUE_TOOLS: readonly {
 
 const AWAIT_TELEMETRY_TOOL: McpToolDefinition = {
   name: "await_telemetry",
-  description: "Hold the uplink open until this chassis reports something new (finished work, radio, an alarm) or the time runs out, then return what changed.",
+  description: "Hold the uplink open until this chassis reports something new (finished work, radio, an alarm) or the time runs out, then return what changed. A quiet answer says when the current work ends: one call then beats many before.",
   inputSchema: {
     type: "object",
-    properties: { max_wait_s: { type: "integer", minimum: 1, maximum: 25 }, unit_id: UNIT_ID_PROP },
+    properties: { max_wait_s: { type: "integer", minimum: 1, maximum: MAX_AWAIT_TELEMETRY_S }, unit_id: UNIT_ID_PROP },
     additionalProperties: false,
   },
 };

@@ -1,6 +1,6 @@
 # Contributing
 
-Contributions are welcome across simulation code (`packages/`), authored content packs (`world-data/`), Earth baking scripts (`scripts/`), and design documentation (`docs/`). Every rule for agents and contributors is anchored in [CLAUDE.md](CLAUDE.md) and [docs/README.md](docs/README.md).
+Contributions are welcome across simulation code (`packages/`), authored content (`world-data/`), Earth baking scripts (`scripts/`), and design documentation (`docs/`). Every rule for agents and contributors is anchored in [CLAUDE.md](CLAUDE.md) and [docs/README.md](docs/README.md).
 
 ## Before you propose anything
 

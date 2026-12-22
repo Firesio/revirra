@@ -1,0 +1,73 @@
+/** Things an agent could check against its own knowledge of the Earth. */
+
+import { cellToLatLng, isValidCell } from "h3-js";
+import { expect, test } from "vitest";
+import { translateMcpToolCall } from "../src/world/mcp-tool-bridge.ts";
+import { cellAt, cellCentre, cellsWithin, distanceKm, pointAway, siteOf } from "../src/world/earth-grid.ts";
+import { PlaceNames } from "../src/world/place-names.ts";
+import { TerrainTiles } from "../src/world/terrain-tiles.ts";
+import { FakeAssets } from "./fakes.ts";
+import { HOME_H3, NEAR_H3, makeKernel } from "./world-fixtures.ts";
+
+const tiles = new TerrainTiles(new FakeAssets());
+
+test("telemetry names valid H3 cells, their true position and the local time of day", () => {
+  const { telemetry } = makeKernel().readTelemetry("unit-01");
+  const ids = [...telemetry.matchAll(/h3:([0-9a-f]{15})/g)].map((m) => m[1] ?? "");
+  expect(ids.length).toBeGreaterThan(3);
+  for (const id of ids) expect(isValidCell(id), id).toBe(true);
+  const [lat, lon] = cellToLatLng(HOME_H3);
+  const [, south = "0", east = "0"] = /POSITION: ([\d.]+)°S, ([\d.]+)°E/.exec(telemetry) ?? [];
+  expect(Number(south)).toBeCloseTo(-lat, 2);
+  expect(Number(east)).toBeCloseTo(lon, 2);
+  const [, utc = "0", solar = "0"] = /T?(\d\d):\d\d UTC \((\d\d):\d\d local solar\)/.exec(telemetry) ?? [];
+  const ahead = (Number(solar) - Number(utc) + 24) % 24;
+  expect(Math.abs(ahead - lon / 15)).toBeLessThan(1.5);
+});
+
+test("the ground has the height and water of the real Earth", async () => {
+  const places = [
+    { lat: 27.99, lon: 86.92, min: 5_500, max: 8_900, land: true },
+    { lat: 31.5, lon: 35.5, min: -480, max: -350, land: true },
+    { lat: 0, lon: -140, min: -7_000, max: -1_000, land: false },
+    { lat: 23.4, lon: 5.6, min: 300, max: 2_900, land: true },
+  ];
+  const ground = await tiles.sample(places);
+  places.forEach((p, i) => {
+    expect(ground[i]?.isLand).toBe(p.land);
+    expect(ground[i]?.elevationM).toBeGreaterThan(p.min);
+    expect(ground[i]?.elevationM).toBeLessThan(p.max);
+  });
+});
+
+test("places are named after what really stands nearby, on every continent", async () => {
+  const names = await PlaceNames.load(new FakeAssets());
+  expect(names.describe({ lat: -33.87, lon: 151.21 })).toBe("ruins of Sydney, Australia and New Zealand");
+  expect(names.describe({ lat: 6.45, lon: 3.4 })).toMatch(/^ruins of Lagos, Western Africa$/);
+  expect(names.describe({ lat: 41.9, lon: -87.65 })).toContain("Chicago, Northern America");
+  expect(names.describe(pointAway({ lat: 48.86, lon: 2.35 }, 60, 90))).toMatch(/km \w+ of .+, Western Europe$/);
+  expect(names.describe({ lat: -48.9, lon: -123.4 })).toBe("far from any charted settlement");
+});
+
+test("cells are 2.4 km apart and distances hold across the date line", () => {
+  const near = distanceKm(cellCentre(HOME_H3), cellCentre(NEAR_H3));
+  expect(near).toBeGreaterThan(1.9);
+  expect(near).toBeLessThan(3);
+  const west = pointAway({ lat: -17, lon: 179.9 }, 40, 90);
+  expect(west.lon).toBeLessThan(-179);
+  expect(distanceKm({ lat: -17, lon: 179.9 }, west)).toBeCloseTo(40, 0);
+  expect(siteOf(HOME_H3).neighbors).toHaveLength(6);
+});
+
+test("travel commands take a cell or coordinates and explain what they cannot do", () => {
+  const { state } = makeKernel();
+  const unit = state.agents["unit-01"];
+  if (!unit) throw new Error("missing unit");
+  const call = (tool: string, args: Record<string, unknown>) => translateMcpToolCall(tool, args, state, unit);
+  expect(call("navigate", { target_h3: `h3:${NEAR_H3}` })).toEqual({ tool: "navigate", targetH3: NEAR_H3 });
+  expect(call("navigate", { ...cellCentre(NEAR_H3) })).toEqual({ tool: "navigate", targetH3: NEAR_H3 });
+  expect(call("lift", { lat: 51.5, lon: -0.1 })).toEqual({ tool: "lift", targetH3: cellAt({ lat: 51.5, lon: -0.1 }) });
+  expect(JSON.stringify(call("navigate", { lat: 51.5, lon: -0.1 }))).toContain("use lift for long distances");
+  expect(JSON.stringify(call("navigate", { target_h3: "hx-211" }))).toContain("no such place");
+  expect(cellsWithin(HOME_H3, 1)).toHaveLength(7);
+});

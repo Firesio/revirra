@@ -10,5 +10,6 @@
     "packages/*/test/**/*.ts",
     "apps/*/src/**/*.ts",
     "apps/*/test/**/*.ts"
-  ]
+  ],
+  "exclude": ["**/node_modules", "apps/web/src/components"]
 }

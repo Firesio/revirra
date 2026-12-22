@@ -10,7 +10,6 @@ export type FaultCode =
   | "CMD_REJECTED"
   | "BOM_SHORTFALL"
   | "FAB_REJECTED"
-  | "SUBSYSTEM_BUSY"
   | "COLOCATION_REQUIRED"
   | "WATER_IMPENETRABLE"
   | "FORD_FLOODED"
@@ -72,7 +71,8 @@ export interface AckDirectiveInput {
 
 export interface AbortInput {
   readonly tool: "abort";
-  readonly taskId?: string;
+  /** A task id, or `all`. */
+  readonly taskId: string;
 }
 
 export type StructureSettingValue =
@@ -116,6 +116,12 @@ export interface NavigateInput {
   readonly targetH3: string;
 }
 
+/** Flight in one of the node's orbital pods, for distances no battery can drive. */
+export interface LiftInput {
+  readonly tool: "lift";
+  readonly targetH3: string;
+}
+
 export interface ExtractInput {
   readonly tool: "extract";
   readonly material: MaterialId | "biomass";
@@ -144,7 +150,6 @@ export interface CargoInput {
 export interface BuildInput {
   readonly tool: "build";
   readonly template: string;
-  readonly params?: Readonly<Record<string, string | number | boolean>>;
 }
 
 export interface DismantleInput {
@@ -179,7 +184,6 @@ export interface EngageInput {
   readonly verb: EngageVerb;
   readonly targetId: string;
   readonly radiusKm?: number;
-  readonly lockState?: boolean;
   readonly confirmIrreversible?: boolean;
 }
 
@@ -213,6 +217,7 @@ export type Class1ToolInput =
 
 export type Class2ToolInput =
   | NavigateInput
+  | LiftInput
   | ExtractInput
   | ScavengeInput
   | CargoInput

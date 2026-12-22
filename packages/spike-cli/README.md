@@ -1,10 +1,10 @@
 # `@revirra/spike-cli` — Phase 0 Drama & Ecological Dilemma Spike
 
-Text-only Phase 0 validation runner wired directly to `@revirra/kernel` (`stepKernel`, `createInitialWorld`, `createAgentUnit`) and the real `world-data/catalogue/` JSON files (all 12 MVP structure designs, 9 materials, 4 loadouts, 5 retrofits, 5 dynamic events, and `packs/spike-0.json`).
+Text-only Phase 0 validation runner wired directly to `@revirra/kernel` (`stepKernel`, `createInitialWorld`, `createAgentUnit`) and the real `world-data/catalogue/` JSON files (all MVP structure designs, 9 materials, 4 loadouts, 5 retrofits, 5 dynamic events, and `packs/spike-0.json`).
 
 ## Offline $0 Dry-Run
 
-Run a deterministic 48 in-world hour simulation (6 units, 60-hex SF Bay corridor, 36h Acid Dust Front, conflicting Volunteer Committee `MISSION_ORDERS`, and scheduled `SPONSOR_DIRECTIVE`s) using the built-in `ScriptedHeuristicProvider`:
+Run a deterministic 48 in-world hour simulation (6 units, 60-hex synthetic corridor, 36h Acid Dust Front, conflicting Volunteer Committee `MISSION_ORDERS`, and scheduled `SPONSOR_DIRECTIVE`s) using the built-in `ScriptedHeuristicProvider`:
 
 ```bash
 node packages/spike-cli/src/bin.ts --dry-run

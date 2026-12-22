@@ -20,6 +20,7 @@ import {
 } from "./kernel-command-bridge.ts";
 import {
   buildKernelWorldFromSpike,
+  chartCells,
   mapKernelEvent,
   syncKernelToSpikeState,
 } from "./kernel-state-sync.ts";
@@ -63,7 +64,6 @@ export class RealKernelAdapter implements KernelPort {
       this.worldState = buildKernelWorldFromSpike(
         spike,
         this.catalogue,
-        this.catalogueBundle.spikePack.sectorId,
       );
       this.nowMs = 0;
     }
@@ -101,7 +101,8 @@ export class RealKernelAdapter implements KernelPort {
       }
     }
     this.worldState = cur;
-    syncKernelToSpikeState(cur, spike);
+    syncKernelToSpikeState(cur, spike, this.catalogue);
+    for (const unitId of spike.unitOrder) chartCells(spike, unitId, []);
     return {
       state: spike,
       events,
@@ -159,7 +160,7 @@ export class RealKernelAdapter implements KernelPort {
     );
     this.worldState = res.state;
     spike.units[dir.targetUnitId]?.pendingDirectives.push(dir);
-    syncKernelToSpikeState(res.state, spike);
+    syncKernelToSpikeState(res.state, spike, this.catalogue);
     return {
       state: spike,
       events: res.events.map((e) => mapKernelEvent(e, res.state.clock.subtickCount)),
@@ -192,7 +193,8 @@ export class RealKernelAdapter implements KernelPort {
     const turnTaker = spike.units[unitId];
     if (turnTaker !== undefined) turnTaker.turnsUsed += 1;
     this.clearAcknowledgedDirectives(spike.units[unitId], calls);
-    syncKernelToSpikeState(stepped.state, spike);
+    syncKernelToSpikeState(stepped.state, spike, this.catalogue);
+    chartCells(spike, unitId, stepped.commandResults.flatMap(scannedCells));
     return {
       state: spike,
       events: mapAndEnrichEvents(stepped.events, stepped.state.clock.subtickCount),
@@ -293,6 +295,11 @@ function relocateToPeerIfNeeded(world: WorldState, unitId: string, peerId: strin
   if (hops.length > 0 && hops.length <= 2) {
     unit.h3Index = peer.h3Index;
   }
+}
+
+function scannedCells(result: CommandExecutionResult): string[] {
+  const scanned = result.data?.["scannedH3"];
+  return Array.isArray(scanned) ? scanned.filter((h3): h3 is string => typeof h3 === "string") : [];
 }
 
 function pickSpikeWakeTrigger(

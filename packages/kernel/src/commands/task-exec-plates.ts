@@ -1,6 +1,6 @@
 import { deductBomMaterials } from "../guards/bom-and-power";
 import { PLATE_STEEL_KG, makeRoomForPlate, normalizePlateText } from "../helpers/plate-store";
-import { allocateId, emitEvent, markDirtyAgent } from "../helpers/state-utils";
+import { addMaterial, allocateId, emitEvent, markDirtyAgent } from "../helpers/state-utils";
 import type {
   AgentUnit,
   DomainEvent,
@@ -10,6 +10,10 @@ import type {
   PlateHolder,
   WorldState,
 } from "../types/index";
+import { done, undone, type TaskReport } from "./task-report";
+
+/** Half of the steel is lost to the cutting. */
+const BROKEN_PLATE_STEEL_KG = 1;
 
 /** The guard pipeline ran again when this task started; only the world since then can differ. */
 export function completeInscribe(
@@ -17,17 +21,11 @@ export function completeInscribe(
   agent: AgentUnit,
   input: InscribeInput,
   events: DomainEvent[],
-): void {
+): TaskReport {
   const parent = input.copyOf ? state.plates[input.copyOf] : undefined;
   const text = normalizePlateText(input.text ?? "") || parent?.text;
   if (!text) {
-    emitEvent(state, events, {
-      type: "TASK_INTERRUPTED",
-      agentId: agent.agentId,
-      h3Index: agent.h3Index,
-      summary: `${agent.callsign} stopped inscribing: the plate to copy is gone`,
-    });
-    return;
+    return undone("the plate to copy is gone");
   }
   deductBomMaterials(state, agent, { scrap_steel: PLATE_STEEL_KG });
   makeRoomForPlate(state, agent.nodeId);
@@ -42,6 +40,7 @@ export function completeInscribe(
     summary: `${agent.callsign} inscribed plate ${plate.plateId}${parent ? ` after ${parent.plateId}` : ""}`,
     data: { plateId: plate.plateId, generation: plate.generation },
   });
+  return done(`plate ${plate.plateId} is in the rack${parent ? `, copied after ${parent.plateId}` : ""}`);
 }
 
 function newPlate(state: WorldState, agent: AgentUnit, text: string, parent: InscribedPlate | undefined): InscribedPlate {
@@ -79,13 +78,14 @@ export function completeMovePlate(
   agent: AgentUnit,
   input: MovePlateInput,
   events: DomainEvent[],
-): void {
+): TaskReport {
   const plate = state.plates[input.plateId];
   if (!plate) {
-    return;
+    return undone(`plate ${input.plateId} is gone`);
   }
   if (input.op === "break") {
     delete state.plates[plate.plateId];
+    addMaterial(agent.inventory, "scrap_steel", BROKEN_PLATE_STEEL_KG);
   } else {
     plate.holder = nextHolder(agent, input);
   }
@@ -98,6 +98,7 @@ export function completeMovePlate(
     summary: `${agent.callsign} ${describeMove(state, agent, input)} plate ${plate.plateId}`,
     data: { plateId: plate.plateId, op: input.op },
   });
+  return done(`plate ${plate.plateId} ${describeMove(state, agent, input)}${input.op === "break" ? `, ${String(BROKEN_PLATE_STEEL_KG)} kg scrap_steel saved` : ""}`);
 }
 
 function nextHolder(agent: AgentUnit, input: MovePlateInput): PlateHolder {

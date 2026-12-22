@@ -70,12 +70,12 @@ export interface DoStateLike {
   getWebSockets(tag?: string): HibernatableWebSocketLike[];
 }
 
-export interface SectorDoStub {
+export interface WorldDoStub {
   fetch(request: Request): Promise<Response>;
 }
 
-export interface SectorDoNamespace {
-  getByName(name: string): SectorDoStub;
+export interface WorldDoNamespace {
+  getByName(name: string): WorldDoStub;
 }
 
 export interface AssetsBinding {
@@ -93,16 +93,16 @@ export interface WorkerContext {
 export interface Env {
   DB: D1DatabaseLike;
   WORLD_BUCKET: R2BucketLike;
-  SECTOR_DO: SectorDoNamespace;
+  WORLD_DO: WorldDoNamespace;
   CF_VERSION_METADATA: VersionMetadata;
   /** Sign-in and OAuth routes, per IP address. */
   AUTH_LIMITER?: RateLimiterBinding;
   /** MCP and web console commands, per sponsor. */
   SPONSOR_LIMITER?: RateLimiterBinding;
-  ASSETS?: AssetsBinding;
+  /** The web app and the baked Earth (`/earth/v1/*`). */
+  ASSETS: AssetsBinding;
   PUBLIC_ORIGIN: string;
   ALLOWED_ORIGINS: string;
-  DEFAULT_SECTOR_ID: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   SESSION_SECRET?: string;

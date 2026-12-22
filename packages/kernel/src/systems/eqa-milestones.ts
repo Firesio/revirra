@@ -40,19 +40,25 @@ export function findNodeBestShelterTier(state: WorldState, nodeId: string): 0 | 
   return findNodeBestShelter(state, nodeId)?.tier ?? 0;
 }
 
-export function findNodeAnchorHex(state: WorldState, nodeId: string): H3Index {
-  return findNodeBestShelter(state, nodeId)?.h3Index ?? state.landingCorridorH3;
+function findNodePad(state: WorldState, nodeId: string): StructureInstance | undefined {
+  return operationalOf(state, nodeId).find((s) => s.template === "landing_pad");
+}
+
+/** Where a pod for this node comes down: its pad, else its shelter. */
+export function findNodeAnchorHex(state: WorldState, nodeId: string): H3Index | undefined {
+  return findNodePad(state, nodeId)?.h3Index ?? findNodeBestShelter(state, nodeId)?.h3Index;
 }
 
 export function evaluateEqMilestones(state: WorldState, events: DomainEvent[]): void {
   const awarded = state.awardedMilestones ?? {};
   state.awardedMilestones = awarded;
   const partners = findMutualPartners(state);
+  const revivedByNode = groupRevivedCells(state);
   for (const nodeId of new Set(Object.values(state.agents).map((a) => a.nodeId))) {
     const existing = awarded[nodeId] ?? [];
-    for (const id of earnedMilestones(state, nodeId, partners)) {
-      if (!existing.includes(id)) {
-        awarded[nodeId] = [...(awarded[nodeId] ?? []), id];
+    for (const id of earnedMilestones(state, nodeId, revivedByNode.get(nodeId) ?? new Set(), partners)) {
+      if (!existing.some((m) => m.id === id)) {
+        awarded[nodeId] = [...(awarded[nodeId] ?? []), { id, epochMin: state.clock.epochMin }];
         dispatchEqReward(state, nodeId, id, events);
       }
     }
@@ -77,12 +83,16 @@ function findMutualPartners(state: WorldState): Set<string> {
   return mutual;
 }
 
-function earnedMilestones(state: WorldState, nodeId: string, partners: ReadonlySet<string>): MilestoneId[] {
-  const revived = new Set(
-    Object.values(state.cells)
-      .filter((c) => c.isGreenHex && c.revivedByNodeId === nodeId)
-      .map((c) => c.h3Index),
-  );
+function groupRevivedCells(state: WorldState): Map<string, Set<H3Index>> {
+  const revived = new Map<string, Set<H3Index>>();
+  for (const cell of Object.values(state.cells)) {
+    if (!cell.isGreenHex || !cell.revivedByNodeId) continue;
+    revived.set(cell.revivedByNodeId, (revived.get(cell.revivedByNodeId) ?? new Set()).add(cell.h3Index));
+  }
+  return revived;
+}
+
+function earnedMilestones(state: WorldState, nodeId: string, revived: Set<H3Index>, partners: ReadonlySet<string>): MilestoneId[] {
   const cluster = computeLargestGreenCluster(state, revived);
   const owned = operationalOf(state, nodeId);
   const earned: MilestoneId[] = [];
@@ -106,9 +116,9 @@ function dispatchEqReward(state: WorldState, nodeId: string, id: MilestoneId, ev
   const store =
     operationalOf(state, nodeId).find((s) => s.template === "storage_depot") ?? findNodeBestShelter(state, nodeId);
   const unit = Object.values(state.agents).find((a) => a.nodeId === nodeId && a.lifecycleState !== "DESTROYED");
-  const h3Index = store?.h3Index ?? unit?.h3Index ?? state.landingCorridorH3;
-  const target = store?.storageInventory ?? state.cells[h3Index]?.groundItems;
-  if (!target) {
+  const h3Index = store?.h3Index ?? unit?.h3Index;
+  const target = store?.storageInventory ?? (h3Index ? state.cells[h3Index]?.groundItems : undefined);
+  if (!target || !h3Index) {
     return;
   }
   addMaterial(target, "precision_parts", spec.precisionParts);

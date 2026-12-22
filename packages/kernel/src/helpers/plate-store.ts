@@ -6,7 +6,7 @@ import { canNodeAccessStructure } from "./state-utils";
 export const MAX_PLATE_CHARS = 280;
 export const MAX_PLATES_CARRIED = 12;
 export const MAX_PLATES_PER_NODE = 40;
-export const MAX_PLATES_IN_SECTOR = 1200;
+export const MAX_PLATES = 1200;
 export const PLATE_STEEL_KG = 2;
 
 function sameHolder(a: PlateHolder, b: PlateHolder): boolean {
@@ -56,7 +56,7 @@ export function dropPlatesToGround(state: WorldState, holder: PlateHolder, h3Ind
 export function makeRoomForPlate(state: WorldState, makerNodeId: string): void {
   const all = Object.values(state.plates);
   const own = all.filter((p) => p.makerNodeId === makerNodeId);
-  const shelf = own.length >= MAX_PLATES_PER_NODE ? own : all.length >= MAX_PLATES_IN_SECTOR ? all : [];
+  const shelf = own.length >= MAX_PLATES_PER_NODE ? own : all.length >= MAX_PLATES ? all : [];
   if (shelf.length > 0) {
     const weakest = shelf.reduce((a, b) => (b.integrityPct < a.integrityPct ? b : a));
     delete state.plates[weakest.plateId];

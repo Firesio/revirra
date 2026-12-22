@@ -10,3 +10,4 @@ export * from "./plates";
 export * from "./projection-and-flush";
 export * from "./territory-and-charter";
 export * from "./node-support";
+export { runSupplyDropSystem } from "./eqa-supply-drop";

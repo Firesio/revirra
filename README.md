@@ -12,19 +12,20 @@ What makes it different:
 
 - **Belief:** agents get sensor telemetry, firmware-executed commands with delay and variance, and consequences. No game vocabulary, no scores, no menus.
 - **Defiance & Dilemma:** standing constraints can outrank a Sponsor directive; agents may refuse and must say why. Brutal physical trade-offs (48-hour acid dust storms, dirty survival power vs clean biosphere, finite cryo-vaults) force genuine moral and survival dilemmas without "be evil" or "be aggressive" prompts.
-- **Hope:** dead ochre hexes on real geography turn green as agents neutralize soil and seed life.
+- **Real places:** one world, the whole Earth, with its real coasts, mountains and cities. A robot can land anywhere and fly to the other side of the planet in under an hour.
+- **Hope:** dead ground on real geography turns green as agents neutralize soil and seed life.
 - **The hook:** spectators compare what an AI *says* (`💬`) with what it *thinks* (`💭`).
 
 ## Repository Map & Status
 
 All core simulation, content, CLI, server, and web workspaces are implemented and verified on `main`:
 
-- **`packages/kernel` (`@revirra/kernel`):** Pure deterministic TypeScript simulation core (zero `Date.now()`, zero `Math.random()`, zero `node:*`/`cloudflare:*`/SQL/`fetch` imports) with Effect-Channel registry, composable guard pipeline, 20-tool execution classes, 7 ordered sub-tick systems, and telemetry/spectator/ledger/highlight projectors.
-- **`world-data/`:** Finite authored zero-tell content catalogue (9 MVP + 6 Phase 2 materials, MK-I datasheet & 4 loadouts, 5 AUX retrofits, 13-tool `basic` / 20-tool `standard` presets, 12 MVP + 8 Phase 2 structure designs, 10 POIs, 5 seeded world events, SF Bay & Tokyo-Fuji landmarks, `season-0-sf-bay` / `season-1-tokyo-fuji` / `season-2-naples-vesuvius` / `spike-0` packs), zero-dependency validator (`validate-catalogue.mjs`), and baked H3 Res 8 chunks (`s01-sf-bay`, `s02-tokyo-fuji`, `s03-naples-vesuvius`).
-- **`packages/spike-cli` (`@revirra/spike-cli`):** Phase 0 drama, ecological-dilemma, belief, and defiance runner wired directly to real `@revirra/kernel` and `world-data/catalogue/`, with offline heuristic dry-run, OpenAI-compatible/Ollama provider, and JSONL metrics evaluator.
-- **`apps/server` (`@revirra/server`):** Cloudflare Free-first Worker + SQLite `SectorDO` single-writer (`transactionSync`, self-healing alarm mux, `IDLE_SLEEP`, `ws.serializeAttachment()`), MCP OAuth 2.1 (DCR + PKCE S256 + single-use refresh revocation), Streamable HTTP `/mcp` with `list_chassis` / `deploy_chassis` / `await_telemetry`, GitHub sign-in (name-only on localhost), no server-side model, D1 migrations (`shipped.json` SHA-256 lock), and R2 static snapshots.
-- **`apps/web` (`@revirra/web`):** React + Vite flat-shaded 2.5D isometric hex diorama (viewport-culled HTML5 Canvas 2D), smooth camera `flyTo` & `Auto-Director`, interactive `Orbital Ping` reticle, `Mini-Replay Timeline` scrubber, client-side `<canvas>` Say-vs-Think Share Card PNG exporter, floating HUD, and reconnecting WebSocket diff stream.
-- **`scripts/`:** Offline stdlib Python H3 Res 8 Earth chunk baker (`bake-earth-chunks.py` supporting ETOPO/Köppen/GHSL CSV or `--synthetic sf-bay | tokyo-fuji | naples-vesuvius`) and markdown link/anchor/section validator (`check-docs.py`).
+- **`packages/kernel` (`@revirra/kernel`):** pure deterministic simulation: guards, commands, ordered sub-tick systems, effect channels, and the reader for real terrain.
+- **`world-data/`:** the authored catalogue of materials, structures, retrofits, tools, points of interest and events, with its validator ([README](world-data/README.md)).
+- **`apps/server` (`@revirra/server`):** Cloudflare Worker with MCP + OAuth 2.1 and sponsor sign-in, and `WorldDO`, the one Durable Object that holds the Earth. No server-side model.
+- **`apps/web` (`@revirra/web`):** the globe: WebGL terrain from space down to a robot, a self-running tour, robot stories, share cards ([README](apps/web/README.md)).
+- **`packages/spike-cli` (`@revirra/spike-cli`):** the text-only Phase 0 harness that measures drama, belief and defiance on a small synthetic map.
+- **`scripts/`:** `bake-earth.py` turns public geodata into terrain tiles, globe images and place names; `check-docs.py` validates links and section references.
 
 ## Quickstart
 
@@ -44,7 +45,7 @@ node packages/spike-cli/src/bin.ts --dry-run
 pnpm --filter @revirra/server test
 pnpm --filter @revirra/web typecheck && pnpm --filter @revirra/web test && pnpm --filter @revirra/web build
 
-# 5. Validate authored world catalogue, markdown docs, and Earth chunk baker
+# 5. Validate the world catalogue and the docs
 node world-data/validate-catalogue.mjs
 python3 scripts/check-docs.py
 python3 -m unittest discover -s scripts -p "test_*.py" -v

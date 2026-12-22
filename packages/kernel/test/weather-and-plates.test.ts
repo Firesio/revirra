@@ -20,7 +20,7 @@ function stockedWorld(): WorldState {
   return createFixtureWorld([a, b]);
 }
 
-test("the sector makes its own weather from its seed, warns only equipped units, and replays the same", () => {
+test("the world makes its own weather from its seed, warns only equipped units, and replays the same", () => {
   const run = () => {
     const kinds: string[] = [];
     let state = createFixtureWorld([makeUnit("s1", "SCOUT-1", H3_CENTER, "SURVEYOR"), makeUnit("h1", "HAUL-1", H3_EAST, "HAULER")]);

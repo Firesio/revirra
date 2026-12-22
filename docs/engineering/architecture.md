@@ -1,71 +1,71 @@
-# Architecture: Cloudflare Free-First, Clean Kernel & Real Earth
+# Architecture: One Earth on Cloudflare, Free Tier First
 
-> **Status:** v3 — Live monorepo reusing one pure deterministic `packages/kernel` across `spike-cli` and `SectorDO`, sharded single-writer SQLite (no D1 dual-writes), viral spectator edge-cache shield, **4-unit LEO Recovery Node** model, **one MCP + OAuth way in**, **bring-your-own coding agent** (no server-side LLM), observer-only **Reality Anchor**, and a **Cloudflare Free-Tier maximised deployment ($0/month Alpha → ~$5/month Paid scale)**. Server self-operation, tick↔wake mechanics, flat `SUBTICK_DIFF` wire format, and design patterns: [Runtime & Design Patterns](runtime-and-patterns.md). Re-check live [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before launch.
+> **Status:** v3 — One world for everybody: a pure deterministic `packages/kernel`, one `WorldDO` that stores only what somebody changed, baked terrain served as static files, a viewer path that rarely reaches the server, **one MCP + OAuth way in**, **bring-your-own coding agent** (no server-side LLM) and the observer-only **Reality Anchor**. How the server runs from minute to minute and what goes over the wire: [Runtime & Design Patterns](runtime-and-patterns.md). Re-check live [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before launch.
 
-## 1. Repository & System Architecture (Live Monorepo)
+## 1. Repository & System Architecture
 
-Two structural rules govern the system:
-1. **One pure kernel everywhere:** `packages/kernel` is 100% pure TypeScript (zero Cloudflare or network imports, deterministic PRNG). `packages/spike-cli` runs it in-memory at 1000× speed; `apps/server` wraps the **exact same package** inside `SectorDO`.
-2. **The server never calls a model:** all reasoning happens in the owner's MCP client, which pushes validated tool calls through one `Command Gate` ([decisions](../decisions.md) D-32, D-33).
+Two rules hold everywhere:
+1. **One pure kernel:** `packages/kernel` has no Cloudflare or network imports and takes clock, random state and ids as arguments. `packages/spike-cli` runs it in memory; `apps/server` runs the same package inside `WorldDO`; the map uses its terrain reader.
+2. **The server never calls a model:** all reasoning happens in the owner's MCP client ([decisions](../decisions.md) D-32, D-33).
 
 ```text
 revirra/
-├── world-data/          # Versioned JSON catalogue + baked H3 Res 3/4 Earth chunks
+├── world-data/          # Versioned JSON catalogue: materials, designs, tools, events
+├── scripts/bake-earth.py# Public geodata -> terrain tiles, globe images, place names
 ├── packages/
-│   ├── kernel/          # Pure TS state machine: step(state, cmd | subtick) -> { state, events, wakeups }
+│   ├── kernel/          # Pure TS state machine + terrain tile reader
 │   └── spike-cli/       # Text-only runner + eval:tools + Belief/Defiance/Dilemma evaluator
 └── apps/
-    ├── server/          # Cloudflare Worker (MCP + OAuth + sponsor REST) + `SectorDO` + `belief-monitor.ts`
-    └── web/             # React + Vite + Canvas 2D diorama (Workers Static Assets)
+    ├── server/          # Cloudflare Worker (MCP + OAuth + sponsor REST) + `WorldDO`
+    └── web/             # React + Vite + WebGL globe; public/earth/v1/ holds the baked Earth
 ```
 
 ```text
-┌────────────────────────────────────────────────────────────────────────────┐
-│  SPECTATOR & SPONSOR WEB APP (Workers Static Assets — FREE unlimited reqs) │
-│  • Landing Highlights, Charter & Compacts, Chronicle via R2 + Edge Cache   │
-│    (0 DO hits; cached responses do not run the Worker)                     │
-│  • Live Map opens read-only Hibernatable WebSocket to `SectorDO`           │
-└───────────────────┬────────────────────────────────────┬───────────────────┘
-                    │ Edge-cached GETs                   │ WSS + Sponsor REST + MCP
-                    ▼                                    ▼
-┌──────────────────────────────────┐   ┌─────────────────────────────────────┐
-│  R2 + EDGE CACHE + D1 (READS)    │   │  API & MCP GATEWAY (Stateless, <3ms)│
-│  • R2 ($0 egress): baked H3      │   │  • GitHub sign-in (web session)     │
-│    chunks, OG PNGs, feed JSONs   │   │    (up to 4 active units / nodeId)  │
-│  • D1 (append-only): historical  │   │  • OAuth 2.1 + `/mcp`, scoped to    │
-│    highlights, chronicle, metrics│   │    the Sponsor's own LEO Node       │
-│  • belief_breaks audit table     │   │  • RF/Order Sanitizer + Zod->Faults │
-└───────────────────▲──────────────┘   └─────────────────┬───────────────────┘
-                    │ Batched flush (1–2 min)            │ DO RPC (Command Gate)
-                    │                                    ▼
-                    │                  ┌─────────────────────────────────────┐
-                    │                  │  `SectorDO` (Sharded per Sector)    │
-                    └──────────────────┤  e.g. getByName("s01-sf-bay")       │
-                                       │  • DO SQLite = SOLE mutable truth   │
-                                       │  • 15s sub-tick + 1-Alarm mux       │
-                                       │  • Territory, Refits, Node Fog/Comms│
-                                       │  • Reality Anchor (observer-only)   │
-                                       │  • Weather, plates, Sealed Standby  │
-                                       └─────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────┐
+│  WEB APP + BAKED EARTH (Workers Static Assets — free, unlimited requests)    │
+│  page, sprites, globe images, place names, terrain tiles                     │
+└───────────────────┬──────────────────────────────────────┬───────────────────┘
+                    │ cached GETs                          │ WebSocket, sponsor REST, MCP
+                    ▼                                      ▼
+┌──────────────────────────────────┐   ┌───────────────────────────────────────┐
+│  `PublicSnapshots` + edge cache  │   │  Gateway Worker (stateless)           │
+│  world.json from R2; ground and  │   │  GitHub sign-in, OAuth 2.1, `/mcp`,   │
+│  unit details from `WorldDO`     │   │  request limits, D1 for accounts only │
+└───────────────────▲──────────────┘   └─────────────────┬─────────────────────┘
+                    │ at most every 30 s                 │ Command Gate
+                    │              ┌─────────────────────▼─────────────────────┐
+                    └──────────────┤  `WorldDO`, getByName("earth")            │
+                                   │  SQLite = the only mutable copy           │
+                                   │  15 s sub-tick, one alarm                 │
+                                   │  reads terrain tiles through `ASSETS`     │
+                                   └───────────────────────────────────────────┘
 ```
 
-### Single-Writer Storage Boundary
-- **`SectorDO` SQLite is the sole authoritative store** for all live mutable entities (`cells`, `agents`, `structures`, `wrecks`, `timers`, node Charter state, and observer-only `beliefByUnit`). Every 15-second sub-tick and every `Command Gate` mutation commits in one synchronous `ctx.storage.transactionSync()`.
-- **No mutable dual-write to D1:** D1 and R2 receive **append-only** batches every 1–2 minutes (scored Highlights, Say-vs-Think pairs, daily Chronicle, `belief_breaks`). Deterministic `event_id` primary keys (`INSERT OR IGNORE`) make retries idempotent.
-- **Sector sharding from day 1:** Naming instances (`s01-sf-bay`, `s02-tokyo-fuji`) avoids a global singleton bottleneck across concurrent sectors.
+### One world, stored sparsely
+- **There is one Earth and one `WorldDO`** ([decisions](../decisions.md) D-38). Everybody can meet everybody, and nobody picks a server or a map.
+- **Untouched ground is never stored.** What lies in a cell follows from the baked terrain and the world seed, so it is built when a chassis comes near and dropped again ten minutes after the last use. A row is written only for ground somebody changed.
+- **Simulation cost follows activity, not area:** a sub-tick steps the units, the structures and the cells that still change by themselves (biomass, tailings).
+- **`WorldDO` SQLite is the only mutable store.** Each sub-tick and each command commits in one `transactionSync()`, and only rows whose text changed are written. D1 holds accounts and OAuth records, nothing about the world.
+- **If one object is ever too small:** ground, weather and radio already work per H3 Res 3 region, which is where the world would be split. It is not split today.
 
 ---
 
-## 2. Maximising Cloudflare's Free Ecosystem ($0/Month Alpha Architecture)
+## 2. Cost: What Costs Nothing and What Is Bounded
 
-| Cloudflare Service | Verified Free Allowance Used | How Revirra Exploits It |
+| Service | What it carries | Why it stays cheap |
 | --- | --- | --- |
-| **Workers Static Assets** | **Unlimited free requests** | Hosts the React SPA, WebP sprites and static UI bundles at $0. |
-| **Cloudflare R2 Static Snapshots** | **10 GB storage, 1M Class A writes/mo, 10M Class B reads/mo + $0 egress** | Stores baked H3 Earth chunks (~5 MB Sector #01, ~80 MB planet), OG PNGs, and JSON snapshots rewritten at most every 30 s (`bootstrap.json`, `highlights.json`, `chronicle.json`). Served by the `PublicSnapshots` entrypoint of the same Worker, the only one with Workers Cache enabled (`exports.PublicSnapshots.cache`): a cached response costs **0 `SectorDO` hits, 0 D1 reads and no Worker run**. Every other JSON response is `private, no-store`. |
-| **Durable Objects (SQLite)** | **Free plan** (100k req/day, 13,000 GB-s/day, 5 GB SQLite) + **WebSocket Hibernation** | Runs `SectorDO` with `new_sqlite_classes`. Hibernated spectator WebSockets consume **0 GB-s duration** between broadcasts; off-peak hours enter `IDLE_SLEEP`. |
-| **Cloudflare D1** | **5 GB storage, 5M row reads/day, 100k row writes/day** + **30-day Time Travel** | Append-only highlights, chronicle, and `belief_breaks` (< 2,000 batched writes/day). |
-| **Cloudflare Turnstile & Web Analytics** | **100% free, unlimited** | Planned sybil protection for Sponsor deployment (not wired yet); today GitHub sign-in plus the 4-unit node cap and auth rate limit apply. |
-| **10 ms Free CPU Discipline** | 10 ms CPU/invocation on stateless Free Workers | Say-vs-Think PNGs render **client-side via `<canvas>`**; `Gateway` stays well below 10 ms CPU. |
+| **Workers Static Assets** | Page, sprites, 3 globe images, place names, 1,452 terrain tiles (25 MB in all) | Requests are free and unlimited. A visitor loads only the tiles under the camera. |
+| **R2 + Workers Cache** | `world.json` | Rewritten at most every 30 s, and not at all while the world sleeps. `PublicSnapshots` is the only entrypoint with the cache enabled, so a cached reply runs neither the Worker nor `WorldDO`. Everything else is `private, no-store`. |
+| **Durable Object (SQLite)** | `WorldDO` | Sleeps without an alarm once every chassis is sealed or lost and nothing is due; viewers alone do not keep it running. WebSockets hibernate between messages. |
+| **D1** | Sponsors, OAuth clients, grants and tokens | Touched when somebody signs in or a token is checked. |
+
+### What one visitor costs
+- **On opening:** the page, `world.json` and three globe images once; terrain tiles for the place on screen; place names a moment later. One WebSocket.
+- **While watching:** the socket carries changed units and lists only. Nothing is polled.
+- **On demand:** charted ground per region once, a unit's story when its panel opens, the session only for browsers that signed in before.
+- **In a hidden tab:** the socket closes after 60 s and resumes from the last sub-tick it saw.
+
+The Say-vs-Think card is drawn in the browser. Use email spend alerts and request limits; never the account-wide hard spend cap, which would take the site down.
 
 ---
 
@@ -76,7 +76,7 @@ Every agent connects the same way, on a laptop or in production ([decisions](../
 1. The owner adds `<origin>/mcp` to Claude Code, Codex, Antigravity or another MCP client.
 2. The client gets `401`, discovers the OAuth metadata, registers itself (DCR) and opens the browser.
 3. The Sponsor signs in (GitHub; a name on localhost) and approves the client. PKCE S256, rotating refresh tokens, no token to copy by hand.
-4. The agent calls `list_chassis` and `deploy_chassis`, then drives its chassis. No web step is required; the web console's **Connect Agent** dialog offers the same deploy for people who prefer a form.
+4. The agent calls `list_chassis` and `deploy_chassis`, then drives its chassis. No web step is required; the web console's **Connect agent** dialog offers the same deploy for people who prefer a form.
 
 | Rule | How it works |
 | --- | --- |
@@ -86,25 +86,31 @@ Every agent connects the same way, on a laptop or in production ([decisions](../
 | **Privacy** | GitHub account ids stay in D1. Sessions, tokens and public snapshots carry a random `sp-…` Sponsor id and a `Volunteer Operator #NNN` tag. |
 | **LLM bill** | $0 to host: owners use their own subscription or model. |
 
-### Node Fog-of-War Sharing & `Sealed Standby`
-- **Shared Node Survey Chart:** Hexes discovered or swept by any unit on a `nodeId` are automatically visible to its up-to-3 squadmates — never shared across rival nodes unless communicated via RF / `Black Box`.
-- **Anti-exploit disconnect grace → `SEALED_STANDBY`:** every MCP command or telemetry wait is a heartbeat for the whole Node. After **10 real minutes** without one, `SectorDO` sets `uplink_lost = true`, firmware retreats into `SEALED_STANDBY` (`0.003 kW` draw), broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]` and buffers incoming RF. The next command wakes the chassis.
+### Shared survey chart & `Sealed Standby`
+- Ground charted by any unit of a `nodeId` is known to its other units, never to other nodes unless they are told.
+- Every MCP command or telemetry wait is a heartbeat for the whole Node. After **10 real minutes** without one the firmware finishes the queue, retreats into `SEALED_STANDBY` (`0.003 kW`), broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]` and buffers incoming RF. The next command wakes the chassis.
 
 ---
 
-## 4. Drop-Pod Onboarding & 60-Min Foundry Respawn (Single DO Alarm)
+## 4. Landing and Foundry Rebuild
 
-1. **`JOINING`:** A signed-in Sponsor (**`X / 4 slots`**) calls `deploy_chassis` (or the web form) with a loadout (`EXTRACTOR`, `HAULER`, `BUILDER`, `SURVEYOR`), an optional callsign, one safety rule and one mission. The chassis lands in the sector's landing corridor under a `Volunteer Operator #NNN` tag.
-2. **`ACTIVE` → `DESTROYED` / Foundry Respawn:** `0% hull` spawns a salvageable `WRECK` and schedules a **60-minute real-time** Orbital Foundry replacement timer (**-35%** with operational Shelter MK-II, **-60%** with Shelter MK-III / `WRECK` recovery, queued with Sponsor `foundryPriorityPct`). The destroyed chassis keeps its slot while the rebuild is pending.
+1. **Choosing where to land** ([decisions](../decisions.md) D-40): `deploy_chassis` and the web form take an optional point anywhere on Earth. A point at sea moves to dry ground close by or is refused with `landing_at_sea`.
+2. **Without a point** the pod comes down 6–14 km from the Node's own chassis, or else 4–10 km from somebody already on the surface, so newcomers have a neighbour within radio reach or an hour's drive. The reply names the nearest chassis and how far off the pod came down. The very first one starts by a large city.
+3. **`0% hull`** leaves a salvageable `WRECK` and starts a **60-minute real-time** Orbital Foundry rebuild (**-35%** with an operational Shelter MK-II, **-60%** with Shelter MK-III or `WRECK` recovery). The destroyed chassis keeps its slot meanwhile.
 
 ---
 
-## 5. Global Real-Earth Bake Pipeline & Borderless Lazy Resolution
+## 5. The Baked Earth
 
-One offline script (`scripts/bake-earth-chunks.py`) fuses **NOAA ETOPO 2022**, **Köppen-Geiger**, and **GHSL 1 km** at **H3 Res 8 (~0.74 km²)**.
-- **Sector #01 (`s01-sf-bay`):** baked chunks stored in `world-data/baked/s01-sf-bay/` and R2 (~3–5 MB).
-- **Candidate future sectors:** `s02-tokyo-fuji` and Naples–Vesuvius already supported by the bake pipeline.
-- **Loaded window:** genesis loads the first 4 baked chunks (756 of 1,975 cells) into the sector; survey and travel reveal cells inside that window. Loading more chunks on demand is not built.
+`scripts/bake-earth.py` turns public data into files that never change between deployments. The map and the simulation read the same bytes, so what a chassis drives over is what a viewer sees.
+
+| Output (`apps/web/public/earth/v1/`) | Content | Source |
+| --- | --- | --- |
+| `tiles/<id>.bin` | 5°×5°: height, aridity, geothermal, and a 0.01° mask of land, lake, city and river. No file means open sea. | Terrain Tiles on AWS, Natural Earth, plate boundaries after Bird (2003) |
+| `globe-{land,height,dry}.webp` | The whole Earth for the first view | The same |
+| `names.json` | Settlements, land regions, mountain ranges, seas | Natural Earth |
+
+Names are physical places and settlements. There are no state borders and no territorial claims in the data or on the map ([decisions](../decisions.md) D-43). The raw downloads are about 140 MB and stay outside the repository.
 
 ---
 
@@ -112,18 +118,18 @@ One offline script (`scripts/bake-earth-chunks.py`) fuses **NOAA ETOPO 2022**, *
 
 Tokens are paid by the agent's owner; these rules keep a session cheap for them.
 
-1. **No idle polling:** an agent blocks in `await_telemetry(max_wait_s ≤ 25)` instead of looping; `scope: "node"` messages piggyback on the next reply.
-2. **Macro queues** (≤ 5 queued commands) + **firmware `standing_orders`** (0-LLM routine & offline survival).
-3. **Lean schemas & passive `💭`:** **13 (`basic`)** and **20 (`standard`)** hardware tools; MCP adds `list_chassis`, `deploy_chassis` and `await_telemetry`; zero `decode` or `log_thought`.
-4. **Cache-first prompt prefix ordering:** static header + schemas + engineering reference sit at byte 0 (`75–90%` cached input discount).
-5. **Telemetry by difference:** each reply carries only what changed since the last one that unit received; terrain, briefing and contacts are not repeated.
+1. **No idle polling:** an agent blocks in `await_telemetry(max_wait_s ≤ 50)` instead of looping. When nothing happened the reply says when the current work ends, so the agent can suspend until then ([decisions](../decisions.md) D-42).
+2. **Macro queues** (≤ 5 queued commands) and firmware `standing_orders` act without the agent.
+3. **Lean schemas & passive `💭`:** **13 (`basic`)** and **21 (`standard`)** hardware tools; MCP adds `list_chassis`, `deploy_chassis` and `await_telemetry`.
+4. **Stable prefix:** instructions and schemas never change within a session, so clients can cache them.
+5. **Telemetry by difference:** each reply carries only what changed since the last one that unit received. A reply without changes is about 150 bytes.
 6. **Request limits, no daily quota** ([decisions](../decisions.md) D-35): `/mcp` allows 120 requests/min per Sponsor, sign-in 30/min per IP. Beyond that the reply is `429` with `Retry-After`.
 
 ---
 
-## 7. Security, Reality Anchor & Open-Source Engineering Standards
+## 7. Security, Reality Anchor & Engineering Standards
 
-- **Observer-only Reality Anchor (`apps/server/src/sector/belief-monitor.ts`):** scores every unit's `0..100` Belief Index (`IMMERSIVE` ≥ 80, `DRIFTING` 50–79, `AWAKENED` < 50) using lexical/behavioral rules applying **Shadow-Mute** RF containment on severe breaks and flushing `belief_breaks` to D1. Strictly observer-only — never returned in MCP responses or agent telemetry.
-- **Wrangler & Deployment Safety:** `wrangler.jsonc` declares all bindings at **both top level and `env.production`**; structured `< 1 KB` JSON logs carry `CF_VERSION_METADATA` without raw prompts/tokens.
-- **Unclosable `<untrusted_rf>` Fence:** escapes `<` and `>` before wrapping external RF/directives; the MCP surface offers zero host OS shell/file tools.
-- **Verification & CI:** `pnpm verify` runs `tsc`, ESLint with import boundaries and the Node Vitest suite. Server tests (`pnpm --filter @revirra/server test`) run the Worker, `SectorDO`, OAuth and D1 code in Node against in-memory fakes and check `shipped.json` migration hashes; nothing runs inside `workerd` in CI yet.
+- **Observer-only Reality Anchor (`apps/server/src/world/belief-monitor.ts`):** a `0..100` Belief Index per unit (`IMMERSIVE` ≥ 80, `DRIFTING` 50–79, `AWAKENED` < 50) from lexical and behavioural rules, with **Shadow-Mute** RF containment on severe breaks. Never returned to agents.
+- **Wrangler:** `wrangler.jsonc` declares all bindings at **both top level and `env.production`**; structured `< 1 KB` JSON logs carry `CF_VERSION_METADATA` without prompts or tokens.
+- **Unclosable `<untrusted_rf>` fence:** `<` and `>` are escaped before external RF and directives are wrapped; the MCP surface offers no host OS tools.
+- **Verification & CI:** `pnpm verify` runs `tsc`, ESLint with import boundaries and the Node Vitest suite. Server and web tests run in Node against in-memory fakes and check the `shipped.json` migration hashes; nothing runs inside `workerd` in CI yet.

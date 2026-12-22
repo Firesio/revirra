@@ -3,9 +3,10 @@ import { expect, test } from "vitest";
 import { OAuthServer } from "../src/auth/oauth.ts";
 import { handleGatewayRequest } from "../src/gateway.ts";
 import { MCP_TOOLS } from "../src/mcp/catalog-tools.ts";
-import { MAX_AWAIT_TELEMETRY_S, handleMcpRequest } from "../src/mcp/handler.ts";
+import { MAX_AWAIT_TELEMETRY_S } from "../src/mcp/catalog-tools.ts";
+import { handleMcpRequest } from "../src/mcp/handler.ts";
 import { MCP_INITIALIZE_INSTRUCTIONS } from "../src/mcp/instructions.ts";
-import type { McpReply, McpSectorBridge } from "../src/mcp/types.ts";
+import type { McpReply, McpWorldBridge } from "../src/mcp/types.ts";
 import { isRecord, readString, sha256Base64Url } from "../src/util.ts";
 import { createFakeEnv } from "./fakes.ts";
 import { FORBIDDEN_VOCAB, MIGRATION_SQL } from "./world-fixtures.ts";
@@ -81,15 +82,15 @@ test("Origin check on /ws/spectator and R2 /cdn snapshot serving", async () => {
   expect((await spectate("https://evil.example")).status).toBe(403);
   expect((await spectate("https://revirra.org")).status).toBe(200);
 
-  await r2.put("snapshots/s01-sf-bay/bootstrap.json", JSON.stringify({ sector_id: "s01-sf-bay", subtick: 12 }));
-  const cdn = await handleGatewayRequest(new Request("https://revirra.org/cdn/s01-sf-bay/bootstrap.json"), env);
+  await r2.put("snapshots/world.json", JSON.stringify({ subtick: 12 }));
+  const cdn = await handleGatewayRequest(new Request("https://revirra.org/cdn/world.json"), env);
   expect(cdn.status).toBe(200);
   expect(cdn.headers.get("cache-control")).toContain("max-age=15");
 });
 
 const QUIET: McpReply = { ok: true, result: "ok", delta: { telemetry: "", rf_messages: [] }, unitId: "unit-04" };
 
-function makeBridge(overrides: Partial<McpSectorBridge>): McpSectorBridge {
+function makeBridge(overrides: Partial<McpWorldBridge>): McpWorldBridge {
   return {
     node: async () => null,
     deploy: async () => ({ ok: false, error: "unavailable" }),
@@ -99,7 +100,7 @@ function makeBridge(overrides: Partial<McpSectorBridge>): McpSectorBridge {
   };
 }
 
-async function rpc(bridge: McpSectorBridge, method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+async function rpc(bridge: McpWorldBridge, method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   const req = new Request("https://revirra.org/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
   const body = await readJsonRecord(await handleMcpRequest(req, "sp_01", bridge));
   return isRecord(body["result"]) ? body["result"] : {};
@@ -123,13 +124,13 @@ async function verifyInitializeAndDiagNote(): Promise<void> {
   expect(capturedDiag).toBe("Checking slope before hauling.");
 }
 
-test("MCP handler escapes <untrusted_rf>, clamps await_telemetry to 25s, and has zero forbidden vocab", async () => {
+test("MCP handler escapes <untrusted_rf>, clamps await_telemetry to 50s, and has zero forbidden vocab", async () => {
   const schemaBlob = `${JSON.stringify(MCP_TOOLS)}\n${MCP_INITIALIZE_INSTRUCTIONS}`.toLowerCase();
   for (const word of FORBIDDEN_VOCAB) {
     expect(new RegExp(`\\b${word}\\b`, "i").test(schemaBlob), `forbidden vocab "${word}" in MCP surface`).toBe(false);
   }
-  expect(MCP_TOOLS.length).toBe(23);
-  expect(schemaBlob.length).toBeLessThan(19_000);
+  expect(MCP_TOOLS.length).toBe(24);
+  expect(schemaBlob.length).toBeLessThan(21_000);
   expect(MCP_TOOLS.some((t) => t.name === "decode" || t.name === "log_thought")).toBe(false);
   await verifyInitializeAndDiagNote();
 

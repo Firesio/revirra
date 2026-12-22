@@ -1,7 +1,10 @@
 /** In-memory fakes for D1, DO SQLite, R2, and Hibernatable WebSockets using Node's built-in `node:sqlite`. */
 
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type {
+  AssetsBinding,
   D1DatabaseLike,
   D1Statement,
   DoStateLike,
@@ -12,7 +15,7 @@ import type {
   R2BucketLike,
   R2ObjectBodyLike,
   R2PutOptions,
-  SectorDoNamespace,
+  WorldDoNamespace,
 } from "../src/cf-types.ts";
 
 function toSqlParams(values: unknown[]): SQLInputValue[] {
@@ -164,25 +167,44 @@ export class FakeDoState implements DoStateLike {
   }
 }
 
+const WEB_PUBLIC = path.resolve(import.meta.dirname, "../../web/public");
+
+/** The real baked Earth, read from the web app's public folder the way static assets serve it. */
+export class FakeAssets implements AssetsBinding {
+  readonly requested: string[] = [];
+
+  async fetch(request: Request): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    this.requested.push(pathname);
+    try {
+      return new Response(new Uint8Array(await readFile(path.join(WEB_PUBLIC, path.normalize(pathname)))));
+    } catch {
+      return new Response("not found", { status: 404 });
+    }
+  }
+}
+
 export function createFakeEnv(overrides?: Partial<Env>): {
   env: Env;
   d1: FakeD1Database;
   r2: FakeR2Bucket;
+  assets: FakeAssets;
 } {
   const d1 = new FakeD1Database();
   const r2 = new FakeR2Bucket();
-  const doNs: SectorDoNamespace = {
+  const assets = new FakeAssets();
+  const doNs: WorldDoNamespace = {
     getByName: () => ({ fetch: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }) }),
   };
   const env: Env = {
+    ASSETS: assets,
     DB: d1,
     WORLD_BUCKET: r2,
-    SECTOR_DO: doNs,
+    WORLD_DO: doNs,
     CF_VERSION_METADATA: { id: "v-test-001" },
     PUBLIC_ORIGIN: "https://revirra.org",
     ALLOWED_ORIGINS: "https://revirra.org,http://localhost:5173",
-    DEFAULT_SECTOR_ID: "s01-sf-bay",
     ...overrides,
   };
-  return { env, d1, r2 };
+  return { env, d1, r2, assets };
 }

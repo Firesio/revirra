@@ -4,50 +4,54 @@
  */
 
 import { DEFAULT_GUARD_PIPELINE, getToolMeta, runGuardPipeline } from "../guards/index";
-import { deductBomMaterials } from "../guards/bom-and-power";
-import { allocateId, emitEvent, markDirtyStructure } from "../helpers/state-utils";
+import { deductBomMaterials, findUnfinished } from "../guards/bom-and-power";
+import { allocateId, markDirtyStructure } from "../helpers/state-utils";
+import { beginStandby } from "../helpers/unit-power";
+import { estimateTask } from "./estimates";
 import { plotNextLeg } from "./navigation";
+import { CHARGE_CYCLE_MIN } from "./task-exec-charge";
+import { diggableKg } from "./task-exec-extract";
 import type {
   AgentUnit,
   BuildInput,
   CatalogueData,
-  DomainEvent,
+  DiegeticFault,
   QueuedTask,
   StructureDesignSpec,
   StructureInstance,
   WorldState,
 } from "../types/index";
 
-/** Starts `task`; returns false when it can no longer run and must leave the queue. */
-export function startQueuedTask(
-  state: WorldState,
-  agent: AgentUnit,
-  task: QueuedTask,
-  catalogue: CatalogueData,
-  events: DomainEvent[],
-): boolean {
-  const fault = runGuardPipeline(
-    { state, agent, command: task.input, catalogue, meta: getToolMeta(task.input.tool) },
-    DEFAULT_GUARD_PIPELINE,
-  );
+/** Starts `task`, or says why it can no longer run. */
+export function startQueuedTask(state: WorldState, agent: AgentUnit, task: QueuedTask, catalogue: CatalogueData): DiegeticFault | null {
+  const { input } = task;
+  const fault = runGuardPipeline({ state, agent, command: input, catalogue, meta: getToolMeta(input.tool) }, DEFAULT_GUARD_PIPELINE);
   if (fault !== null) {
-    emitEvent(state, events, {
-      type: "TASK_INTERRUPTED",
-      agentId: agent.agentId,
-      h3Index: agent.h3Index,
-      summary: `[EVT #${task.taskId}] queued ${task.input.tool} not started: ${fault.message}`,
-      data: { code: fault.code },
-    });
-    return false;
+    return fault;
   }
-  if (task.input.tool === "navigate" && !plotNextLeg(state, agent, task, task.input, catalogue)) {
-    return false;
-  }
-  if (task.input.tool === "build") {
-    task.targetStructureId = stageBuildStructure(state, agent, task.input, catalogue);
-  }
+  const effort = estimateTask(state, agent, input, catalogue);
+  task.totalMin = effort.minutes;
+  task.remainingMin = effort.minutes;
+  task.estimatedKwh = effort.kwh;
+  prepareWork(state, agent, task, catalogue);
   task.startedAtEpochMin = state.clock.epochMin;
-  return true;
+  return null;
+}
+
+function prepareWork(state: WorldState, agent: AgentUnit, task: QueuedTask, catalogue: CatalogueData): void {
+  const { input } = task;
+  if (input.tool === "navigate") {
+    plotNextLeg(state, agent, task, input, catalogue);
+  } else if (input.tool === "build") {
+    task.targetStructureId = findUnfinished(state, agent, input.template)?.structureId ?? stageBuildStructure(state, agent, input, catalogue);
+  } else if (input.tool === "extract") {
+    task.workKg = diggableKg(state, agent, input, catalogue);
+  } else if (input.tool === "service" && input.action === "recharge") {
+    task.totalMin = CHARGE_CYCLE_MIN;
+    task.remainingMin = CHARGE_CYCLE_MIN;
+  } else if (input.tool === "standby") {
+    beginStandby(state, agent, input.mode ?? "normal", task.remainingMin);
+  }
 }
 
 function stageBuildStructure(
@@ -74,7 +78,6 @@ function newStructure(
   return {
     structureId,
     template: input.template,
-    params: input.params ? { ...input.params } : {},
     ownerAgentId: agent.agentId,
     ownerNodeId: agent.nodeId,
     tier: 1,
@@ -91,7 +94,6 @@ function newStructure(
     locked: false,
     storedKwh: 0,
     storageInventory: {},
-    settings: {},
     activeBurnFuel: null,
     seedBedSeeded: false,
     offshootProgressHours: 0,

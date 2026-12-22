@@ -1,3 +1,4 @@
+import { formatAmount } from "../helpers/cargo-rack";
 import { canNodeAccessStructure, getMaterialQty } from "../helpers/state-utils";
 import type {
   AgentUnit,
@@ -32,7 +33,7 @@ export function resolveEscrowDepot(
 ): StructureInstance | DiegeticFault {
   const depot = targetId ? state.structures[targetId] : undefined;
   if (!depot || depot.template !== "storage_depot") {
-    return reject("[CMD_REJECTED] escrow requires a storage depot target", "INVALID_TARGET");
+    return reject("[CMD_REJECTED] an offer needs a storage_depot on this cell in target", "INVALID_TARGET");
   }
   if (depot.h3Index !== agent.h3Index) {
     return reject("[CMD_REJECTED] target outside manipulator reach — co-location required", "COLOCATION_REQUIRED");
@@ -41,7 +42,7 @@ export function resolveEscrowDepot(
     return reject("[CMD_REJECTED] escrow locker requires operational MK-II depot refit");
   }
   if (!canNodeAccessStructure(agent, depot)) {
-    return reject("[CMD_REJECTED] mechanical access interlock engaged by owner", "STRUCTURE_LOCKED");
+    return reject(`[CMD_REJECTED] ${depot.structureId} is locked by its owner`, "STRUCTURE_LOCKED");
   }
   return depot;
 }
@@ -82,7 +83,7 @@ function validateOffer(agent: AgentUnit, input: CargoInput): DiegeticFault | nul
   }
   const have = getMaterialQty(agent.inventory, input.item);
   if (have + 0.0001 < offerQty) {
-    return reject(`[BOM_SHORTFALL] requires ${Number((offerQty - have).toFixed(2))}x ${input.item}`, "BOM_SHORTFALL");
+    return reject(`[BOM_SHORTFALL] still missing ${formatAmount(input.item, offerQty - have)}`, "BOM_SHORTFALL");
   }
   return null;
 }
@@ -96,7 +97,7 @@ function validateAccept(agent: AgentUnit, offer: EscrowOffer): DiegeticFault | n
   }
   const have = getMaterialQty(agent.inventory, offer.requestItem);
   if (have + 0.0001 < offer.requestQty) {
-    return reject(`[BOM_SHORTFALL] requires ${Number((offer.requestQty - have).toFixed(2))}x ${offer.requestItem}`, "BOM_SHORTFALL");
+    return reject(`[BOM_SHORTFALL] still missing ${formatAmount(offer.requestItem, offer.requestQty - have)}`, "BOM_SHORTFALL");
   }
   return null;
 }

@@ -77,7 +77,7 @@ test("guards: enforces precision_parts BOM shortfall and water/ford terrain cons
   expect(res.commandResults[2]?.ok).toBe(true);
 });
 
-test("guards: rejects non-colocated give and drive/manipulator subsystem interlock", () => {
+test("a hand-over needs both on one cell; digging can be ordered while driving there", () => {
   const u1 = makeUnit("u1", "AURELIA-01", H3_CENTER, "HAULER");
   const u2 = makeUnit("u2", "BOREAL-02", H3_EAST, "HAULER");
   u1.inventory = { copper: 10 };
@@ -94,6 +94,6 @@ test("guards: rejects non-colocated give and drive/manipulator subsystem interlo
   const conflict = runBatch(moving, "u1", 1_016_000, [
     { tool: "extract", material: "copper", targetKg: 5 },
   ]);
-  expect(conflict.commandResults[0]?.ok).toBe(false);
-  expect(conflict.commandResults[0]?.fault?.code).toBe("SUBSYSTEM_BUSY");
+  expect(conflict.commandResults[0]?.ok).toBe(true);
+  expect(conflict.state.agents.u1!.taskQueue.map((t) => t.input.tool)).toEqual(["navigate", "extract"]);
 });

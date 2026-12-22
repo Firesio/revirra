@@ -5,7 +5,7 @@ export type ConstructionStage = 0 | 25 | 50 | 75 | 100;
 
 export function resolveConstructionStage(st: StructureView): ConstructionStage {
   if (st.status === "OPERATIONAL") return 100;
-  const p = st.progressPct ?? 40;
+  const p = st.progressPct;
   if (p < 25) return 0;
   if (p < 50) return 25;
   if (p < 75) return 50;
@@ -45,10 +45,9 @@ function drawScaffoldingAndWelds(ctx: Canvas2DSink, cx: number, cy: number, z: n
 }
 
 function drawClippedSprite(ctx: Canvas2DSink, img: object, cx: number, dy: number, sz: number, frac: number): void {
-  if (!ctx.drawCanvasImage) return;
-  if (frac >= 0.99 || !ctx.clip) { ctx.drawCanvasImage(img, cx - sz / 2, dy - sz * 0.78, sz, sz); return; }
+  if (frac >= 0.99) { ctx.drawCanvasImage(img, cx - sz / 2, dy - sz * 0.78, sz, sz); return; }
   const topY = dy - sz * 0.78 + sz * (1 - frac);
-  ctx.save?.();
+  ctx.save();
   ctx.beginPath();
   ctx.moveTo(cx - sz / 2, topY);
   ctx.lineTo(cx + sz / 2, topY);
@@ -57,11 +56,11 @@ function drawClippedSprite(ctx: Canvas2DSink, img: object, cx: number, dy: numbe
   ctx.closePath();
   ctx.clip();
   ctx.drawCanvasImage(img, cx - sz / 2, dy - sz * 0.78, sz, sz);
-  ctx.restore?.();
+  ctx.restore();
 }
 
 function drawFaultOverlay(ctx: Canvas2DSink, st: StructureView, cx: number, cy: number, z: number, sz: number, timeMs: number, reducedMotion: boolean): void {
-  const integrity = st.integrityPct ?? 100;
+  const integrity = st.integrityPct;
   if (st.status !== "FAULTED" && integrity >= 75) return;
   const rise = reducedMotion ? 8 * z : ((timeMs / 750) % 1) * 16 * z;
   ctx.setFill("rgba(30, 36, 46, 0.58)");
@@ -84,7 +83,7 @@ export function drawStructureStageOverlay(
   if (stage < 100) {
     const bw = Math.max(24, sz * 0.56);
     ctx.setFill("rgba(2, 4, 8, 0.9)"); ctx.fillRect(cx - bw / 2, dy + 6 * z, bw, 3.6);
-    ctx.setFill("#fbbf24"); ctx.fillRect(cx - bw / 2, dy + 6 * z, bw * Math.max(0.08, (st.progressPct ?? stage) / 100), 3.6);
+    ctx.setFill("#fbbf24"); ctx.fillRect(cx - bw / 2, dy + 6 * z, bw * Math.max(0.08, st.progressPct / 100), 3.6);
   }
   drawFaultOverlay(ctx, st, cx, dy, z, sz, timeMs, reducedMotion);
 }

@@ -1,7 +1,10 @@
 import { computeChassisStats } from "../helpers/chassis-math";
 import { formatCompassDirection, formatWgs84 } from "../helpers/hex-math";
+import { daylightAt, windAt } from "../helpers/sky";
+import { soilPhOf } from "../helpers/structure-report";
 import {
   hasActiveWeather,
+  isFordFlooded,
   maskSponsorOperatorTag,
   wrapUntrustedRf,
 } from "../helpers/state-utils";
@@ -73,11 +76,11 @@ function buildDirectiveBlocks(agent: AgentUnit): string[] {
 }
 
 function ambientIrradiance(state: WorldState, cell: HexCell): number {
-  const daylight = Math.max(0, Math.sin((state.clock.solarAngleDeg * Math.PI) / 180));
+  const daylight = daylightAt(state, cell);
   let atten = 1.0;
-  if (hasActiveWeather(state, "acid_dust_front")) {
+  if (hasActiveWeather(state, "acid_dust_front", cell)) {
     atten = 0.1;
-  } else if (hasActiveWeather(state, "thermal_inversion")) {
+  } else if (hasActiveWeather(state, "thermal_inversion", cell)) {
     atten = 1.3;
   }
   return cell.sunlightIndex * daylight * atten * 950;
@@ -88,20 +91,20 @@ function projectSensorReading(
   cell: HexCell,
 ): AgentSensorReading {
   const n1 = nextSignedNoise(state.rngState ^ cell.elevationM, 0.15);
-  const n2 = nextSignedNoise(n1.nextState, 18);
+  const n2 = nextSignedNoise(n1.nextState, 0.02);
   const n3 = nextSignedNoise(n2.nextState, 12);
 
-  const rawPh = 2.8 + cell.revivalMetrics.soilHealth * 4.2 + n1.value;
+  const rawPh = soilPhOf(cell.revivalMetrics.soilHealth) + n1.value;
   const soilPh = Number(Math.max(2.0, Math.min(8.5, rawPh)).toFixed(2));
 
-  const irradianceWm2 = Math.max(0, Math.round(ambientIrradiance(state, cell) + n2.value));
+  const irradianceWm2 = Math.round(ambientIrradiance(state, cell) * (1 + n2.value));
 
   const rawParticulates = (1 - cell.revivalMetrics.airPurity) * 420 + n3.value;
   const particulatesUgm3 = Math.max(5, Math.round(rawParticulates));
   const floraCoverGm2 = Math.max(0, Math.round(cell.revivalMetrics.biomass * 850));
 
-  const compass = formatCompassDirection(state.clock.windDirectionDeg);
-  const windVector = `${Math.round(state.clock.windDirectionDeg)}° ${compass} @ ${state.clock.windSpeedMs.toFixed(1)} m/s`;
+  const wind = windAt(state, cell);
+  const windVector = `towards ${Math.round(wind.towardDeg)}° ${formatCompassDirection(wind.towardDeg)} @ ${wind.speedMs.toFixed(1)} m/s`;
 
   return {
     h3Index: cell.h3Index,
@@ -115,6 +118,6 @@ function projectSensorReading(
     windVector,
     fordableRuin: cell.fordableRuin,
     isWater: cell.isWater,
-    fordFlooded: cell.fordFloodedUntilEpochMin > state.clock.epochMin,
+    fordFlooded: isFordFlooded(state, cell),
   };
 }

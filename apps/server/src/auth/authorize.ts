@@ -4,7 +4,7 @@
  */
 
 import type { Env } from "../cf-types.ts";
-import { sponsorNodeId } from "../sector/sponsor-actions.ts";
+import { sponsorNodeId } from "../world/sponsor-actions.ts";
 import { jsonResponse } from "../util.ts";
 import type { OAuthServer } from "./oauth.ts";
 import { escapeHtml, htmlPage, redirect } from "./responses.ts";

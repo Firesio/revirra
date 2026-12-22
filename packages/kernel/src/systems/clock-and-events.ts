@@ -2,14 +2,13 @@ import { computeChassisStats } from "../helpers/chassis-math";
 import {
   addMaterial,
   allocateId,
-  clamp,
   emitEvent,
+  isInsideArea,
   isNodeAuthorizedForStructure,
   markDirtyAgent,
   markDirtyCell,
 } from "../helpers/state-utils";
 import { pushUnitEvent } from "../helpers/unit-buffers";
-import { nextInt } from "../prng";
 import type {
   ActiveWorldEvent,
   AgentUnit,
@@ -18,7 +17,6 @@ import type {
   WeatherEventKind,
   WorldState,
 } from "../types/index";
-import { pickOpenGround } from "./weather-scheduler";
 
 const FRONT_ADVICE: Readonly<Record<WeatherEventKind, string>> = {
   acid_dust_front: "acid dust front: hull corrosion, solar yield near zero, radio range cut",
@@ -39,24 +37,9 @@ export function runClockAndEventSystem(
   state.clock.realTimeMs = nowMs;
   state.clock.subtickCount += 1;
 
-  const solarMinute = (state.clock.epochMin + 480) % 1440;
-  state.clock.solarAngleDeg = (solarMinute / 1440) * 360 - 90;
-
-  driftWind(state);
   for (const front of state.activeEvents) {
     advanceFront(state, front, catalogue, events);
   }
-}
-
-function driftWind(state: WorldState): void {
-  const dirRoll = nextInt(state.rngState, -2, 2);
-  state.rngState = dirRoll.nextState;
-  state.clock.windDirectionDeg =
-    (state.clock.windDirectionDeg + dirRoll.value + 360) % 360;
-
-  const speedRoll = nextInt(state.rngState, -1, 1);
-  state.rngState = speedRoll.nextState;
-  state.clock.windSpeedMs = clamp(state.clock.windSpeedMs + speedRoll.value * 0.3, 1.5, 24);
 }
 
 function advanceFront(
@@ -87,7 +70,7 @@ function advanceFront(
     emitEvent(state, events, {
       type: "WEATHER_ENDED",
       h3Index: front.targetH3,
-      broadcast: front.targetH3 === undefined,
+      ...(front.targetH3 === undefined ? { area: front.area } : {}),
       summary: `Weather clearing: ${front.kind} has passed`,
       data: { kind: front.kind },
     });
@@ -104,7 +87,10 @@ function precursorLine(state: WorldState, front: ActiveWorldEvent): string {
 function warnEquippedUnits(state: WorldState, front: ActiveWorldEvent, catalogue: CatalogueData): void {
   const hoursAhead = (front.startedAtEpochMin - state.clock.epochMin) / 60;
   for (const unit of Object.values(state.agents)) {
+    const here = state.cells[unit.h3Index];
     if (
+      !here ||
+      !isInsideArea(front.area, here) ||
       unit.lifecycleState === "DESTROYED" ||
       front.warnedUnitIds.includes(unit.agentId) ||
       precursorLeadHours(state, unit, catalogue) < hoursAhead
@@ -147,24 +133,12 @@ function activateFront(state: WorldState, front: ActiveWorldEvent, events: Domai
     exposeSubsurfaceCache(state, front, events);
     return;
   }
-  if (front.kind === "acid_monsoon") {
-    floodLowFords(state, front.endsAtEpochMin);
-  }
   emitEvent(state, events, {
     type: "WEATHER_STARTED",
-    broadcast: true,
+    area: front.area,
     summary: `Weather front overhead — ${FRONT_ADVICE[front.kind]}`,
     data: { kind: front.kind },
   });
-}
-
-function floodLowFords(state: WorldState, untilEpochMin: number): void {
-  for (const cell of Object.values(state.cells)) {
-    if (cell.fordableRuin) {
-      cell.fordFloodedUntilEpochMin = Math.max(cell.fordFloodedUntilEpochMin, untilEpochMin);
-      markDirtyCell(state, cell.h3Index);
-    }
-  }
 }
 
 function handleOrbitalDebrisImpact(
@@ -172,8 +146,7 @@ function handleOrbitalDebrisImpact(
   front: ActiveWorldEvent,
   events: DomainEvent[],
 ): void {
-  const chosenH3 = front.targetH3 ?? pickOpenGround(state);
-  const cell = chosenH3 ? state.cells[chosenH3] : undefined;
+  const cell = front.targetH3 ? state.cells[front.targetH3] : undefined;
   if (!cell) {
     return;
   }
@@ -188,7 +161,7 @@ function handleOrbitalDebrisImpact(
   emitEvent(state, events, {
     type: "ORBITAL_DEBRIS_IMPACT",
     h3Index: cell.h3Index,
-    broadcast: true,
+    area: front.area,
     summary: `Orbital debris impacted h3:${cell.h3Index} — crater holds alloy scrap and precision_parts`,
   });
 }
@@ -198,8 +171,7 @@ function exposeSubsurfaceCache(
   front: ActiveWorldEvent,
   events: DomainEvent[],
 ): void {
-  const chosenH3 = front.targetH3 ?? pickOpenGround(state);
-  const cell = chosenH3 ? state.cells[chosenH3] : undefined;
+  const cell = front.targetH3 ? state.cells[front.targetH3] : undefined;
   if (!cell || cell.poi) {
     return;
   }
@@ -213,7 +185,7 @@ function exposeSubsurfaceCache(
   emitEvent(state, events, {
     type: "SUBSURFACE_COLLAPSE",
     h3Index: cell.h3Index,
-    broadcast: true,
+    area: front.area,
     summary: `Seismic trace: ground collapsed at h3:${cell.h3Index}, a buried technical cache lies open`,
   });
 }

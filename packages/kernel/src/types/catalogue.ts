@@ -71,7 +71,6 @@ export interface SensorPrecursorChannelSpec {
   readonly type: "SensorPrecursor";
   readonly scanRadiusHexes: number;
   readonly precursorLeadHours: number;
-  readonly forensicAttributionBonus: number;
   readonly upkeepKw: number;
 }
 
@@ -101,7 +100,6 @@ export interface StructureDesignSpec {
   readonly buildMinutes: number;
   readonly buildStages: number;
   readonly requiresGeothermal?: boolean;
-  readonly stabilityMinMargin?: number;
   readonly channels: readonly EffectChannelSpec[];
 }
 
@@ -113,7 +111,6 @@ export interface LoadoutSpec {
   readonly extractWearMult: number;
   readonly buildSpeedMult: number;
   readonly repairEfficiencyBonus: number;
-  readonly structuralMarginBonus: number;
   readonly driveEfficiencyMult: number;
   readonly driveSpeedMult: number;
   readonly surveyRadiusHexes: number;

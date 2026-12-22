@@ -1,9 +1,12 @@
+import { haversineKm } from "./hex-math";
 import type {
   ActiveWorldEvent,
   AgentId,
   AgentUnit,
   DomainEvent,
+  GeoArea,
   H3Index,
+  HexCell,
   MaterialId,
   MaterialRecord,
   StructureId,
@@ -13,8 +16,22 @@ import type {
 } from "../types/index";
 import { ALL_MATERIALS } from "../types/index";
 
+function cloneCell(cell: HexCell): HexCell {
+  return {
+    ...cell,
+    poi: cell.poi ? { ...cell.poi } : null,
+    resources: { ...cell.resources },
+    groundItems: { ...cell.groundItems },
+    revivalMetrics: { ...cell.revivalMetrics },
+  };
+}
+
+/** Cells dominate the state, so they are copied by hand; `structuredClone` is many times slower. */
 export function cloneWorldState(state: WorldState): WorldState {
-  return structuredClone(state);
+  const { cells, ...rest } = state;
+  const copied: Record<H3Index, HexCell> = {};
+  for (const [h3, cell] of Object.entries(cells)) copied[h3] = cloneCell(cell);
+  return { ...structuredClone(rest), cells: copied };
 }
 
 export function allocateId(state: WorldState, prefix: string): string {
@@ -117,11 +134,22 @@ export function getActiveWeatherEvents(
   );
 }
 
+export function isInsideArea(area: GeoArea, at: { readonly lat: number; readonly lon: number }): boolean {
+  return haversineKm(area.lat, area.lon, at.lat, at.lon) <= area.radiusKm;
+}
+
+/** Whether that weather is overhead at this very place. */
 export function hasActiveWeather(
   state: WorldState,
   kind: WeatherEventKind,
+  at: { readonly lat: number; readonly lon: number } | undefined,
 ): boolean {
-  return getActiveWeatherEvents(state, kind).length > 0;
+  return at !== undefined && getActiveWeatherEvents(state, kind).some((front) => isInsideArea(front.area, at));
+}
+
+/** A piling crossing is under water for as long as the monsoon stands over it. */
+export function isFordFlooded(state: WorldState, cell: HexCell): boolean {
+  return cell.fordableRuin && hasActiveWeather(state, "acid_monsoon", cell);
 }
 
 export const MARK_LABEL = { 1: "MK-I", 2: "MK-II", 3: "MK-III" } as const;
@@ -193,4 +221,10 @@ export function canStructureShareWith(
     return true;
   }
   return target.ownerNodeId === requester.ownerNodeId || target.allowedNodes.includes(requester.ownerNodeId);
+}
+
+export function hasLandingPad(state: WorldState, h3Index: H3Index): boolean {
+  return Object.values(state.structures).some(
+    (s) => s.h3Index === h3Index && s.template === "landing_pad" && s.status === "OPERATIONAL",
+  );
 }

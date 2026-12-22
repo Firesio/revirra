@@ -3,14 +3,14 @@
 import { expect, test } from "vitest";
 import { handleGatewayRequest } from "../src/gateway.ts";
 import { handleMcpRequest } from "../src/mcp/handler.ts";
-import type { McpSectorBridge } from "../src/mcp/types.ts";
+import type { McpWorldBridge } from "../src/mcp/types.ts";
 import { isRecord, parseJson, readString, sha256Base64Url } from "../src/util.ts";
 import { OAuthServer } from "../src/auth/oauth.ts";
-import { bootSector } from "./world-fixtures.ts";
+import { bootWorld } from "./world-fixtures.ts";
 
 const ORIGIN = "http://localhost:8787";
 const V = "2026-07-28";
-const bridge: McpSectorBridge = {
+const bridge: McpWorldBridge = {
   node: async () => ({ node_id: "n", max_units: 4, units: [] }),
   deploy: async () => ({ ok: false, error: "unavailable" }),
   execute: async () => ({ ok: true, result: "ok", delta: { telemetry: "", rf_messages: [] }, unitId: "unit-01" }),
@@ -54,7 +54,7 @@ test("older clients keep the handshake and get the version they asked for", asyn
 });
 
 async function connectedSponsor() {
-  const booted = bootSector(undefined, { PUBLIC_ORIGIN: ORIGIN, ALLOWED_ORIGINS: ORIGIN });
+  const booted = bootWorld(null, { PUBLIC_ORIGIN: ORIGIN, ALLOWED_ORIGINS: ORIGIN });
   const oauth = new OAuthServer(booted.env.DB, ORIGIN);
   const verifier = "v".repeat(50);
   const redirectUri = "http://127.0.0.1:9999/cb";

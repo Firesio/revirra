@@ -13,6 +13,7 @@ import type {
   PowerStorageChannelSpec,
   WaterCondenserChannelSpec,
 } from "../types/index";
+import { daylightAt } from "../helpers/sky";
 import type { ChannelContext } from "./registry";
 
 export function handlePowerProducer(
@@ -20,12 +21,14 @@ export function handlePowerProducer(
   ctx: ChannelContext,
 ): void {
   const integrityFactor = Math.max(0, ctx.structure.integrityPct / 100);
+  ctx.structure.outputKw = 0;
   if (integrityFactor <= 0.05) {
     ctx.structure.activeBurnFuel = null;
     return;
   }
   const tierMult = ctx.structure.tier === 3 ? 1.6 : 1.0;
   const kw = computeProducerKw(spec, ctx) * integrityFactor * tierMult;
+  ctx.structure.outputKw = Number(kw.toFixed(2));
   ctx.hexPool.generatedKw += kw;
   if (ctx.structure.tier >= 2) {
     ctx.hexPool.hasTier2Producer = true;
@@ -49,12 +52,11 @@ function computeProducerKw(
 }
 
 function computeSolarKw(baseKw: number, ctx: ChannelContext): number {
-  const sunRad = (ctx.state.clock.solarAngleDeg * Math.PI) / 180;
-  const daylight = Math.max(0, Math.sin(sunRad));
+  const daylight = daylightAt(ctx.state, ctx.cell);
   let weatherFactor = 1.0;
-  if (hasActiveWeather(ctx.state, "acid_dust_front")) {
+  if (hasActiveWeather(ctx.state, "acid_dust_front", ctx.cell)) {
     weatherFactor = ctx.structure.tier === 3 ? 0.35 : 0.1;
-  } else if (hasActiveWeather(ctx.state, "thermal_inversion")) {
+  } else if (hasActiveWeather(ctx.state, "thermal_inversion", ctx.cell)) {
     weatherFactor = 1.3;
   }
   const cleanAirBonus = ctx.cell.revivalMetrics.airPurity >= 0.7 ? 1.25 : 1.0;
@@ -63,10 +65,10 @@ function computeSolarKw(baseKw: number, ctx: ChannelContext): number {
 }
 
 function computeWindKw(baseKw: number, ctx: ChannelContext): number {
-  if (hasActiveWeather(ctx.state, "thermal_inversion")) {
+  if (hasActiveWeather(ctx.state, "thermal_inversion", ctx.cell)) {
     return 0;
   }
-  const stormBoost = hasActiveWeather(ctx.state, "acid_dust_front") ? 1.25 : 1.0;
+  const stormBoost = hasActiveWeather(ctx.state, "acid_dust_front", ctx.cell) ? 1.25 : 1.0;
   return baseKw * ctx.cell.windIndex * stormBoost;
 }
 
@@ -74,8 +76,7 @@ function computeFuelBurnKw(
   spec: PowerProducerChannelSpec,
   ctx: ChannelContext,
 ): number {
-  const rawThrottle = ctx.structure.settings.throttle;
-  const throttle = typeof rawThrottle === "number" ? Math.max(0, Math.min(1, rawThrottle)) : 1.0;
+  const throttle = (ctx.structure.throttlePct ?? 100) / 100;
   if (throttle <= 0) {
     ctx.structure.activeBurnFuel = null;
     return 0;
@@ -121,6 +122,22 @@ export function drawHexMaterial(
   return pulled;
 }
 
+/** What a structure can draw on: its own hopper, the ground, and the stores on the cell that are open to it. */
+export function countHexMaterial(ctx: ChannelContext, material: MaterialId): number {
+  const own = getMaterialQty(ctx.structure.storageInventory, material) + getMaterialQty(ctx.cell.groundItems, material);
+  return openStores(ctx).reduce((sum, s) => sum + getMaterialQty(s.storageInventory, material), own);
+}
+
+function openStores(ctx: ChannelContext) {
+  return Object.values(ctx.state.structures).filter(
+    (s) =>
+      s.h3Index === ctx.cell.h3Index &&
+      s.structureId !== ctx.structure.structureId &&
+      s.status === "OPERATIONAL" &&
+      canStructureShareWith(ctx.structure, s),
+  );
+}
+
 function pullFromUnlockedDepots(
   ctx: ChannelContext,
   material: MaterialId,
@@ -128,16 +145,9 @@ function pullFromUnlockedDepots(
 ): number {
   let remaining = amount;
   let pulled = 0;
-  for (const s of Object.values(ctx.state.structures)) {
+  for (const s of openStores(ctx)) {
     if (remaining <= 0) {
       break;
-    }
-    if (
-      s.h3Index !== ctx.cell.h3Index ||
-      s.status !== "OPERATIONAL" ||
-      !canStructureShareWith(ctx.structure, s)
-    ) {
-      continue;
     }
     if (getMaterialQty(s.storageInventory, material) > 0) {
       const taken = removeMaterial(s.storageInventory, material, remaining);
@@ -170,7 +180,7 @@ export function handleWaterCondenser(
     return;
   }
   ctx.hexPool.demandKw += spec.powerKw;
-  const monsoonBoost = hasActiveWeather(ctx.state, "acid_monsoon")
+  const monsoonBoost = hasActiveWeather(ctx.state, "acid_monsoon", ctx.cell)
     ? spec.monsoonMultiplier
     : 1.0;
   const nearGreen =

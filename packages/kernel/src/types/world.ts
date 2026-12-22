@@ -45,8 +45,11 @@ export interface HexCell {
   readonly biome: string;
   readonly isWater: boolean;
   readonly fordableRuin: boolean;
-  fordFloodedUntilEpochMin: number;
   readonly neighbors: readonly H3Index[];
+  /** Coarse H3 cell (Res 3, about 120 km across) this ground belongs to; weather is drawn per region. */
+  readonly regionH3: H3Index;
+  /** Air purity this ground settles back to when nobody tends or poisons it. */
+  readonly ambientAir: number;
   sunlightIndex: number;
   windIndex: number;
   geothermalIndex: number;
@@ -61,8 +64,6 @@ export interface HexCell {
   occupiedByUnitId: AgentId | null;
   isGreenHex: boolean;
   revivedByNodeId?: string;
-  discoveredBy: AgentId | null;
-  discoveredAtEpochMin: number | null;
 }
 
 export interface MissionOrders {
@@ -90,6 +91,11 @@ export interface QueuedTask {
   spentKwh: number;
   startedAtEpochMin: number | null;
   targetStructureId?: StructureId;
+  /** A recharge under way: what it has brought so far, and when current last came. */
+  chargedKwh?: number;
+  /** A dig under way: what it set out to load once it saw the deposit and the rack. */
+  workKg?: number;
+  lastChargeEpochMin?: number;
   /** Next cell of a drive that is under way; minutes and energy then describe this leg only. */
   legH3?: H3Index;
 }
@@ -140,6 +146,13 @@ export interface ContactRecord {
   hostileActs: string[];
 }
 
+export interface LiftTransit {
+  readonly fromH3: H3Index;
+  readonly toH3: H3Index;
+  readonly launchedAtEpochMin: number;
+  readonly landsAtEpochMin: number;
+}
+
 export interface AgentUnit {
   readonly agentId: AgentId;
   nodeId: string;
@@ -157,6 +170,8 @@ export interface AgentUnit {
   auxRetrofits: [RetrofitId | null, RetrofitId | null];
   readonly orders: MissionOrders;
   h3Index: H3Index;
+  /** Set while a lift pod carries the chassis; `h3Index` stays at the launch site until touchdown. */
+  transit?: LiftTransit;
   chassis: ChassisState;
   inventory: MaterialRecord;
   taskQueue: QueuedTask[];
@@ -200,7 +215,6 @@ export interface EscrowOffer {
 export interface StructureInstance {
   readonly structureId: StructureId;
   readonly template: string;
-  readonly params: Record<string, string | number | boolean>;
   readonly ownerAgentId: AgentId;
   ownerNodeId: string;
   tier: StructureTier;
@@ -217,7 +231,10 @@ export interface StructureInstance {
   locked: boolean;
   storedKwh: number;
   storageInventory: MaterialRecord;
-  settings: Record<string, string | number | boolean>;
+  /** Fuel feed of a burner in percent; full when absent. */
+  throttlePct?: number;
+  /** What a producer delivered in the last step. */
+  outputKw?: number;
   activeBurnFuel: MaterialId | "biomass" | null;
   seedBedSeeded: boolean;
   offshootProgressHours: number;
@@ -236,6 +253,13 @@ export interface Wreck {
   auxRetrofits: RetrofitId[];
 }
 
+/** A circle on the globe. */
+export interface GeoArea {
+  readonly lat: number;
+  readonly lon: number;
+  readonly radiusKm: number;
+}
+
 export interface ActiveWorldEvent {
   readonly eventId: string;
   readonly kind: WeatherEventKind;
@@ -247,6 +271,8 @@ export interface ActiveWorldEvent {
   endedEmitted: boolean;
   /** Units whose own instruments already reported this front. */
   warnedUnitIds: AgentId[];
+  /** Ground under the front; nothing outside it feels the weather. */
+  readonly area: GeoArea;
   readonly targetH3?: H3Index;
 }
 
@@ -263,9 +289,6 @@ export interface WorldClock {
   epochMin: number;
   realTimeMs: number;
   subtickCount: number;
-  windDirectionDeg: number;
-  windSpeedMs: number;
-  solarAngleDeg: number;
 }
 
 export type HighlightCategory =
@@ -285,6 +308,8 @@ export interface ScoredHighlight {
   readonly category: HighlightCategory;
   readonly summary: string;
   readonly h3Index?: H3Index;
+  /** Set for weather, which covers more than one cell. */
+  readonly area?: GeoArea;
   readonly agentIds: readonly AgentId[];
 }
 
@@ -297,35 +322,40 @@ export interface DomainEvent {
   readonly targetAgentId?: AgentId;
   /** Delivers the event to every chassis of this node. */
   readonly targetNodeId?: string;
-  /** Delivers the event to every chassis in the sector. */
-  readonly broadcast?: boolean;
+  /** Delivers the event to every chassis inside this circle. */
+  readonly area?: GeoArea;
   readonly structureId?: StructureId;
   readonly summary: string;
   readonly data?: Readonly<Record<string, string | number | boolean | readonly string[]>>;
 }
 
 export interface WorldState {
-  readonly sectorId: string;
   readonly seed: number;
   rngState: number;
   clock: WorldClock;
+  /** Ground close enough to somebody to matter. Everything else is untouched baseline and is not loaded. */
   cells: Record<H3Index, HexCell>;
   agents: Record<AgentId, AgentUnit>;
   structures: Record<StructureId, StructureInstance>;
   wrecks: Record<WreckId, Wreck>;
   plates: Record<string, InscribedPlate>;
   plateTally: PlateTally;
-  /** When the next seeded weather front is drawn. */
-  nextWeatherAtEpochMin: number;
+  /** When the next seeded weather front is drawn, for each region somebody works in. */
+  nextFrontAtByRegion: Record<H3Index, number>;
+  nextSupplyNoticeAtEpochMin: number;
+  /** The announced EQA supply pod, until it is down. */
+  supplyDrop?: { readonly h3Index: H3Index; readonly landsAtEpochMin: number };
   activeEvents: ActiveWorldEvent[];
+  /** When each lift pod a node has sent out is ready to fly again. */
+  podsReturningByNode: Record<string, number[]>;
   timers: ScheduledTimer[];
   nextIdSeq: number;
-  landingCorridorH3: H3Index;
   dirtyCells: H3Index[];
   dirtyAgents: AgentId[];
   dirtyStructures: StructureId[];
   recentHighlights: ScoredHighlight[];
-  awardedMilestones?: Record<string, string[]>;
+  /** What each node has been credited for, and when. */
+  awardedMilestones?: Record<string, { id: string; epochMin: number }[]>;
   perimeterAlertThrottle?: Record<string, number>;
   nodeBeaconCooldownEpochMin?: Record<string, number>;
 }

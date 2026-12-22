@@ -10,11 +10,14 @@ import {
   hasActiveWeather,
   markDirtyCell,
 } from "../helpers/state-utils";
+import { windAt } from "../helpers/sky";
 import { crossedInterval } from "../helpers/world-interval";
 import type { CatalogueData, DomainEvent, WorldState } from "../types/index";
 
-/** Every cell drifts back slowly; doing it hourly keeps a quiet sector from rewriting itself each step. */
+/** Every cell drifts back slowly; doing it hourly keeps a quiet world from rewriting itself each step. */
 const AIR_RECOVERY_INTERVAL_MIN = 60;
+/** Ground somebody is healing filters its own air up to here. */
+const TENDED_AIR = 0.65;
 
 export function runSpilloverAndBiosphereSystem(
   state: WorldState,
@@ -38,13 +41,13 @@ function propagateEmissionPlumes(
   emissions: readonly EmissionRecord[],
   events: DomainEvent[],
 ): void {
-  const windToDeg = state.clock.windDirectionDeg;
-  const inversion = hasActiveWeather(state, "thermal_inversion");
   for (const em of emissions) {
     const origin = state.cells[em.originH3];
     if (!origin) {
       continue;
     }
+    const inversion = hasActiveWeather(state, "thermal_inversion", origin);
+    const windToDeg = windAt(state, origin).towardDeg;
     for (const nbH3 of origin.neighbors) {
       const nb = state.cells[nbH3];
       if (!nb) {
@@ -77,11 +80,8 @@ function propagateMonsoonRunoff(
   dtHours: number,
   events: DomainEvent[],
 ): void {
-  if (!hasActiveWeather(state, "acid_monsoon")) {
-    return;
-  }
   for (const cell of Object.values(state.cells)) {
-    if (cell.tailingsLoad <= 0.02) {
+    if (cell.tailingsLoad <= 0.02 || !hasActiveWeather(state, "acid_monsoon", cell)) {
       continue;
     }
     const downhill = findDownhillNeighbors(state, cell);
@@ -110,14 +110,11 @@ function propagateMonsoonRunoff(
 }
 
 function passiveAirRecovery(state: WorldState, dtHours: number): void {
-  const rate = hasActiveWeather(state, "acid_monsoon") ? 0.015 : 0.003;
   for (const cell of Object.values(state.cells)) {
-    if (cell.revivalMetrics.airPurity < 0.65) {
-      cell.revivalMetrics.airPurity = clamp(
-        cell.revivalMetrics.airPurity + rate * dtHours,
-        0,
-        0.65,
-      );
+    const resting = cell.revivedByNodeId ? Math.max(TENDED_AIR, cell.ambientAir) : cell.ambientAir;
+    if (cell.revivalMetrics.airPurity < resting) {
+      const rate = hasActiveWeather(state, "acid_monsoon", cell) ? 0.015 : 0.003;
+      cell.revivalMetrics.airPurity = clamp(cell.revivalMetrics.airPurity + rate * dtHours, 0, resting);
       markDirtyCell(state, cell.h3Index);
     }
   }

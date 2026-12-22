@@ -63,8 +63,4 @@ export function handleSensorPrecursor(
     ctx.hexPool.sensorPrecursorLeadHours,
     spec.precursorLeadHours,
   );
-  ctx.hexPool.forensicAttributionBonus = Math.max(
-    ctx.hexPool.forensicAttributionBonus,
-    spec.forensicAttributionBonus,
-  );
 }

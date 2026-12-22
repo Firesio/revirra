@@ -8,7 +8,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @revirra/web build && pnpm --filter @revirra/server db:migrate:local && node scripts/upload-world.mjs && pnpm --filter @revirra/server dev",
+    "dev": "pnpm --filter @revirra/web build && pnpm --filter @revirra/server db:migrate:local && pnpm --filter @revirra/server dev",
     "verify": "pnpm typecheck && pnpm lint && pnpm test:boundaries && pnpm test:node",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

@@ -1,4 +1,5 @@
-import { computeChassisStats } from "../helpers/chassis-math";
+import { formatAmount } from "../helpers/cargo-rack";
+import { VENT_INDEX } from "../helpers/landmarks";
 import { findForeignPerimeter } from "../systems/territory-and-charter";
 import {
   STRUCTURE_UPGRADE_BOMS,
@@ -14,7 +15,7 @@ import type {
   DiegeticFault,
   MaterialId,
   MaterialRecord,
-  StructureDesignSpec,
+  StructureInstance,
   WorldState,
 } from "../types/index";
 import { ALL_MATERIALS } from "../types/index";
@@ -26,7 +27,7 @@ export function bomAndPowerGuard(ctx: GuardContext): DiegeticFault | null {
     return powerFault;
   }
   if (ctx.command.tool === "build") {
-    return validateBuildCommand(ctx, ctx.command.template, ctx.command.params);
+    return validateBuildCommand(ctx, ctx.command.template);
   }
   if (
     ctx.command.tool === "service" &&
@@ -47,13 +48,13 @@ function validateUpgradeBom(
 ): DiegeticFault | null {
   const s = ctx.state.structures[structureId];
   if (!s) {
-    return { code: "INVALID_TARGET", message: "[CMD_REJECTED] structure identifier not found" };
+    return { code: "INVALID_TARGET", message: `[CMD_REJECTED] no structure ${structureId}` };
   }
   if (s.status !== "OPERATIONAL") {
-    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] structure must be OPERATIONAL for refit" };
+    return { code: "CMD_REJECTED", message: `[CMD_REJECTED] ${s.structureId} is ${s.status}: only a working structure can be refitted` };
   }
   if (s.tier >= 3) {
-    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] structure already refitted to MK-III, the final chassis standard" };
+    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] structure is already MK-III, the last mark" };
   }
   const nextTier: 2 | 3 = s.tier === 1 ? 2 : 3;
   return checkBomShortfall(ctx.state, ctx.agent, STRUCTURE_UPGRADE_BOMS[nextTier]);
@@ -72,7 +73,7 @@ function checkMinimumPower(ctx: GuardContext): DiegeticFault | null {
   if (ctx.agent.chassis.batteryKwh <= 0.05) {
     return {
       code: "POWER_INSUFFICIENT",
-      message: "[CMD_REJECTED] battery bus depleted — recharge required",
+      message: "[CMD_REJECTED] battery is empty: recharge first, or wait for sunlight",
     };
   }
   return null;
@@ -81,23 +82,22 @@ function checkMinimumPower(ctx: GuardContext): DiegeticFault | null {
 function validateBuildCommand(
   ctx: GuardContext,
   template: string,
-  params?: Readonly<Record<string, string | number | boolean>>,
 ): DiegeticFault | null {
   const design = ctx.catalogue.designs[template];
   if (!design) {
     return {
       code: "FAB_REJECTED",
-      message: `[FAB_REJECTED] unknown fabrication template: ${template}`,
+      message: `[FAB_REJECTED] no structure called ${template}. Known: ${Object.keys(ctx.catalogue.designs).join(", ")}`,
     };
   }
   const cell = ctx.state.cells[ctx.agent.h3Index];
   if (!cell) {
     return { code: "INVALID_TARGET", message: "[CMD_REJECTED] invalid surface cell" };
   }
-  if (design.requiresGeothermal && cell.geothermalIndex < 0.4) {
+  if (design.requiresGeothermal && cell.geothermalIndex < VENT_INDEX) {
     return {
       code: "CMD_REJECTED",
-      message: "[CMD_REJECTED] site lacks viable geothermal vent borehead",
+      message: "[CMD_REJECTED] no geothermal_vent on this cell to tap",
     };
   }
   const holder = findForeignPerimeter(ctx.state, ctx.agent, cell.h3Index);
@@ -107,33 +107,14 @@ function validateBuildCommand(
       message: `[CMD_REJECTED] site lies inside the perimeter of ${holder.structureId} (NODE:${holder.ownerNodeId}) — its owner must add your node to allow_nodes first`,
     };
   }
-  const stabilityFault = checkDesignStability(ctx, design, params);
-  if (stabilityFault) {
-    return stabilityFault;
-  }
-  return checkBomShortfall(ctx.state, ctx.agent, design.bom);
+  return findUnfinished(ctx.state, ctx.agent, template) ? null : checkBomShortfall(ctx.state, ctx.agent, design.bom);
 }
 
-function checkDesignStability(
-  ctx: GuardContext,
-  design: StructureDesignSpec,
-  params?: Readonly<Record<string, string | number | boolean>>,
-): DiegeticFault | null {
-  if (!design.stabilityMinMargin || !params || typeof params.mast_height_m !== "number") {
-    return null;
-  }
-  const mastHeight = params.mast_height_m;
-  const stats = computeChassisStats(ctx.agent, ctx.catalogue);
-  const gustMs = ctx.state.clock.windSpeedMs;
-  const margin = 1.45 - (mastHeight * gustMs) / 700 + stats.structuralMarginBonus;
-  if (margin < design.stabilityMinMargin) {
-    return {
-      code: "CMD_REJECTED",
-      message: `[DESIGN_CHECK] stability margin ${margin.toFixed(2)} below ${design.stabilityMinMargin.toFixed(2)} — reduce mast height or reinforce foundation`,
-      details: { margin: Number(margin.toFixed(2)) },
-    };
-  }
-  return null;
+/** An unfinished structure of this node on this cell: building the same thing goes on with it. */
+export function findUnfinished(state: WorldState, agent: AgentUnit, template: string): StructureInstance | undefined {
+  return Object.values(state.structures).find(
+    (s) => s.h3Index === agent.h3Index && s.template === template && s.ownerNodeId === agent.nodeId && s.status === "IN_PROGRESS",
+  );
 }
 
 function validateRetrofitBom(
@@ -143,7 +124,7 @@ function validateRetrofitBom(
   if (!moduleId || !(moduleId in ctx.catalogue.retrofits)) {
     return {
       code: "FAB_REJECTED",
-      message: "[FAB_REJECTED] unknown auxiliary retrofit module",
+      message: `[FAB_REJECTED] no such AUX module. Known: ${Object.keys(ctx.catalogue.retrofits).join(", ")}`,
     };
   }
   const hasEmptySlot =
@@ -151,7 +132,7 @@ function validateRetrofitBom(
   if (!hasEmptySlot) {
     return {
       code: "CMD_REJECTED",
-      message: "[CMD_REJECTED] AUX-1 and AUX-2 retrofit bays occupied",
+      message: "[CMD_REJECTED] both AUX bays are taken: remove a module first",
     };
   }
   for (const id of Object.keys(ctx.catalogue.retrofits)) {
@@ -187,13 +168,13 @@ export function checkBomShortfall(
     }
     const avail = countAvailableMaterial(state, agent, mat);
     if (avail + 0.0001 < need) {
-      missing.push(`${Number((need - avail).toFixed(2))}x ${mat}`);
+      missing.push(formatAmount(mat, need - avail));
     }
   }
   if (missing.length > 0) {
     return {
       code: "BOM_SHORTFALL",
-      message: `[BOM_SHORTFALL] requires ${missing.join(", ")}`,
+      message: `[BOM_SHORTFALL] still missing ${missing.join(", ")}`,
     };
   }
   return null;

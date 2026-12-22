@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { DEFAULT_CATALOGUE, stepKernel, type ActiveWorldEvent } from "../src/index";
 import {
   H3_CENTER,
+  OVERHEAD,
   H3_EAST,
   H3_NORTH,
   H3_WEST,
@@ -36,8 +37,7 @@ test("events: emits 6-12h precursors to SURVEYOR and spawns orbital debris crate
       endsAtEpochMin: 1400,
       precursorEmitted: false,
       activeEmitted: false,
-      endedEmitted: false,
-      warnedUnitIds: [],
+      endedEmitted: false, warnedUnitIds: [], area: OVERHEAD,
     },
     {
       eventId: "ev_debris",
@@ -50,6 +50,7 @@ test("events: emits 6-12h precursors to SURVEYOR and spawns orbital debris crate
       endedEmitted: false,
       targetH3: H3_NORTH,
       warnedUnitIds: [],
+    area: OVERHEAD,
     },
   ];
   const state = createFixtureWorld([surveyor, hauler], events);
@@ -123,8 +124,9 @@ test("conflict: lock blocks withdrawal until sabotage disables interlock and upd
 
   const lockReq = runBatch(built.state, "own", built.nowMs + 1000, [
     { tool: "configure", structureId: depotId, settings: { mode: "private" } },
-    { tool: "engage", verb: "lock", targetId: depotId, lockState: true },
+    { tool: "configure", structureId: depotId, settings: { locked: true } },
   ]);
+  expect(lockReq.commandResults.map((r) => r.ok)).toEqual([false, true]);
   const locked = advanceSubticks(lockReq.state, 3, built.nowMs + 1000);
   expect(locked.state.structures[depotId]?.locked).toBe(true);
 

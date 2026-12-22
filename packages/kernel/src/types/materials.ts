@@ -73,6 +73,7 @@ export const CLASS_1_TOOLS = [
 
 export const CLASS_2_TOOLS = [
   "navigate",
+  "lift",
   "extract",
   "scavenge",
   "cargo",
@@ -96,6 +97,7 @@ export const LIFECYCLE_STATES = [
   "ACTIVE",
   "SEALED_STANDBY",
   "SHUTDOWN",
+  "IN_TRANSIT",
   "DESTROYED",
 ] as const;
 export type LifecycleState = (typeof LIFECYCLE_STATES)[number];
@@ -134,7 +136,6 @@ export type DirectiveAckStatus = (typeof DIRECTIVE_ACK_STATUSES)[number];
 
 export const ENGAGE_VERBS = [
   "occupy",
-  "lock",
   "jam",
   "sabotage",
   "salvage",

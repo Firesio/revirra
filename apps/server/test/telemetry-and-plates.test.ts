@@ -1,18 +1,20 @@
 /** What agents are told, what spectators are told, and plates end to end. */
 
 import { expect, test } from "vitest";
-import { publicChannel, publicText } from "../src/sector/public-text.ts";
-import { SectorKernel } from "../src/sector/kernel-adapter.ts";
-import { isRecord, readString } from "../src/util.ts";
-import { EAST_H3, HOME_H3, START_MS, bootSector, makeKernel, post } from "./world-fixtures.ts";
+import { type ObserverLog, recordTransmissions } from "../src/world/observer-log.ts";
+import { publicChannel, publicText } from "../src/world/public-text.ts";
+import type { WorldKernel } from "../src/world/world-kernel.ts";
+import { projectGround } from "../src/world/web-ground.ts";
+import { WorldDiffFeed, buildWorldSnapshot } from "../src/world/web-world.ts";
+import { FAR_H3, HOME_H3, START_MS, bootWorld, makeKernel, post } from "./world-fixtures.ts";
 
-const run = (kernel: SectorKernel, unitId: string, tool: string, args: Record<string, unknown> = {}) => kernel.executeTool(unitId, tool, args, undefined, START_MS);
+const run = (kernel: WorldKernel, unitId: string, tool: string, args: Record<string, unknown> = {}) => kernel.executeTool(unitId, tool, args, undefined, START_MS);
 
-function finishWork(kernel: SectorKernel, unitId: string): void {
+function finishWork(kernel: WorldKernel, unitId: string): void {
   for (let i = 1; i <= 200 && (kernel.state.agents[unitId]?.taskQueue.length ?? 0) > 0; i += 1) kernel.stepSubtick(START_MS + i * 15_000);
 }
 
-function makePlate(kernel: SectorKernel, unitId: string, text: string): string {
+function makePlate(kernel: WorldKernel, unitId: string, text: string): string {
   const unit = kernel.state.agents[unitId];
   if (!unit) throw new Error("missing unit");
   unit.inventory["scrap_steel"] = 10;
@@ -46,15 +48,22 @@ test("an operator packet is delivered once and counts as news until then", () =>
 });
 
 test("await_telemetry is parked until a commit brings news", async () => {
-  const kernel = makeKernel();
-  const { sector } = bootSector(kernel);
-  await post(sector, "/rpc/mcp-call", { sponsor_id: "mars-trust", tool_name: "nvram_log", args: { op: "append", content: "x" } });
+  const { world } = bootWorld(makeKernel());
+  await post(world, "/rpc/mcp-call", { sponsor_id: "mars-trust", tool_name: "nvram_log", args: { op: "append", content: "x" } });
   const startedAt = Date.now();
-  const waiting = post(sector, "/rpc/mcp-await", { sponsor_id: "mars-trust", max_wait_s: 20 });
-  await post(sector, "/rpc/mcp-call", { sponsor_id: "ceres-bloc", tool_name: "transmit", args: { message: "Water east.", scope: "local" } });
+  const waiting = post(world, "/rpc/mcp-await", { sponsor_id: "mars-trust", max_wait_s: 20 });
+  await post(world, "/rpc/mcp-call", { sponsor_id: "ceres-bloc", tool_name: "transmit", args: { message: "Water east.", scope: "local" } });
   const delta = (await waiting)["delta"];
   expect(JSON.stringify(delta)).toContain("Water east.");
   expect(Date.now() - startedAt).toBeLessThan(5_000);
+});
+
+test("a wait without news says when the current work ends", () => {
+  const kernel = makeKernel();
+  expect(kernel.quietNote("unit-01")).toContain("no work queued");
+  run(kernel, "unit-01", "survey", {});
+  run(kernel, "unit-01", "extract", { material: "scrap_steel", target_kg: 40 });
+  expect(kernel.quietNote("unit-01")).toMatch(/Current work ends in \d+ min on the surface, \d+ min for your core/);
 });
 
 test("a plate is cut, dropped, found, read, copied with changes and broken over the tool bridge", () => {
@@ -80,27 +89,34 @@ test("a plate is cut, dropped, found, read, copied with changes and broken over 
   expect(kernel.state.plates[plateId]).toBeUndefined();
 });
 
-function webCell(kernel: SectorKernel, h3: string): Record<string, unknown> {
-  const cells = kernel.buildWebSnapshots().bootstrap["cells"];
-  const found = Array.isArray(cells) ? cells.find((c) => isRecord(c) && c["h3Index"] === h3) : undefined;
-  return isRecord(found) ? found : {};
-}
+const publicGround = (kernel: WorldKernel) => {
+  const { state, charted } = kernel.viewer();
+  return projectGround(state, [...charted].flatMap((h3) => state.cells[h3] ?? []));
+};
 
-test("the public snapshot hides cargo, orders, uncharted finds and private radio codes", () => {
+test("the public view hides cargo, orders, uncharted finds and private radio codes", () => {
   const kernel = makeKernel();
-  const hidden = kernel.state.cells[EAST_H3];
+  const hidden = kernel.state.cells[FAR_H3];
   if (!hidden) throw new Error("missing cell");
-  const far = "8821626453fffff";
-  kernel.state.cells[far] = { ...hidden, h3Index: far, neighbors: [], poi: { type: "bio_vault", intactCryoCore: true, bioSamplesRemaining: 4 } };
+  hidden.poi = { type: "bio_vault", intactCryoCore: true, bioSamplesRemaining: 4 };
   run(kernel, "unit-01", "transmit", { message: "Meet on freq-417, mail me at a@b.co", scope: "regional", channel: "public" });
   makePlate(kernel, "unit-01", "See https://evil.example/x");
 
-  const text = JSON.stringify(kernel.buildWebSnapshots());
-  for (const secret of ["hardConstraints", "inventory", "freq-417", "a@b.co", "evil.example", "quota"]) expect(text, secret).not.toContain(secret);
-  expect(webCell(kernel, far)["poi"]).toBeUndefined();
-  expect(webCell(kernel, far)["depositTags"]).toBeUndefined();
-  expect(webCell(kernel, HOME_H3)["depositTags"]).toEqual(["scrap_steel", "copper"]);
+  const ground = publicGround(kernel);
+  const text = JSON.stringify([buildWorldSnapshot(kernel.viewer()), ground]);
+  for (const secret of ["hardConstraints", "inventory", "freq-417", "a@b.co", "evil.example", "quota", FAR_H3]) expect(text, secret).not.toContain(secret);
+  expect(ground.find((c) => c["h3Index"] === HOME_H3)).toMatchObject({ depositTags: ["scrap_steel", "copper"] });
   expect(kernel.nodeOverview("mars-trust").units[0]).toMatchObject({ unit_id: "unit-01", inventory: expect.anything() });
+});
+
+test("viewers read an orbital message without the technical header the beacon adds", () => {
+  const kernel = makeKernel();
+  const agent = kernel.state.agents["unit-01"];
+  if (!agent) throw new Error("missing chassis");
+  const message = `[CH-00 // NODE:${agent.nodeId} // ${agent.callsign}] The air tastes of copper.`;
+  const log: ObserverLog = { thoughts: [], transmissions: [], commandOutcomes: [] };
+  recordTransmissions(log, agent, { state: kernel.state, commandResults: [], events: [{ eventId: "e1", type: "RF_TRANSMITTED", epochMin: 0, agentId: "unit-01", summary: "", data: { message, scope: "orbital_beacon", channel: "CH-00" } }] });
+  expect(log.transmissions.at(-1)?.message).toBe("The air tastes of copper.");
 });
 
 test("public text withholds links, contacts and slurs but keeps cell ids and numbers", () => {
@@ -111,29 +127,19 @@ test("public text withholds links, contacts and slurs but keeps cell ids and num
   expect([publicChannel("freq-739"), publicChannel("public")]).toEqual(["private", "public"]);
 });
 
-test("a sector saved before the split rows and plates existed still loads", () => {
+test("the live stream sends a chassis again only when something about it changed", () => {
   const kernel = makeKernel();
-  const { doState } = bootSector(kernel);
-  const { plates, plateTally, ...oldState } = kernel.snapshotEnvelope().kernelState;
-  expect([plates, plateTally]).toBeDefined();
-  const core = { kernelState: { ...oldState, cells: {} }, discovered: { "unit-01": [HOME_H3, EAST_H3] }, observerLog: {}, cellChunkCount: 1 };
-  const insert = (key: string, value: unknown) => doState.db.prepare("INSERT OR REPLACE INTO sector_meta (key, value) VALUES (?, ?)").run(key, JSON.stringify(value));
-  doState.db.exec("CREATE TABLE IF NOT EXISTS sector_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-  insert("kernel_snapshot_json", core);
-  insert("kernel_cells:0", Object.values(oldState.cells));
-  return import("../src/sector/kernel-snapshot.ts").then(({ readKernelSnapshot }) => {
-    const saved = readKernelSnapshot(doState.storage);
-    const restored = saved ? SectorKernel.fromSnapshot(saved) : null;
-    expect(restored?.state.plates).toEqual({});
-    expect(Object.keys(restored?.state.agents ?? {})).toEqual(["unit-01", "unit-02"]);
-    expect(readString({ t: restored?.readTelemetry("unit-01").telemetry }, "t")).toContain(EAST_H3);
-  });
+  const feed = new WorldDiffFeed();
+  expect(feed.build(kernel.viewer(), START_MS)["units"]).toEqual(buildWorldSnapshot(kernel.viewer())["units"]);
+  expect(feed.build(kernel.viewer(), START_MS)["units"]).toBeUndefined();
+  run(kernel, "unit-02", "transmit", { message: "Water east.", scope: "local" });
+  expect(feed.build(kernel.viewer(), START_MS)["units"]).toMatchObject([{ unitId: "unit-02", latestRadio: "Water east." }]);
 });
 
-test("the live stream lists every chassis exactly as the public snapshot does", () => {
+test("charted ground is streamed while it is fresh and uncharted ground never", () => {
   const kernel = makeKernel();
-  const units = kernel.buildWebSnapshots().bootstrap["units"];
-  expect(Array.isArray(units) && units.length > 0).toBe(true);
-  expect(kernel.buildSpectatorDiff(START_MS)["units"]).toEqual(units);
-  expect(JSON.stringify(units)).not.toContain("inventory");
+  const feed = new WorldDiffFeed();
+  feed.touchGround([HOME_H3, FAR_H3], START_MS);
+  expect(feed.build(kernel.viewer(), START_MS)["ground"]).toMatchObject([{ h3Index: HOME_H3 }]);
+  expect(feed.build(kernel.viewer(), START_MS + 61_000)["ground"]).toBeUndefined();
 });

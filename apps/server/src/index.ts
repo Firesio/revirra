@@ -1,12 +1,12 @@
-/** Cloudflare Worker entrypoint: the gateway, the cached public snapshots and `SectorDO`. */
+/** Cloudflare Worker entrypoint: the gateway, the cached public snapshots and `WorldDO`. */
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Env, WorkerContext } from "./cf-types.ts";
 import { handleGatewayRequest } from "./gateway.ts";
-import { SectorDO } from "./sector/sector-do.ts";
+import { WorldDO } from "./world/world-do.ts";
 import { readPublicSnapshot } from "./snapshot-route.ts";
 
-export { SectorDO };
+export { WorldDO };
 
 /** The only entrypoint with the edge cache enabled: nothing here depends on who is asking. */
 export class PublicSnapshots extends WorkerEntrypoint<Env> {

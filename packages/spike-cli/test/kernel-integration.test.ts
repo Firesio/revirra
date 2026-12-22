@@ -6,7 +6,7 @@ import { runSpike } from "../src/runner.ts";
 
 test("loads real world-data/catalogue JSON files (materials, loadouts, retrofits, 12 designs, events, spike-0)", () => {
   const bundle = loadWorldDataCatalogue();
-  expect(bundle.designIds).toHaveLength(12);
+  expect(bundle.designIds).toHaveLength(13);
   expect(bundle.designIds).toContain("slag_burner");
   expect(bundle.designIds).toContain("wind_turbine");
   expect(bundle.designIds).toContain("battery_bank");
@@ -34,7 +34,6 @@ test("executes a full 48h dry-run through real @revirra/kernel and world-data/ca
 
   const kernelState = adapter.getKernelState();
   expect(kernelState).not.toBeNull();
-  expect(kernelState?.sectorId).toBe("spike-0-sf-corridor");
   expect(kernelState?.clock.subtickCount).toBe(960);
   expect(Object.keys(kernelState?.structures ?? {}).length).toBeGreaterThanOrEqual(1);
 

@@ -109,7 +109,7 @@ function computeEffectiveRfRangeKm(
       }
     }
   }
-  if (hasActiveWeather(state, "acid_dust_front")) {
+  if (hasActiveWeather(state, "acid_dust_front", state.cells[agent.h3Index])) {
     range *= 0.55;
   }
   if (isJammingActiveNear(state, agent.h3Index)) {
@@ -261,9 +261,9 @@ export function handleListen(
   if (input.channel === "scan") {
     const carriers = scanNearbyCarriers(state, agent, stats.rfRangeKm);
     const detail = carriers
-      .map((c) => `brg ${String(c["bearingDeg"])}° sig ${String(c["signalStrength"])} [${String(c["channelHint"])}]${c["offlineBeacon"] ? " OFFLINE" : ""}`)
+      .map((c) => `brg ${String(c["bearingDeg"])}° ${String(c["signalDbm"])} dBm [${String(c["channelHint"])}]${c["offlineBeacon"] ? " OFFLINE" : ""}`)
       .join(", ");
-    const summary = carriers.length > 0 ? `[RF_SCAN] ${carriers.length} carriers: ${detail}` : "[RF_SCAN] 0 carriers detected";
+    const summary = carriers.length > 0 ? `[RF_SCAN] ${carriers.length === 1 ? "1 carrier" : `${String(carriers.length)} carriers`}: ${detail}` : "[RF_SCAN] no carrier in range";
     return {
       tool: "listen",
       ok: true,
@@ -278,6 +278,11 @@ export function handleListen(
     ok: true,
     summary: `[RF_TUNED] receiver latched to ${input.channel}`,
   };
+}
+
+/** Free-space loss of a 5 W carrier in the 400 MHz band. */
+function receivedDbm(distKm: number): number {
+  return Math.round(37 - (32.4 + 20 * Math.log10(400) + 20 * Math.log10(Math.max(distKm, 0.05))));
 }
 
 function scanNearbyCarriers(
@@ -302,7 +307,7 @@ function scanNearbyCarriers(
     if (dist <= rangeKm) {
       carriers.push({
         bearingDeg: Math.round(bearingDegrees(origin.lat, origin.lon, cell.lat, cell.lon)),
-        signalStrength: Number(Math.max(0.1, 1 - dist / Math.max(rangeKm, 0.1)).toFixed(2)),
+        signalDbm: receivedDbm(dist),
         offlineBeacon: peer.lifecycleState === "SEALED_STANDBY" || peer.uplinkLost,
         channelHint: peer.tunedChannels[0] ?? "public",
       });

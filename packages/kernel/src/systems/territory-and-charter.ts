@@ -1,5 +1,5 @@
 import { collectHexRing } from "../helpers/hex-math";
-import { emitEvent, isNodeAuthorizedForStructure } from "../helpers/state-utils";
+import { emitEvent, hasLandingPad, isNodeAuthorizedForStructure } from "../helpers/state-utils";
 import type {
   AgentUnit,
   DomainEvent,
@@ -15,7 +15,8 @@ import {
 
 export { findNodeAnchorHex, findNodeBestShelterTier };
 
-export const H3_RES8_HEX_KM2 = 0.7373;
+/** Mean area of one H3 Res 7 cell. */
+export const CELL_AREA_KM2 = 5.161;
 const PERIMETER_ALERT_THROTTLE_MIN = 60;
 const RADIUS_TWO_TEMPLATES = new Set(["sensor_mast", "radio_relay"]);
 const RADIUS_ONE_TEMPLATES = new Set([
@@ -113,32 +114,45 @@ function mergeRevivedGreenCells(
   }
 }
 
+/** Cells held by one node: everything inside its perimeters, and the living part of what it holds or revived. */
+interface NodeGround {
+  territoryHexCount: number;
+  readonly living: H3Index[];
+}
+
 export function computeHabitableStats(state: WorldState): {
   byNode: Record<string, HabitableNodeStats>;
   byGridTag: Record<string, HabitableNodeStats>;
 } {
-  const territory = computeOperationalTerritory(state);
-  const nodeIds = collectAllNodeIds(state, territory);
+  const ground = groundByNode(state);
   const byNode: Record<string, HabitableNodeStats> = {};
-  for (const nodeId of nodeIds) {
-    byNode[nodeId] = buildStatsForNodes(state, territory, nodeId, [nodeId]);
+  for (const nodeId of ground.keys()) {
+    byNode[nodeId] = buildStatsForNodes(state, ground, nodeId, [nodeId]);
   }
   const byGridTag: Record<string, HabitableNodeStats> = {};
   for (const [tag, members] of Object.entries(collectGridTagMembers(state))) {
-    byGridTag[tag] = buildStatsForNodes(state, territory, tag, members);
+    byGridTag[tag] = buildStatsForNodes(state, ground, tag, members);
   }
   return { byNode, byGridTag };
 }
 
-function collectAllNodeIds(
-  state: WorldState,
-  territory: Record<H3Index, TerritoryCellInfo>,
-): Set<string> {
-  const ids = new Set<string>();
-  for (const a of Object.values(state.agents)) ids.add(a.nodeId);
-  for (const s of Object.values(state.structures)) ids.add(s.ownerNodeId);
-  for (const t of Object.values(territory)) ids.add(t.ownerNodeId);
-  return ids;
+function groundByNode(state: WorldState): Map<string, NodeGround> {
+  const ground = new Map<string, NodeGround>();
+  const of = (nodeId: string): NodeGround => {
+    const entry = ground.get(nodeId) ?? { territoryHexCount: 0, living: [] };
+    ground.set(nodeId, entry);
+    return entry;
+  };
+  for (const a of Object.values(state.agents)) of(a.nodeId);
+  for (const s of Object.values(state.structures)) of(s.ownerNodeId);
+  for (const [h3, info] of Object.entries(computeOperationalTerritory(state))) {
+    of(info.ownerNodeId).territoryHexCount += 1;
+    if (info.isGreen) of(info.ownerNodeId).living.push(h3);
+  }
+  for (const cell of Object.values(state.cells)) {
+    if (cell.isGreenHex && cell.revivedByNodeId) of(cell.revivedByNodeId).living.push(cell.h3Index);
+  }
+  return ground;
 }
 
 function collectGridTagMembers(state: WorldState): Record<string, string[]> {
@@ -158,31 +172,18 @@ function collectGridTagMembers(state: WorldState): Record<string, string[]> {
 
 function buildStatsForNodes(
   state: WorldState,
-  territory: Record<H3Index, TerritoryCellInfo>,
+  ground: ReadonlyMap<string, NodeGround>,
   id: string,
   nodeIds: string[],
 ): HabitableNodeStats {
-  const nodeSet = new Set(nodeIds);
-  let territoryHexCount = 0;
-  const greenSet = new Set<H3Index>();
-  for (const [h3, info] of Object.entries(territory)) {
-    if (nodeSet.has(info.ownerNodeId)) {
-      territoryHexCount += 1;
-      if (info.isGreen) greenSet.add(h3);
-    }
-  }
-  for (const cell of Object.values(state.cells)) {
-    if (cell.isGreenHex && cell.revivedByNodeId && nodeSet.has(cell.revivedByNodeId)) {
-      greenSet.add(cell.h3Index);
-    }
-  }
-  const greenHexCount = greenSet.size;
+  const held = nodeIds.flatMap((nodeId) => ground.get(nodeId) ?? []);
+  const living = new Set(held.flatMap((g) => g.living));
   return {
     id,
-    greenHexCount,
-    largestCluster: computeLargestGreenCluster(state, greenSet),
-    habitableKm2: Number((greenHexCount * H3_RES8_HEX_KM2).toFixed(2)),
-    territoryHexCount,
+    greenHexCount: living.size,
+    largestCluster: computeLargestGreenCluster(state, living),
+    habitableKm2: Number((living.size * CELL_AREA_KM2).toFixed(2)),
+    territoryHexCount: held.reduce((sum, g) => sum + g.territoryHexCount, 0),
     nodeIds,
   };
 }
@@ -253,13 +254,13 @@ function pruneAlertThrottle(state: WorldState): Record<string, number> {
   return throttle;
 }
 
-/** The structure whose perimeter bars this unit from building here; the landing corridor belongs to nobody. */
+/** The structure whose perimeter bars this unit from building here; the cell under a landing pad stays open to all. */
 export function findForeignPerimeter(
   state: WorldState,
   agent: AgentUnit,
   h3Index: H3Index,
 ): StructureInstance | null {
-  if (collectHexRing(state, state.landingCorridorH3, 1).includes(h3Index)) {
+  if (hasLandingPad(state, h3Index)) {
     return null;
   }
   const sourceId = computeOperationalTerritory(state)[h3Index]?.sourceStructureId;

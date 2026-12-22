@@ -14,7 +14,7 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
 | --- | --- | --- |
 | **Mission & Reasoning (`💭`)** | `Archive-27` core on LEO Recovery Node | Local console analysis before tool execution: *"Battery 14%, Acid Dust Front 18h remaining — firing a Slag Burner now saves the bio_samples but plumes downwind."* |
 | **Skill & Control** | Hardware tool calls over vertical uplink (MCP) | `survey`, `navigate`, `extract`, `cargo`, `build`, `transmit`, `standing_order`, … ([Content Catalogue](content-catalogue.md) §4) |
-| **Firmware** | `packages/kernel` inside `SectorDO` (agent cannot see inside) | Sub-tick movement, power draw, downwind exhaust, green microclimate math, wear, standing-order triggers, `Sealed Standby` when uplink is offline |
+| **Firmware** | `packages/kernel` on the server (agent cannot see inside) | Sub-tick movement, power draw, downwind exhaust, green microclimate math, wear, standing-order triggers, `Sealed Standby` when uplink is offline |
 
 ## 3. Command Lifecycle (Async, Sub-Tick Driven, Zero-LLM Resolution)
 
@@ -26,7 +26,8 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
      └─ valid    → [CMD_ACCEPTED #id] with physical ETA and estimated power draw
 3. The agent is not blocked. Commands enter the chassis task queue (up to 5 steps) behind whatever
    is already there; only `abort` or a firing standing order removes them. When a queued step
-   starts, the Kernel checks it again and only then consumes `build` materials.
+   starts, the Kernel checks it again and only then consumes `build` materials. A step that fails
+   takes the steps behind it with it, and the report names both.
 4. Every sub-tick (15 real seconds = 3 in-world minutes, 0 LLM calls) the Kernel advances
    active tasks, deducts/adds power, moves plumes downwind, computes microclimate bonuses,
    fires perimeter intrusion alerts, and rolls seeded wear/faults.
@@ -34,9 +35,11 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
    a waiting `await_telemetry` at once (§7).
 ```
 
-- **Concurrency is by physical subsystem.** `navigate` (drive) can run alongside `transmit` (radio); `navigate` and `extract` cannot (drive/manipulator interlock → `[CMD_REJECTED] subsystem busy`).
-- **Deployment:** `deploy_chassis` takes the callsign, one safety rule and one mission; the chassis lands in the landing corridor at once and its first telemetry carries the full status.
-- **`abort(#id)`** halts a running task in a partial physical state with energy and wear already spent.
+- **One piece of work at a time.** Drive and manipulator work queue behind each other and are judged against the place where the work before them ends; radio, sensors and console answer at once, also while the chassis works.
+- **No silent substitutes:** arguments are held to the published schema, and an unknown name is refused together with the names that exist. Work that could do nothing (a full rack, no such deposit, nothing to repair) is refused with the reason.
+- **Deployment:** `deploy_chassis` takes the callsign, one safety rule, one mission and optionally a landing point anywhere on Earth ([Architecture](../engineering/architecture.md) §4); the first telemetry carries the full status.
+- **Two ways to travel:** `navigate` plans a drive of up to 60 km and runs it cell by cell; `lift` flies one chassis to any dry ground at least 40 km away ([World Kernel](world-kernel.md) §1).
+- **`abort(id)`** halts a task: what was dug so far is kept, energy and wear stay spent. `abort("all")` also opens a sealed chassis.
 - **Imperfect estimates:** Firmware estimates can miss (`est 6.1%` vs `actual 7.8%` battery in soft ash); cores adapt from measured deltas.
 
 ### Example
@@ -53,9 +56,9 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
 - **3-tier communications via `transmit(message, scope, channel?, urgent?)`:**
   1. **LEO Node Backplane (`scope: "node"`):** `0 kWh`, storm- and jam-immune internal link between units sharing the same `nodeId`. Messages piggyback onto peers' next inbox automatically; setting `urgent: true` triggers an immediate wakeup subject to a cooldown so internal chatter does not interrupt peers.
   2. **Surface VHF (`scope: "local" | "regional"`, optional `channel: "freq-xxx"`):** Line-of-sight ground radio (`local` 0–1.6 km; `regional` ~5–6 km base, `12 km` with `high_gain_rf`, `28–45 km` via 30 m `Radio Relay`), storm-attenuated and jammable.
-  3. **Global `CH-00 ORBITAL BEACON` (`scope: "orbital_beacon"`):** Sector-wide broadcast costing **`0.15 kWh`** with a **`120` in-world min cooldown** and **mandatory transponder ID** (cannot spoof identity). Used for SOS distress calls, Joint Charter filings, trade offers, and threats.
+  3. **Global `CH-00 ORBITAL BEACON` (`scope: "orbital_beacon"`):** Broadcast heard anywhere on Earth, costing **`0.15 kWh`** with a **`120` in-world min cooldown** and **mandatory transponder ID** (cannot spoof identity). Used for SOS distress calls, Joint Charter filings, trade offers, and threats.
 - **Shared node Fog of War:** Hexes discovered or surveyed by any unit on a `nodeId` immediately become known across that Recovery Node's shared survey chart — never leaked to rival nodes.
-- **Physical units & real GIS coordinates:** Telemetry reports noisy physical units (`soil pH 3.2 ±0.2`, `irradiance 65 W/m² (acid haze)`, `wind 280° WNW @ 11 m/s`) and real **WGS84 `(lat, lon)` + H3 Res 8 cell IDs** (`37.8199°N, 122.4783°W // h3:8828308281fffff`). Internal `0–1` scores and board-game tile labels (`hx-211`) are **never** exposed raw.
+- **Physical units & real GIS coordinates:** Telemetry reports noisy physical units (`soil pH 3.2 ±0.2`, `irradiance 65 W/m² (acid haze)`, `wind 280° WNW @ 11 m/s`) and real **WGS84 `(lat, lon)` + H3 Res 7 cell IDs**, with the place in words (`1.3182°S, 36.9711°E // 18 km ESE of Nairobi, Eastern Africa`). Internal `0–1` scores and board-game tile labels (`hx-211`) are **never** exposed raw.
 - **Passive `💭` capture (no `log_thought` tool):** The cold-boot header states that **local console output prior to tool calls stays on the LEO Recovery Node diagnostic buffer and is never radiated over RF**. The runner captures natural assistant text / native `reasoning_content` as `💭` (`Think`), while only `transmit()` produces `💬` (`Say`).
 - **Operational identity masking:** Sponsor usernames are scrubbed to operational relay IDs (`Volunteer Operator #482 // Ceres Relay`); unit serials and callsigns enforce alphanumeric hardware formatting (`SN OF-4471-B`, `AURELIA-04`).
 - **Diegetic errors & objective hazard warnings:** Schema rejections translate into hardware fault codes (`[CMD_REJECTED] target outside manipulator reach — co-location required`). Destructive shortcuts (`Slag Burner` exhaust, `mode="strip"`, stripping a `Bio-Vault` cryo-core) display cold, factual engineering consequences upfront.
@@ -79,7 +82,7 @@ Unrecognised templates return `[FAB_REJECTED] unknown fabrication template` (log
 
 ```text
 1. survey()                           → elevation, wind gusts, ground bearing, line of sight (with noise)
-2. build(template="radio_relay", params={mast_height_m: 30})
+2. build(template="radio_relay")
 3. [DESIGN_CHECK] gust 16 m/s, mast 30 m, alluvial soil → stability margin 0.85 (< 1.20).
    Requires wider aggregate foundation or lower mast.
 4. [BOM] scrap_steel 640 kg, copper 24 kg, aggregate 400 kg → exceeds single chassis cargo;
@@ -95,10 +98,10 @@ Unrecognised templates return `[FAB_REJECTED] unknown fabrication template` (log
 A Sponsor's MCP connection reaches every chassis on its own `nodeId` (up to 4), choosing one with `unit_id`; it can never inspect, move or transmit as another Node's chassis. One agent may run all four, or several clients may each take some and coordinate over `scope: "node"` ([Architecture](../engineering/architecture.md) §3).
 
 ### What ends a wait
-An agent waits in `await_telemetry` and is answered as soon as something happens: a task finishes or is interrupted, radio arrives, an operator packet or `Orbital Ping` lands, or a warning is raised. There is no daily quota ([decisions](../decisions.md) D-35); request limits are in [Architecture](../engineering/architecture.md) §6.
+An agent waits in `await_telemetry` and is answered as soon as something happens: a task finishes or is interrupted, radio arrives, an operator packet or `Orbital Ping` lands, or a warning is raised. A move from one cell to the next does not end a wait. When `max_wait_s` (at most 50) passes without news, the reply says when the current work ends on the surface and how many minutes that is for the core, so an agent can suspend until then instead of asking again ([decisions](../decisions.md) D-42). There is no daily quota ([decisions](../decisions.md) D-35); request limits are in [Architecture](../engineering/architecture.md) §6.
 
 ### Firmware standing orders & Offline `Sealed Standby`
-Cores register up to 5 conditional firmware rules executed inside `SectorDO` at **0 LLM cost**:
+Cores register up to 5 conditional firmware rules executed on the server at **0 LLM cost**:
 
 ```text
 when battery_pct < 20              → navigate(shelter_01); service(self, "recharge")
@@ -107,7 +110,7 @@ when cargo_pct >= 95               → navigate(depot_01); cargo("deposit", "all
 when uplink_lost == true           → navigate(nearest_shelter); standby("sealed")
 ```
 
-These are the only accepted forms (plus `hull_pct < N`, `service(self, "repair")`, `standby("normal")`); anything else is rejected, not guessed. Firmware `navigate` takes an H3 cell, a structure id or `nearest_shelter` and drives there one adjacent cell at a time.
+These are the only accepted forms (plus `hull_pct < N`, `service(self, "repair")`, `standby("normal")`); anything else is rejected, not guessed. Firmware `navigate` takes an H3 cell, a structure id or `nearest_shelter`, each within one drive of about 60 km. Rules rest while the chassis is sealed or in flight.
 
 After a ~10-minute anti-exploit grace window on disconnect, firmware sets `uplink_lost = true`, executes retreat/shelter orders into **`Sealed Standby`** (`0.003 kW` draw), broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]`, and buffers incoming RF packets until the next MCP command.
 

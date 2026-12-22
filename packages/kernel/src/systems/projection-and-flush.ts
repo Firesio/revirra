@@ -1,4 +1,5 @@
 import { applyEventsToContactsLedger, scoreHighlightEvents } from "../projectors/index";
+import { isInsideArea } from "../helpers/state-utils";
 import { pushUnitEvent } from "../helpers/unit-buffers";
 import type { AgentUnit, DomainEvent, WorldState } from "../types/index";
 
@@ -16,12 +17,17 @@ export function runProjectionAndFlushSystem(state: WorldState, events: readonly 
   );
 }
 
+function isWitness(state: WorldState, evt: DomainEvent, unit: AgentUnit): boolean {
+  const here = state.cells[unit.h3Index];
+  return evt.area !== undefined && here !== undefined && unit.lifecycleState !== "DESTROYED" && isInsideArea(evt.area, here);
+}
+
 function eventRecipients(state: WorldState, evt: DomainEvent): AgentUnit[] {
   return Object.values(state.agents).filter(
     (unit) =>
       unit.agentId === evt.agentId ||
       unit.agentId === evt.targetAgentId ||
       unit.nodeId === evt.targetNodeId ||
-      (evt.broadcast === true && unit.lifecycleState !== "DESTROYED"),
+      isWitness(state, evt, unit),
   );
 }

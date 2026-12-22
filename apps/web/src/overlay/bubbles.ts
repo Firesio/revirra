@@ -1,0 +1,122 @@
+/**
+ * Speech bubbles over robots. The map only carries what was just said aloud; a thought shows for the
+ * selected robot alone. Everything older is read in the robot's panel.
+ */
+
+import type { Canvas2DSink } from "../canvas-port.js";
+import { humanizeAgentText } from "../display-format.js";
+import { drawIcon } from "../icons.js";
+import type { UnitView } from "../types.js";
+import { boxesOverlap, type Frame, mapFont, MAP_FONT_PX, type ScreenBox } from "./marks.js";
+
+export interface UnitBubble {
+  readonly unitId: string;
+  readonly kind: "radio" | "thought";
+  readonly text: string;
+}
+
+/** World minutes a line stays on the map: two real minutes. */
+export const FRESH_MIN = 24;
+const MAX_LINES = 2;
+
+export function isSpeaking(unit: UnitView, epochMin: number): boolean {
+  return unit.latestRadio !== undefined && unit.latestRadioAtMin !== undefined && epochMin - unit.latestRadioAtMin <= FRESH_MIN;
+}
+
+/** The selected robot first, then the newest speech, one bubble per cell so they never pile up. */
+export function pickUnitBubbles(units: readonly UnitView[], focusUnitId: string | null, epochMin: number, limit: number): UnitBubble[] {
+  const out: UnitBubble[] = [];
+  const cells = new Set<string>();
+  const focus = units.find((u) => u.unitId === focusUnitId);
+  if (focus) {
+    if (focus.latestRadio !== undefined && isSpeaking(focus, epochMin)) out.push({ unitId: focus.unitId, kind: "radio", text: focus.latestRadio });
+    else if (focus.latestThought) out.push({ unitId: focus.unitId, kind: "thought", text: focus.latestThought });
+    cells.add(focus.h3Index);
+  }
+  const speaking = units.filter((u) => isSpeaking(u, epochMin)).sort((a, b) => (b.latestRadioAtMin ?? 0) - (a.latestRadioAtMin ?? 0));
+  for (const unit of speaking) {
+    if (out.length >= limit) break;
+    if (cells.has(unit.h3Index) || unit.latestRadio === undefined) continue;
+    cells.add(unit.h3Index);
+    out.push({ unitId: unit.unitId, kind: "radio", text: unit.latestRadio });
+  }
+  return out;
+}
+
+const READABLE = new Map<string, string>();
+
+function readable(raw: string): string {
+  const cached = READABLE.get(raw);
+  if (cached !== undefined) return cached;
+  if (READABLE.size > 200) READABLE.clear();
+  const text = humanizeAgentText(raw);
+  READABLE.set(raw, text);
+  return text;
+}
+
+export function wrapToWidth(text: string, maxWidth: number, maxLines: number, measure: (t: string) => number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (measure(next) <= maxWidth || !line) { line = next; continue; }
+    lines.push(line); line = word;
+    if (lines.length === maxLines) break;
+  }
+  if (lines.length < maxLines) return line ? [...lines, line] : lines;
+  let last = `${lines[maxLines - 1] ?? ""}…`;
+  while (last.length > 2 && measure(last) > maxWidth) last = `${last.slice(0, -2)}…`;
+  return [...lines.slice(0, maxLines - 1), last];
+}
+
+export interface BubbleAnchor {
+  readonly x: number;
+  readonly topY: number;
+}
+
+/** Room at the top of the screen that belongs to the heading. */
+const HEAD_PX = 76;
+
+/** Draws the bubbles that fit and marks the space they take, so labels keep clear of them. */
+export function drawUnitBubbles(frame: Frame, bubbles: readonly UnitBubble[], anchors: ReadonlyMap<string, BubbleAnchor>): void {
+  const { ctx, width, textScale, taken } = frame;
+  const fs = MAP_FONT_PX * textScale;
+  const drawn: ScreenBox[] = [];
+  for (const bubble of bubbles) {
+    const anchor = anchors.get(bubble.unitId);
+    if (!anchor || anchor.x < 0 || anchor.x > width) continue;
+    ctx.setFont(mapFont(fs, "600"));
+    const lines = wrapToWidth(readable(bubble.text), (width < 700 ? 150 : 200) * textScale, MAX_LINES, (t) => ctx.measureTextWidth(t));
+    if (lines.length === 0) continue;
+    const w = Math.max(...lines.map((l) => ctx.measureTextWidth(l))) + fs + 24;
+    const h = lines.length * (fs + 4) + 13;
+    const box = { x: Math.max(8, Math.min(width - w - 8, anchor.x - w / 2)), y: anchor.topY - h - 14, w, h };
+    if (box.y < HEAD_PX || drawn.some((t) => boxesOverlap(box, t))) continue;
+    drawn.push(box);
+    drawBubble(ctx, bubble, box, lines, anchor, fs);
+  }
+  taken.push(...drawn);
+}
+
+function drawTail(ctx: Canvas2DSink, bubble: UnitBubble, x: number, bottom: number, tipY: number, fill: string, stroke: string): void {
+  ctx.setFill(fill);
+  if (bubble.kind === "radio") {
+    ctx.beginPath(); ctx.moveTo(x - 7, bottom - 1); ctx.lineTo(x, Math.min(tipY, bottom + 10)); ctx.lineTo(x + 7, bottom - 1); ctx.closePath(); ctx.fill();
+    return;
+  }
+  ctx.setStroke(stroke, 1.2);
+  for (const [dy, r] of [[5, 3.6], [12, 2.2]] as const) { ctx.beginPath(); ctx.arc(x, bottom + dy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+}
+
+function drawBubble(ctx: Canvas2DSink, bubble: UnitBubble, box: ScreenBox, lines: readonly string[], anchor: BubbleAnchor, fs: number): void {
+  const radio = bubble.kind === "radio";
+  const fill = radio ? "rgba(241, 245, 249, 0.96)" : "rgba(48, 30, 76, 0.94)";
+  const stroke = radio ? "#2dd4bf" : "#a78bfa";
+  ctx.setFill(fill);
+  ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, radio ? 8 : 15); ctx.fill();
+  ctx.setStroke(stroke, 1.5); ctx.stroke();
+  drawTail(ctx, bubble, Math.max(box.x + 14, Math.min(box.x + box.w - 14, anchor.x)), box.y + box.h, anchor.topY, fill, stroke);
+  drawIcon(ctx, bubble.kind, box.x + 9 + fs / 2, box.y + 9 + fs / 2, fs * 1.15, radio ? "#0f766e" : "#c4b5fd");
+  ctx.setFill(radio ? "#0f172a" : "#ede9fe");
+  lines.forEach((line, i) => ctx.fillText(line, box.x + fs + 15, box.y + 6 + fs + i * (fs + 4)));
+}

@@ -1,6 +1,5 @@
 import type { Canvas2DSink } from "./canvas-port.js";
-import { isSunUp } from "./display-format.js";
-import type { AuxRetrofitId, MapHexCell, UnitView } from "./types.js";
+import type { AuxRetrofitId, UnitView } from "./types.js";
 
 export interface UnitVisualState {
   readonly powerTier: "blackout" | "low" | "charging" | "nominal";
@@ -8,14 +7,13 @@ export interface UnitVisualState {
   readonly retrofits: readonly AuxRetrofitId[];
 }
 
-export function resolveUnitVisualState(unit: UnitView, cell: MapHexCell | undefined, dayPhase: number): UnitVisualState {
-  const battPct = unit.batteryKwh / Math.max(1, unit.batteryMaxKwh);
-  const hasPower = cell?.structures.some((s) => s.status === "OPERATIONAL" && (s.template === "solar_pad" || s.template === "wind_turbine" || s.template === "geothermal_tap" || s.template === "slag_burner")) === true;
+/** `isFed` is true next to a working generator. */
+export function resolveUnitVisualState(unit: UnitView, isFed: boolean): UnitVisualState {
+  const share = unit.batteryKwh / Math.max(1, unit.batteryMaxKwh);
   const powerTier: UnitVisualState["powerTier"] =
-    unit.visor === "blackout" || battPct <= 0.01 ? "blackout"
-      : battPct < 0.25 || unit.visor === "low-power" ? "low"
-        : hasPower && isSunUp(dayPhase) && battPct < 0.98 ? "charging"
-          : "nominal";
+    unit.visor === "blackout" || share <= 0.01 ? "blackout"
+      : share < 0.25 || unit.visor === "low-power" ? "low"
+        : isFed && share < 0.98 ? "charging" : "nominal";
   const damageTier: UnitVisualState["damageTier"] = unit.hullPct < 45 ? "critical" : unit.hullPct < 75 ? "light" : "intact";
   const retrofits = unit.auxRetrofits.filter((r): r is AuxRetrofitId => r !== null);
   return { powerTier, damageTier, retrofits };

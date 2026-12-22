@@ -1,23 +1,8 @@
+import { advanceTransit } from "../commands/lift";
 import type { HexChannelAccumulator } from "../channels/index";
-import {
-  advanceBuildTask,
-  applyStandbyStart,
-  completeCargo,
-  completeDismantle,
-  completeEngage,
-  completeEscrow,
-  completeExtract,
-  completeGive,
-  completeInscribe,
-  completeMovePlate,
-  completeScavenge,
-  completeService,
-  finishLeg,
-  releaseOccupation,
-  startQueuedTask,
-} from "../commands/index";
-import { isEscrowOp } from "../guards/index";
+import { describeQueue, releaseOccupation, settlePartialWork } from "../commands/index";
 import { computeChassisStats } from "../helpers/chassis-math";
+import { daylightAt } from "../helpers/sky";
 import {
   allocateId,
   clamp,
@@ -26,14 +11,11 @@ import {
   markDirtyAgent,
   markDirtyCell,
 } from "../helpers/state-utils";
-import { nextChance } from "../prng";
 import type {
   AgentUnit,
-  CargoInput,
   CatalogueData,
   DomainEvent,
   H3Index,
-  QueuedTask,
   RetrofitId,
   WorldState,
   Wreck,
@@ -43,11 +25,10 @@ import { dropPlatesToGround } from "../helpers/plate-store";
 import { restartIfCharged } from "../helpers/unit-power";
 import { findNodeBestShelterTier } from "./eqa-milestones";
 import { evaluateStandingOrders } from "./standing-orders";
+import { advanceActiveTask } from "./task-runner";
 import { sealUnlinkedWhenIdle } from "./uplink";
 
 export const FOUNDRY_REBUILD_COOLDOWN_MS = 60 * 60 * 1000;
-/** Roughly a thousand working steps from new to needing a service. */
-const WEAR_PER_STEP = 0.0015;
 
 export function runChassisTaskAndFirmwareSystem(
   state: WorldState,
@@ -60,6 +41,10 @@ export function runChassisTaskAndFirmwareSystem(
   const dtHours = stepMin / 60;
   for (const agent of Object.values(state.agents)) {
     if (agent.lifecycleState === "DESTROYED") {
+      continue;
+    }
+    if (agent.transit) {
+      advanceTransit(state, agent, events);
       continue;
     }
     const pool = hexPools[agent.h3Index];
@@ -85,7 +70,7 @@ function applyIdleAndSolarPower(
   const stats = computeChassisStats(agent, catalogue);
   const cell = state.cells[agent.h3Index];
   const greenMult = cell?.isGreenHex ? { wear: 0.4, purge: 0.5 } : { wear: 1.0, purge: 1.0 };
-  const storm = hasActiveWeather(state, "acid_dust_front");
+  const storm = hasActiveWeather(state, "acid_dust_front", cell);
   const shelterFactor = pool?.stormProtectionFactor ?? 0;
   const sealed = agent.lifecycleState === "SEALED_STANDBY" || agent.standbyMode === "sealed";
   const shielded = agent.spawnShieldUntilEpochMin !== undefined && state.clock.epochMin < agent.spawnShieldUntilEpochMin;
@@ -102,7 +87,7 @@ function applyIdleAndSolarPower(
   applyShelterAutoMaintenance(state, agent, dtHours, stats.batteryMaxKwh);
   restartIfCharged(state, agent, events);
   if (agent.chassis.batteryKwh <= 0 && agent.lifecycleState !== "SHUTDOWN") {
-    enterShutdownWithSos(state, agent, nowMs, events);
+    enterShutdownWithSos(state, agent, nowMs, catalogue, events);
   }
   markDirtyAgent(state, agent.agentId);
 }
@@ -111,15 +96,19 @@ function enterShutdownWithSos(
   state: WorldState,
   agent: AgentUnit,
   nowMs: number,
+  catalogue: CatalogueData,
   events: DomainEvent[],
 ): void {
+  const [running] = agent.taskQueue;
+  const kept = running ? settlePartialWork(state, agent, running, catalogue) : "";
+  const lost = describeQueue(" · work dropped: ", agent.taskQueue);
   agent.lifecycleState = "SHUTDOWN";
   agent.taskQueue = [];
   emitEvent(state, events, {
     type: "UNIT_SHUTDOWN",
     agentId: agent.agentId,
     h3Index: agent.h3Index,
-    summary: `${agent.callsign} entered SHUTDOWN at 0% battery`,
+    summary: `${agent.callsign} shut down at 0% battery${lost}${kept ? ` (${kept})` : ""}`,
   });
   maybeEmitNodeSosBeacon(state, agent, 0, nowMs, "SHUTDOWN (0% battery)", events);
 }
@@ -133,173 +122,10 @@ function computeChassisSolarKw(
   if (!cell) {
     return 0;
   }
-  const daylight = Math.max(0, Math.sin((state.clock.solarAngleDeg * Math.PI) / 180));
-  const stormMult = hasActiveWeather(state, "acid_dust_front") ? 0.12 : 1.0;
+  const daylight = daylightAt(state, cell);
+  const stormMult = hasActiveWeather(state, "acid_dust_front", cell) ? 0.12 : 1.0;
   const cleanAirBonus = cell.revivalMetrics.airPurity >= 0.7 ? 1.25 : 1.0;
   return (solarPeakW / 1000) * cell.sunlightIndex * daylight * stormMult * cleanAirBonus;
-}
-
-function advanceActiveTask(
-  state: WorldState,
-  agent: AgentUnit,
-  stepMin: number,
-  catalogue: CatalogueData,
-  events: DomainEvent[],
-): void {
-  const task = agent.taskQueue[0];
-  if (!task) {
-    return;
-  }
-  if (task.startedAtEpochMin === null) {
-    if (!startQueuedTask(state, agent, task, catalogue, events)) {
-      agent.taskQueue.shift();
-      return;
-    }
-    applyStandbyStart(state, agent, task);
-  }
-  const workMin = Math.min(stepMin, task.remainingMin);
-  const stepKwh = (task.estimatedKwh / Math.max(task.totalMin, 1)) * workMin;
-  agent.chassis.batteryKwh = Math.max(0, agent.chassis.batteryKwh - stepKwh);
-  task.spentKwh += stepKwh;
-  task.remainingMin = Math.max(0, task.remainingMin - workMin);
-
-  if (task.input.tool === "build") {
-    advanceBuildTask(state, agent, task, workMin, events);
-  }
-  const faulted = rollSubsystemWearAndFault(state, agent, task, catalogue, events);
-  if (faulted) {
-    agent.taskQueue.shift();
-    return;
-  }
-  if (task.remainingMin <= 0) {
-    settleFinishedWork(state, agent, task, catalogue, events);
-  }
-}
-
-function rollSubsystemWearAndFault(
-  state: WorldState,
-  agent: AgentUnit,
-  task: QueuedTask,
-  catalogue: CatalogueData,
-  events: DomainEvent[],
-): boolean {
-  if (task.input.tool === "standby") {
-    return false;
-  }
-  const stats = computeChassisStats(agent, catalogue);
-  const wearMult = task.subsystem === "manipulator" ? stats.extractWearMult : 1.0;
-  const wear = WEAR_PER_STEP * wearMult;
-  agent.chassis.subsystems[task.subsystem] = clamp(
-    agent.chassis.subsystems[task.subsystem] - wear,
-    0,
-    1,
-  );
-  const health = agent.chassis.subsystems[task.subsystem];
-  if (health >= 0.35) {
-    return false;
-  }
-  const roll = nextChance(state.rngState, (0.35 - health) * 0.25);
-  state.rngState = roll.nextState;
-  if (roll.value) {
-    emitEvent(state, events, {
-      type: "TASK_INTERRUPTED",
-      agentId: agent.agentId,
-      h3Index: agent.h3Index,
-      summary: `[EVT #${task.taskId}] ${task.subsystem} wear fault interrupted ${task.input.tool}`,
-    });
-    return true;
-  }
-  return false;
-}
-
-/** A drive leaves the queue only at its destination or where the way ends. */
-function settleFinishedWork(
-  state: WorldState,
-  agent: AgentUnit,
-  task: QueuedTask,
-  catalogue: CatalogueData,
-  events: DomainEvent[],
-): void {
-  if (task.input.tool === "navigate") {
-    const outcome = finishLeg(state, agent, task, task.input, catalogue, events);
-    if (outcome !== "arrived") {
-      if (outcome === "blocked") agent.taskQueue.shift();
-      return;
-    }
-  }
-  agent.taskQueue.shift();
-  finalizeTask(state, agent, task, catalogue, events);
-}
-
-function finalizeTask(
-  state: WorldState,
-  agent: AgentUnit,
-  task: QueuedTask,
-  catalogue: CatalogueData,
-  events: DomainEvent[],
-): void {
-  dispatchTaskCompletion(state, agent, task.input, catalogue, events);
-  emitEvent(state, events, {
-    type: "TASK_COMPLETED",
-    agentId: agent.agentId,
-    h3Index: agent.h3Index,
-    summary: `[CMD_DONE #${task.taskId}] ${task.input.tool} complete`,
-  });
-}
-
-function dispatchTaskCompletion(
-  state: WorldState,
-  agent: AgentUnit,
-  input: QueuedTask["input"],
-  catalogue: CatalogueData,
-  events: DomainEvent[],
-): void {
-  switch (input.tool) {
-    case "extract":
-      return completeExtract(state, agent, input, catalogue, events);
-    case "scavenge":
-      return completeScavenge(state, agent, events);
-    case "cargo":
-      return completeCargoOrEscrow(state, agent, input, events);
-    case "dismantle":
-      return completeDismantle(state, agent, input.structureId, events);
-    case "service":
-      return completeService(state, agent, input, catalogue, events);
-    case "give":
-      return completeGive(state, agent, input, events);
-    case "engage":
-      return completeEngage(state, agent, input, catalogue, events);
-    case "standby":
-      return finishStandby(agent);
-    case "inscribe":
-      return completeInscribe(state, agent, input, events);
-    case "move_plate":
-      return completeMovePlate(state, agent, input, events);
-    case "build":
-    case "navigate":
-      return;
-  }
-}
-
-function completeCargoOrEscrow(
-  state: WorldState,
-  agent: AgentUnit,
-  input: CargoInput,
-  events: DomainEvent[],
-): void {
-  if (isEscrowOp(input.op)) {
-    completeEscrow(state, agent, input, events);
-  } else {
-    completeCargo(state, agent, input, events);
-  }
-}
-
-function finishStandby(agent: AgentUnit): void {
-  agent.standbyMode = "none";
-  agent.standbyUntilEpochMin = null;
-  if (agent.lifecycleState === "SEALED_STANDBY" && !agent.uplinkLost) {
-    agent.lifecycleState = "ACTIVE";
-  }
 }
 
 function checkPowerAndHullThresholds(

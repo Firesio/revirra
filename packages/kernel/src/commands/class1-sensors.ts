@@ -4,11 +4,13 @@ import {
   canNodeAccessStructure,
   emitEvent,
   markDirtyAgent,
-  markDirtyCell,
   sanitizeUntrustedText,
   wrapUntrustedRf,
 } from "../helpers/state-utils";
+import { formatLoad } from "../helpers/cargo-rack";
 import { computeChassisStats } from "../helpers/chassis-math";
+import { VENT_INDEX } from "../helpers/landmarks";
+import { describeProcess } from "../helpers/structure-report";
 import type {
   AgentUnit,
   CatalogueData,
@@ -21,7 +23,6 @@ import type {
   WorldState,
 } from "../types/index";
 
-
 export function handleSurvey(
   state: WorldState,
   agent: AgentUnit,
@@ -33,31 +34,18 @@ export function handleSurvey(
   const radius = Math.max(1, Math.min(input.radius ?? stats.surveyRadiusHexes, stats.surveyRadiusHexes));
   agent.chassis.batteryKwh = Math.max(0, agent.chassis.batteryKwh - 0.012 * radius);
   const h3List = collectHexRing(state, agent.h3Index, radius);
-  let newlyRevealed = 0;
-  for (const h3 of h3List) {
-    const cell = state.cells[h3];
-    if (!cell) {
-      continue;
-    }
-    if (cell.discoveredBy === null) {
-      cell.discoveredBy = agent.agentId;
-      cell.discoveredAtEpochMin = state.clock.epochMin;
-      newlyRevealed += 1;
-      markDirtyCell(state, h3);
-    }
-  }
   markDirtyAgent(state, agent.agentId);
   emitEvent(state, events, {
     type: "SURVEY_COMPLETED",
     agentId: agent.agentId,
     h3Index: agent.h3Index,
-    summary: `${agent.callsign} surveyed ${h3List.length} cells (${newlyRevealed} newly mapped)`,
+    summary: `${agent.callsign} surveyed ${h3List.length} cells`,
   });
   return {
     tool: "survey",
     ok: true,
-    summary: `[SURVEY] ${h3List.length} cells scanned (${newlyRevealed} revealed)`,
-    data: { scannedH3: h3List, newlyRevealed },
+    summary: `[SURVEY] ${h3List.length} cells scanned`,
+    data: { scannedH3: h3List },
   };
 }
 
@@ -65,11 +53,12 @@ export function handleInspect(
   state: WorldState,
   agent: AgentUnit,
   input: InspectInput,
+  catalogue: CatalogueData,
   events: DomainEvent[],
 ): CommandExecutionResult {
   agent.chassis.batteryKwh = Math.max(0, agent.chassis.batteryKwh - 0.008);
   markDirtyAgent(state, agent.agentId);
-  const report = buildInspectReport(state, agent, input.targetId);
+  const report = buildInspectReport(state, agent, input.targetId, catalogue);
   emitEvent(state, events, {
     type: "INSPECT_COMPLETED",
     agentId: agent.agentId,
@@ -88,14 +77,15 @@ function buildInspectReport(
   state: WorldState,
   agent: AgentUnit,
   targetId: string,
+  catalogue: CatalogueData,
 ): string {
   const wreck = state.wrecks[targetId];
   if (wreck) {
-    return `[INSPECT WRECK ${wreck.wreckId}] former SN ${wreck.formerSerial} (${wreck.formerCallsign}) · scrap_steel ${wreck.recoverableScrapSteel} kg · retrofits [${wreck.auxRetrofits.join(", ") || "none"}]`;
+    return `[INSPECT WRECK ${wreck.wreckId}] former SN ${wreck.formerSerial} (${wreck.formerCallsign}) · scrap_steel ${wreck.recoverableScrapSteel} kg · cargo ${formatLoad(wreck.inventory) || "none"} · AUX modules ${wreck.auxRetrofits.join(", ") || "none"}`;
   }
   const s = state.structures[targetId];
   if (s) {
-    return buildStructureReport(s, agent);
+    return buildStructureReport(state, s, agent, catalogue);
   }
   const plate = state.plates[targetId];
   if (plate) {
@@ -103,13 +93,20 @@ function buildInspectReport(
   }
   const peer = state.agents[targetId];
   if (peer) {
-    return `[INSPECT ${peer.callsign}] id ${peer.agentId} · NODE:${peer.nodeId} · SN ${peer.serialNumber} · ${peer.loadout} · state ${peer.lifecycleState} · hull ${peer.chassis.hullPct.toFixed(0)}%`;
+    return buildUnitReport(peer, agent, catalogue);
   }
   const cell = state.cells[targetId] ?? state.cells[agent.h3Index];
-  if (cell?.poi) {
+  if (targetId !== "geothermal_vent" && cell?.poi) {
     return buildPoiInspectReport(state, cell.h3Index, cell.lat, cell.lon, cell.poi);
   }
-  return `[INSPECT] no diagnostic signature for ${targetId}`;
+  return cell && cell.geothermalIndex >= VENT_INDEX
+    ? `[INSPECT GEOTHERMAL VENT @ h3:${cell.h3Index}] hot borehead, open: a geothermal_tap can stand on this cell`
+    : `[INSPECT] bare ground, no landmark on h3:${cell?.h3Index ?? targetId}`;
+}
+
+function buildUnitReport(peer: AgentUnit, reader: AgentUnit, catalogue: CatalogueData): string {
+  const own = peer.nodeId === reader.nodeId ? ` · battery ${String(Math.round(computeChassisStats(peer, catalogue).batteryPct))}%` : "";
+  return `[INSPECT ${peer.callsign}] id ${peer.agentId} · NODE:${peer.nodeId} · SN ${peer.serialNumber} · ${peer.loadout} · state ${peer.lifecycleState} · hull ${peer.chassis.hullPct.toFixed(0)}%${own} · cargo ${formatLoad(peer.inventory) || "none"}`;
 }
 
 function buildPlateReport(state: WorldState, plate: InscribedPlate): string {
@@ -119,17 +116,21 @@ function buildPlateReport(state: WorldState, plate: InscribedPlate): string {
   return `${header}\n${wrapUntrustedRf(`plate ${plate.plateId}`, plate.text)}`;
 }
 
-function buildStructureReport(s: StructureInstance, reader: AgentUnit): string {
+function buildStructureReport(state: WorldState, s: StructureInstance, reader: AgentUnit, catalogue: CatalogueData): string {
   const lines = [
     `[INSPECT ${s.structureId}] ${s.template} ${MARK_LABEL[s.tier]} · NODE:${s.ownerNodeId} · status ${s.status} (${s.buildStagesDone}/${s.buildStagesTotal}) · integrity ${s.integrityPct.toFixed(0)}% · ${s.locked ? "locked" : "unlocked"}`,
   ];
   if (s.gridTag) lines.push(`grid_tag ${sanitizeUntrustedText(s.gridTag, 32)}`);
   if (s.allowedNodes.length > 0) lines.push(`allow_nodes ${s.allowedNodes.join(", ")}`);
   if (canNodeAccessStructure(reader, s)) {
-    const stock = Object.entries(s.storageInventory).map(([item, qty]) => `${item} ${qty}`);
-    if (stock.length > 0) lines.push(`stored: ${stock.join(", ")}`);
+    const stock = formatLoad(s.storageInventory);
+    if (stock) lines.push(`stored: ${stock}`);
     if (s.storedKwh > 0) lines.push(`charge ${s.storedKwh.toFixed(1)} kWh`);
   }
+  if (s.status === "IN_PROGRESS") lines.push("an unfinished shell: its node goes on with it by ordering the same build here");
+  if (s.throttlePct !== undefined) lines.push(`throttle ${String(s.throttlePct)}%`);
+  const process = describeProcess(state, s, catalogue);
+  if (process) lines.push(process);
   for (const offer of s.escrowOffers ?? []) {
     const reserved = offer.targetNodeId ? ` (reserved for NODE:${offer.targetNodeId})` : "";
     lines.push(`offer ${offer.offerId}: ${offer.offerQty} ${offer.offerItem} for ${offer.requestQty} ${offer.requestItem}${reserved}`);
@@ -159,5 +160,6 @@ function buildPoiInspectReport(
   if (poi.type === "black_box") {
     return `[INSPECT BLACK BOX ${poi.blackBoxId ?? "RECORDER"} @ ${coords}] ${poi.blackBoxSummary ?? "survey archive"} · coords: ${poi.blackBoxCoordinates ?? coords}`;
   }
-  return `[INSPECT POI ${poi.type} @ ${coords}] precision_parts_cache=${poi.precisionPartsCache ?? 0}`;
+  const parts = poi.precisionPartsCache ?? 0;
+  return `[INSPECT ${poi.type} @ ${coords}] ${parts > 0 ? `${String(parts)} precision_parts to be found by scavenge` : "no precision_parts left in it"}`;
 }

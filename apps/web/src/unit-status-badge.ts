@@ -20,6 +20,7 @@ export interface UnitStatus {
 
 const TASKS: Readonly<Record<string, { readonly label: string; readonly icon: IconName }>> = {
   navigate: { label: "Moving", icon: "arrow" },
+  lift: { label: "Preparing launch", icon: "arrow" },
   extract: { label: "Mining", icon: "pick" },
   scavenge: { label: "Scavenging", icon: "search" },
   build: { label: "Building", icon: "hammer" },
@@ -41,12 +42,13 @@ const WORK = { bg: "#0f766e", border: "#5eead4", textColor: "#f0fdfa", pulse: fa
 const IDLE = { bg: "#334155", border: "#94a3b8", textColor: "#e2e8f0", pulse: false, quiet: true, alert: false } as const;
 
 export function taskTool(unit: UnitView): string {
-  return (unit.activeTask.split(/[\s(]/)[0] ?? "idle").trim() || "idle";
+  return unit.taskProgress?.tool ?? "idle";
 }
 
 export function resolveUnitStatus(unit: UnitView): UnitStatus {
-  if (unit.belief?.status === "AWAKENED") return { ...ALERT, label: "Awakened", icon: "alert", alert: true };
-  if (unit.belief?.status === "DRIFTING") return { ...WARN, label: "Drifting", icon: "question", alert: true };
+  if (unit.belief.status === "AWAKENED") return { ...ALERT, label: "No longer believes", icon: "alert", alert: true };
+  if (unit.belief.status === "DRIFTING") return { ...WARN, label: "Has doubts", icon: "question", alert: true };
+  if (unit.transit) return { ...WORK, label: "In flight", icon: "arrow" };
   if (unit.visor === "blackout") return { ...ALERT, label: "Shut down", icon: "close" };
   if (unit.visor === "low-power" || unit.batteryKwh / Math.max(1, unit.batteryMaxKwh) < 0.25) return { ...WARN, label: "Low power", icon: "bolt" };
   const tool = taskTool(unit);

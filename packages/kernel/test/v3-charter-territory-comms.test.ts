@@ -13,6 +13,7 @@ import {
 } from "../src/index";
 import {
   H3_CENTER,
+  OVERHEAD,
   H3_EAST,
   H3_NORTH,
   H3_WEST,
@@ -37,6 +38,7 @@ function makeStormEvent(): ActiveWorldEvent {
     activeEmitted: true,
     endedEmitted: false,
     warnedUnitIds: [],
+    area: OVERHEAD,
   };
 }
 
@@ -197,7 +199,7 @@ test("EQA milestones: green_1, cluster_3, relay_online, vault_stabilized, joint_
   for (const evt of dispatches) {
     expect(evt.summary).not.toMatch(FORBIDDEN_VOCAB);
   }
-  const earned = tick.state.awardedMilestones?.["node-a"] ?? [];
+  const earned = (tick.state.awardedMilestones?.["node-a"] ?? []).map((m) => m.id);
   expect(earned).toEqual(
     expect.arrayContaining(["green_1", "cluster_3", "relay_online", "vault_stabilized", "joint_compact"]),
   );

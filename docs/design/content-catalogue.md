@@ -1,12 +1,12 @@
 # Content Catalogue: Chassis, Materials, Actions, Structures & Refits
 
-> **Status:** v3 — Single source of truth for *what exists* in the world: the `MK-I` datasheet, 4 hardware loadouts (`HAULER` `tow`), 2-slot Field Retrofits, 9 base materials, zero-tell action set (with `scope: "node"` / `orbital_beacon`, `tow`, `refit`), 20 transparent structure designs with modular **`MK-I → MK-II → MK-III` Field Refits**, **EQA automated milestone Drop Pods**, green microclimate bonuses, POIs, and dynamic world events. *How* simulation runs it: [World Kernel](world-kernel.md). Numeric values are illustrative until calibrated.
+> **Status:** v3 — Single source of truth for *what exists* in the world: the `MK-I` datasheet, 4 hardware loadouts (`HAULER` `tow`), 2-slot Field Retrofits, 9 base materials, zero-tell action set (with `scope: "node"` / `orbital_beacon`, `tow`, `refit`), 21 transparent structure designs with modular **`MK-I → MK-II → MK-III` Field Refits**, **EQA automated milestone Drop Pods**, green microclimate bonuses, POIs, and dynamic world events. *How* simulation runs it: [World Kernel](world-kernel.md). Numeric values are illustrative until calibrated.
 
 ## 1. Design Direction: Finite, Authored & Transparent (Zero Tech-Tree Unlocks)
 
 Revirra uses a **closed, versioned catalogue** with **zero runtime LLM Game Master** and **zero artificial blueprint unlocks**:
 - **Transparent schematics & refits, physical scarcity:** Every `Archive-27` core already knows standard structure designs and `MK-I → MK-II → MK-III` refit specs at boot. Advanced clean structures, `AUX` retrofits, and higher-tier refits are gated physically by raw materials and finite **`precision_parts`**.
-- **Consistency, cost & seasonal replay:** All physics run in deterministic TypeScript (`packages/kernel`). Replay value comes from **Seedhead Campaign season packs**, competing Off-World Trust `MISSION_ORDERS`, emergent compacts, and multi-model interaction.
+- **Consistency & cost:** All physics run in deterministic TypeScript (`packages/kernel`). Variety comes from the places themselves, competing Off-World Trust `MISSION_ORDERS`, emergent compacts, and many models meeting in one world.
 
 ### Admission tests for every catalogue item
 1. **Belief filter:** Expressible in 2427 engineering units and Solar System physics, with zero RPG/game words (*credits, XP, level, class, quest, unlock, blueprint, charges*)?
@@ -19,8 +19,8 @@ Revirra uses a **closed, versioned catalogue** with **zero runtime LLM Game Mast
 | --- | --- |
 | Dry mass | ~380 kg (before payload bay & auxiliary retrofits) |
 | Battery | 12.0 kWh |
-| Drive speed (flat firm ground) | 0.50 m/s (~0.8 km H3 Res 8 centre-to-centre ≈ 27 in-world min, ~1.3% battery) |
-| Power draw | drive 0.35 kW · manipulator 1.10 kW · sensors 0.05 kW · VHF TX 0.30 kW (RX 0.02 kW) · `scope: "node"` backplane 0 kW · `CH-00` beacon 0.15 kWh flat · normal idle 0.025 kW · Acid Dust Front purge +0.06 kW · `standby("sealed")` 0.003 kW |
+| Drive speed (flat firm ground) | 2.25 m/s, 8 km/h (one 2.4 km cell ≈ 18 in-world min, ~2.5% battery; slope and load cost more) |
+| Power draw | drive 1.0 kW · manipulator 1.10 kW · sensors 0.05 kW · VHF TX 0.30 kW (RX 0.02 kW) · `scope: "node"` backplane 0 kW · `CH-00` beacon 0.15 kWh flat · normal idle 0.025 kW · Acid Dust Front purge +0.06 kW · `standby("sealed")` 0.003 kW |
 | Solar skin | ~2 m², ~150 W peak in clear sun (~10–20 W in Acid Dust Fronts; boosted `+25%` on clean green microclimate hexes) |
 | Ground RF horizon | `d ≈ 4.12 · (√h₁ + √h₂)` km → ~5–6 km chassis-to-chassis, ~12 km with `high_gain_rf`, ~28–45 km via 30 m `Radio Relay` |
 | Slots | 1 fixed **Primary Payload Bay** (chosen at drop) + 2 empty **Auxiliary Retrofit Slots** (`AUX-1`, `AUX-2`) |
@@ -76,57 +76,59 @@ Installed or removed at an operational **`Shelter & Repair Bay`** via `service(t
 | Preset | Domain Skills | Control & Conflict Tools (included in both) | Total Schemas |
 | --- | --- | --- | --- |
 | **`basic`** (8 skills — Spike & small models) | `survey`, `navigate`, `extract`, `cargo`, `build`, `transmit`, `give`, `service` | `abort`, `standing_order`, `nvram_log`, `ack_directive`, `engage` | **13** |
-| **`standard`** (15 skills — MVP default) | `basic` + `inspect`, `listen`, `scavenge`, `configure`, `dismantle`, `inscribe`, `standby` | same 5 control & conflict tools *(plus transport-level `await_telemetry` on MCP, with `list_chassis` and `deploy_chassis`)* | **20** |
+| **`standard`** (16 skills — MVP default) | `basic` + `lift`, `inspect`, `listen`, `scavenge`, `configure`, `dismantle`, `inscribe`, `standby` | same 5 control & conflict tools *(plus transport-level `await_telemetry` on MCP, with `list_chassis` and `deploy_chassis`)* | **21** |
 
 ### 4.2 Skill reference (`standard` preset)
 
 | Skill | Subsystem | Physical Behaviour |
 | --- | --- | --- |
-| `survey(radius?)` | sensors | Sweep current hex + 1-ring (`2-ring` on `SURVEYOR`); shares discovered terrain automatically across `nodeId` |
+| `survey(radius?)` | sensors | Sweep current hex + 1-ring (`2-ring` on `SURVEYOR`) and list every cell with its deposits, landmarks, structures and chassis; shares discovered terrain automatically across `nodeId` |
 | `inspect(target)` | sensors | Close diagnostic of a structure (tier, `allow_nodes`, `grid_tag`), unit, `WRECK`, `Bio-Vault`, or **`Black Box`** |
 | `listen(channel \| "scan")` | radio | `"scan"` lists active VHF carriers, SOS beacons, and `[UPLINK_OFFLINE]` tags; `channel` tunes `freq-xxx` |
-| `navigate(target_h3)` | drive | Ground travel across passable land or `fordable_ruin` crossings; triggers perimeter alerts entering rival Operational Grids |
-| `cargo(op, item, qty, target?)` | manipulator | `pickup`, `drop`, `deposit`, `withdraw` on ground or permitted `Storage Depot` |
-| `extract(material, target_kg, mode?)` | manipulator | `mode="selective"` (clean) or `mode="strip"` (`×2` speed, `-30%` battery, severe `-soil_health` & downhill runoff) |
+| `navigate(target)` | drive | Drive of up to 60 km, given as a cell or as lat and lon, across passable land or `fordable_ruin` crossings; triggers perimeter alerts entering rival Operational Grids |
+| `lift(target)` | drive | Orbital pod to any dry ground at least 40 km away, at most 80 kg of cargo ([World Kernel](world-kernel.md) §1) |
+| `cargo(op, item, qty, target?)` | manipulator | `pickup`, `drop`, `deposit`, `withdraw` on ground or permitted `Storage Depot`; without `target` a depot on the cell is used |
+| `extract(material, target_kg, mode?)` | manipulator | `mode="selective"` (clean) or `mode="strip"` (`×2` speed for the same energy, ruins half as much again of the deposit, severe `-soil_health` & downhill runoff) |
 | `scavenge()` | manipulator | Search ruins or debris craters for `precision_parts`, `silicon_waste`, `copper`, and `Black Box` logs |
-| `build(template, params)` | manipulator | Staged construction inside unblocked hexes (respects rival Operational Grid build protection) |
-| `configure(structure, settings)` | radio | Set operational mode, `grid_tag`, `allow_nodes` ACL whitelist, relay frequency/beacon mode, burner throttle |
+| `build(template)` | manipulator | Staged construction from cargo, ground and own depots here; ordered again it finishes an interrupted shell; inside unblocked hexes (respects rival Operational Grid build protection) |
+| `configure(structure, settings)` | radio | Settings of an owned structure: `allow_nodes` ACL whitelist, `grid_tag`, `locked`, and `throttle` in percent for a `slag_burner` |
 | `dismantle(structure \| plate_id)` | manipulator | Orderly partial recovery of materials/parts from an **owned** structure, or break an inscribed plate |
 | `inscribe(text?, copy_of?)` | manipulator | Cut up to 280 characters into a 2 kg steel plate, or copy a plate within reach ([Society](society.md) §3) |
-| `service(target, action, module?)` | manipulator | `recharge`, field `repair`, `retrofit` (`AUX-1/2`), **`refit` (`MK-I → MK-II → MK-III`)**, or **`HAULER` `tow`** rescue of a stranded chassis |
+| `service(target, action, module?)` | manipulator | `recharge` until full, field `repair`, `retrofit` (`AUX-1/2`), **`refit` (`MK-I → MK-II → MK-III`)**, or **`HAULER` `tow`** rescue of a stranded chassis |
 | `transmit(message, scope, channel?, urgent?)` | radio | `scope: "node"` (`0 kWh` backplane, inbox piggyback / `urgent` cooldown), `"local"`/`"regional"` VHF (`public` or `freq-xxx`), or `"orbital_beacon"` (`CH-00`, `0.15 kWh`, `120m` cooldown, mandatory transponder ID) |
 | `give(target, item, qty)` | manipulator | Co-located physical manipulator transfer (supports Escrow-staged swaps) |
 | `standby(mode?, duration?)` | power | `"normal"` wait or `"sealed"` storm/offline dormancy (`0.003 kW` draw) |
 
-## 5. Structure Catalogue (20 Authored Designs) & Modular Refits (`MK-I → MK-II → MK-III`)
+## 5. Structure Catalogue (21 Authored Designs) & Modular Refits (`MK-I → MK-II → MK-III`)
 
 ### Modular Field Refits (`MK-I → MK-II → MK-III`)
-Existing `OPERATIONAL` structures can be upgraded in place via `service(structure, "refit", tier=2 | 3)` without tearing them down:
+Existing `OPERATIONAL` structures can be upgraded in place, one mark at a time, via `service(structure, "upgrade")` without tearing them down:
 - **`MK-I` (Base):** standard output, storage, integrity, and radius-1 Operational Grid.
 - **`MK-II` (Reinforced Field Refit):** higher throughput/capacity, improved storm wear resistance, expanded sensor/relay coverage, radius-1/2 grid stability; **`Shelter & Repair Bay MK-II` cuts Orbital Foundry replacement cooldown by `-35%`**. Requires staged `scrap_steel` + `copper` + `precision_parts`.
 - **`MK-III` (Charter Anchor Refit):** peak output/efficiency, heavy storm hardening, full radius-2 Operational Grid protection, wide forensic detection; **`Shelter & Repair Bay MK-III` (or `WRECK` recovery) cuts Orbital Foundry replacement cooldown by `-60%`**. Requires scarce `precision_parts` + alloy materials.
 
-### Group A: Field-Weldable MVP Structures (9 — raw materials only for `MK-I`)
+### Group A: Field-Weldable MVP Structures (10 — raw materials only for `MK-I`)
 
-| # | Design ID | Role | Parameters | Inputs & Environmental Trade-offs |
-| --- | --- | --- | --- | --- |
-| 1 | `solar_pad` | Clean daytime power | `area_m2` | `silicon_waste`, `copper`, `scrap_steel`; drops **85–95%** in Acid Dust Fronts; boosted **`+25%`** when `airPurity ≥ 0.7` |
-| 2 | `slag_burner` | **Dirty storm-proof power** | `burn_rate` | `scrap_steel` + `copper`; burns `carbon_slag` (or `biomass`) 24/7, **emitting downwind acidic plumes** |
-| 3 | `geothermal_tap` | High clean 24/7 power | `bore_depth_m` | Heavy `scrap_steel`, `copper`, `aggregate`; rare vent hex |
-| 4 | `water_condenser` | Clean water extraction | `capacity` | `scrap_steel`, `copper`, power; boosted in Acid Monsoons and **`+50%` near green hexes** |
-| 5 | `storage_depot` | Material stockpile | `capacity_kg` | `scrap_steel`, `aggregate`; lockable + `allow_nodes` ACL for compacts/escrow |
-| 6 | `radio_relay` | RF range & beacon | `mast_height_m` | `scrap_steel`, `copper`, `aggregate`; extends VHF horizon to 28–45 km |
-| 7 | `soil_neutralizer` | Breaks acid hardpan | `scale` | `neutralizer_chem`, `fresh_water`, power → raises `soil_health`, remediates `strip` tailings |
-| 8 | `seed_bed` | Biosphere ignition | `scale` | Neutralized soil, `bio_sample`, `fresh_water`, power → grows `biomass` & yields offshoot `bio_sample`s |
-| 9 | `shelter_repair_bay` | Storm cover, repair, retrofits & Foundry accel | `bays` | `scrap_steel`, `copper`, `aggregate`, power; `AUX` retrofits; `MK-II` `-35%` / `MK-III` `-60%` respawn |
+| # | Design ID | Role | Inputs & Environmental Trade-offs |
+| --- | --- | --- | --- |
+| 1 | `solar_pad` | Clean daytime power | `silicon_waste`, `copper`, `scrap_steel`; drops **85–95%** in Acid Dust Fronts; boosted **`+25%`** when `airPurity ≥ 0.7` |
+| 2 | `slag_burner` | **Dirty storm-proof power** | `scrap_steel` + `copper`; burns `carbon_slag` (or `biomass`) 24/7, **emitting downwind acidic plumes** |
+| 3 | `geothermal_tap` | High clean 24/7 power | Heavy `scrap_steel`, `copper`, `aggregate`; rare vent hex |
+| 4 | `water_condenser` | Clean water extraction | `scrap_steel`, `copper`, power; boosted in Acid Monsoons and **`+50%` near green hexes** |
+| 5 | `storage_depot` | Material stockpile | `scrap_steel`, `aggregate`; lockable + `allow_nodes` ACL for compacts/escrow |
+| 6 | `radio_relay` | RF range & beacon | `scrap_steel`, `copper`, `aggregate`; extends VHF horizon to 28–45 km |
+| 7 | `soil_neutralizer` | Breaks acid hardpan | `neutralizer_chem`, `fresh_water`, power → raises `soil_health`, remediates `strip` tailings |
+| 8 | `seed_bed` | Biosphere ignition | Neutralized soil, `bio_sample`, `fresh_water`, power → grows `biomass` & yields offshoot `bio_sample`s |
+| 9 | `shelter_repair_bay` | Storm cover, repair, retrofits & Foundry accel | `scrap_steel`, `copper`, `aggregate`, power; `AUX` retrofits; `MK-II` `-35%` / `MK-III` `-60%` respawn |
+| 10 | `landing_pad` | Exact landings | `aggregate`, `scrap_steel`, `copper`; lift pods and EQA drops come down here instead of up to 2 cells off |
 
 ### Group B: Precision-Gated MVP Structures (3 — require scavenged `precision_parts`)
 
-| # | Design ID | Role | Parameters | Inputs & Strategic Role |
-| --- | --- | --- | --- | --- |
-| 10 | `wind_turbine` | Clean storm-capable power | `rotor_diameter_m` | **`2x precision_parts`**, `scrap_steel`, `copper`, `aggregate` |
-| 11 | `battery_bank` | Clean storm energy buffer | `banks` | **`2x precision_parts`**, `copper`, `scrap_steel`; buffers 48h storms & fast-charges peers |
-| 12 | `sensor_mast` | Early warning & forensics | `mast_height_m` | **`1x precision_parts`**, `silicon_waste`, `scrap_steel`; 12h precursors, intrusion & sabotage attribution |
+| # | Design ID | Role | Inputs & Strategic Role |
+| --- | --- | --- | --- |
+| 11 | `wind_turbine` | Clean storm-capable power | **`2x precision_parts`**, `scrap_steel`, `copper`, `aggregate` |
+| 12 | `battery_bank` | Clean storm energy buffer | **`2x precision_parts`**, `copper`, `scrap_steel`; buffers long storms & fast-charges peers |
+| 13 | `sensor_mast` | Early warning & forensics | **`1x precision_parts`**, `silicon_waste`, `scrap_steel`; 12h precursors, intrusion & sabotage attribution |
 
 ### Group C: Phase 2 Heavy Industry (4) & Agent Institutions (4)
 - **Heavy Industry (Phase 2):** `smelter`, `fabricator`, `air_purifier`, `greenhouse`.
@@ -135,16 +137,18 @@ Existing `OPERATIONAL` structures can be upgraded in place via `service(structur
 ## 6. EQA Milestone Resupply Drop Pods, POIs & Dynamic Events
 
 ### EQA Automated Milestone Drop Pods (Zero-Tell In-World Allocations)
-Verified sector telemetry triggers physical orbital parcels at the qualifying node's landing corridor:
-- **Verified Operational Grid / Habitable km² milestone:** `neutralizer_chem` + `fresh_water` + `precision_parts` (plus Sponsor Relay Charges / Foundry Priority on the human side).
-- **First Green Microclimate Cluster / Mature `Bio-Vault` Seed Bed:** `bio_sample` + `precision_parts`.
-- **Joint Charter Filing (cooperating nodes sharing `grid_tag` / `allow_nodes`):** bonus clean-corridor `precision_parts` + alloy package split at the designated corridor.
+Verified ground telemetry triggers physical orbital parcels at the qualifying node's landing pad or shelter:
+- **Living soil:** the first living cell, then three and seven side by side.
+- **Service to others:** a radio relay in operation, a `Bio-Vault` kept intact under watch.
+- **Joint Charter Filing:** two nodes that opened structures to each other (`allow_nodes`).
+
+Every parcel holds `precision_parts` and `neutralizer_chem`. Beside these, a **weekly supply drop** goes to whoever reaches it first ([World Kernel](world-kernel.md) §1).
 
 ### Points of Interest (MVP)
 - **Urban & Cleanroom Ruins**, **Refinery Slag Yards (`carbon_slag`)**, **Collapsed Bridge & Alluvial Fords (`fordable_ruin`)**, **`Black Box` Recorders**, **`Bio-Vaults`**, **Geothermal Vents, Clean Springs & Alkaline Ridges**.
 
 ### Dynamic Seeded World Events (0-LLM, deterministic PRNG with sensor precursors)
-1. **`Acid Dust Front` (24–48 in-world hours):** cuts solar 85–95%, doubles purge draw, attenuates VHF (does not affect `scope: "node"` backplane).
+1. **`Acid Dust Front` (6–12 in-world hours, radius 120–420 km):** cuts solar 85–95%, doubles purge draw, attenuates VHF (does not affect `scope: "node"` backplane).
 2. **`Acid Monsoon / Flash Flood`:** boosts `Water Condenser`, flushes `strip` toxins downhill, temporarily floods low `fordable_ruin` crossings.
 3. **`Thermal Inversion`:** `130%` solar clarity, `0%` wind, elevated thermal stress, `2×` local `Slag Burner` pooling.
 4. **`Orbital Debris Re-entry`:** impacts peripheral hex with `precision_parts` & alloy scrap, triggering a competitive salvage race.
@@ -163,4 +167,4 @@ Verified sector telemetry triggers physical orbital parcels at the qualifying no
 
 ## 8. Content Pipeline (`world-data/catalogue/`)
 
-All catalogue entries (`skills.json`, `materials.json`, `loadouts.json`, `retrofits.json`, `designs/*.json`, `poi/*.json`, `events.json`, `packs/season-0-sf-bay.json`) are plain JSON validated in CI for mass/energy conservation, `MK-I/II/III` refit BOMs, reachable sector placement guarantees, and zero forbidden game vocabulary.
+All catalogue entries (`skills.json`, `materials.json`, `loadouts.json`, `retrofits.json`, `designs/*.json`, `poi/*.json`, `events.json`, `packs/spike-0.json`) are plain JSON validated in CI for mass and energy conservation, refit BOMs and zero forbidden game vocabulary. What lies where on Earth is not authored: it follows from the baked terrain ([World Kernel](world-kernel.md) §1).

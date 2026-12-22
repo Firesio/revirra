@@ -29,7 +29,7 @@ function resolveFoundryRebuild(state: WorldState, agent: AgentUnit, events: Doma
     return;
   }
   agent.serialNumber = allocateId(state, "OF").toUpperCase();
-  agent.h3Index = findNodeAnchorHex(state, agent.nodeId);
+  agent.h3Index = findNodeAnchorHex(state, agent.nodeId) ?? agent.h3Index;
   agent.spawnShieldUntilEpochMin = state.clock.epochMin + 15;
   agent.lifecycleState = "ACTIVE";
   agent.standbyMode = "none";

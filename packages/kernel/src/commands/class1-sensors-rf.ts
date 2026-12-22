@@ -25,6 +25,6 @@ export function executeClass1Command(
     case "survey":
       return handleSurvey(state, agent, input, catalogue, events);
     case "inspect":
-      return handleInspect(state, agent, input, events);
+      return handleInspect(state, agent, input, catalogue, events);
   }
 }

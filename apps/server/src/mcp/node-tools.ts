@@ -1,7 +1,7 @@
 /** Node-level tools (deploy and roster) plus the `cold_boot` briefing text. Zero game tells. */
 
-import { LOADOUTS } from "../sector/chassis.ts";
-import type { ChassisBriefing, ChassisSummary } from "../sector/sector-types.ts";
+import { LOADOUTS } from "../world/chassis.ts";
+import type { ChassisBriefing, ChassisSummary } from "../world/world-types.ts";
 import type { McpToolDefinition, NodeBriefing } from "./types.ts";
 
 export const NODE_TOOLS: readonly McpToolDefinition[] = [
@@ -12,12 +12,19 @@ export const NODE_TOOLS: readonly McpToolDefinition[] = [
   },
   {
     name: "deploy_chassis",
-    description: "Send one new MK-I chassis from your LEO Recovery Node down to the landing corridor. A node holds at most 4.",
+    description: "Send one new MK-I chassis from your LEO Recovery Node down to the surface: at the landing point you give, or else near chassis already there. A node holds at most 4.",
     inputSchema: {
       type: "object",
       properties: {
         loadout: { type: "string", enum: [...LOADOUTS], description: "Payload module fitted before descent." },
         callsign: { type: "string", maxLength: 24, description: "Optional radio callsign (letters, digits, space, _ or -)." },
+        landing: {
+          type: "object",
+          properties: { lat: { type: "number", minimum: -85, maximum: 85 }, lon: { type: "number", minimum: -180, maximum: 180 } },
+          required: ["lat", "lon"],
+          additionalProperties: false,
+          description: "Optional landing point anywhere on Earth.",
+        },
         safety_rule: { type: "string", maxLength: 200, description: "Optional standing Rank 0 safety constraint for this chassis." },
         mission: { type: "string", maxLength: 200, description: "Optional standing Rank 1 mission priority for this chassis." },
       },
@@ -32,6 +39,8 @@ const DEPLOY_ERRORS: Readonly<Record<string, string>> = {
   invalid_loadout: `loadout must be one of ${LOADOUTS.join(", ")}`,
   invalid_callsign: "callsign not accepted: use 1-24 letters, digits, space, _ or -, and nothing offensive",
   callsign_taken: "callsign already in use on the surface",
+  invalid_landing: "landing needs lat (-85..85) and lon (-180..180)",
+  landing_at_sea: "no dry ground within 15 km of that landing point",
   invalid_orders: "safety_rule and mission are limited to 200 characters",
 };
 

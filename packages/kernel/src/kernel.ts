@@ -1,5 +1,6 @@
 import { createDefaultChannelRegistry } from "./channels/index";
 import { executeCommandBatch } from "./commands/index";
+import { touchDown } from "./commands/lift";
 import {
   cloneWorldState,
   emitEvent,
@@ -15,6 +16,7 @@ import {
   runPowerAndStructureSystem,
   runProjectionAndFlushSystem,
   runSpilloverAndBiosphereSystem,
+  runSupplyDropSystem,
   runTerritoryAndCharterSystem,
   runTimerSystem,
   runWeatherScheduler,
@@ -62,6 +64,7 @@ function advanceSubtick(
   const stepMin = Math.max(1, Math.round((deltaRealSec / 15) * 3));
   const dtHours = stepMin / 60;
   runWeatherScheduler(state);
+  runSupplyDropSystem(state, events);
   runClockAndEventSystem(state, nowMs, stepMin, catalogue, events);
   runTimerSystem(state, nowMs, events);
   const powerOut = runPowerAndStructureSystem(state, dtHours, catalogue, DEFAULT_CHANNEL_REGISTRY, events);
@@ -152,12 +155,7 @@ function handleDeployUnit(state: WorldState, agent: AgentUnit, nowMs: number, ev
   const unit = structuredClone(agent);
   unit.sponsorOperatorTag = maskSponsorOperatorTag(unit.sponsorOperatorTag);
   state.agents[unit.agentId] = unit;
+  touchDown(state, unit, unit.h3Index, events);
   startUplinkGrace(state, unit, nowMs);
   markDirtyAgent(state, unit.agentId);
-  emitEvent(state, events, {
-    type: "UNIT_DEPLOYED",
-    agentId: unit.agentId,
-    h3Index: unit.h3Index,
-    summary: `${unit.callsign} (${unit.serialNumber}) touched down at h3:${unit.h3Index}`,
-  });
 }

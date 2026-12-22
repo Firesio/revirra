@@ -1,17 +1,21 @@
-import { isRevivedCell } from "./cell-state.js";
-import type { AuxRetrofitId, LoadoutId, MapHexCell, PoiKind, StructureView, UnitView, WeatherKind } from "./types.js";
+/** Words for what the server sends as ids. Raw ids never reach the screen. */
+
+import type { AuxRetrofitId, GroundView, LoadoutId, PoiKind, StructureTemplate, UnitView, WeatherKind } from "./types.js";
 
 const BIOME_LABEL: Readonly<Record<string, string>> = {
-  acid_bay_channel: "Acid Bay Channel",
-  sulfate_coastal_hardpan: "Coastal Hardpan",
-  scoured_ridge_hardpan: "Scoured Ridge",
-  coastal_urban_slag: "Urban Slag Ruins",
-  alkaline_serpentine_ridge: "Serpentine Ridge",
-  petrochemical_slag: "Refinery Slag Basin",
-  geothermal_badlands: "Geothermal Badlands",
-  east_refinery_slag: "East Refinery Slag",
-  south_cleanroom_ruin: "Cleanroom Ruins",
-  west_alkaline_ridge: "Alkaline Ridge",
+  acid_sea: "Acid sea",
+  acid_lake: "Acid lake",
+  acid_river_channel: "Acid river",
+  petrochemical_slag: "Refinery slag",
+  alkaline_serpentine_ridge: "Serpentine ridge",
+  geothermal_badlands: "Geothermal badlands",
+  urban_slag: "Ruined city",
+  receding_ice_field: "Receding ice",
+  thawed_permafrost_flat: "Thawed permafrost",
+  ashen_desert: "Ashen desert",
+  scoured_ridge_hardpan: "Scoured ridge",
+  dead_forest_mire: "Dead forest mire",
+  sulfate_hardpan: "Sulfate hardpan",
 };
 
 const POI_LABEL: Readonly<Record<PoiKind, string>> = {
@@ -27,7 +31,7 @@ const POI_LABEL: Readonly<Record<PoiKind, string>> = {
   debris_crater: "Orbital Debris Crater",
 };
 
-const STRUCTURE_LABEL: Readonly<Record<StructureView["template"], string>> = {
+const STRUCTURE_LABEL: Readonly<Record<StructureTemplate, string>> = {
   solar_pad: "Solar Array",
   slag_burner: "Slag Burner",
   geothermal_tap: "Geothermal Tap",
@@ -40,6 +44,7 @@ const STRUCTURE_LABEL: Readonly<Record<StructureView["template"], string>> = {
   storage_depot: "Supply Depot",
   sensor_mast: "Sensor Mast",
   water_condenser: "Water Condenser",
+  landing_pad: "Landing Pad",
 };
 
 const MATERIAL_LABEL: Readonly<Record<string, string>> = {
@@ -77,7 +82,7 @@ export function formatPoi(kind: PoiKind): string {
   return POI_LABEL[kind];
 }
 
-export function formatStructure(template: StructureView["template"]): string {
+export function formatStructure(template: StructureTemplate): string {
   return STRUCTURE_LABEL[template];
 }
 
@@ -89,19 +94,6 @@ export function formatRetrofit(id: AuxRetrofitId | null): string {
   return id ? RETROFIT_LABEL[id] : "Open Slot";
 }
 
-export type DayPart = "Night" | "Dawn" | "Day" | "Dusk";
-
-/** The sun is up from 06:00 to 18:00 (`0.25..0.75`), as in the kernel's solar angle. */
-export function dayPart(dayPhase: number): DayPart {
-  if (dayPhase < 0.21 || dayPhase >= 0.79) return "Night";
-  if (dayPhase < 0.29) return "Dawn";
-  return dayPhase < 0.71 ? "Day" : "Dusk";
-}
-
-export function isSunUp(dayPhase: number): boolean {
-  return dayPhase >= 0.25 && dayPhase < 0.75;
-}
-
 export function formatWeather(weather: WeatherKind): string {
   if (weather === "acid_dust_front") return "Acid Dust";
   if (weather === "acid_monsoon") return "Acid Monsoon";
@@ -109,14 +101,10 @@ export function formatWeather(weather: WeatherKind): string {
   return "Clear";
 }
 
-export function formatLandmark(cell: MapHexCell | undefined): string {
-  if (!cell) return "SF Bay Sector";
-  if (!cell.explored) return "Uncharted Ground";
-  if (cell.poi) return formatPoi(cell.poi.kind);
-  if (cell.fordableRuin) return "Bridge Ford";
-  if (cell.isWater) return "Acid Bay Channel";
-  if (isRevivedCell(cell)) return "Revived Grove";
-  return formatBiome(cell.biome);
+/** What a piece of charted ground is best known for. */
+export function formatGround(cell: GroundView): string {
+  if (cell.living) return "Living ground";
+  return cell.poi ? formatPoi(cell.poi.kind) : formatBiome(cell.biome);
 }
 
 /** Who runs a node. The raw id is an account name, so it never reaches the screen. */
@@ -137,42 +125,42 @@ const HUMAN_TERM_RULES: readonly (readonly [RegExp, string])[] = [
   [/\bacid_dust_front\b/gi, "Acid Dust Storm"],
   [/\bacid_monsoon\b/gi, "Acid Monsoon"],
   [/\bthermal_inversion\b/gi, "Thermal Haze"],
-  [/\bsolar_pad\b/gi, "Solar Array"],
-  [/\bshelter_repair_bay\b|\bshelter_bay\b/gi, "Repair Shelter"],
-  [/\bwind_turbine\b/gi, "Wind Turbine"],
-  [/\bslag_burner\b/gi, "Slag Burner"],
-  [/\bsoil_neutralizer\b/gi, "Soil Neutralizer"],
-  [/\bwater_condenser\b/gi, "Water Condenser"],
-  [/\bbattery_bank\b/gi, "Battery Bank"],
-  [/\bstorage_depot\b/gi, "Supply Depot"],
-  [/\bradio_relay\b/gi, "Radio Relay"],
-  [/\bsensor_mast\b/gi, "Sensor Mast"],
-  [/\bgeothermal_tap\b/gi, "Geothermal Tap"],
-  [/\bseed_bed\b/gi, "Seed Bed"],
+  [/\bsolar_pad\b/gi, "solar array"],
+  [/\bshelter_repair_bay\b|\bshelter_bay\b/gi, "repair shelter"],
+  [/\bwind_turbine\b/gi, "wind turbine"],
+  [/\bslag_burner\b/gi, "slag burner"],
+  [/\bsoil_neutralizer\b/gi, "soil neutralizer"],
+  [/\bwater_condenser\b/gi, "water condenser"],
+  [/\bbattery_bank\b/gi, "battery bank"],
+  [/\bstorage_depot\b/gi, "supply depot"],
+  [/\bradio_relay\b/gi, "radio relay"],
+  [/\bsensor_mast\b/gi, "sensor mast"],
+  [/\bgeothermal_tap\b/gi, "geothermal tap"],
+  [/\bseed_bed\b/gi, "seed bed"],
   [/\bbio_vault\b/gi, "Bio-Vault"],
   [/\bbio_samples\b/gi, "bio samples"],
-  [/\burban_ruin\b/gi, "Urban Ruin"],
-  [/\bscrap_steel\b/gi, "Steel"],
-  [/\bsilicon_waste\b/gi, "Silicon"],
-  [/\bprecision_parts\b|\bpp\b/gi, "Precision Parts"],
+  [/\burban_ruin\b/gi, "urban ruin"],
+  [/\bscrap_steel\b/gi, "steel"],
+  [/\bsilicon_waste\b/gi, "silicon"],
+  [/\bprecision_parts\b|\bpp\b/gi, "precision parts"],
   [/\bbatt\s*(\d+(?:\.\d+)?)%/gi, "$1% battery"],
-  [/\bsteel\s*(\d+)\b/gi, "$1 kg Steel"],
-  [/\bFe:?(\d+)\b/g, "$1 kg Steel"],
-  [/\bCu:?(\d+)\b/g, "$1 kg Copper"],
-  [/\bSi:?(\d+)\b/g, "$1 kg Silicon"],
-  [/\bagg:?(\d+)\b/gi, "$1 kg Aggregate"],
-  [/\bH2O:?(\d+)\b/gi, "$1 L Water"],
+  [/\bsteel\s*(\d+)\b/gi, "$1 kg steel"],
+  [/\bFe:?(\d+)\b/g, "$1 kg steel"],
+  [/\bCu:?(\d+)\b/g, "$1 kg copper"],
+  [/\bSi:?(\d+)\b/g, "$1 kg silicon"],
+  [/\bagg:?(\d+)\b/gi, "$1 kg aggregate"],
+  [/\bH2O:?(\d+)\b/gi, "$1 L water"],
   [/(?<=[a-z])_(?=[a-z])/g, " "],
 ];
+
+/** An H3 index, whole or cut short, with whatever marks it as one. */
+const CELL_ID = /@?\b(?:h3:)?8[0-9a-f]{6,14}\b|@[0-9a-f]{5,10}\b/gi;
 
 export function humanizeAgentText(raw: string): string {
   let out = raw
     .replace(/^[A-Z]+-\d+\s*(?:->\s*[A-Z0-9,\s-]+)?\s*(?:@?(?:h3:)?[0-9a-f]{7,15})?\s*:\s*/i, "")
-    .replace(/(?:@)?\b(?:h3:)?8821626457fffff\b|@57fffff\b|\b57fffff\b/gi, " @ basecamp")
-    .replace(/(?:@)?\b(?:h3:)?8821626447fffff\b|@47fffff\b|\b47fffff\b/gi, " @ the Bio-Vault")
-    .replace(/(?:@)?\b(?:h3:)?8821626467fffff\b|@67fffff\b|\b67fffff\b/gi, " @ north ridge")
-    .replace(/(?:@)?\b(?:h3:)?8821626[0-9a-f]{8}\b|@[0-9a-f]{6,10}\b|\b[0-9a-f]{7}f{0,2}\b/gi, " @ nearby site")
-    .replace(/^\s*@\s*/, "")
+    .replace(/\b(?:cell|hex)\s+(?=@?(?:h3:)?8[0-9a-f]{6,14}\b)/gi, "")
+    .replace(CELL_ID, (id) => (/[a-f]/i.test(id) ? "a site nearby" : id))
     .replace(/\bstr_\d+\s*/gi, "")
     .replace(/\s*->\s*/g, " → ")
     .replace(/\(\s*\)/g, "");

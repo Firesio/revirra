@@ -38,7 +38,6 @@ export interface HexChannelAccumulator {
   stormProtectionFactor: number;
   rfRelayRangeKm: number;
   sensorPrecursorLeadHours: number;
-  forensicAttributionBonus: number;
   hasTier2Producer?: boolean;
   emissions: EmissionRecord[];
 }
@@ -137,7 +136,6 @@ export function createHexAccumulator(): HexChannelAccumulator {
     stormProtectionFactor: 0,
     rfRelayRangeKm: 0,
     sensorPrecursorLeadHours: 0,
-    forensicAttributionBonus: 0,
     emissions: [],
   };
 }

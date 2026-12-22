@@ -1,7 +1,11 @@
 import type { H3Index, HexCell, WorldState } from "../types/index";
+import { isFordFlooded } from "./state-utils";
 
 const DEG_TO_RAD = Math.PI / 180;
 const EARTH_RADIUS_KM = 6371;
+
+/** The drive computer plans a route over at most this distance in a straight line. */
+export const MAX_DRIVE_KM = 60;
 
 export function haversineKm(
   lat1: number,
@@ -91,9 +95,8 @@ export function collectHexRing(
 }
 
 function isDrivable(state: WorldState, cell: HexCell, unitId: string | undefined): boolean {
-  const flooded = cell.fordableRuin && cell.fordFloodedUntilEpochMin > state.clock.epochMin;
   const obstructed = cell.occupiedByUnitId !== null && cell.occupiedByUnitId !== unitId;
-  return (!cell.isWater || cell.fordableRuin) && !flooded && !obstructed;
+  return (!cell.isWater || cell.fordableRuin) && !isFordFlooded(state, cell) && !obstructed;
 }
 
 /** Shortest run of cells from `from` to `to` over ground drivable right now; empty when unreachable. */

@@ -2,7 +2,7 @@
 
 import { useState, type ReactElement } from "react";
 import { humanizeAgentText } from "../display-format.js";
-import type { ThoughtRadioEntry, UnitView } from "../types.js";
+import type { StoryMomentView, UnitView } from "../types.js";
 import { jobText, resolveUnitStatus, taskProgressRatio } from "../unit-status-badge.js";
 import { Icon } from "./Icon.js";
 
@@ -20,7 +20,7 @@ export function Thought(props: { readonly text: string }): ReactElement | null {
 /** Words said aloud, marked when only its own side could hear them. */
 export function Speech(props: { readonly text: string; readonly channel?: string | undefined }): ReactElement {
   const secret = props.channel !== undefined && /private|node/i.test(props.channel);
-  return <div className="speech-line"><Icon name="radio" size={14} /><span>“{humanizeAgentText(props.text)}”{secret ? <em className="speech-private"> private</em> : null}</span></div>;
+  return <div className="speech-line" title={secret ? "Only its own side heard this over the radio. You can read it because you watch from outside." : undefined}><Icon name="radio" size={14} /><span>“{humanizeAgentText(props.text)}”{secret ? <em className="speech-private"> · said privately</em> : null}</span></div>;
 }
 
 function NowCard(props: { readonly unit: UnitView }): ReactElement {
@@ -36,7 +36,7 @@ function NowCard(props: { readonly unit: UnitView }): ReactElement {
   );
 }
 
-function StoryMoment(props: { readonly entry: ThoughtRadioEntry; readonly thought: string; readonly onExport: () => void }): ReactElement {
+function StoryMoment(props: { readonly entry: StoryMomentView; readonly thought: string; readonly onExport: () => void }): ReactElement {
   const { entry } = props;
   return (
     <li className="story-moment">
@@ -51,14 +51,14 @@ function StoryMoment(props: { readonly entry: ThoughtRadioEntry; readonly though
   );
 }
 
-export function UnitStory(props: { readonly unit: UnitView; readonly onExport: (e: ThoughtRadioEntry) => void }): ReactElement {
-  const { unit } = props;
+export function UnitStory(props: { readonly unit: UnitView; readonly timeline: readonly StoryMomentView[] | null; readonly onExport: (e: StoryMomentView) => void }): ReactElement {
+  const { unit, timeline } = props;
   return (
     <>
       <NowCard unit={unit} />
-      {unit.timeline.length === 0 ? <p className="muted">It has not done or said anything yet.</p> : null}
+      {timeline?.length === 0 ? <p className="muted">It has not done or said anything yet.</p> : null}
       <ol className="story-list">
-        {unit.timeline.map((entry) => <StoryMoment key={entry.id} entry={entry} thought={entry.thought === unit.latestThought ? "" : entry.thought} onExport={() => props.onExport(entry)} />)}
+        {timeline?.map((entry) => <StoryMoment key={entry.id} entry={entry} thought={entry.thought === unit.latestThought ? "" : entry.thought} onExport={() => { props.onExport(entry); }} />)}
       </ol>
     </>
   );
