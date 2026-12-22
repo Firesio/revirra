@@ -23,8 +23,9 @@ export default defineConfig(({ command, isPreview }) => ({
     tailwindcss(),
     reactRouter(),
   ],
-  // Found at startup, not on the first request: a late find reloads the Worker with two copies of React Router.
+  // Found at startup, not on the first request: a late find reloads the page, or the Worker with two copies of React Router.
   environments: {
+    client: { optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client", "react-router", "react-router/dom", "lucide", "h3-js"] } },
     worker: { optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/server", "react-router", "lucide", "h3-js"] } },
   },
   // The host the Worker names when it reads its own static assets.
