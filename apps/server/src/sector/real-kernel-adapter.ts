@@ -38,7 +38,9 @@ import {
   epochMinToIso,
   type ObserverLog,
 } from "./real-kernel-telemetry.ts";
+import { spawnSponsorUnit } from "./dev-actions.ts";
 import { parseDiscoveredMap, parseObserverLog, parseSnapshotEnvelope } from "./kernel-snapshot.ts";
+import { buildPlanetOverview } from "./web-planet-projector.ts";
 import { buildWebBootstrap, buildWebChronicle, buildWebHighlights, buildWebSubtickDiff } from "./web-snapshot-projector.ts";
 
 const MAX_OBSERVER_THOUGHTS = 120;
@@ -248,6 +250,12 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     world: SectorWorldSnapshot,
     input: { kind: "deploy" | "directive" | "ping"; sponsor_id: string; payload: JsonRecord; now_ms: number },
   ): SectorStepOutput {
+    if (input.kind === "deploy") {
+      const spawned = spawnSponsorUnit(this.kernelState, this.catalogue, input.sponsor_id, input.payload);
+      this.seedUnitFog(spawned);
+      world.units.set(spawned.agentId, toSectorUnit(spawned));
+      return { ...this.emptyOutput(), dirty_units: [spawned.agentId], spectator_diff: buildWebSubtickDiff(this.kernelState, this.observerLog, this.discoveredUnion()) };
+    }
     const unitId = readString(input.payload, "unit_id") ?? Object.keys(this.kernelState.agents)[0] ?? "";
     if (input.kind === "ping") {
       const targetH3 = readString(input.payload, "target_h3") ?? this.kernelState.landingCorridorH3;
@@ -257,52 +265,34 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     const text = readString(input.payload, "text") ?? "Review local survey data.";
     const delayMin = readNumber(input.payload, "light_delay_min") ?? 20;
     const directiveId = readString(input.payload, "directive_id") ?? `dir_${String(input.now_ms)}`;
-    return this.syncAndProject(
-      world,
-      stepKernel(this.kernelState, { type: "SPONSOR_DIRECTIVE", agentId: unitId, directiveId, sponsorOperatorTag: input.sponsor_id, text, lightDelayMin: delayMin, nowMs: input.now_ms }, this.catalogue),
-    );
+    return this.syncAndProject(world, stepKernel(this.kernelState, { type: "SPONSOR_DIRECTIVE", agentId: unitId, directiveId, sponsorOperatorTag: input.sponsor_id, text, lightDelayMin: delayMin, nowMs: input.now_ms }, this.catalogue));
   }
 
   triggerDevEvent(world: SectorWorldSnapshot, event: JsonRecord, nowMs: number): SectorStepOutput {
     const kind = readString(event, "kind");
-    if (kind === "reset_quota") {
-      return this.syncAndProject(world, stepKernel(this.kernelState, { type: "UTC_ROLLOVER", nowMs }, this.catalogue));
-    }
-    if (kind === "directive") {
-      return this.applySponsorAction(world, { kind: "directive", sponsor_id: readString(event, "sponsor_id") ?? "operator-dev", payload: event, now_ms: nowMs });
-    }
+    if (kind === "reset_quota") return this.syncAndProject(world, stepKernel(this.kernelState, { type: "UTC_ROLLOVER", nowMs }, this.catalogue));
+    if (kind === "directive" || kind === "ping" || kind === "deploy") return this.applySponsorAction(world, { kind, sponsor_id: readString(event, "sponsor_id") ?? "operator-dev", payload: event, now_ms: nowMs });
     if (kind === "acid_dust_front" || kind === "acid_monsoon" || kind === "orbital_debris_reentry") {
-      const phase = readString(event, "phase") ?? "active";
       const nowEpoch = this.kernelState.clock.epochMin;
-      const defaultDur = kind === "acid_monsoon" ? 360 : kind === "orbital_debris_reentry" ? 60 : 720;
-      const ev: ActiveWorldEvent = {
-        eventId: `dev_${kind}_${String(nowMs)}`,
-        kind,
-        precursorAtEpochMin: nowEpoch - 1,
-        startedAtEpochMin: phase === "precursor" ? nowEpoch + 120 : nowEpoch - 1,
-        endsAtEpochMin: nowEpoch + (readNumber(event, "duration_min") ?? defaultDur),
-        precursorEmitted: false,
-        activeEmitted: false,
-        endedEmitted: false,
-        severity: readNumber(event, "severity") ?? 0.85,
-      };
+      const dur = readNumber(event, "duration_min") ?? (kind === "acid_monsoon" ? 360 : kind === "orbital_debris_reentry" ? 60 : 720);
+      const ev: ActiveWorldEvent = { eventId: `dev_${kind}_${String(nowMs)}`, kind, precursorAtEpochMin: nowEpoch - 1, startedAtEpochMin: readString(event, "phase") === "precursor" ? nowEpoch + 120 : nowEpoch - 1, endsAtEpochMin: nowEpoch + dur, precursorEmitted: false, activeEmitted: false, endedEmitted: false, severity: readNumber(event, "severity") ?? 0.85 };
       this.kernelState.activeEvents.push(ev);
       return this.stepSubtick(world, nowMs);
     }
     return this.emptyOutput();
   }
+  getObserverSnapshot(): JsonRecord { return buildObserverSnapshot(this.kernelState, this.observerLog); }
 
-  getObserverSnapshot(): JsonRecord {
-    return buildObserverSnapshot(this.kernelState, this.observerLog);
+  private discoveredUnion(): Set<string> {
+    const out = new Set<string>();
+    for (const set of this.discoveredByUnit.values()) for (const h3 of set) out.add(h3);
+    return out;
   }
-
   buildWebSnapshots(): { bootstrap: JsonRecord; highlights: JsonRecord; chronicle: JsonRecord } {
-    return {
-      bootstrap: buildWebBootstrap(this.kernelState, this.observerLog),
-      highlights: buildWebHighlights(this.kernelState, this.observerLog),
-      chronicle: buildWebChronicle(this.kernelState, this.observerLog),
-    };
+    const disc = this.discoveredUnion();
+    return { bootstrap: buildWebBootstrap(this.kernelState, this.observerLog, disc), highlights: buildWebHighlights(this.kernelState, this.observerLog), chronicle: buildWebChronicle(this.kernelState, this.observerLog) };
   }
+  buildPlanetSnapshot(): JsonRecord { return buildPlanetOverview(this.kernelState, this.observerLog); }
 
   private recordCommandSideEffects(unitId: string, res: StepResult): void {
     const agent = res.state.agents[unitId];
@@ -363,7 +353,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       dirty_structures: [...res.state.dirtyStructures],
       deleted_timers: [],
       upserted_timers: [],
-      spectator_diff: buildWebSubtickDiff(res.state, this.observerLog),
+      spectator_diff: buildWebSubtickDiff(res.state, this.observerLog, this.discoveredUnion()),
       wakes: this.projectWakes(res),
       highlights,
       should_idle_sleep: Object.keys(res.state.agents).length > 0 && allAsleep && res.state.timers.length === 0,

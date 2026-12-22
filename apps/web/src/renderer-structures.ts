@@ -141,6 +141,8 @@ function drawStructureBody(
   }
   if (template === "seed_bed") return drawSeedBed(ctx, cx, cy, z);
   if (template === "battery_bank") return drawBatteryBank(ctx, cx, cy, z);
+  if (template === "geothermal_tap") return drawTank(ctx, cx, cy, z, "#f97316");
+  if (template === "sensor_mast") return drawRadioRelay(ctx, cx, cy, z, timeMs, reducedMotion);
   drawBunker(ctx, cx, cy, z, "#cbd5e1");
 }
 

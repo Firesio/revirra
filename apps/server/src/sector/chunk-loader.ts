@@ -119,20 +119,40 @@ export function decodeBakedCell(raw: JsonRecord): HexCell | null {
   };
 }
 
-/** Links each cell to up to 6 nearest spatial neighbors so `navigate` and `survey` work cleanly on loaded chunks. */
+const GRID_STEP_LAT = 0.0144;
+const GRID_STEP_LON = 0.03645;
+const EVEN_ROW_OFFSETS: readonly (readonly [number, number])[] = [[1, 0], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]];
+const ODD_ROW_OFFSETS: readonly (readonly [number, number])[] = [[1, 0], [1, -1], [0, -1], [-1, 0], [0, 1], [1, 1]];
+
+/** O(N) odd-r spatial neighbor linker matching baked SF Bay (`0.0144° × 0.03645°`) grid geometry. */
 export function wireCellNeighbors(cells: readonly HexCell[]): HexCell[] {
+  if (cells.length === 0) {
+    return [];
+  }
+  const byRC = new Map<string, HexCell>();
+  const coords = new Map<string, { row: number; col: number }>();
+  const maxLat = Math.max(...cells.map((c) => c.lat));
+  const minLon = Math.min(...cells.map((c) => c.lon));
+  for (const cell of cells) {
+    const row = Math.round((maxLat - cell.lat) / GRID_STEP_LAT);
+    const col = Math.round((cell.lon - minLon) / GRID_STEP_LON);
+    byRC.set(`${String(row)},${String(col)}`, cell);
+    coords.set(cell.h3Index, { row, col });
+  }
   return cells.map((cell) => {
-    const scored = cells
-      .filter((other) => other.h3Index !== cell.h3Index)
-      .map((other) => {
-        const dLat = other.lat - cell.lat;
-        const dLon = other.lon - cell.lon;
-        return { h3: other.h3Index, distSq: dLat * dLat + dLon * dLon };
-      })
-      .sort((a, b) => a.distSq - b.distSq)
-      .slice(0, 6)
-      .map((entry) => entry.h3);
-    return { ...cell, neighbors: scored };
+    const rc = coords.get(cell.h3Index);
+    if (!rc) {
+      return cell;
+    }
+    const offsets = (rc.row & 1) !== 0 ? ODD_ROW_OFFSETS : EVEN_ROW_OFFSETS;
+    const neighbors: string[] = [];
+    for (const [dc, dr] of offsets) {
+      const nb = byRC.get(`${String(rc.row + dr)},${String(rc.col + dc)}`);
+      if (nb && nb.h3Index !== cell.h3Index) {
+        neighbors.push(nb.h3Index);
+      }
+    }
+    return { ...cell, neighbors };
   });
 }
 

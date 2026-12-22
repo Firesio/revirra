@@ -1,36 +1,23 @@
-export interface Canvas2DLike {
-  fillStyle: string;
-  strokeStyle: string;
-  lineWidth: number;
-  font: string;
-  clearRect(x: number, y: number, w: number, h: number): void;
-  fillRect(x: number, y: number, w: number, h: number): void;
-  strokeRect(x: number, y: number, w: number, h: number): void;
-  beginPath(): void;
-  closePath(): void;
-  moveTo(x: number, y: number): void;
-  lineTo(x: number, y: number): void;
-  arc(x: number, y: number, r: number, startAngle: number, endAngle: number): void;
-  ellipse(
-    x: number,
-    y: number,
-    rx: number,
-    ry: number,
-    rot: number,
-    start: number,
-    end: number,
-  ): void;
-  roundRect(x: number, y: number, w: number, h: number, radii: number): void;
-  fill(): void;
-  stroke(): void;
-  fillText(text: string, x: number, y: number): void;
-  measureText(text: string): { readonly width: number };
+export interface GradientStop {
+  readonly offset: number;
+  readonly color: string;
+}
+
+export interface CanvasGradientLike {
+  addColorStop(offset: number, color: string): void;
 }
 
 export interface Canvas2DSink {
   setFill(color: string): void;
+  setLinearGradientFill?(x0: number, y0: number, x1: number, y1: number, stops: readonly GradientStop[]): void;
+  setRadialGradientFill?(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number, stops: readonly GradientStop[]): void;
   setStroke(color: string, width: number): void;
   setFont(font: string): void;
+  setAlpha?(alpha: number): void;
+  setLineDash?(segments: readonly number[]): void;
+  save?(): void;
+  restore?(): void;
+  drawCanvasImage?(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
   clearRect(x: number, y: number, w: number, h: number): void;
   fillRect(x: number, y: number, w: number, h: number): void;
   strokeRect(x: number, y: number, w: number, h: number): void;
@@ -47,11 +34,18 @@ export interface Canvas2DSink {
   measureTextWidth(text: string): number;
 }
 
-export function wrapCanvas2D(ctx: {
+export interface Canvas2DRawContext {
   fillStyle: unknown;
   strokeStyle: unknown;
   lineWidth: number;
   font: string;
+  globalAlpha: number;
+  setLineDash(segments: number[]): void;
+  save(): void;
+  restore(): void;
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradientLike;
+  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradientLike;
+  drawImage(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
   clearRect(x: number, y: number, w: number, h: number): void;
   fillRect(x: number, y: number, w: number, h: number): void;
   strokeRect(x: number, y: number, w: number, h: number): void;
@@ -66,11 +60,28 @@ export function wrapCanvas2D(ctx: {
   stroke(): void;
   fillText(text: string, x: number, y: number): void;
   measureText(text: string): { readonly width: number };
-}): Canvas2DSink {
+}
+
+export function wrapCanvas2D(ctx: Canvas2DRawContext): Canvas2DSink {
   return {
     setFill: (color) => { ctx.fillStyle = color; },
+    setLinearGradientFill: (x0, y0, x1, y1, stops) => {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      for (const s of stops) g.addColorStop(s.offset, s.color);
+      ctx.fillStyle = g;
+    },
+    setRadialGradientFill: (x0, y0, r0, x1, y1, r1, stops) => {
+      const g = ctx.createRadialGradient(x0, y0, r0, x1, y1, r1);
+      for (const s of stops) g.addColorStop(s.offset, s.color);
+      ctx.fillStyle = g;
+    },
     setStroke: (color, width) => { ctx.strokeStyle = color; ctx.lineWidth = width; },
     setFont: (font) => { ctx.font = font; },
+    setAlpha: (alpha) => { ctx.globalAlpha = Math.max(0, Math.min(1, alpha)); },
+    setLineDash: (segments) => { ctx.setLineDash([...segments]); },
+    save: () => { ctx.save(); },
+    restore: () => { ctx.restore(); },
+    drawCanvasImage: (source, dx, dy, dw, dh) => { ctx.drawImage(source, dx, dy, dw, dh); },
     clearRect: (x, y, w, h) => ctx.clearRect(x, y, w, h),
     fillRect: (x, y, w, h) => ctx.fillRect(x, y, w, h),
     strokeRect: (x, y, w, h) => ctx.strokeRect(x, y, w, h),

@@ -135,7 +135,11 @@ async function handleSponsorRoute(request: Request, url: URL, env: Env, deps: Ga
   if (action !== "deploy" && action !== "directive" && action !== "ping") {
     return jsonResponse({ error: "not_found" }, 404);
   }
-  const sponsor = deps.verifySponsorSession ? await deps.verifySponsorSession(request) : null;
+  const sponsor = deps.verifySponsorSession
+    ? await deps.verifySponsorSession(request)
+    : env.PUBLIC_ORIGIN.startsWith("http://localhost")
+      ? { sponsor_id: "local-operator" }
+      : null;
   if (!sponsor) {
     return jsonResponse({ error: "unauthorized" }, 401);
   }
@@ -237,6 +241,9 @@ export async function handleGatewayRequest(request: Request, env: Env, deps: Gat
   const publicRes = await routePublicAndOAuth(request, url, env, oauth);
   if (publicRes) {
     return publicRes;
+  }
+  if (url.pathname === "/cdn/planet.json" && request.method === "GET") {
+    return env.SECTOR_DO.getByName(env.DEFAULT_SECTOR_ID).fetch(new Request("https://sector.internal/rpc/planet"));
   }
   if (url.pathname.startsWith("/cdn/") && request.method === "GET") {
     return handleCdnRoute(url, env);

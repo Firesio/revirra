@@ -1,21 +1,8 @@
-import {
-  createDemoBootstrap,
-  createDemoChronicle,
-  createDemoHighlights,
-} from "./demo-sector.js";
-import type {
-  ChronicleSnapshot,
-  HighlightsSnapshot,
-  MapHexCell,
-  SectorBootstrap,
-  SubtickDiff,
-  UnitView,
-} from "./types.js";
+import { createDemoBootstrap, createDemoChronicle, createDemoHighlights } from "./demo-sector.js";
+import { fallbackPlanetOverview } from "./planet-data.js";
+import type { ChronicleSnapshot, HighlightsSnapshot, MapHexCell, PlanetOverview, SectorBootstrap, SubtickDiff, UnitView } from "./types.js";
 
-export type FetchJsonLike = (url: string) => Promise<{
-  readonly ok: boolean;
-  json(): Promise<unknown>;
-}>;
+export type FetchJsonLike = (url: string) => Promise<{ readonly ok: boolean; json(): Promise<unknown> }>;
 
 export interface WebSocketLike {
   onopen: (() => void) | null;
@@ -47,12 +34,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isBootstrap(value: unknown): value is SectorBootstrap {
-  return (
-    isObject(value) &&
-    typeof value["sectorId"] === "string" &&
-    Array.isArray(value["cells"]) &&
-    Array.isArray(value["units"])
-  );
+  return isObject(value) && typeof value["sectorId"] === "string" && Array.isArray(value["cells"]) && Array.isArray(value["units"]);
 }
 
 function isHighlights(value: unknown): value is HighlightsSnapshot {
@@ -63,24 +45,19 @@ function isChronicle(value: unknown): value is ChronicleSnapshot {
   return isObject(value) && typeof value["headline"] === "string" && Array.isArray(value["modelStandings"]);
 }
 
-export function isSubtickDiff(value: unknown): value is SubtickDiff {
-  return isObject(value) && value["type"] === "SUBTICK_DIFF" && typeof value["subtick"] === "number";
+function isPlanetOverview(value: unknown): value is PlanetOverview {
+  return isObject(value) && Array.isArray(value["seedheads"]) && typeof value["biospherePct"] === "number";
 }
 
-function defaultFetch(): FetchJsonLike {
-  return (url) => fetch(url, { cache: "default" });
+export function isSubtickDiff(value: unknown): value is SubtickDiff {
+  return isObject(value) && value["type"] === "SUBTICK_DIFF" && typeof value["subtick"] === "number";
 }
 
 export async function fetchSectorSnapshots(
   cdnBaseUrl: string,
   sectorId: string,
-  fetchFn: FetchJsonLike = defaultFetch(),
-): Promise<{
-  readonly bootstrap: SectorBootstrap;
-  readonly highlights: HighlightsSnapshot;
-  readonly chronicle: ChronicleSnapshot;
-  readonly usedDemoFallback: boolean;
-}> {
+  fetchFn: FetchJsonLike = (url) => fetch(url, { cache: "no-store" }),
+): Promise<{ readonly bootstrap: SectorBootstrap; readonly highlights: HighlightsSnapshot; readonly chronicle: ChronicleSnapshot; readonly usedDemoFallback: boolean }> {
   const base = `${cdnBaseUrl.replace(/\/$/, "")}/${sectorId}`;
   try {
     const [bRes, hRes, cRes] = await Promise.all([
@@ -88,94 +65,95 @@ export async function fetchSectorSnapshots(
       fetchFn(`${base}/highlights.json`),
       fetchFn(`${base}/chronicle.json`),
     ]);
-    if (!bRes.ok || !hRes.ok || !cRes.ok) {
-      throw new Error("Non-OK CDN response");
-    }
+    if (!bRes.ok || !hRes.ok || !cRes.ok) throw new Error("Non-OK CDN response");
     const [bJson, hJson, cJson] = await Promise.all([bRes.json(), hRes.json(), cRes.json()]);
-    if (!isBootstrap(bJson) || !isHighlights(hJson) || !isChronicle(cJson)) {
-      throw new Error("Invalid snapshot shape");
-    }
+    if (!isBootstrap(bJson) || !isHighlights(hJson) || !isChronicle(cJson)) throw new Error("Invalid snapshot shape");
     return { bootstrap: bJson, highlights: hJson, chronicle: cJson, usedDemoFallback: false };
   } catch {
-    return {
-      bootstrap: createDemoBootstrap(),
-      highlights: createDemoHighlights(),
-      chronicle: createDemoChronicle(),
-      usedDemoFallback: true,
-    };
+    return { bootstrap: createDemoBootstrap(), highlights: createDemoHighlights(), chronicle: createDemoChronicle(), usedDemoFallback: true };
   }
 }
 
-function patchCells(
-  cells: readonly MapHexCell[],
-  patches: readonly Partial<MapHexCell>[] | undefined,
-): readonly MapHexCell[] {
-  if (patches === undefined || patches.length === 0) return cells;
-  const byH3 = new Map<string, Partial<MapHexCell>>();
-  for (const patch of patches) {
-    if (typeof patch.h3Index === "string") {
-      byH3.set(patch.h3Index, patch);
-    }
+export async function fetchPlanetOverview(sector?: SectorBootstrap): Promise<PlanetOverview> {
+  try {
+    const res = await fetch("/cdn/planet.json", { cache: "no-store" });
+    if (!res.ok) return fallbackPlanetOverview(sector);
+    const json: unknown = await res.json();
+    return isPlanetOverview(json) ? json : fallbackPlanetOverview(sector);
+  } catch {
+    return fallbackPlanetOverview(sector);
   }
+}
+
+async function postJson(url: string, body: Record<string, unknown>): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const parsed: unknown = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data: isObject(parsed) ? parsed : {} };
+  } catch {
+    return { ok: false, status: 0, data: {} };
+  }
+}
+
+export function postSponsorDirective(sectorId: string, unitId: string, text: string) {
+  return postJson("/api/sponsor/directive", { sector_id: sectorId, payload: { unit_id: unitId, text, light_delay_min: 1 } });
+}
+
+export function postSponsorPing(sectorId: string, targetH3: string, unitId: string, note: string) {
+  return postJson("/api/sponsor/ping", { sector_id: sectorId, payload: { unit_id: unitId, target_h3: targetH3, note } });
+}
+
+export function postSponsorDeploy(sectorId: string, payload: { loadout: string; rank0: string; rank1: string; callsign?: string }) {
+  return postJson("/api/sponsor/deploy", { sector_id: sectorId, payload });
+}
+
+export function postDevAdvance(count: number) {
+  return postJson("/api/dev/sector/advance", { count });
+}
+
+export function postDevEvent(payload: Record<string, unknown>) {
+  return postJson("/api/dev/sector/event", payload);
+}
+
+function patchCells(cells: readonly MapHexCell[], patches: readonly Partial<MapHexCell>[] | undefined): readonly MapHexCell[] {
+  if (!patches || patches.length === 0) return cells;
+  const byH3 = new Map<string, Partial<MapHexCell>>();
+  for (const patch of patches) if (typeof patch.h3Index === "string") byH3.set(patch.h3Index, patch);
   return cells.map((cell) => {
     const patch = byH3.get(cell.h3Index);
-    return patch === undefined ? cell : { ...cell, ...patch };
+    return patch ? { ...cell, ...patch } : cell;
   });
 }
 
-function patchUnits(
-  units: readonly UnitView[],
-  patches: readonly (Partial<UnitView> & { readonly unitId: string })[] | undefined,
-): readonly UnitView[] {
-  if (patches === undefined || patches.length === 0) return units;
+function patchUnits(units: readonly UnitView[], patches: readonly (Partial<UnitView> & { readonly unitId: string })[] | undefined): readonly UnitView[] {
+  if (!patches || patches.length === 0) return units;
   const byId = new Map<string, Partial<UnitView>>();
-  for (const patch of patches) {
-    byId.set(patch.unitId, patch);
-  }
+  for (const patch of patches) byId.set(patch.unitId, patch);
   return units.map((unit) => {
     const patch = byId.get(unit.unitId);
-    if (patch === undefined) return unit;
-    const sanitizedChannel =
-      patch.latestRadioChannel !== undefined
-        ? aliasPrivateRadio(patch.latestRadioChannel)
-        : unit.latestRadioChannel;
-    const sanitizedRadio =
-      patch.latestRadio !== undefined ? aliasPrivateRadio(patch.latestRadio) : unit.latestRadio;
+    if (!patch) return unit;
+    const sanitizedChannel = patch.latestRadioChannel !== undefined ? aliasPrivateRadio(patch.latestRadioChannel) : unit.latestRadioChannel;
+    const sanitizedRadio = patch.latestRadio !== undefined ? aliasPrivateRadio(patch.latestRadio) : unit.latestRadio;
     return { ...unit, ...patch, latestRadio: sanitizedRadio, latestRadioChannel: sanitizedChannel };
   });
 }
 
 export function applySubtickDiff(state: SectorBootstrap, diff: SubtickDiff): SectorBootstrap {
-  if (diff.subtick <= state.subtick) {
-    return state;
-  }
+  if (diff.subtick <= state.subtick) return state;
   const cells = patchCells(state.cells, diff.cellPatches);
   const units = patchUnits(state.units, diff.unitPatches);
-  const revivedGreenHexes = cells.filter(
-    (c) => c.soilHealth >= 0.65 && c.biomass >= 0.5 && c.airPurity >= 0.55,
-  ).length;
-  const merged =
-    diff.newTicker !== undefined && diff.newTicker.length > 0
-      ? [...diff.newTicker, ...state.ticker]
-      : state.ticker;
-  const seenIds = new Set<string>();
+  const revivedGreenHexes = cells.filter((c) => c.soilHealth >= 0.65 && c.biomass >= 0.5 && c.airPurity >= 0.55).length;
+  const merged = diff.newTicker && diff.newTicker.length > 0 ? [...diff.newTicker, ...state.ticker] : state.ticker;
+  const seen = new Set<string>();
   const ticker = merged.filter((item) => {
-    if (seenIds.has(item.id)) return false;
-    seenIds.add(item.id);
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
     return true;
   }).slice(0, 12);
   return {
-    ...state,
-    subtick: diff.subtick,
-    epochIso: diff.epochIso ?? state.epochIso,
-    dayPhase: diff.dayPhase ?? state.dayPhase,
-    weather: diff.weather ?? state.weather,
-    windDeg: diff.windDeg ?? state.windDeg,
-    windSpeedMs: diff.windSpeedMs ?? state.windSpeedMs,
-    revivedGreenHexes,
-    cells,
-    units,
-    ticker,
+    ...state, subtick: diff.subtick, epochIso: diff.epochIso ?? state.epochIso, dayPhase: diff.dayPhase ?? state.dayPhase,
+    weather: diff.weather ?? state.weather, windDeg: diff.windDeg ?? state.windDeg, windSpeedMs: diff.windSpeedMs ?? state.windSpeedMs,
+    revivedGreenHexes, cells, units, ticker,
   };
 }
 
@@ -191,19 +169,12 @@ export interface SpectatorStreamOptions {
 }
 
 export function computeBackoffMs(attempt: number, baseMs = 500, maxMs = 15_000): number {
-  const factor = Math.pow(2, Math.max(0, attempt));
-  return Math.min(maxMs, baseMs * factor);
+  return Math.min(maxMs, baseMs * Math.pow(2, Math.max(0, attempt)));
 }
 
 function createBrowserWebSocket(url: string): WebSocketLike {
   const nativeWs = new WebSocket(url);
-  const adapter: WebSocketLike = {
-    onopen: null,
-    onmessage: null,
-    onclose: null,
-    onerror: null,
-    close: () => nativeWs.close(),
-  };
+  const adapter: WebSocketLike = { onopen: null, onmessage: null, onclose: null, onerror: null, close: () => nativeWs.close() };
   nativeWs.addEventListener("open", () => adapter.onopen?.());
   nativeWs.addEventListener("message", (ev) => adapter.onmessage?.({ data: ev.data }));
   nativeWs.addEventListener("close", () => adapter.onclose?.());
@@ -249,41 +220,24 @@ export class SpectatorDiffStream {
     this.opts.onStatus?.("connecting");
     const ws = this.wsFactory(this.opts.wsUrl);
     this.socket = ws;
-    ws.onopen = () => {
-      this.attempt = 0;
-      this.opts.onStatus?.("live");
-    };
+    ws.onopen = () => { this.attempt = 0; this.opts.onStatus?.("live"); };
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") return;
       try {
         const parsed: unknown = JSON.parse(ev.data);
-        if (isSubtickDiff(parsed)) {
-          this.opts.onDiff(parsed);
-        }
+        if (isSubtickDiff(parsed)) this.opts.onDiff(parsed);
       } catch {
         // ignore malformed frames
       }
     };
-    ws.onclose = () => {
-      this.opts.onStatus?.("offline");
-      this.scheduleReconnect();
-    };
-    ws.onerror = () => {
-      ws.close();
-    };
+    ws.onclose = () => { this.opts.onStatus?.("offline"); this.scheduleReconnect(); };
+    ws.onerror = () => { ws.close(); };
   }
 
   private scheduleReconnect(): void {
     if (this.stopped || this.reconnectTimer !== null) return;
-    const delay = computeBackoffMs(
-      this.attempt,
-      this.opts.baseBackoffMs ?? 500,
-      this.opts.maxBackoffMs ?? 15_000,
-    );
+    const delay = computeBackoffMs(this.attempt, this.opts.baseBackoffMs ?? 500, this.opts.maxBackoffMs ?? 15_000);
     this.attempt += 1;
-    this.reconnectTimer = this.setTimer(() => {
-      this.reconnectTimer = null;
-      this.connect();
-    }, delay);
+    this.reconnectTimer = this.setTimer(() => { this.reconnectTimer = null; this.connect(); }, delay);
   }
 }

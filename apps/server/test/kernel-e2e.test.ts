@@ -85,12 +85,12 @@ async function verifyWebSnapshots(r2: ReturnType<typeof createFakeEnv>["r2"], se
   const firstFrame: unknown = JSON.parse(sentFrame);
   expect(isRecord(firstFrame) ? readString(firstFrame, "type") : "").toBe("SUBTICK_DIFF");
   if (isRecord(bootstrap) && Array.isArray(bootstrap["cells"])) {
-    const qs = new Set<number>(
-      bootstrap["cells"].map((c) => (isRecord(c) ? (readNumber(c, "q") ?? -1) : -1)),
+    const keys = new Set<string>(
+      bootstrap["cells"].map((c) => (isRecord(c) ? `${String(readNumber(c, "q") ?? -1)},${String(readNumber(c, "r") ?? -1)}` : "")),
     );
-    const maxQ = Math.max(...qs);
+    const qs = bootstrap["cells"].map((c) => (isRecord(c) ? (readNumber(c, "q") ?? -1) : -1));
     expect(Math.min(...qs)).toBe(0);
-    expect(qs.size).toBe(maxQ + 1);
+    expect(keys.size).toBe(bootstrap["cells"].length);
   }
 }
 
@@ -204,8 +204,8 @@ async function verifyNonAdjacentAndHopTags(sector: SectorDO, adapter: RealSector
 test("MCP RPC bridge captures diag_note, delivers RF once without double-wrapping, and guards dev routes", async () => {
   const clock = 1_700_000_000_000;
   const { doState, env, r2, cells } = await createE2eSector(clock);
-  const first = cells.find((c) => !c.isWater);
-  const second = cells.filter((c) => !c.isWater)[1] ?? first;
+  const first = cells.find((c) => !c.isWater && c.neighbors.some((n) => cells.some((x) => x.h3Index === n && !x.isWater)));
+  const second = first ? cells.find((c) => first.neighbors.includes(c.h3Index) && !c.isWater) : undefined;
   if (!first || !second) throw new Error("missing land cells");
   const adapter = new RealSectorKernelAdapter({
     sectorId: "s01-sf-bay",

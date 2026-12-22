@@ -3,7 +3,7 @@
 import type { DoStorageLike } from "../cf-types.ts";
 import type { SectorMode, SectorTimerRecord } from "./kernel-port.ts";
 
-export const SUBTICK_INTERVAL_MS = 15_000;
+export const SUBTICK_INTERVAL_MS = 5_000;
 
 export function computeNextAlarmMs(
   mode: SectorMode,

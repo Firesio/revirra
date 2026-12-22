@@ -1,3 +1,40 @@
+export type ViewTier = "earth" | "regional" | "tactical";
+
+export interface TaskProgressView {
+  readonly tool: string;
+  readonly remainingMin: number;
+  readonly totalMin: number;
+  readonly targetH3?: string;
+}
+
+export interface PlanetSeedhead {
+  readonly id: string;
+  readonly name: string;
+  readonly region: string;
+  readonly lat: number;
+  readonly lon: number;
+  readonly status: "LIVE" | "READY" | "PLANNED";
+  readonly weather: WeatherKind;
+  readonly unitCount: number;
+  readonly structuresOnline: number;
+  readonly revivedHexes: number;
+  readonly totalHexes: number;
+  readonly soilHealth: number;
+  readonly airPurity: number;
+  readonly recentTransmissions?: number;
+}
+
+export interface PlanetOverview {
+  readonly epochIso: string;
+  readonly dayNumber: number;
+  readonly biospherePct: number;
+  readonly globalAvgPh: number;
+  readonly globalAvgAirPurity: number;
+  readonly totalLiveUnits: number;
+  readonly totalStructuresOnline: number;
+  readonly seedheads: readonly PlanetSeedhead[];
+}
+
 export type LoadoutId = "EXTRACTOR" | "HAULER" | "BUILDER" | "SURVEYOR";
 
 export type WeatherKind =
@@ -142,6 +179,7 @@ export interface UnitView {
   readonly inventory: Readonly<Record<string, number>>;
   readonly subsystems: Readonly<Record<string, number>>;
   readonly activeTask: string;
+  readonly taskProgress?: TaskProgressView;
   readonly standingOrders: readonly StandingOrderView[];
   readonly quotaTurnsUsed: number;
   readonly quotaTurnsCap: number;

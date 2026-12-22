@@ -1,95 +1,94 @@
 import { useEffect, useRef, type PointerEvent, type ReactElement, type WheelEvent } from "react";
-import { panCameraByScreenDelta, zoomCameraByWheel } from "../camera.js";
+import { panCameraByScreenDelta, resolveViewTier, zoomCameraByWheel } from "../camera.js";
 import { wrapCanvas2D } from "../canvas-port.js";
-import {
-  type CameraState,
-  cullVisibleHexes,
-  pickHexAtScreen,
-  pickUnitAtScreen,
-} from "../renderer-geometry.js";
+import { pickPlanetSectorAtScreen } from "../renderer-earth.js";
+import { type CameraState, cullVisibleHexes, pickHexAtScreen, pickUnitAtScreen } from "../renderer-geometry.js";
 import { renderDioramaFrame } from "../renderer-scene.js";
-import type { MapHexCell, SectorBootstrap, UnitView } from "../types.js";
+import type { MapHexCell, PlanetOverview, PlanetSeedhead, SectorBootstrap, UnitView } from "../types.js";
 
 export interface DioramaCanvasProps {
-  readonly state: SectorBootstrap;
-  readonly camera: CameraState;
-  readonly selectedUnitId: string | null;
-  readonly reducedMotion: boolean;
-  readonly orbitalPingArmed: boolean;
-  readonly orbitalPingH3: string | null;
-  readonly onCameraChange: (next: CameraState) => void;
-  readonly onSelectUnit: (unit: UnitView | null) => void;
-  readonly onPickHexForPing: (cell: MapHexCell) => void;
+  readonly state: SectorBootstrap; readonly planetOverview: PlanetOverview; readonly camera: CameraState;
+  readonly selectedUnitId: string | null; readonly selectedHexH3: string | null; readonly showBubbles: boolean;
+  readonly reducedMotion: boolean; readonly orbitalPingArmed: boolean; readonly orbitalPingH3: string | null;
+  readonly onCameraChange: (next: CameraState) => void; readonly onSelectUnit: (unit: UnitView | null) => void;
+  readonly onSelectHex: (cell: MapHexCell | null) => void; readonly onPickHexForPing: (cell: MapHexCell) => void;
+  readonly onClickPlanetSector: (sector: PlanetSeedhead) => void; readonly onZoomToCell: (cell: MapHexCell) => void;
 }
 
-function paintCanvas(canvas: HTMLCanvasElement, props: DioramaCanvasProps, timeMs: number): void {
+function paintCanvas(canvas: HTMLCanvasElement, props: DioramaCanvasProps, hover: { hex: string | null; sector: string | null }, timeMs: number): void {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-  }
+  const w = canvas.clientWidth; const h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   const ctx = canvas.getContext("2d");
-  if (ctx === null) return;
+  if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  renderDioramaFrame(wrapCanvas2D(ctx), props.state, props.camera, w, h, {
-    selectedUnitId: props.selectedUnitId,
-    showBubbles: true,
-    reducedMotion: props.reducedMotion,
-    timeMs,
-    orbitalPingH3: props.orbitalPingH3,
-  });
+  renderDioramaFrame(wrapCanvas2D(ctx), props.state, props.camera, w, h, { selectedUnitId: props.selectedUnitId, selectedHexH3: props.selectedHexH3, hoveredHexH3: hover.hex, hoveredSectorId: hover.sector, planetOverview: props.planetOverview, showBubbles: props.showBubbles, reducedMotion: props.reducedMotion, timeMs, orbitalPingH3: props.orbitalPingH3 });
 }
 
-function handleCanvasTap(canvas: HTMLCanvasElement, props: DioramaCanvasProps, clientX: number, clientY: number): void {
+function handleTap(canvas: HTMLCanvasElement, props: DioramaCanvasProps, clientX: number, clientY: number): void {
   const rect = canvas.getBoundingClientRect();
-  const sx = clientX - rect.left;
-  const sy = clientY - rect.top;
-  if (props.orbitalPingArmed) {
-    const visible = cullVisibleHexes(props.state.cells, props.camera, rect.width, rect.height, 150);
-    const cell = pickHexAtScreen(visible, props.camera, sx, sy);
-    if (cell !== null) props.onPickHexForPing(cell);
+  const sx = clientX - rect.left; const sy = clientY - rect.top;
+  const tier = resolveViewTier(props.camera.zoom);
+  if (tier === "earth") {
+    const sector = pickPlanetSectorAtScreen(props.planetOverview, rect.width, rect.height, sx, sy);
+    if (sector) props.onClickPlanetSector(sector);
     return;
   }
-  props.onSelectUnit(pickUnitAtScreen(props.state.units, props.camera, rect.width, rect.height, sx, sy));
+  const visible = cullVisibleHexes(props.state.cells, props.camera, rect.width, rect.height, tier === "regional" ? 2000 : 240);
+  const cell = pickHexAtScreen(visible, props.camera, sx, sy);
+  if (props.orbitalPingArmed && cell) { props.onPickHexForPing(cell); return; }
+  const unit = pickUnitAtScreen(props.state.units, props.camera, rect.width, rect.height, sx, sy);
+  if (unit) props.onSelectUnit(unit);
+  else if (tier === "regional" && cell) props.onZoomToCell(cell);
+  else props.onSelectHex(cell);
+}
+
+function updateHoverState(canvas: HTMLCanvasElement, p: DioramaCanvasProps, clientX: number, clientY: number): { hex: string | null; sector: string | null } {
+  const rect = canvas.getBoundingClientRect();
+  const sx = clientX - rect.left; const sy = clientY - rect.top;
+  if (resolveViewTier(p.camera.zoom) === "earth") {
+    return { hex: null, sector: pickPlanetSectorAtScreen(p.planetOverview, rect.width, rect.height, sx, sy)?.id ?? null };
+  }
+  const visible = cullVisibleHexes(p.state.cells, p.camera, rect.width, rect.height, 240);
+  return { hex: pickHexAtScreen(visible, p.camera, sx, sy)?.h3Index ?? null, sector: null };
+}
+
+function handlePinch(canvas: HTMLCanvasElement, p: DioramaCanvasProps, pointers: Map<number, { x: number; y: number }>, pinchRef: React.MutableRefObject<number | null>): void {
+  const pts = Array.from(pointers.values());
+  const a = pts[0]; const b = pts[1];
+  if (!a || !b) return;
+  const dist = Math.hypot(a.x - b.x, a.y - b.y);
+  if (pinchRef.current !== null && Math.abs(dist - pinchRef.current) > 2) {
+    const rect = canvas.getBoundingClientRect();
+    p.onCameraChange(zoomCameraByWheel(p.camera, dist > pinchRef.current ? -100 : 100, { sx: (a.x + b.x) / 2 - rect.left, sy: (a.y + b.y) / 2 - rect.top, width: rect.width, height: rect.height }));
+  }
+  pinchRef.current = dist;
 }
 
 export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const propsRef = useRef(props); propsRef.current = props;
+  const hoverRef = useRef<{ hex: string | null; sector: string | null }>({ hex: null, sector: null });
   const dragRef = useRef({ active: false, x: 0, y: 0, moved: false });
-
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<number | null>(null);
   useEffect(() => {
     let rafId = 0;
-    const draw = (timeMs: number): void => {
-      if (canvasRef.current !== null) paintCanvas(canvasRef.current, props, timeMs);
-      if (!props.reducedMotion) rafId = window.requestAnimationFrame(draw);
-    };
+    const draw = (t: number): void => { if (canvasRef.current) paintCanvas(canvasRef.current, propsRef.current, hoverRef.current, t); rafId = window.requestAnimationFrame(draw); };
     rafId = window.requestAnimationFrame(draw);
     return () => window.cancelAnimationFrame(rafId);
-  }, [props]);
-
-  const onDown = (e: PointerEvent<HTMLCanvasElement>): void => {
-    dragRef.current = { active: true, x: e.clientX, y: e.clientY, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
+  }, []);
+  const onDown = (e: PointerEvent<HTMLCanvasElement>): void => { pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); dragRef.current = { active: true, x: e.clientX, y: e.clientY, moved: false }; e.currentTarget.setPointerCapture(e.pointerId); };
   const onMove = (e: PointerEvent<HTMLCanvasElement>): void => {
-    if (!dragRef.current.active) return;
-    const dx = e.clientX - dragRef.current.x;
-    const dy = e.clientY - dragRef.current.y;
+    if (pointersRef.current.has(e.pointerId)) pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 2 && canvasRef.current) { handlePinch(canvasRef.current, propsRef.current, pointersRef.current, pinchRef); return; }
+    if (!dragRef.current.active) { if (canvasRef.current) hoverRef.current = updateHoverState(canvasRef.current, propsRef.current, e.clientX, e.clientY); return; }
+    const dx = e.clientX - dragRef.current.x; const dy = e.clientY - dragRef.current.y;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
-    dragRef.current.x = e.clientX;
-    dragRef.current.y = e.clientY;
-    props.onCameraChange(panCameraByScreenDelta(props.camera, dx, dy));
+    dragRef.current.x = e.clientX; dragRef.current.y = e.clientY;
+    propsRef.current.onCameraChange(panCameraByScreenDelta(propsRef.current.camera, dx, dy));
   };
-  const onUp = (e: PointerEvent<HTMLCanvasElement>): void => {
-    const moved = dragRef.current.moved;
-    dragRef.current.active = false;
-    if (!moved && canvasRef.current !== null) handleCanvasTap(canvasRef.current, props, e.clientX, e.clientY);
-  };
-  const onWheel = (e: WheelEvent<HTMLCanvasElement>): void => {
-    props.onCameraChange(zoomCameraByWheel(props.camera, e.deltaY));
-  };
-
-  return <canvas ref={canvasRef} className="diorama-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} />;
+  const onUp = (e: PointerEvent<HTMLCanvasElement>): void => { pointersRef.current.delete(e.pointerId); if (pointersRef.current.size < 2) pinchRef.current = null; const moved = dragRef.current.moved; dragRef.current.active = false; if (!moved && canvasRef.current) handleTap(canvasRef.current, propsRef.current, e.clientX, e.clientY); };
+  const onWheel = (e: WheelEvent<HTMLCanvasElement>): void => { const r = e.currentTarget.getBoundingClientRect(); propsRef.current.onCameraChange(zoomCameraByWheel(propsRef.current.camera, e.deltaY, { sx: e.clientX - r.left, sy: e.clientY - r.top, width: r.width, height: r.height })); };
+  return <canvas ref={canvasRef} className="diorama-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} />;
 }

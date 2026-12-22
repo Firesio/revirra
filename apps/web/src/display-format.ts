@@ -1,0 +1,128 @@
+import type { AuxRetrofitId, LoadoutId, MapHexCell, PoiKind, StructureView, WeatherKind } from "./types.js";
+
+const BIOME_LABEL: Readonly<Record<string, string>> = {
+  acid_bay_channel: "Acid Bay Channel",
+  sulfate_coastal_hardpan: "Coastal Hardpan",
+  scoured_ridge_hardpan: "Scoured Ridge",
+  coastal_urban_slag: "Urban Slag Ruins",
+  alkaline_serpentine_ridge: "Serpentine Ridge",
+  petrochemical_slag: "Refinery Slag Basin",
+  geothermal_badlands: "Geothermal Badlands",
+  east_refinery_slag: "East Refinery Slag",
+  south_cleanroom_ruin: "Cleanroom Ruins",
+  west_alkaline_ridge: "Alkaline Ridge",
+};
+
+const POI_LABEL: Readonly<Record<PoiKind, string>> = {
+  bio_vault: "Cryo Bio-Vault",
+  geothermal_vent: "Geothermal Vent",
+  clean_spring: "Clean Spring",
+  tech_ruin: "Pre-Exodus Ruin",
+  refinery_slag: "Refinery Slag Yard",
+  fordable_ruin: "Bridge Ford",
+  black_box: "Black Box Recorder",
+  alkaline_ridge: "Alkaline Outcrop",
+  debris_crater: "Orbital Debris Crater",
+};
+
+const STRUCTURE_LABEL: Readonly<Record<StructureView["template"], string>> = {
+  solar_pad: "Solar Array",
+  slag_burner: "Slag Burner",
+  geothermal_tap: "Geothermal Tap",
+  wind_turbine: "Wind Turbine",
+  battery_bank: "Battery Bank",
+  radio_relay: "Radio Relay",
+  soil_neutralizer: "Soil Neutralizer",
+  seed_bed: "Seed Bed",
+  shelter_repair_bay: "Repair Shelter",
+  storage_depot: "Supply Depot",
+  sensor_mast: "Sensor Mast",
+  water_condenser: "Water Condenser",
+};
+
+const MATERIAL_LABEL: Readonly<Record<string, string>> = {
+  scrap_steel: "Scrap Steel",
+  copper: "Copper",
+  silicon_waste: "Silicon Scrap",
+  aggregate: "Aggregate",
+  carbon_slag: "Carbon Slag",
+  precision_parts: "Precision Parts",
+  neutralizer_chem: "Neutralizer",
+  fresh_water: "Fresh Water",
+  bio_sample: "Bio Samples",
+};
+
+const RETROFIT_LABEL: Readonly<Record<AuxRetrofitId, string>> = {
+  aux_battery: "Aux Battery Pack",
+  acid_plating: "Acid-Shield Plating",
+  solar_canopy: "Solar Canopy",
+  high_gain_rf: "High-Gain Antenna",
+  cargo_rack_ext: "Cargo Rack",
+};
+
+const TASK_LABEL: Readonly<Record<string, string>> = {
+  idle: "Idle",
+  navigate: "Moving",
+  extract: "Mining",
+  scavenge: "Scavenging",
+  build: "Building",
+  service: "Servicing",
+  standby: "Sealed Standby",
+  cargo: "Stashing Cargo",
+  give: "Transferring",
+  dismantle: "Dismantling",
+  engage: "Engaging",
+};
+
+export const LOADOUT_LABEL: Readonly<Record<LoadoutId, string>> = {
+  SURVEYOR: "Surveyor",
+  EXTRACTOR: "Extractor",
+  HAULER: "Hauler",
+  BUILDER: "Builder",
+};
+
+export function formatBiome(biome: string): string {
+  return BIOME_LABEL[biome] ?? biome.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function formatPoi(kind: PoiKind): string {
+  return POI_LABEL[kind];
+}
+
+export function formatStructure(template: StructureView["template"]): string {
+  return STRUCTURE_LABEL[template];
+}
+
+export function formatMaterial(mat: string): string {
+  return MATERIAL_LABEL[mat] ?? mat.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function formatRetrofit(id: AuxRetrofitId | null): string {
+  return id ? RETROFIT_LABEL[id] : "Open Slot";
+}
+
+export function formatWeather(weather: WeatherKind, dayPhase?: number): string {
+  const prefix = dayPhase === undefined ? "" : dayPhase < 0.25 || dayPhase > 0.82 ? "Night · " : "Day · ";
+  if (weather === "acid_dust_front") return `${prefix}Acid Dust`;
+  if (weather === "acid_monsoon") return `${prefix}Acid Monsoon`;
+  if (weather === "thermal_inversion") return `${prefix}Thermal Haze`;
+  return `${prefix}Clear`;
+}
+
+export function formatTaskShort(activeTask: string): string {
+  const tool = activeTask.split(" ")[0] ?? "idle";
+  return TASK_LABEL[tool] ?? tool.replace(/_/g, " ");
+}
+
+export function formatLandmark(cell: MapHexCell | undefined): string {
+  if (!cell) return "SF Bay Sector";
+  if (cell.poi) return formatPoi(cell.poi.kind);
+  if (cell.fordableRuin) return "Bridge Ford";
+  if (cell.isWater) return "Acid Bay Channel";
+  if (cell.soilHealth >= 0.65 && cell.biomass >= 0.5) return "Revived Grove";
+  return formatBiome(cell.biome);
+}
+
+export function formatCoords(lat: number, lon: number): string {
+  return `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(3)}°${lon >= 0 ? "E" : "W"}`;
+}

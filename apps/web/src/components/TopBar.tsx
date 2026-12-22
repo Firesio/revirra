@@ -1,63 +1,79 @@
-import type { ReactElement } from "react";
-import type { WeatherKind } from "../types.js";
+import { useState, type ReactElement } from "react";
+import { formatWeather } from "../display-format.js";
+import type { ViewTier, WeatherKind } from "../types.js";
 
 export interface TopBarProps {
+  readonly viewTier: ViewTier;
   readonly sectorTitle: string;
   readonly epochIso: string;
   readonly weather: WeatherKind;
   readonly dayPhase: number;
   readonly activeUnits: number;
   readonly revivedGreenHexes: number;
+  readonly totalHexes: number;
+  readonly highlightCount: number;
   readonly streamStatus: "connecting" | "live" | "offline";
   readonly usedDemoFallback: boolean;
-  readonly autoDirector: boolean;
-  readonly showHighlights: boolean;
-  readonly reducedMotion: boolean;
-  readonly onToggleHighlights: () => void;
-  readonly onToggleAutoDirector: () => void;
-  readonly onToggleReducedMotion: () => void;
-  readonly onOpenRecap: () => void;
+  readonly showChronicle: boolean;
+  readonly isLocalhost: boolean;
+  readonly onSelectTier: (tier: ViewTier) => void;
+  readonly onToggleChronicle: () => void;
   readonly onOpenDeploy: () => void;
+  readonly onDirectorAction: (action: "advance_15m" | "advance_1h" | "acid_dust_front" | "acid_monsoon" | "orbital_debris_reentry") => void;
 }
 
-function weatherLabel(weather: WeatherKind, dayPhase: number): string {
-  const timeOfDay = dayPhase < 0.25 || dayPhase > 0.82 ? "Night" : "Day";
-  if (weather === "acid_dust_front") return `${timeOfDay} · Acid Dust Front`;
-  if (weather === "acid_monsoon") return `${timeOfDay} · Acid Monsoon`;
-  if (weather === "thermal_inversion") return `${timeOfDay} · Thermal Inversion`;
-  return `${timeOfDay} · Clear`;
+function BreadcrumbAndMeta(props: TopBarProps): ReactElement {
+  const dayNum = Math.max(1, Math.floor((Date.parse(props.epochIso) - Date.UTC(2427, 3, 12, 8, 0, 0)) / 86_400_000) + 1);
+  const shortTime = props.epochIso.slice(11, 16);
+  return (
+    <div className="hud-corner-left">
+      <nav className="hud-pill-bar" aria-label="World Scale">
+        <button type="button" className={props.viewTier === "earth" ? "crumb-btn active" : "crumb-btn"} onClick={() => props.onSelectTier("earth")}>🌍 Earth</button>
+        <span className="crumb-sep">›</span>
+        <button type="button" className={props.viewTier === "regional" ? "crumb-btn active" : "crumb-btn"} onClick={() => props.onSelectTier("regional")}>🗺 SF Bay #01</button>
+        <span className="crumb-sep">›</span>
+        <button type="button" className={props.viewTier === "tactical" ? "crumb-btn active" : "crumb-btn"} onClick={() => props.onSelectTier("tactical")}>⬡ Tactical</button>
+      </nav>
+      <div className="hud-meta-strip">
+        <span className={props.usedDemoFallback ? "live-dot warn" : "live-dot"} title={props.usedDemoFallback ? "Preview Mode" : props.streamStatus} />
+        <span>{props.usedDemoFallback ? "Preview" : "Live"}</span><span className="muted">·</span>
+        <span>Day {dayNum} {shortTime}</span><span className="muted">·</span>
+        <span className={props.weather === "clear" ? "" : "sev-warn"}>{formatWeather(props.weather, props.dayPhase)}</span><span className="muted">·</span>
+        <span style={{ color: "#5eead4" }}>🌿 {props.revivedGreenHexes}/{props.totalHexes}</span>
+      </div>
+    </div>
+  );
 }
 
 export function TopBar(props: TopBarProps): ReactElement {
-  const epochShort = props.epochIso.replace("T", " ").slice(0, 16);
-  const weatherClass = props.weather === "clear" ? "pill" : "pill pill-warn";
-  const statusTag = props.usedDemoFallback ? "Demo Snapshot" : props.streamStatus.toUpperCase();
+  const [dirOpen, setDirOpen] = useState(false);
+  const fire = (a: "advance_15m" | "advance_1h" | "acid_dust_front" | "acid_monsoon" | "orbital_debris_reentry"): void => { setDirOpen(false); props.onDirectorAction(a); };
   return (
-    <header className="hud-top">
-      <div className="hud-group">
-        <span className="hud-title">REVIRRA PROJECT // {props.sectorTitle} // EPOCH {epochShort}</span>
-        <span className={weatherClass}>{weatherLabel(props.weather, props.dayPhase)}</span>
-        <span className="pill">Units: {props.activeUnits}</span>
-        <span className="pill pill-green">Green Hexes: {props.revivedGreenHexes}</span>
-        <span className="pill mono">{statusTag}</span>
+    <>
+      <BreadcrumbAndMeta {...props} />
+      <div className="hud-corner-right">
+        <button type="button" className={props.showChronicle ? "btn btn-active" : "btn"} aria-pressed={props.showChronicle} onClick={props.onToggleChronicle}>
+          Chronicle {props.highlightCount > 0 ? <span className="badge-count">{props.highlightCount}</span> : null}
+        </button>
+        {props.isLocalhost ? (
+          <div style={{ position: "relative" }}>
+            <button type="button" className={dirOpen ? "btn btn-active" : "btn"} onClick={() => setDirOpen((v) => !v)}>⚡ Events</button>
+            {dirOpen ? (
+              <div className="popover-panel" style={{ position: "absolute", top: 42, right: 0 }}>
+                <div className="muted" style={{ marginBottom: 6, fontWeight: 600 }}>Live World Director</div>
+                <div className="chip-row">
+                  <button type="button" className="btn" onClick={() => fire("advance_15m")}>+15m</button>
+                  <button type="button" className="btn" onClick={() => fire("advance_1h")}>+1h</button>
+                  <button type="button" className="btn" onClick={() => fire("acid_dust_front")}>Dust Storm</button>
+                  <button type="button" className="btn" onClick={() => fire("acid_monsoon")}>Monsoon</button>
+                  <button type="button" className="btn" onClick={() => fire("orbital_debris_reentry")}>Debris Drop</button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        <button type="button" className="btn btn-primary" onClick={props.onOpenDeploy}>+ Deploy</button>
       </div>
-      <div className="hud-group">
-        <button type="button" className={props.showHighlights ? "btn btn-active" : "btn"} aria-label="Toggle Highlights Drawer (H)" aria-pressed={props.showHighlights} onClick={props.onToggleHighlights}>
-          Highlights
-        </button>
-        <button type="button" className={props.autoDirector ? "btn btn-active" : "btn"} aria-label="Toggle Auto-Director (Space)" aria-pressed={props.autoDirector} onClick={props.onToggleAutoDirector}>
-          Auto-Director
-        </button>
-        <button type="button" className="btn" aria-label="Open While You Were Away Recap" onClick={props.onOpenRecap}>
-          Recap
-        </button>
-        <button type="button" className={props.reducedMotion ? "btn btn-active" : "btn"} aria-label="Toggle Reduced Motion" aria-pressed={props.reducedMotion} onClick={props.onToggleReducedMotion}>
-          {props.reducedMotion ? "Motion: Reduced" : "Motion: Full"}
-        </button>
-        <button type="button" className="btn btn-primary" aria-label="Deploy Autonomous Unit" onClick={props.onOpenDeploy}>
-          + Deploy Unit
-        </button>
-      </div>
-    </header>
+    </>
   );
 }

@@ -163,5 +163,8 @@ export async function routeSectorExtendedRpc(request: Request, url: URL, host: S
   if (request.method === "GET" && url.pathname === "/rpc/dev-inspect") {
     return jsonResponse(host.kernel.getObserverSnapshot?.() ?? { sector_id: host.world.sector_id, subtick: host.world.subtick });
   }
+  if (request.method === "GET" && url.pathname === "/rpc/planet") {
+    return jsonResponse(host.kernel.buildPlanetSnapshot?.() ?? { epochIso: host.world.epoch_iso, dayNumber: 1, biospherePct: 0, globalAvgPh: 3.3, globalAvgAirPurity: 0.44, totalLiveUnits: host.world.units.size, totalStructuresOnline: host.world.structures.size, seedheads: [] });
+  }
   return null;
 }

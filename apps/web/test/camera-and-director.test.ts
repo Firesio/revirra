@@ -6,10 +6,15 @@ import {
   createFlyToTarget,
   panCameraByScreenDelta,
   pickAutoDirectorTarget,
+  resolveViewTier,
   stepCameraFly,
+  tierAlphas,
   zoomCameraByWheel,
 } from "../src/camera.js";
 import { createDemoBootstrap, createDemoHighlights } from "../src/demo-sector.js";
+import { fallbackPlanetOverview } from "../src/planet-data.js";
+import { pickPlanetSectorAtScreen } from "../src/renderer-earth.js";
+import { equirectToScreen } from "../src/planet-data.js";
 import { axialToWorld, cullVisibleHexes, pickHexAtScreen } from "../src/renderer-geometry.js";
 
 it("pans camera inversely by zoom and clamps wheel zoom within bounds", () => {
@@ -78,4 +83,15 @@ it("allows Orbital Ping hex targeting even into unexplored Fog of War cells", ()
   const picked = pickHexAtScreen(visible, camera, 400, 300);
   expect(picked?.h3Index).toBe(fogCell.h3Index);
   expect(picked?.explored).toBe(false);
+});
+
+it("resolves 3-tier zoom hysteresis, smooth crossfade alphas, and Earth beacon picking", () => {
+  expect(resolveViewTier(0.1)).toBe("earth");
+  expect(resolveViewTier(0.4)).toBe("regional");
+  expect(resolveViewTier(1.0)).toBe("tactical");
+  expect(tierAlphas(0.1).earth).toBe(1);
+  expect(tierAlphas(1.0).tactical).toBe(1);
+  const planet = fallbackPlanetOverview();
+  const sfPt = equirectToScreen(-122.42, 37.77, 1200, 700);
+  expect(pickPlanetSectorAtScreen(planet, 1200, 700, sfPt.x, sfPt.y)?.id).toBe("s01-sf-bay");
 });

@@ -1,8 +1,8 @@
 import { axialToWorld, type CameraState } from "./renderer-geometry.js";
-import type { HighlightItem, SectorBootstrap } from "./types.js";
+import type { HighlightItem, SectorBootstrap, ViewTier } from "./types.js";
 
-export const MIN_CAMERA_ZOOM = 0.55;
-export const MAX_CAMERA_ZOOM = 2.1;
+export const MIN_CAMERA_ZOOM = 0.06;
+export const MAX_CAMERA_ZOOM = 2.4;
 
 export interface CameraFlyTarget {
   readonly fromX: number;
@@ -27,11 +27,28 @@ export function clampZoom(zoom: number): number {
   return Math.max(MIN_CAMERA_ZOOM, Math.min(MAX_CAMERA_ZOOM, zoom));
 }
 
-export function panCameraByScreenDelta(
-  camera: CameraState,
-  dxScreen: number,
-  dyScreen: number,
-): CameraState {
+export function resolveViewTier(zoom: number, current?: ViewTier): ViewTier {
+  if (current === "earth") {
+    if (zoom >= 0.21) return zoom >= 0.65 ? "tactical" : "regional";
+    return "earth";
+  }
+  if (current === "tactical") {
+    if (zoom < 0.56) return zoom < 0.17 ? "earth" : "regional";
+    return "tactical";
+  }
+  if (zoom < 0.17) return "earth";
+  if (zoom >= 0.64) return "tactical";
+  return "regional";
+}
+
+export function tierAlphas(zoom: number): { readonly earth: number; readonly regional: number; readonly tactical: number } {
+  const earth = zoom <= 0.14 ? 1 : zoom >= 0.22 ? 0 : (0.22 - zoom) / 0.08;
+  const tactical = zoom >= 0.68 ? 1 : zoom <= 0.56 ? 0 : (zoom - 0.56) / 0.12;
+  const regional = Math.max(0, Math.min(1, 1 - earth - tactical * 0.92));
+  return { earth, regional, tactical };
+}
+
+export function panCameraByScreenDelta(camera: CameraState, dxScreen: number, dyScreen: number): CameraState {
   return {
     x: camera.x - dxScreen / camera.zoom,
     y: camera.y - dyScreen / camera.zoom,
@@ -39,9 +56,40 @@ export function panCameraByScreenDelta(
   };
 }
 
-export function zoomCameraByWheel(camera: CameraState, deltaY: number): CameraState {
-  const factor = deltaY < 0 ? 1.09 : 0.92;
-  return { ...camera, zoom: clampZoom(camera.zoom * factor) };
+export function zoomCameraByWheel(
+  camera: CameraState,
+  deltaY: number,
+  anchor?: { readonly sx: number; readonly sy: number; readonly width: number; readonly height: number },
+): CameraState {
+  const factor = deltaY < 0 ? 1.12 : 0.89;
+  const nextZoom = clampZoom(camera.zoom * factor);
+  if (!anchor || nextZoom === camera.zoom) {
+    return { ...camera, zoom: nextZoom };
+  }
+  const wx = (anchor.sx - anchor.width / 2) / camera.zoom + camera.x;
+  const wy = (anchor.sy - anchor.height / 2) / camera.zoom + camera.y;
+  return {
+    x: wx - (anchor.sx - anchor.width / 2) / nextZoom,
+    y: wy - (anchor.sy - anchor.height / 2) / nextZoom,
+    zoom: nextZoom,
+  };
+}
+
+export function createFlyToCamera(
+  from: CameraState,
+  to: CameraState,
+  nowMs: number,
+  reducedMotion: boolean,
+  durationMs = 620,
+): { readonly camera: CameraState; readonly fly: CameraFlyTarget | null } {
+  const clamped: CameraState = { x: to.x, y: to.y, zoom: clampZoom(to.zoom) };
+  if (reducedMotion) {
+    return { camera: clamped, fly: null };
+  }
+  return {
+    camera: from,
+    fly: { fromX: from.x, fromY: from.y, fromZoom: from.zoom, toX: clamped.x, toY: clamped.y, toZoom: clamped.zoom, startMs: nowMs, durationMs },
+  };
 }
 
 export function createFlyToTarget(
@@ -50,38 +98,20 @@ export function createFlyToTarget(
   h3Index: string,
   nowMs: number,
   reducedMotion: boolean,
+  minZoom = 1.05,
 ): { readonly camera: CameraState; readonly fly: CameraFlyTarget | null } {
   const cell = state.cells.find((c) => c.h3Index === h3Index);
   if (cell === undefined) {
     return { camera, fly: null };
   }
   const dest = axialToWorld(cell.q, cell.r);
-  const toZoom = clampZoom(Math.max(0.95, camera.zoom));
-  if (reducedMotion) {
-    return { camera: { x: dest.x, y: dest.y, zoom: toZoom }, fly: null };
-  }
-  return {
-    camera,
-    fly: {
-      fromX: camera.x,
-      fromY: camera.y,
-      fromZoom: camera.zoom,
-      toX: dest.x,
-      toY: dest.y,
-      toZoom,
-      startMs: nowMs,
-      durationMs: 650,
-    },
-  };
+  return createFlyToCamera(camera, { x: dest.x, y: dest.y, zoom: Math.max(minZoom, camera.zoom) }, nowMs, reducedMotion, 650);
 }
 
-export function stepCameraFly(
-  fly: CameraFlyTarget,
-  nowMs: number,
-): { readonly camera: CameraState; readonly done: boolean } {
+export function stepCameraFly(fly: CameraFlyTarget, nowMs: number): { readonly camera: CameraState; readonly done: boolean } {
   const rawT = fly.durationMs <= 0 ? 1 : (nowMs - fly.startMs) / fly.durationMs;
   const clamped = Math.max(0, Math.min(1, rawT));
-  const eased = 1 - Math.pow(1 - clamped, 3);
+  const eased = clamped < 0.5 ? 4 * clamped * clamped * clamped : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
   return {
     camera: {
       x: fly.fromX + (fly.toX - fly.fromX) * eased,
@@ -92,28 +122,16 @@ export function stepCameraFly(
   };
 }
 
-function scoreAutoDirectorCandidates(
-  sector: SectorBootstrap,
-  highlights: readonly HighlightItem[],
-): AutoDirectorTarget[] {
+function scoreAutoDirectorCandidates(sector: SectorBootstrap, highlights: readonly HighlightItem[]): AutoDirectorTarget[] {
   const candidates: AutoDirectorTarget[] = [];
   for (const item of highlights) {
     const stormBoost = sector.weather !== "clear" && item.category === "dilemma" ? 12 : 0;
     const vaultBoost = item.title.toLowerCase().includes("bio-vault") ? 8 : 0;
-    candidates.push({
-      h3Index: item.h3Index,
-      unitId: item.unitId,
-      reason: item.title,
-      priority: item.score + stormBoost + vaultBoost,
-    });
+    candidates.push({ h3Index: item.h3Index, unitId: item.unitId, reason: item.title, priority: item.score + stormBoost + vaultBoost });
   }
   for (const cell of sector.cells) {
     if (cell.poi?.kind === "bio_vault") {
-      candidates.push({
-        h3Index: cell.h3Index,
-        reason: cell.poi.intactCryoCore === true ? `${cell.poi.label} (intact cryo-core)` : `${cell.poi.label} (cryo-stripped)`,
-        priority: cell.poi.intactCryoCore === true ? 74 : 84,
-      });
+      candidates.push({ h3Index: cell.h3Index, reason: cell.poi.intactCryoCore === true ? `${cell.poi.label} (intact)` : `${cell.poi.label} (stripped)`, priority: cell.poi.intactCryoCore === true ? 74 : 84 });
     }
   }
   candidates.sort((a, b) => b.priority - a.priority);

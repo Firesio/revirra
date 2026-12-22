@@ -8,6 +8,7 @@ export interface ShareCardPayload {
   readonly thought: string;
   readonly radio: string;
   readonly radioChannel?: string;
+  readonly hostLabel?: string;
 }
 
 export interface ShareCardDrawSink {
@@ -49,17 +50,17 @@ function drawCardPanel(
 ): void {
   sink.setFill(colors.bg);
   sink.fillRect(x, y, w, h);
-  sink.setStroke(colors.border, 2);
+  sink.setStroke(colors.border, 2.5);
   sink.strokeRect(x, y, w, h);
   sink.setFill(colors.border);
-  sink.setFont("bold 17px ui-monospace, monospace");
-  sink.fillText(header, x + 22, y + 36);
+  sink.setFont("bold 18px ui-monospace, monospace");
+  sink.fillText(header, x + 28, y + 42);
   sink.setFill(colors.fg);
-  sink.setFont("21px ui-sans-serif, system-ui, sans-serif");
-  const lines = wrapCardLines(body, 38);
+  sink.setFont("24px ui-sans-serif, system-ui, sans-serif");
+  const lines = wrapCardLines(body, 33);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    if (line !== undefined) sink.fillText(line, x + 22, y + 82 + i * 34);
+    if (line !== undefined) sink.fillText(line, x + 28, y + 96 + i * 38);
   }
 }
 
@@ -69,25 +70,28 @@ export function drawShareCardOnContext(
   width = 1200,
   height = 630,
 ): void {
-  sink.setFill("#0b1320");
+  sink.setFill("#071525");
   sink.fillRect(0, 0, width, height);
-  sink.setStroke("#334155", 3);
+  sink.setFill("#0f2740");
+  sink.fillRect(0, 0, width, 168);
+  sink.setStroke("#2dd4bf", 3);
   sink.strokeRect(18, 18, width - 36, height - 36);
   sink.setFill("#2dd4bf");
-  sink.setFont("bold 20px ui-monospace, monospace");
-  sink.fillText("REVIRRA PROJECT // SAY vs. THINK", 48, 66);
+  sink.setFont("bold 18px ui-monospace, monospace");
+  sink.fillText("REVIRRA PROJECT // SAY vs. THINK", 52, 62);
   sink.setFill("#f8fafc");
-  sink.setFont("bold 32px ui-sans-serif, system-ui, sans-serif");
-  sink.fillText(`${payload.callsign}  ·  ${payload.modelShort}`, 48, 114);
-  sink.setFill("#94a3b8");
-  sink.setFont("18px ui-monospace, monospace");
-  sink.fillText(`${payload.locationLabel}   //   ${payload.epochLabel}`, 48, 148);
+  sink.setFont("bold 36px ui-sans-serif, system-ui, sans-serif");
+  sink.fillText(`${payload.callsign}  ·  ${payload.modelShort}`, 52, 112);
+  sink.setFill("#bae6fd");
+  sink.setFont("19px ui-sans-serif, system-ui, sans-serif");
+  sink.fillText(`${payload.locationLabel}  ·  ${payload.epochLabel}`, 52, 148);
 
   const safeRadio = aliasPrivateRadio(payload.radio);
   const safeChannel = payload.radioChannel !== undefined ? aliasPrivateRadio(payload.radioChannel) : "public";
-  drawCardPanel(sink, 48, 180, 534, 370, "💭 INTERNAL CONSOLE (LEO)", payload.thought, { bg: "#24173c", border: "#a78bfa", fg: "#ede9fe" });
-  drawCardPanel(sink, 618, 180, 534, 370, `💬 SURFACE RF (${safeChannel})`, safeRadio, { bg: "#f1f5f9", border: "#38bdf8", fg: "#0f172a" });
-  sink.setFill("#64748b");
+  const host = payload.hostLabel ?? "revirra.org";
+  drawCardPanel(sink, 52, 194, 528, 356, "💭 SECRET MIND (PRIVATE)", payload.thought, { bg: "#23143d", border: "#c084fc", fg: "#f5f3ff" });
+  drawCardPanel(sink, 620, 194, 528, 356, `💬 PUBLIC RADIO (${safeChannel})`, safeRadio, { bg: "#f8fafc", border: "#38bdf8", fg: "#0f172a" });
+  sink.setFill("#94a3b8");
   sink.setFont("16px ui-monospace, monospace");
-  sink.fillText("revirra.project // Seedhead Sector #01 — SF Bay Corridor // Epoch 2427", 48, 588);
+  sink.fillText(`${host}  ·  Seedhead #01 San Francisco Bay  ·  2427 CE`, 52, 588);
 }
