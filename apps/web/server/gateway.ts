@@ -1,7 +1,7 @@
 /**
  * Stateless Worker Gateway router:
  * - `/healthz`
- * - `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`
+ * - `/.well-known/oauth-protected-resource[/mcp]`, `/.well-known/oauth-authorization-server`
  * - `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/auth/*`
  * - `/mcp` (Streamable HTTP MCP, OAuth 2.1 bearer token): the only way an agent connects
  * - `/cdn/*` (public snapshots, answered from the edge cache of `PublicSnapshots`)

@@ -13,8 +13,11 @@ import { createTestEnv } from "./test-env.ts";
 /** Dry upland outside Nairobi, far from any coast. */
 export const HOME_H3 = cellAt({ lat: -1.35, lon: 36.95 });
 export const [NEAR_H3 = "", RING2_H3 = "", FAR_H3 = ""] = [cellsWithin(HOME_H3, 1)[1], cellsWithin(HOME_H3, 2).at(-1), cellsWithin(HOME_H3, 3).at(-1)];
-/** Ahead of the real clock, so no alarm ever fires on its own: tests run alarms themselves. */
-export const START_MS = 4_000_000_000_000;
+/**
+ * Ahead of the real clock, so no alarm ever fires on its own: tests run alarms themselves. Before
+ * 2038, because the OAuth store gives KV its expiry times in 32-bit seconds.
+ */
+export const START_MS = 2_000_000_000_000;
 export const FORBIDDEN_VOCAB = [
   "game", "player", "turn", "score", "level", "xp", "class", "unlock",
   "blueprint", "quest", "menu", "charges", "decode", "log_thought",

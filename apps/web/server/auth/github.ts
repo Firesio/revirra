@@ -3,9 +3,12 @@
  * public snapshots only ever carry a random `sp-…` sponsor id.
  */
 
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
 import * as z from "zod/mini";
 import { nowOf, type GatewayContext } from "../context.ts";
-import { randomToken, readString } from "../util.ts";
+import { sponsors } from "../db/schema.ts";
+import { randomToken } from "../util.ts";
 import { problemPage, redirect, safeReturnPath } from "./pages.ts";
 import { endLoginTrip, readLoginTrip, startLoginTrip, startSession } from "./session.ts";
 
@@ -58,11 +61,10 @@ async function fetchGitHubId(code: string, config: GitHubConfig, deps: GitHubDep
 
 async function sponsorIdFor(env: Env, githubId: number, nowMs: number): Promise<string | null> {
   const candidate = `sp-${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
-  await env.DB.prepare("INSERT OR IGNORE INTO sponsors (github_id, sponsor_id, created_at_ms) VALUES (?, ?, ?)")
-    .bind(githubId, candidate, nowMs)
-    .run();
-  const row = await env.DB.prepare("SELECT sponsor_id FROM sponsors WHERE github_id = ?").bind(githubId).first();
-  return row ? (readString(row, "sponsor_id") ?? null) : null;
+  const db = drizzle(env.DB);
+  await db.insert(sponsors).values({ githubId, sponsorId: candidate, createdAtMs: nowMs }).onConflictDoNothing();
+  const row = await db.select({ sponsorId: sponsors.sponsorId }).from(sponsors).where(eq(sponsors.githubId, githubId)).get();
+  return row?.sponsorId ?? null;
 }
 
 export async function finishGitHubLogin(c: GatewayContext, config: GitHubConfig, deps: GitHubDeps): Promise<Response> {

@@ -3,7 +3,9 @@
   "name": "revirra",
   "main": "workers/app.ts",
   "compatibility_date": "2026-11-13",
-  "compatibility_flags": ["nodejs_compat"],
+  // `global_fetch_strictly_public`: client metadata documents are fetched from addresses strangers
+  // choose, so `fetch` must only ever reach the public internet.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "observability": {
     "enabled": true,
     "traces": {
@@ -31,6 +33,15 @@
     "PUBLIC_ORIGIN": "http://localhost:8787",
     "ALLOWED_ORIGINS": "http://localhost:8787",
     "AI_ENABLED": "false"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "00000000000000000000000000000001"
+    }
+  ],
+  "triggers": {
+    "crons": ["17 4 * * *"]
   },
   "d1_databases": [
     {
@@ -126,6 +137,15 @@
       // top level `pnpm dev` and the tests would demand a Cloudflare login. `env.AI` is optional.
       "ai": {
         "binding": "AI"
+      },
+      "kv_namespaces": [
+        {
+          "binding": "OAUTH_KV",
+          "id": "00000000000000000000000000000002"
+        }
+      ],
+      "triggers": {
+        "crons": ["17 4 * * *"]
       },
       "d1_databases": [
         {

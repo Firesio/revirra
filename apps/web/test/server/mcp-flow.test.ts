@@ -1,40 +1,28 @@
 /** The one way to play: sign in, approve the MCP client, then deploy and command over `/mcp`. */
 
 import { expect, test } from "vitest";
-import { handleGatewayRequest } from "../../server/gateway.ts";
-import { isRecord, parseJson, readString, sha256Base64Url } from "../../server/util.ts";
+import { isRecord, parseJson, readString } from "../../server/util.ts";
+import * as client from "./oauth-client.ts";
 import { FORBIDDEN_VOCAB, bootWorld } from "./world-fixtures.ts";
 
 const ORIGIN = "http://localhost:8787";
-const REDIRECT = "http://127.0.0.1:9999/cb";
-const VERIFIER = "pkce_verifier_secret_value_at_least_43_characters_long_012345";
-
 const localWorld = () => bootWorld(null, { PUBLIC_ORIGIN: ORIGIN, ALLOWED_ORIGINS: ORIGIN });
 
-const send = (env: Env, pathAndQuery: string, init?: RequestInit) => handleGatewayRequest(new Request(`${ORIGIN}${pathAndQuery}`, init), env);
+const send = (env: Env, pathAndQuery: string, init?: RequestInit) => client.gateway(env, ORIGIN)(pathAndQuery, init);
 
 async function json(res: Response): Promise<Record<string, unknown>> {
   const parsed = parseJson(await res.text());
   return isRecord(parsed) ? parsed : {};
 }
 
-async function signIn(env: Env, name: string): Promise<string> {
-  const res = await send(env, "/auth/login", { method: "POST", headers: { origin: ORIGIN }, body: `name=${name}&return_to=/` });
-  expect(res.status).toBe(302);
-  return res.headers.getSetCookie()[0]?.split(";")[0] ?? "";
-}
+const signIn = (env: Env, name: string): Promise<string> => client.signInLocally(client.gateway(env, ORIGIN), ORIGIN, name);
 
 /** What Claude Code, Codex or Antigravity do after `401`: register, authorize with PKCE, exchange. */
 async function connect(env: Env, name: string): Promise<{ token: string; cookie: string }> {
-  const reg = await json(await send(env, "/oauth/register", { method: "POST", body: JSON.stringify({ client_name: "Claude Code", redirect_uris: [REDIRECT] }) }));
-  const clientId = readString(reg, "client_id") ?? "";
-  const query = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: REDIRECT, code_challenge: await sha256Base64Url(VERIFIER), code_challenge_method: "S256", resource: `${ORIGIN}/mcp` }).toString();
-  const cookie = await signIn(env, name);
-  const approved = await send(env, "/oauth/authorize", { method: "POST", headers: { cookie, origin: ORIGIN }, body: `${query}&decision=approve` });
-  const code = new URL(approved.headers.get("location") ?? "").searchParams.get("code") ?? "";
-  const exchange = new URLSearchParams({ grant_type: "authorization_code", code, client_id: clientId, redirect_uri: REDIRECT, code_verifier: VERIFIER });
-  const tokens = await json(await send(env, "/oauth/token", { method: "POST", body: exchange.toString() }));
-  return { token: readString(tokens, "access_token") ?? "", cookie };
+  const browser = client.gateway(env, ORIGIN);
+  const cookie = await client.signInLocally(browser, ORIGIN, name);
+  expect(cookie).toContain("rvr_session=");
+  return { token: (await client.connect(browser, ORIGIN, cookie)).access, cookie };
 }
 
 async function mcp(env: Env, token: string, method: string, params: Record<string, unknown> = {}): Promise<{ text: string; isError: boolean; raw: Record<string, unknown> }> {

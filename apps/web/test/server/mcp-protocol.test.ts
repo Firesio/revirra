@@ -1,11 +1,10 @@
 /** MCP revisions, limits and disconnecting an agent, through the real gateway. */
 
 import { expect, test } from "vitest";
-import { handleGatewayRequest } from "../../server/gateway.ts";
 import { handleMcpRequest } from "../../server/mcp/handler.ts";
 import type { McpWorldBridge } from "../../server/mcp/types.ts";
-import { isRecord, parseJson, readString, sha256Base64Url } from "../../server/util.ts";
-import { OAuthServer } from "../../server/auth/oauth.ts";
+import { isRecord, parseJson, readString } from "../../server/util.ts";
+import * as client from "./oauth-client.ts";
 import { bootWorld } from "./world-fixtures.ts";
 
 const ORIGIN = "http://localhost:8787";
@@ -55,17 +54,10 @@ test("older clients keep the handshake and get the version they asked for", asyn
 
 async function connectedSponsor() {
   const booted = await bootWorld(null, { PUBLIC_ORIGIN: ORIGIN, ALLOWED_ORIGINS: ORIGIN });
-  const oauth = new OAuthServer(booted.env.DB, ORIGIN);
-  const verifier = "v".repeat(50);
-  const redirectUri = "http://127.0.0.1:9999/cb";
-  const reg = await body(await oauth.registerClient(JSON.stringify({ client_name: `Codex ${"x".repeat(200)}`, redirect_uris: [redirectUri] })));
-  const clientId = readString(reg, "client_id") ?? "";
-  const auth = await oauth.createAuthorizationCode({ clientId, redirectUri, codeChallenge: await sha256Base64Url(verifier), codeChallengeMethod: "S256", resource: `${ORIGIN}/mcp`, sponsorId: "dev-nova" });
-  if (!auth.ok) throw new Error("authorize failed");
-  const tokens = await body(await oauth.handleTokenRequest(new URLSearchParams({ grant_type: "authorization_code", code: auth.code, client_id: clientId, redirect_uri: redirectUri, code_verifier: verifier })));
-  const send = (path: string, init?: RequestInit) => handleGatewayRequest(new Request(`${ORIGIN}${path}`, init), booted.env);
-  const cookieFor = async (name: string) => (await send("/auth/login", { method: "POST", headers: { origin: ORIGIN }, body: `name=${name}&return_to=/` })).headers.getSetCookie()[0]?.split(";")[0] ?? "";
-  const listTools = (headers: Record<string, string> = {}) => send("/mcp", { method: "POST", headers: { authorization: `Bearer ${readString(tokens, "access_token") ?? ""}`, ...headers }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+  const send = client.gateway(booted.env, ORIGIN);
+  const cookieFor = (name: string) => client.signInLocally(send, ORIGIN, name);
+  const { access } = await client.connect(send, ORIGIN, await cookieFor("nova"), { client_name: `Codex ${"x".repeat(200)}` });
+  const listTools = (headers: Record<string, string> = {}) => client.listTools(send, access, headers);
   return { ...booted, send, cookieFor, listTools };
 }
 

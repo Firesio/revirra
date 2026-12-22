@@ -14,7 +14,7 @@ import { createMiddleware } from "hono/factory";
 import * as z from "zod/mini";
 import { disconnectAgent, listConnectedAgents } from "./auth/connected-agents.ts";
 import { resolveSponsor } from "./auth/identity.ts";
-import { nowOf, type GatewayContext, type GatewayEnv } from "./context.ts";
+import type { GatewayContext, GatewayEnv } from "./context.ts";
 import { isSponsorLimited, isWriteAllowed } from "./guards.ts";
 import { jsonResponse } from "./util.ts";
 import type { OrderOutcome } from "./world/world-orders.ts";
@@ -60,7 +60,7 @@ sponsorRoutes.get("/api/sponsor/me", signedIn, async (c) => {
 });
 
 sponsorRoutes.get("/api/sponsor/agents", signedIn, async (c) => {
-  const agents = await listConnectedAgents(c.env.DB, c.var.sponsorId, nowOf(c));
+  const agents = await listConnectedAgents(c.env, c.var.sponsorId);
   return jsonResponse({ agents } satisfies AgentsReply);
 });
 
@@ -87,7 +87,7 @@ sponsorRoutes.post("/api/sponsor/ping", signedIn, sameOrigin, async (c) => {
 sponsorRoutes.post("/api/sponsor/disconnect", signedIn, sameOrigin, async (c) => {
   const input = await readInput(c, disconnectRequestSchema);
   if ("refused" in input) return input.refused;
-  const found = await disconnectAgent(c.env.DB, c.var.sponsorId, input.data.connection_id, nowOf(c));
+  const found = await disconnectAgent(c.env, c.var.sponsorId, input.data.connection_id);
   return found ? jsonResponse({ ok: true } satisfies OrderReply) : jsonResponse({ error: "not_found" }, 404);
 });
 
