@@ -4,7 +4,6 @@ import type {
   Class1ToolInput,
   CommandExecutionResult,
   DomainEvent,
-  KernelPorts,
   WorldState,
 } from "../types/index";
 import { handleListen, handleTransmit } from "./class1-rf";
@@ -17,7 +16,6 @@ export function executeClass1Command(
   catalogue: CatalogueData,
   nowMs: number,
   events: DomainEvent[],
-  ports?: KernelPorts,
 ): CommandExecutionResult {
   switch (input.tool) {
     case "transmit":
@@ -25,7 +23,7 @@ export function executeClass1Command(
     case "listen":
       return handleListen(state, agent, input, catalogue);
     case "survey":
-      return handleSurvey(state, agent, input, catalogue, events, ports);
+      return handleSurvey(state, agent, input, catalogue, events);
     case "inspect":
       return handleInspect(state, agent, input, events);
   }

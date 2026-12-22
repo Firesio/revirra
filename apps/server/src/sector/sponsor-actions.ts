@@ -1,8 +1,13 @@
 /** Sponsor node ownership rules and `directive` / `ping` kernel envelopes. */
 
-import { sanitizeNodeId, type KernelEnvelope, type WorldState } from "@revirra/kernel";
+import { maskSponsorOperatorTag, sanitizeNodeId, type KernelEnvelope, type WorldState } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
 import { readNumber, readString } from "../util.ts";
+
+const MAX_DIRECTIVE_CHARS = 600;
+const MAX_NOTE_CHARS = 200;
+/** One-way light delay from the Trust's station, in minutes. */
+const LIGHT_DELAY_MIN = 20;
 
 export function sponsorNodeId(sponsorId: string): string {
   return sanitizeNodeId(sponsorId) || "node-local";
@@ -35,16 +40,16 @@ export function buildSponsorEnvelope(state: WorldState, input: SponsorSignalInpu
   const { unitId: agentId, payload, nowMs } = input;
   if (input.kind === "ping") {
     const targetH3 = readString(payload, "target_h3") ?? state.landingCorridorH3;
-    const note = readString(payload, "note") ?? "Orbital survey ping";
+    const note = (readString(payload, "note") ?? "Orbital survey ping").slice(0, MAX_NOTE_CHARS);
     return { type: "ORBITAL_PING", agentId, targetH3, note, nowMs };
   }
   return {
     type: "SPONSOR_DIRECTIVE",
     agentId,
-    directiveId: readString(payload, "directive_id") ?? `dir_${String(nowMs)}`,
-    sponsorOperatorTag: input.sponsorId,
-    text: readString(payload, "text") ?? "Review local survey data.",
-    lightDelayMin: readNumber(payload, "light_delay_min") ?? 20,
+    directiveId: `dir_${String(nowMs)}`,
+    sponsorOperatorTag: maskSponsorOperatorTag(input.sponsorId),
+    text: (readString(payload, "text") ?? "Review local survey data.").slice(0, MAX_DIRECTIVE_CHARS),
+    lightDelayMin: Math.max(1, Math.min(45, readNumber(payload, "light_delay_min") ?? LIGHT_DELAY_MIN)),
     nowMs,
   };
 }

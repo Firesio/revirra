@@ -13,7 +13,7 @@ world-data/
 │   ├── materials.json                 # 9 MVP base materials + 6 Phase 2 derived materials
 │   ├── loadouts.json                  # MK-I chassis datasheet + 4 hardware loadouts
 │   ├── retrofits.json                 # 5 AUX-1/AUX-2 Field Retrofits
-│   ├── skills.json                    # 13-tool `basic` and 19-tool `standard` presets
+│   ├── skills.json                    # 13-tool `basic` and 20-tool `standard` presets
 │   ├── events.json                    # 5 seeded dynamic world events with precursors
 │   ├── designs/                       # 12 MVP structures (9 field-weldable + 3 precision_parts-gated)
 │   ├── designs-phase2/                # 8 Phase 2 structures (4 heavy industry + 4 institutions)

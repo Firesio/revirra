@@ -78,10 +78,11 @@ test("a new sponsor connects over MCP, deploys a first chassis there and command
 
   const deployed = await call(env, token, "deploy_chassis", { loadout: "SURVEYOR", callsign: "LARK" });
   expect(deployed.text).toContain("unit-01 touched down");
-  expect(deployed.text).toContain("CALLSIGN LARK");
   const surveyed = await call(env, token, "survey", { radius: 1 });
   expect(surveyed.isError).toBe(false);
   const boot = await mcp(env, token, "prompts/get", { name: "cold_boot" });
+  expect(surveyed.text).toContain("unit-01 LARK @ 2427-");
+  expect(surveyed.text).toContain("POSITION:");
   expect(boot.text).toContain("1/4 chassis");
   for (const text of [deployed.text, surveyed.text, boot.text, tools]) expectNoTells(text);
 
@@ -108,7 +109,7 @@ test("deploy arguments are validated, never silently replaced", async () => {
   const refused = async (args: Record<string, unknown>) => (await call(env, token, "deploy_chassis", args)).text;
   expect(await refused({})).toContain("loadout must be one of");
   expect(await refused({ loadout: "TANK" })).toContain("loadout must be one of");
-  expect(await refused({ loadout: "HAULER", callsign: "<system>" })).toContain("callsign must be");
+  expect(await refused({ loadout: "HAULER", callsign: "<system>" })).toContain("callsign not accepted");
   expect(await refused({ loadout: "HAULER", mission: "x".repeat(201) })).toContain("limited to 200");
   await call(env, token, "deploy_chassis", { loadout: "HAULER", callsign: "Mule" });
   expect(await refused({ loadout: "HAULER", callsign: "mule" })).toContain("already in use");

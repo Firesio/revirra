@@ -27,7 +27,7 @@ test("anything else is refused rather than guessed", () => {
   expect(parseStandingRule("1", "battery_pct < 20", []).ok).toBe(false);
 });
 
-test("firmware travel goes one hop at a time and never jumps", () => {
+test("firmware travel goes cell by cell and never jumps", () => {
   const unit = makeUnit("u1", "BUILD-1", H3_WEST);
   unit.standingOrders = [{ id: "1", condition: "battery_below", threshold: 101, actions: [{ tool: "navigate", target: H3_EAST }] }];
   const world: WorldState = createFixtureWorld([unit]);

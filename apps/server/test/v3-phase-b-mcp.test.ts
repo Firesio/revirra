@@ -57,11 +57,11 @@ test("transmit share_h3 merges valid shared cells into recipient fog of war", ()
   const cells = makeCells();
   const adapter = makeAdapter(cells);
   const farCell = cells[3]!.h3Index;
-  expect(adapter.readTelemetry("unit-02", false).telemetry).not.toContain(farCell);
+  expect(adapter.readTelemetry("unit-02").telemetry).not.toContain(farCell);
 
   const out = adapter.executeTool("unit-01", "transmit", {
     message: "Far ridge coordinates", scope: "local", share_h3: [farCell],
   }, undefined, 1000);
   expect(out.result).toContain("RF_TX");
-  expect(adapter.readTelemetry("unit-02", false).telemetry).toContain(farCell);
+  expect(adapter.readTelemetry("unit-02").telemetry).toContain(farCell);
 });

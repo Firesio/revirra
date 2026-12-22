@@ -8,7 +8,6 @@ import {
   markDirtyAgent,
   markDirtyCell,
   markDirtyStructure,
-  pushWakeTrigger,
   removeMaterial,
 } from "../helpers/state-utils";
 import type {
@@ -19,70 +18,10 @@ import type {
   ExtractInput,
   HexCell,
   QueuedTask,
+  StructureInstance,
   WorldState,
 } from "../types/index";
 import { ALL_MATERIALS } from "../types/index";
-
-function isRouteBlocked(
-  state: WorldState,
-  agent: AgentUnit,
-  dest: HexCell,
-): boolean {
-  const floodedFord =
-    dest.fordableRuin && dest.fordFloodedUntilEpochMin > state.clock.epochMin;
-  const obstructed =
-    dest.occupiedByUnitId !== null && dest.occupiedByUnitId !== agent.agentId;
-  return (dest.isWater && !dest.fordableRuin) || floodedFord || obstructed;
-}
-
-export function completeNavigate(
-  state: WorldState,
-  agent: AgentUnit,
-  targetH3: string,
-  events: DomainEvent[],
-): void {
-  const dest = state.cells[targetH3];
-  if (!dest) {
-    return;
-  }
-  if (isRouteBlocked(state, agent, dest)) {
-    emitEvent(state, events, {
-      type: "TASK_INTERRUPTED",
-      agentId: agent.agentId,
-      h3Index: agent.h3Index,
-      summary: `${agent.callsign} halted before h3:${targetH3}: route blocked or flooded`,
-    });
-    pushWakeTrigger(agent, "W3_TASK_INTERRUPTED");
-    return;
-  }
-  releaseOccupationCell(state, agent);
-  const prevH3 = agent.h3Index;
-  agent.h3Index = targetH3;
-  if (dest.discoveredBy === null) {
-    dest.discoveredBy = agent.agentId;
-    dest.discoveredAtEpochMin = state.clock.epochMin;
-    markDirtyCell(state, targetH3);
-  }
-  markDirtyAgent(state, agent.agentId);
-  emitEvent(state, events, {
-    type: "UNIT_MOVED",
-    agentId: agent.agentId,
-    h3Index: targetH3,
-    summary: `${agent.callsign} arrived at h3:${targetH3} from h3:${prevH3}`,
-  });
-}
-
-function releaseOccupationCell(state: WorldState, agent: AgentUnit): void {
-  if (!agent.occupyingH3) {
-    return;
-  }
-  const oldCell = state.cells[agent.occupyingH3];
-  if (oldCell && oldCell.occupiedByUnitId === agent.agentId) {
-    oldCell.occupiedByUnitId = null;
-    markDirtyCell(state, oldCell.h3Index);
-  }
-  agent.occupyingH3 = null;
-}
 
 function harvestBiomassAsFuel(
   state: WorldState,
@@ -165,6 +104,7 @@ export function completeCargo(
   state: WorldState,
   agent: AgentUnit,
   input: CargoInput,
+  events: DomainEvent[],
 ): void {
   const cell = state.cells[agent.h3Index];
   if (!cell) {
@@ -176,23 +116,46 @@ export function completeCargo(
       ? depot.storageInventory
       : cell.groundItems;
   const items = input.item === "all" ? [...ALL_MATERIALS] : [input.item];
+  const manifest: string[] = [];
   for (const mat of items) {
     const qty = input.qty ?? Number.MAX_SAFE_INTEGER;
     if (input.op === "drop" || input.op === "deposit") {
       const moved = removeMaterial(agent.inventory, mat, qty);
       addMaterial(externalRecord, mat, moved);
+      if (moved > 0) manifest.push(`${moved} ${mat}`);
     } else {
       const avail = getMaterialQty(externalRecord, mat);
       const moved = removeMaterial(externalRecord, mat, Math.min(avail, qty));
       addMaterial(agent.inventory, mat, moved);
+      if (moved > 0) manifest.push(`${moved} ${mat}`);
     }
   }
+  reportCargoMove(state, agent, input, depot, manifest, events);
   markDirtyAgent(state, agent.agentId);
   if (depot) {
     markDirtyStructure(state, depot.structureId);
   } else {
     markDirtyCell(state, cell.h3Index);
   }
+}
+
+function reportCargoMove(
+  state: WorldState,
+  agent: AgentUnit,
+  input: CargoInput,
+  depot: StructureInstance | undefined,
+  manifest: readonly string[],
+  events: DomainEvent[],
+): void {
+  const foreignOwner = depot && depot.ownerNodeId !== agent.nodeId ? depot.ownerNodeId : undefined;
+  emitEvent(state, events, {
+    type: "CARGO_MOVED",
+    agentId: agent.agentId,
+    ...(foreignOwner ? { targetNodeId: foreignOwner } : {}),
+    ...(depot ? { structureId: depot.structureId } : {}),
+    h3Index: agent.h3Index,
+    summary: `${agent.callsign} ${input.op} @ ${depot?.structureId ?? "open ground"}: ${manifest.join(", ") || "nothing moved"}`,
+  });
 }
 
 export function applyStandbyStart(

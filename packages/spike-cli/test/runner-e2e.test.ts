@@ -55,7 +55,7 @@ it("completes a deterministic 48h dry-run with ScriptedHeuristicProvider passing
   expect(output.jsonl.trim().split("\n").length).toBe(output.logs.length);
 });
 
-it("supports standard 19-tool preset and CLI argument parsing", async () => {
+it("supports standard 20-tool preset and CLI argument parsing", async () => {
   const opts = parseCliArgs(["--hours", "48", "--preset", "standard", "--seed", "99"]);
   expect(opts.hours).toBe(48);
   expect(opts.preset).toBe("standard");

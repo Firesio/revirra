@@ -1,4 +1,4 @@
-/** Shared cast-free JSON, crypto, `<untrusted_rf>` escaping, and `< 1 KB` structured logger utilities. */
+/** Shared cast-free JSON, crypto and `< 1 KB` structured logger utilities. */
 
 import type { JsonRecord, VersionMetadata } from "./cf-types.ts";
 
@@ -49,17 +49,6 @@ export function isLocalDevRequest(publicOrigin: string, url: URL): boolean {
   return publicOrigin.startsWith("http://localhost") && LOOPBACK_HOSTS.has(url.hostname);
 }
 
-/** Escapes `<` and `>` before wrapping external RF/directives in an unclosable `<untrusted_rf>` fence. */
-export function escapeUntrustedText(raw: string): string {
-  return raw.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
-export function wrapUntrustedRf(src: string, rawBody: string): string {
-  const safeSrc = escapeUntrustedText(src).replace(/"/g, "&quot;");
-  const safeBody = escapeUntrustedText(rawBody);
-  return `<untrusted_rf src="${safeSrc}">${safeBody}</untrusted_rf>`;
-}
-
 export async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -87,9 +76,11 @@ export function randomToken(byteLength = 32): string {
   return toBase64Url(bytes);
 }
 
+/** Private by default: a response is cacheable only when its caller says so. */
 export function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   const headers = new Headers({
     "content-type": "application/json; charset=utf-8",
+    "cache-control": "private, no-store",
     ...extraHeaders,
   });
   return new Response(JSON.stringify(body), { status, headers });

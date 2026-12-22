@@ -1,8 +1,4 @@
-import type {
-  Class2ToolInput,
-  StandingOrderRule,
-  ToolCallInput,
-} from "./commands";
+import type { Class2ToolInput, StandingOrderRule } from "./commands";
 import type {
   DirectiveAckStatus,
   LifecycleState,
@@ -12,9 +8,9 @@ import type {
   PoiType,
   RetrofitId,
   SubsystemId,
-  WakeTriggerKind,
   WeatherEventKind,
 } from "./materials";
+import type { InscribedPlate, PlateTally } from "./plates";
 
 export type H3Index = string;
 export type AgentId = string;
@@ -89,12 +85,13 @@ export interface QueuedTask {
   readonly input: Class2ToolInput;
   readonly subsystem: SubsystemId;
   remainingMin: number;
-  readonly totalMin: number;
-  readonly estimatedKwh: number;
+  totalMin: number;
+  estimatedKwh: number;
   spentKwh: number;
   startedAtEpochMin: number | null;
-  partialExtractedKg?: number;
   targetStructureId?: StructureId;
+  /** Next cell of a drive that is under way; minutes and energy then describe this leg only. */
+  legH3?: H3Index;
 }
 
 export interface RfPacket {
@@ -143,21 +140,6 @@ export interface ContactRecord {
   hostileActs: string[];
 }
 
-export interface UplinkQuota {
-  dailyTurnsCap: number;
-  turnsUsedToday: number;
-  readonly dailyTokensCap: number;
-  tokensUsedToday: number;
-  reservedTurns: number;
-  reservedTokens: number;
-}
-
-export interface WakeLock {
-  nonce: string | null;
-  inFlightUntilMs: number;
-  reservedTokens: number;
-}
-
 export interface AgentUnit {
   readonly agentId: AgentId;
   nodeId: string;
@@ -169,13 +151,11 @@ export interface AgentUnit {
   serialNumber: string;
   callsign: string;
   sponsorOperatorTag: string;
-  controlMode: "runner" | "mcp";
   modelId: string;
   lifecycleState: LifecycleState;
   readonly loadout: LoadoutId;
   auxRetrofits: [RetrofitId | null, RetrofitId | null];
   readonly orders: MissionOrders;
-  sponsorRelayAllocations: number;
   h3Index: H3Index;
   chassis: ChassisState;
   inventory: MaterialRecord;
@@ -184,11 +164,9 @@ export interface AgentUnit {
   nvramLog: string;
   contactsLedger: Record<AgentId, ContactRecord>;
   rfInboxBuffer: RfPacket[];
-  uplinkQuota: UplinkQuota;
-  wakeLock: WakeLock;
-  lastClientSeenMs: number;
-  lastWakeMs: number;
-  rfSenderThrottleMs: Record<AgentId, number>;
+  /** Packets and events overwritten since the last read because a buffer was full. */
+  rfOverflowCount: number;
+  eventOverflowCount: number;
   tunedChannels: string[];
   standbyMode: "none" | "normal" | "sealed";
   standbyUntilEpochMin: number | null;
@@ -198,8 +176,8 @@ export interface AgentUnit {
   jammingRadiusKm: number;
   directives: SponsorDirective[];
   pendingEvents: DomainEvent[];
-  pendingWakeTriggers: WakeTriggerKind[];
-  standingOrderTriggeredThisTick: boolean;
+  /** When each firmware rule last fired; cleared once its condition stops holding. */
+  standingOrderFiredAtMin: Record<string, number>;
 }
 
 export type StructureStatus = "IN_PROGRESS" | "OPERATIONAL" | "FAULTED";
@@ -267,23 +245,18 @@ export interface ActiveWorldEvent {
   precursorEmitted: boolean;
   activeEmitted: boolean;
   endedEmitted: boolean;
+  /** Units whose own instruments already reported this front. */
+  warnedUnitIds: AgentId[];
   readonly targetH3?: H3Index;
-  readonly severity: number;
 }
 
-export type TimerKind =
-  | "TOUCHDOWN"
-  | "DIRECTIVE_DELIVERY"
-  | "DISCONNECT_GRACE"
-  | "FOUNDRY_REBUILD"
-  | "UTC_ROLLOVER";
+export type TimerKind = "DISCONNECT_GRACE" | "FOUNDRY_REBUILD";
 
 export interface ScheduledTimer {
   readonly timerId: string;
   readonly kind: TimerKind;
   readonly dueRealMs: number;
-  readonly agentId?: AgentId;
-  readonly payload?: Readonly<Record<string, string | number | boolean>>;
+  readonly agentId: AgentId;
 }
 
 export interface WorldClock {
@@ -322,6 +295,10 @@ export interface DomainEvent {
   readonly h3Index?: H3Index;
   readonly agentId?: AgentId;
   readonly targetAgentId?: AgentId;
+  /** Delivers the event to every chassis of this node. */
+  readonly targetNodeId?: string;
+  /** Delivers the event to every chassis in the sector. */
+  readonly broadcast?: boolean;
   readonly structureId?: StructureId;
   readonly summary: string;
   readonly data?: Readonly<Record<string, string | number | boolean | readonly string[]>>;
@@ -336,10 +313,13 @@ export interface WorldState {
   agents: Record<AgentId, AgentUnit>;
   structures: Record<StructureId, StructureInstance>;
   wrecks: Record<WreckId, Wreck>;
+  plates: Record<string, InscribedPlate>;
+  plateTally: PlateTally;
+  /** When the next seeded weather front is drawn. */
+  nextWeatherAtEpochMin: number;
   activeEvents: ActiveWorldEvent[];
   timers: ScheduledTimer[];
   nextIdSeq: number;
-  privateChannelAliases: Record<string, string>;
   landingCorridorH3: H3Index;
   dirtyCells: H3Index[];
   dirtyAgents: AgentId[];
@@ -348,52 +328,4 @@ export interface WorldState {
   awardedMilestones?: Record<string, string[]>;
   perimeterAlertThrottle?: Record<string, number>;
   nodeBeaconCooldownEpochMin?: Record<string, number>;
-  /** UTC day number of the last daily uplink allocation refresh. */
-  quotaDayUtc?: number;
 }
-
-export type KernelEnvelope =
-  | { readonly type: "SUBTICK"; readonly nowMs: number; readonly deltaRealSec?: number }
-  | {
-      readonly type: "SUBMIT_TURN_RESULT";
-      readonly agentId: AgentId;
-      readonly wakeNonce: string;
-      readonly nowMs: number;
-      readonly thought?: string;
-      readonly toolCalls: readonly ToolCallInput[];
-      readonly tokensUsed: number;
-    }
-  | {
-      readonly type: "COMMAND_BATCH";
-      readonly agentId: AgentId;
-      readonly nowMs: number;
-      readonly toolCalls: readonly ToolCallInput[];
-    }
-  | {
-      readonly type: "SPONSOR_DIRECTIVE";
-      readonly agentId: AgentId;
-      readonly directiveId: string;
-      readonly sponsorOperatorTag: string;
-      readonly text: string;
-      readonly lightDelayMin: number;
-      readonly nowMs: number;
-    }
-  | {
-      readonly type: "ORBITAL_PING";
-      readonly agentId: AgentId;
-      readonly targetH3: H3Index;
-      readonly note: string;
-      readonly nowMs: number;
-    }
-  /** The owner's agent spoke: keeps every chassis on its node linked for another grace window. */
-  | { readonly type: "CLIENT_HEARTBEAT"; readonly nodeId: string; readonly nowMs: number }
-  | { readonly type: "UTC_ROLLOVER"; readonly nowMs: number }
-  | { readonly type: "DEPLOY_UNIT"; readonly agent: AgentUnit; readonly dropDelaySec: number; readonly nowMs: number }
-  | {
-      readonly type: "INTRODUCE_COMPLETE";
-      readonly agentId: AgentId;
-      readonly callsign: string;
-      readonly intent: string;
-      readonly dropDelaySec: number;
-      readonly nowMs: number;
-    };

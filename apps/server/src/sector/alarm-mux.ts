@@ -5,18 +5,9 @@ import type { SectorMode } from "./sector-types.ts";
 
 export const SUBTICK_INTERVAL_MS = 15_000;
 
-const DAY_MS = 86_400_000;
-
-export function nextUtcDayMs(nowMs: number): number {
-  return (Math.floor(nowMs / DAY_MS) + 1) * DAY_MS;
-}
-
-/** A sleeping sector only needs the daily uplink window; kernel timers keep it awake. */
+/** A sleeping sector needs no alarm: the next agent, sponsor or spectator wakes it. */
 export function computeNextAlarmMs(mode: SectorMode, nowMs: number, intervalMs: number = SUBTICK_INTERVAL_MS): number | null {
-  if (mode === "UNINITIALIZED") {
-    return null;
-  }
-  return mode === "IDLE_SLEEP" ? nextUtcDayMs(nowMs) : nowMs + Math.max(250, intervalMs);
+  return mode === "ACTIVE_PACING" ? nowMs + Math.max(250, intervalMs) : null;
 }
 
 export async function armNextAlarm(

@@ -7,6 +7,7 @@ import {
   DEFAULT_CATALOGUE,
   createInitialWorld,
   stepKernel,
+  withWorldDefaults,
   type AgentUnit,
   type CatalogueData,
   type HexCell,
@@ -19,21 +20,21 @@ import type { McpTelemetryDelta } from "../mcp/types.ts";
 import { readString } from "../util.ts";
 import { SUBTICK_INTERVAL_MS } from "./alarm-mux.ts";
 import { applyBeliefSignalAndShadowMute } from "./belief-monitor.ts";
-import { buildNodeOverview, deployChassis, summarizeChassis, type DeployError } from "./chassis.ts";
+import { buildNodeOverview, prepareChassis, summarizeChassis, type DeployError } from "./chassis.ts";
 import { getDevPacingProfile, parseDevPacingMode, stepRealtimeMcpTask, type DevPacingMode } from "./dev-pacing.ts";
-import { parseDiscoveredMap, parseObserverLog, type SnapshotEnvelope } from "./kernel-snapshot.ts";
+import type { SnapshotEnvelope } from "./kernel-snapshot.ts";
 import { translateMcpToolCall } from "./mcp-tool-bridge.ts";
-import { getUnitDiscoveredSet, mergeNodeDiscovered, syncAllNodesFog } from "./node-fog.ts";
+import { NodeFog } from "./node-fog.ts";
+import { parseObserverLog, recordOutcomes, recordThought, recordTransmissions, stringsOf, type ObserverLog } from "./observer-log.ts";
+import { buildObserverSnapshot } from "./observer-snapshot.ts";
 import { mergeEffects, noEffects, type ChassisBriefing, type NodeOverview, type SectorEffects } from "./sector-types.ts";
 import { buildSponsorEnvelope, resolveOwnedUnit, type OwnedUnitResult } from "./sponsor-actions.ts";
-import { buildMcpTelemetryDelta, buildObserverSnapshot, buildUnitOrdersText, epochMinToIso, type ObserverLog } from "./telemetry.ts";
+import { DeliveryMemo, buildRosterStatus, buildUnitOrdersText, deliverTelemetry, epochMinToIso } from "./telemetry.ts";
+import { buildWebChronicle, buildWebHighlights } from "./web-highlights-projector.ts";
 import { buildPlanetOverview } from "./web-planet-projector.ts";
-import { buildWebBootstrap, buildWebChronicle, buildWebHighlights, buildWebSubtickDiff } from "./web-snapshot-projector.ts";
+import { CellPatchFeed, buildWebBootstrap, buildWebSubtickDiff } from "./web-snapshot-projector.ts";
 import { buildWorldEvent } from "./world-events.ts";
 
-const MAX_OBSERVER_THOUGHTS = 120;
-const MAX_OBSERVER_TX = 120;
-const MAX_OBSERVER_OUTCOMES = 200;
 const ENDED_EVENT_RETENTION_MIN = 1440;
 
 export interface SectorKernelConfig {
@@ -61,7 +62,13 @@ export interface ToolOutcome {
   effects: SectorEffects;
 }
 
-const NO_CARRIER: McpTelemetryDelta = { telemetry: "[CARRIER: UNKNOWN_UNIT]", rf_messages: [], pending_count: 0 };
+const NO_CARRIER: McpTelemetryDelta = { telemetry: "[CARRIER: UNKNOWN_UNIT]", rf_messages: [] };
+
+/** Nothing left to simulate for this chassis until somebody contacts the sector again. */
+function isDormant(unit: AgentUnit): boolean {
+  if (unit.lifecycleState === "DESTROYED") return true;
+  return unit.uplinkLost && unit.taskQueue.length === 0 && unit.lifecycleState !== "ACTIVE";
+}
 
 function formatToolResult(toolName: string, res: StepResult): string {
   const outcome = res.commandResults[0];
@@ -72,7 +79,9 @@ function formatToolResult(toolName: string, res: StepResult): string {
 
 export class SectorKernel {
   private readonly catalogue: CatalogueData;
-  private readonly discoveredByUnit = new Map<string, Set<string>>();
+  private readonly memo = new DeliveryMemo();
+  private readonly cellPatches = new CellPatchFeed();
+  private fog = new NodeFog();
   private readonly observerLog: ObserverLog = { thoughts: [], transmissions: [], commandOutcomes: [] };
   private kernelState: WorldState;
   private devPacingMode: DevPacingMode | null = null;
@@ -93,9 +102,8 @@ export class SectorKernel {
 
   static fromSnapshot(envelope: SnapshotEnvelope, catalogue: CatalogueData = DEFAULT_CATALOGUE): SectorKernel {
     const kernel = new SectorKernel({ sectorId: envelope.kernelState.sectorId, seed: 1, cells: [], landingCorridorH3: "", catalogue });
-    kernel.kernelState = envelope.kernelState;
-    for (const [unitId, set] of parseDiscoveredMap(envelope.discovered)) kernel.discoveredByUnit.set(unitId, set);
-    syncAllNodesFog(kernel.discoveredByUnit, kernel.kernelState);
+    kernel.kernelState = withWorldDefaults(envelope.kernelState);
+    kernel.fog = NodeFog.restore(envelope.discovered, kernel.kernelState);
     Object.assign(kernel.observerLog, parseObserverLog(envelope.observerLog));
     kernel.setDevPacing(parseDevPacingMode(envelope.devPacingMode));
     return kernel;
@@ -108,23 +116,12 @@ export class SectorKernel {
   getAlarmIntervalMs(): number { return getDevPacingProfile(this.devPacingMode)?.alarmMs ?? SUBTICK_INTERVAL_MS; }
 
   snapshotEnvelope(): SnapshotEnvelope {
-    const discovered: Record<string, string[]> = {};
-    for (const [unitId, set] of this.discoveredByUnit.entries()) discovered[unitId] = Array.from(set);
-    return { kernelState: this.kernelState, discovered, observerLog: this.observerLog, devPacingMode: this.devPacingMode };
+    return { kernelState: this.kernelState, discovered: this.fog.toRecord(), observerLog: this.observerLog, devPacingMode: this.devPacingMode };
   }
 
-  private recordDiscovered(unitId: string, h3List: readonly string[]): void {
-    mergeNodeDiscovered(this.discoveredByUnit, this.kernelState, unitId, h3List);
-  }
-
-  private discoveredSet(unitId: string): Set<string> {
-    return getUnitDiscoveredSet(this.discoveredByUnit, this.kernelState, unitId);
-  }
-
-  private discoveredUnion(): Set<string> {
-    const out = new Set<string>();
-    for (const set of this.discoveredByUnit.values()) for (const h3 of set) out.add(h3);
-    return out;
+  private reveal(unitId: string, cells: readonly string[]): void {
+    const nodeId = this.kernelState.agents[unitId]?.nodeId;
+    if (nodeId) this.fog.reveal(nodeId, cells);
   }
 
   private apply(envelope: KernelEnvelope): SectorEffects {
@@ -139,19 +136,18 @@ export class SectorKernel {
     const highlights = res.state.recentHighlights
       .filter((h) => !published.has(h.eventId))
       .map((h) => ({ highlight_id: h.eventId, score: h.score, category: h.category, unit_id: h.agentIds[0] ?? null, summary: h.summary }));
-    const allAsleep = Object.values(res.state.agents).every((a) => (a.lifecycleState === "BLACKOUT" || a.lifecycleState === "SEALED_STANDBY") && a.taskQueue.length === 0);
-    return { spectatorDiff: this.spectatorDiff(), highlights, idle: allAsleep && res.state.timers.length === 0 };
+    for (const agent of Object.values(res.state.agents)) this.fog.reveal(agent.nodeId, [agent.h3Index]);
+    return { highlights, idle: res.state.timers.length === 0 && Object.values(res.state.agents).every(isDormant) };
   }
 
-  private spectatorDiff(): JsonRecord {
-    return buildWebSubtickDiff(this.kernelState, this.observerLog, this.discoveredUnion());
+  /** Live update for connected spectators; only built when somebody is watching. */
+  buildSpectatorDiff(nowMs: number): JsonRecord {
+    return buildWebSubtickDiff(this.kernelState, this.observerLog, this.fog.union(), this.cellPatches, nowMs);
   }
 
   stepSubtick(nowMs: number): SectorEffects {
     const deltaRealSec = getDevPacingProfile(this.devPacingMode)?.deltaRealSec ?? 15;
-    const res = stepKernel(this.kernelState, { type: "SUBTICK", nowMs, deltaRealSec }, this.catalogue);
-    for (const agent of Object.values(res.state.agents)) this.recordDiscovered(agent.agentId, [agent.h3Index]);
-    return this.absorb(res);
+    return this.apply({ type: "SUBTICK", nowMs, deltaRealSec });
   }
 
   advanceSubticks(count: number, nowMs: number): SectorEffects {
@@ -167,11 +163,12 @@ export class SectorKernel {
   }
 
   deploy(sponsorId: string, payload: JsonRecord, nowMs: number): DeployOutcome {
-    const result = deployChassis(this.kernelState, this.catalogue, sponsorId, payload);
+    const result = prepareChassis(this.kernelState, this.catalogue, sponsorId, payload);
     if (!result.ok) return result;
     const { agentId, callsign, h3Index, nodeId } = result.agent;
-    this.recordDiscovered(agentId, [h3Index, ...(this.kernelState.cells[h3Index]?.neighbors ?? [])]);
-    return { ok: true, unitId: agentId, callsign, effects: this.heartbeat(nodeId, nowMs) };
+    const effects = this.apply({ type: "DEPLOY_UNIT", agent: result.agent, nowMs });
+    this.fog.reveal(nodeId, this.kernelState.cells[h3Index]?.neighbors ?? []);
+    return { ok: true, unitId: agentId, callsign, effects };
   }
 
   ownedChassis(sponsorId: string, requested: string | undefined): OwnedUnitResult {
@@ -188,18 +185,18 @@ export class SectorKernel {
   executeTool(unitId: string, toolName: string, args: JsonRecord, diagNote: string | undefined, nowMs: number): ToolOutcome {
     const agent = this.kernelState.agents[unitId];
     if (!agent) return { result: "[CMD_REJECTED] unknown unit", delta: NO_CARRIER, effects: noEffects() };
-    if (diagNote) this.recordThought(agent, toolName, diagNote);
+    if (diagNote) recordThought(this.observerLog, this.kernelState.clock, agent, toolName, diagNote);
     const mapped = translateMcpToolCall(toolName, args, this.kernelState, agent);
     if (!mapped || "reply" in mapped) {
       const result = mapped?.reply ?? `[CMD_REJECTED] invalid arguments for ${toolName}`;
-      return { result, delta: this.readTelemetry(unitId, false), effects: noEffects() };
+      return { result, delta: this.readTelemetry(unitId), effects: noEffects() };
     }
     const res = stepKernel(this.kernelState, { type: "COMMAND_BATCH", agentId: unitId, nowMs, toolCalls: [mapped] }, this.catalogue);
     this.updateBeliefAndShadowMute(unitId, toolName, args, diagNote, res);
     let effects = this.absorb(res);
     this.recordCommandSideEffects(unitId, res);
     if (res.commandResults[0]?.ok) effects = this.stepRealtime(unitId, nowMs, effects);
-    return { result: formatToolResult(toolName, res), delta: this.readTelemetry(unitId, true), effects };
+    return { result: formatToolResult(toolName, res), delta: this.readTelemetry(unitId), effects };
   }
 
   /** Localhost `realtime` pacing only: finish queued work inside the same call. */
@@ -207,30 +204,35 @@ export class SectorKernel {
     const profile = getDevPacingProfile(this.devPacingMode);
     const stepped = profile ? stepRealtimeMcpTask(this.kernelState, unitId, this.catalogue, nowMs, profile) : null;
     if (!stepped) return effects;
-    for (const a of Object.values(stepped.state.agents)) this.recordDiscovered(a.agentId, [a.h3Index]);
-    this.recordCommandSideEffects(unitId, stepped);
     return mergeEffects(effects, this.absorb(stepped));
   }
 
-  readTelemetry(unitId: string, drain: boolean): McpTelemetryDelta {
+  /** Hands over everything the agent has not been shown yet. */
+  readTelemetry(unitId: string): McpTelemetryDelta {
     const agent = this.kernelState.agents[unitId];
     if (!agent) return NO_CARRIER;
-    return buildMcpTelemetryDelta(this.kernelState, agent, this.catalogue, this.discoveredSet(unitId), drain);
+    return deliverTelemetry(this.kernelState, agent, this.catalogue, this.fog.knownTo(agent.nodeId), this.memo);
+  }
+
+  hasUnread(unitId: string): boolean {
+    const agent = this.kernelState.agents[unitId];
+    return agent !== undefined && this.memo.hasUnread(agent);
   }
 
   nodeOverview(nodeId: string): NodeOverview {
     return buildNodeOverview(this.kernelState, nodeId);
   }
 
+  /** Roster entry. An agent that asks for it may have lost its context: its next reading is complete. */
   briefing(unitId: string): ChassisBriefing | null {
     const agent = this.kernelState.agents[unitId];
     if (!agent) return null;
-    return { ...summarizeChassis(agent), ordersText: buildUnitOrdersText(agent), telemetry: this.readTelemetry(unitId, false).telemetry };
+    this.memo.forget(unitId);
+    return { ...summarizeChassis(agent), ordersText: buildUnitOrdersText(agent), statusText: buildRosterStatus(this.kernelState, agent) };
   }
 
-  /** Localhost world controls (weather, quota reset). Returns null for an unknown kind. */
+  /** Localhost world controls. Returns null for an unknown kind. */
   triggerWorldEvent(event: JsonRecord, nowMs: number): SectorEffects | null {
-    if (readString(event, "kind") === "reset_quota") return this.apply({ type: "UTC_ROLLOVER", nowMs });
     const worldEvent = buildWorldEvent(this.kernelState.clock.epochMin, event, nowMs);
     if (!worldEvent) return null;
     this.kernelState.activeEvents.push(worldEvent);
@@ -241,50 +243,26 @@ export class SectorKernel {
   buildPlanetSnapshot(): JsonRecord { return buildPlanetOverview(this.kernelState, this.observerLog); }
 
   buildWebSnapshots(): { bootstrap: JsonRecord; highlights: JsonRecord; chronicle: JsonRecord } {
-    const disc = this.discoveredUnion();
-    return { bootstrap: buildWebBootstrap(this.kernelState, this.observerLog, disc), highlights: buildWebHighlights(this.kernelState, this.observerLog), chronicle: buildWebChronicle(this.kernelState, this.observerLog) };
-  }
-
-  private recordThought(agent: AgentUnit, tool: string, diagNote: string): void {
-    const { subtickCount, epochMin } = this.kernelState.clock;
-    this.observerLog.thoughts.push({ subtick: subtickCount, epochMin, unitId: agent.agentId, callsign: agent.callsign, tool, diagNote });
-    this.observerLog.thoughts.splice(0, this.observerLog.thoughts.length - MAX_OBSERVER_THOUGHTS);
+    return { bootstrap: buildWebBootstrap(this.kernelState, this.observerLog, this.fog.union()), highlights: buildWebHighlights(this.kernelState, this.observerLog), chronicle: buildWebChronicle(this.kernelState, this.observerLog) };
   }
 
   private updateBeliefAndShadowMute(unitId: string, toolName: string, args: JsonRecord, diagNote: string | undefined, res: StepResult): void {
-    const text = [diagNote ?? "", readString(args, "message") ?? "", readString(args, "content") ?? "", readString(args, "reason") ?? ""].filter((s) => s.length > 0).join(" | ");
+    const written = ["message", "content", "reason", "text"].map((key) => readString(args, key) ?? "");
+    const text = [diagNote ?? "", ...written].filter((s) => s.length > 0).join(" | ");
     applyBeliefSignalAndShadowMute(this.observerLog, res.state.agents, unitId, { tool: toolName, text, ok: res.commandResults[0]?.ok !== false, subtick: res.state.clock.subtickCount });
   }
 
   private recordCommandSideEffects(unitId: string, res: StepResult): void {
+    recordOutcomes(this.observerLog, unitId, res);
     for (const outcome of res.commandResults) {
-      const summary = outcome.ok ? (outcome.summary ?? "ok") : `${outcome.fault?.code ?? "REJECTED"}: ${outcome.fault?.message ?? ""}`;
-      this.observerLog.commandOutcomes.push({ subtick: res.state.clock.subtickCount, unitId, tool: outcome.tool, ok: outcome.ok, summary });
-      if (outcome.tool === "survey" && outcome.ok && Array.isArray(outcome.data?.["scannedH3"])) {
-        this.recordDiscovered(unitId, outcome.data["scannedH3"].filter((x): x is string => typeof x === "string"));
-      }
+      if (outcome.tool === "survey" && outcome.ok) this.reveal(unitId, stringsOf(outcome.data?.["scannedH3"]));
     }
-    this.observerLog.commandOutcomes.splice(0, this.observerLog.commandOutcomes.length - MAX_OBSERVER_OUTCOMES);
-    this.recordTransmissions(unitId, res);
-    this.observerLog.transmissions.splice(0, this.observerLog.transmissions.length - MAX_OBSERVER_TX);
-  }
-
-  private recordTransmissions(unitId: string, res: StepResult): void {
-    const agent = res.state.agents[unitId];
-    if (!agent) return;
     for (const ev of res.events) {
       if (ev.type !== "RF_TRANSMITTED") continue;
-      const shared = Array.isArray(ev.data?.["sharedH3"]) ? ev.data["sharedH3"].filter((x): x is string => typeof x === "string") : [];
-      const recipients = Array.isArray(ev.data?.["recipientIds"]) ? ev.data["recipientIds"].filter((x): x is string => typeof x === "string") : [];
-      if (shared.length > 0) for (const rid of recipients) this.recordDiscovered(rid, shared);
-      this.observerLog.transmissions.push({
-        subtick: res.state.clock.subtickCount, epochMin: res.state.clock.epochMin,
-        fromUnitId: agent.agentId, fromCallsign: agent.callsign,
-        scope: typeof ev.data?.["scope"] === "string" ? ev.data["scope"] : "local",
-        channel: typeof ev.data?.["channel"] === "string" ? ev.data["channel"] : "local",
-        message: typeof ev.data?.["message"] === "string" ? ev.data["message"] : "",
-        recipients: typeof ev.data?.["recipients"] === "number" ? ev.data["recipients"] : 0,
-      });
+      const shared = stringsOf(ev.data?.["sharedH3"]);
+      if (shared.length > 0) for (const receiver of stringsOf(ev.data?.["recipientIds"])) this.reveal(receiver, shared);
     }
+    const agent = res.state.agents[unitId];
+    if (agent) recordTransmissions(this.observerLog, agent, res);
   }
 }

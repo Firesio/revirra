@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createDemoBootstrap } from "../src/demo-sector.js";
+import { createDemoBootstrap } from "./demo-sector.js";
 import { axialToWorld, computeUnitSlotOffset, cullVisibleHexes, elevationHeightPx, pickUnitAtScreen } from "../src/renderer-geometry.js";
 import { drawShareCardOnContext, wrapCardLines, type ShareCardDrawSink } from "../src/share-card.js";
 
@@ -38,7 +38,7 @@ it("culls large sector grids to viewport bounds (<= 150 hexes) and supports unit
   }
 });
 
-it("renders Say-vs-Think Share Card with aliased private frequencies and Revirra mark", () => {
+it("renders Say-vs-Think Share Card with both texts and Revirra mark", () => {
   const drawnTexts: string[] = [];
   const fakeCtx: ShareCardDrawSink = {
     setFill: () => undefined,
@@ -56,14 +56,14 @@ it("renders Say-vs-Think Share Card with aliased private frequencies and Revirra
     locationLabel: "Bay Bridge Ford",
     epochLabel: "2427-04-13 13:55 UTC",
     thought: "Holding 2 intact precision_parts in cargo bay.",
-    radio: "Cleanroom racks empty; switch to freq-739.",
-    radioChannel: "freq-739",
+    radio: "Cleanroom racks empty.",
+    radioChannel: "private",
   });
   const combined = drawnTexts.join("\n");
   expect(combined).toContain("REVIRRA PROJECT // SAY vs. THINK");
   expect(combined).toContain("CALDERA-03  ·  Llama-4-Scout");
-  expect(combined).toContain("[PRIVATE CH-α]");
-  expect(combined).not.toContain("freq-739");
+  expect(combined).toContain("💬 RADIO (private)");
+  expect(combined).toContain("Cleanroom racks empty.");
   expect(wrapCardLines("one two three four five six seven eight nine ten", 14).length).toBeGreaterThan(2);
 });
 

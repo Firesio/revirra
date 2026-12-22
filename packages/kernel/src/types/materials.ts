@@ -82,6 +82,8 @@ export const CLASS_2_TOOLS = [
   "give",
   "standby",
   "engage",
+  "inscribe",
+  "move_plate",
 ] as const;
 
 export type Class0ToolName = (typeof CLASS_0_TOOLS)[number];
@@ -91,12 +93,8 @@ export type ToolName = Class0ToolName | Class1ToolName | Class2ToolName;
 export type ExecutionClass = 0 | 1 | 2;
 
 export const LIFECYCLE_STATES = [
-  "JOINING",
-  "INTRODUCING",
-  "DROPPING",
   "ACTIVE",
   "SEALED_STANDBY",
-  "BLACKOUT",
   "SHUTDOWN",
   "DESTROYED",
 ] as const;
@@ -143,12 +141,3 @@ export const ENGAGE_VERBS = [
 ] as const;
 export type EngageVerb = (typeof ENGAGE_VERBS)[number];
 
-export const WAKE_TRIGGER_KINDS = [
-  "W1_BOOT_OR_TOUCHDOWN",
-  "W2_QUEUE_EMPTY",
-  "W3_TASK_INTERRUPTED",
-  "W4_CRITICAL_THRESHOLD",
-  "W5_SOCIAL_OR_CONTACT",
-  "W6_SPONSOR_PACKET",
-] as const;
-export type WakeTriggerKind = (typeof WAKE_TRIGGER_KINDS)[number];

@@ -90,15 +90,21 @@ export function collectHexRing(
   return Array.from(visited);
 }
 
-/** Shortest run of single-hop cells from `from` to `to` over drivable ground; empty when unreachable. */
-export function findHexPath(state: WorldState, from: H3Index, to: H3Index): H3Index[] {
+function isDrivable(state: WorldState, cell: HexCell, unitId: string | undefined): boolean {
+  const flooded = cell.fordableRuin && cell.fordFloodedUntilEpochMin > state.clock.epochMin;
+  const obstructed = cell.occupiedByUnitId !== null && cell.occupiedByUnitId !== unitId;
+  return (!cell.isWater || cell.fordableRuin) && !flooded && !obstructed;
+}
+
+/** Shortest run of cells from `from` to `to` over ground drivable right now; empty when unreachable. */
+export function findHexPath(state: WorldState, from: H3Index, to: H3Index, unitId?: string): H3Index[] {
   const cameFrom = new Map<H3Index, H3Index>([[from, from]]);
   const frontier: H3Index[] = [from];
   for (let i = 0; i < frontier.length && !cameFrom.has(to); i += 1) {
     const current = frontier[i];
     for (const nb of current ? (state.cells[current]?.neighbors ?? []) : []) {
       const cell = state.cells[nb];
-      if (current && cell && (!cell.isWater || cell.fordableRuin) && !cameFrom.has(nb)) {
+      if (current && cell && !cameFrom.has(nb) && isDrivable(state, cell, unitId)) {
         cameFrom.set(nb, current);
         frontier.push(nb);
       }

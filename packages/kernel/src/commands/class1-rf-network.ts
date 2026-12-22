@@ -4,6 +4,7 @@ import {
   markDirtyAgent,
   sanitizeUntrustedText,
 } from "../helpers/state-utils";
+import { pushRfPacket } from "../helpers/unit-buffers";
 import type {
   AgentUnit,
   CommandExecutionResult,
@@ -72,7 +73,7 @@ function deliverNodePackets(
     ) {
       continue;
     }
-    peer.rfInboxBuffer.push({
+    pushRfPacket(state, peer, {
       packetId: allocateId(state, "rf"),
       fromAgentId: sender.agentId,
       fromCallsign: sender.callsign,
@@ -88,7 +89,6 @@ function deliverNodePackets(
       urgent: urgentWakes,
       ...sharedH3Field(sharedH3),
     });
-    markDirtyAgent(state, peer.agentId);
     ids.push(peer.agentId);
   }
   return ids;
@@ -177,7 +177,7 @@ function broadcastOrbitalBeacon(
     if (peer.agentId === sender.agentId || peer.lifecycleState === "DESTROYED") {
       continue;
     }
-    peer.rfInboxBuffer.push({
+    pushRfPacket(state, peer, {
       packetId: allocateId(state, "rf"),
       fromAgentId: sender.agentId,
       fromCallsign: sender.callsign,
@@ -191,7 +191,6 @@ function broadcastOrbitalBeacon(
       addressed: true,
       ...sharedH3Field(sharedH3),
     });
-    markDirtyAgent(state, peer.agentId);
     ids.push(peer.agentId);
   }
   return ids;

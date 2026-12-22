@@ -1,54 +1,27 @@
-import {
-  applyEventsToContactsLedger,
-  projectSpectatorDiff,
-  scoreHighlightEvents,
-} from "../projectors/index";
-import type {
-  DomainEvent,
-  KernelPorts,
-  SpectatorDiff,
-  WorldState,
-} from "../types/index";
+import { applyEventsToContactsLedger, scoreHighlightEvents } from "../projectors/index";
+import { pushUnitEvent } from "../helpers/unit-buffers";
+import type { AgentUnit, DomainEvent, WorldState } from "../types/index";
 
 const MAX_RECENT_HIGHLIGHTS = 50;
 
-export function runProjectionAndFlushSystem(
-  state: WorldState,
-  events: readonly DomainEvent[],
-  ports?: KernelPorts,
-): SpectatorDiff {
+export function runProjectionAndFlushSystem(state: WorldState, events: readonly DomainEvent[]): void {
   applyEventsToContactsLedger(state, events);
-  routeEventsToAgentBuffers(state, events);
-  const highlights = scoreHighlightEvents(events);
-  if (highlights.length > 0) {
-    state.recentHighlights.push(...highlights);
-    if (state.recentHighlights.length > MAX_RECENT_HIGHLIGHTS) {
-      state.recentHighlights = state.recentHighlights.slice(-MAX_RECENT_HIGHLIGHTS);
+  for (const evt of events) {
+    for (const unit of eventRecipients(state, evt)) {
+      pushUnitEvent(unit, evt);
     }
-    ports?.broadcast?.publishHighlights(highlights);
   }
-  const diff = projectSpectatorDiff(state, events, highlights);
-  ports?.broadcast?.broadcastSpectatorDiff(diff);
-  ports?.stateStore?.flushDirty(state);
-  return diff;
+  state.recentHighlights = [...state.recentHighlights, ...scoreHighlightEvents(events)].slice(
+    -MAX_RECENT_HIGHLIGHTS,
+  );
 }
 
-function routeEventsToAgentBuffers(
-  state: WorldState,
-  events: readonly DomainEvent[],
-): void {
-  for (const evt of events) {
-    if (evt.agentId) {
-      const unit = state.agents[evt.agentId];
-      if (unit) {
-        unit.pendingEvents.push(evt);
-      }
-    }
-    if (evt.targetAgentId && evt.targetAgentId !== evt.agentId) {
-      const target = state.agents[evt.targetAgentId];
-      if (target) {
-        target.pendingEvents.push(evt);
-      }
-    }
-  }
+function eventRecipients(state: WorldState, evt: DomainEvent): AgentUnit[] {
+  return Object.values(state.agents).filter(
+    (unit) =>
+      unit.agentId === evt.agentId ||
+      unit.agentId === evt.targetAgentId ||
+      unit.nodeId === evt.targetNodeId ||
+      (evt.broadcast === true && unit.lifecycleState !== "DESTROYED"),
+  );
 }

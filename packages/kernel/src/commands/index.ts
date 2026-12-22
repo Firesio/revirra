@@ -12,7 +12,6 @@ import type {
   CommandExecutionResult,
   DiegeticFault,
   DomainEvent,
-  KernelPorts,
   ToolCallInput,
   WorldState,
 } from "../types/index";
@@ -32,6 +31,8 @@ export * from "./task-exec-service";
 export * from "./task-exec-engage";
 export * from "./task-exec-escrow";
 export * from "./rf-share";
+export * from "./navigation";
+export * from "./task-exec-plates";
 
 function isClass0(c: ToolCallInput): c is Class0ToolInput {
   return CLASS_0_TOOLS.some((t) => t === c.tool);
@@ -45,7 +46,6 @@ export interface CommandBatchContext {
   readonly catalogue: CatalogueData;
   readonly nowMs: number;
   readonly events: DomainEvent[];
-  readonly ports?: KernelPorts;
 }
 
 export function executeCommandBatch(
@@ -97,7 +97,7 @@ function dispatchValidatedCommand(
     return executeClass0Command(state, agent, command, bc.events);
   }
   if (isClass1(command)) {
-    return executeClass1Command(state, agent, command, bc.catalogue, bc.nowMs, bc.events, bc.ports);
+    return executeClass1Command(state, agent, command, bc.catalogue, bc.nowMs, bc.events);
   }
   const subsystem = getToolMeta(command.tool).subsystem ?? "manipulator";
   return enqueueClass2Command(state, agent, command, subsystem, bc.catalogue, bc.events);

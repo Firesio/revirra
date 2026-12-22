@@ -1,4 +1,3 @@
-import { aliasPrivateRadio } from "./data-client.js";
 
 export interface ShareCardPayload {
   readonly callsign: string;
@@ -86,11 +85,9 @@ export function drawShareCardOnContext(
   sink.setFont("19px ui-sans-serif, system-ui, sans-serif");
   sink.fillText(`${payload.locationLabel}  ·  ${payload.epochLabel}`, 52, 148);
 
-  const safeRadio = aliasPrivateRadio(payload.radio);
-  const safeChannel = payload.radioChannel !== undefined ? aliasPrivateRadio(payload.radioChannel) : "public";
   const host = payload.hostLabel ?? "revirra.org";
   drawCardPanel(sink, 52, 194, 528, 356, "💭 SECRET MIND (PRIVATE)", payload.thought, { bg: "#23143d", border: "#c084fc", fg: "#f5f3ff" });
-  drawCardPanel(sink, 620, 194, 528, 356, `💬 PUBLIC RADIO (${safeChannel})`, safeRadio, { bg: "#f8fafc", border: "#38bdf8", fg: "#0f172a" });
+  drawCardPanel(sink, 620, 194, 528, 356, `💬 RADIO (${payload.radioChannel ?? "public"})`, payload.radio, { bg: "#f8fafc", border: "#38bdf8", fg: "#0f172a" });
   sink.setFill("#94a3b8");
   sink.setFont("16px ui-monospace, monospace");
   sink.fillText(`${host}  ·  Seedhead #01 San Francisco Bay  ·  2427 CE`, 52, 588);

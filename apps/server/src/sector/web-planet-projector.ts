@@ -5,7 +5,8 @@
 
 import type { WorldState } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
-import { epochMinToIso, type ObserverLog } from "./telemetry.ts";
+import type { ObserverLog } from "./observer-log.ts";
+import { epochMinToIso } from "./telemetry.ts";
 
 export function decodeDisplayText(text: string): string {
   return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");

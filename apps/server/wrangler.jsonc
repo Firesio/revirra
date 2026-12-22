@@ -4,9 +4,6 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-04-01",
   "compatibility_flags": ["nodejs_compat"],
-  "limits": {
-    "cpu_ms": 10
-  },
   "observability": {
     "enabled": true,
     "traces": {
@@ -19,6 +16,14 @@
   },
   "version_metadata": {
     "binding": "CF_VERSION_METADATA"
+  },
+  "exports": {
+    "PublicSnapshots": {
+      "type": "worker",
+      "cache": {
+        "enabled": true
+      }
+    }
   },
   "vars": {
     "PUBLIC_ORIGIN": "http://localhost:8787",
@@ -53,25 +58,27 @@
       "new_sqlite_classes": ["SectorDO"]
     }
   ],
-  "unsafe": {
-    "bindings": [
-      {
-        "name": "AUTH_LIMITER",
-        "type": "ratelimit",
-        "namespace_id": "1001",
-        "simple": {
-          "limit": 30,
-          "period": 60
-        }
+  "ratelimits": [
+    {
+      "name": "AUTH_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 30,
+        "period": 60
       }
-    ]
-  },
+    },
+    {
+      "name": "SPONSOR_LIMITER",
+      "namespace_id": "1002",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    }
+  ],
   "env": {
     "production": {
       "name": "revirra-server-prod",
-      "limits": {
-        "cpu_ms": 10
-      },
       "observability": {
         "enabled": true,
         "traces": {
@@ -84,6 +91,14 @@
       },
       "version_metadata": {
         "binding": "CF_VERSION_METADATA"
+      },
+      "exports": {
+        "PublicSnapshots": {
+          "type": "worker",
+          "cache": {
+            "enabled": true
+          }
+        }
       },
       "vars": {
         "PUBLIC_ORIGIN": "https://revirra.org",
@@ -112,19 +127,24 @@
           }
         ]
       },
-      "unsafe": {
-        "bindings": [
-          {
-            "name": "AUTH_LIMITER",
-            "type": "ratelimit",
-            "namespace_id": "2001",
-            "simple": {
-              "limit": 30,
-              "period": 60
-            }
+      "ratelimits": [
+        {
+          "name": "AUTH_LIMITER",
+          "namespace_id": "2001",
+          "simple": {
+            "limit": 30,
+            "period": 60
           }
-        ]
-      }
+        },
+        {
+          "name": "SPONSOR_LIMITER",
+          "namespace_id": "2002",
+          "simple": {
+            "limit": 120,
+            "period": 60
+          }
+        }
+      ]
     }
   }
 }

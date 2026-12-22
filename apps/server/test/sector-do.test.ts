@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { SUBTICK_INTERVAL_MS, nextUtcDayMs } from "../src/sector/alarm-mux.ts";
+import { SUBTICK_INTERVAL_MS } from "../src/sector/alarm-mux.ts";
 import { FakeHibernatableWebSocket } from "./fakes.ts";
 import { START_MS, bootSector } from "./world-fixtures.ts";
 
@@ -22,10 +22,10 @@ test("SectorDO publishes R2 snapshots on first boot, self-heals lost alarms and 
   await status(sector);
   expect(doState.alarmMs).toBe(START_MS + SUBTICK_INTERVAL_MS);
 
-  // No agent spoke for 11 minutes: every chassis seals and the sector sleeps until the UTC rollover.
+  // No agent spoke for 11 minutes: every chassis seals and the sector sleeps without an alarm.
   clock.ms += 11 * 60_000;
   await sector.alarm();
-  expect(doState.alarmMs).toBe(nextUtcDayMs(clock.ms));
+  expect(doState.alarmMs).toBeNull();
   expect(await status(sector)).toMatchObject({ mode: "IDLE_SLEEP" });
   expect(spectator.sent.length).toBe(1);
 });

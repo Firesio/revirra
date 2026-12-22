@@ -1,179 +1,128 @@
-import {
-  addMaterial,
-  emitEvent,
-  markDirtyAgent,
-  markDirtyCell,
-} from "../helpers/state-utils";
-import type {
-  DomainEvent,
-  H3Index,
-  MaterialRecord,
-  StructureInstance,
-  WorldState,
-} from "../types/index";
-import type { HabitableNodeStats } from "./territory-and-charter";
+/**
+ * Automated Charter allocations. Every finding is measured on the node's own work: a shared
+ * `grid_tag` is only a label and earns nothing.
+ */
+
+import { addMaterial, emitEvent, markDirtyCell, markDirtyStructure } from "../helpers/state-utils";
+import type { DomainEvent, H3Index, StructureInstance, WorldState } from "../types/index";
+import { computeLargestGreenCluster } from "./territory-and-charter";
 
 interface MilestoneSpec {
-  readonly id: string;
+  readonly finding: string;
   readonly precisionParts: number;
   readonly neutralizerChem: number;
 }
 
-const MILESTONES: Readonly<Record<string, MilestoneSpec>> = {
-  green_1: { id: "green_1", precisionParts: 1, neutralizerChem: 40 },
-  cluster_3: { id: "cluster_3", precisionParts: 2, neutralizerChem: 60 },
-  cluster_7: { id: "cluster_7", precisionParts: 3, neutralizerChem: 100 },
-  relay_online: { id: "relay_online", precisionParts: 1, neutralizerChem: 20 },
-  vault_stabilized: { id: "vault_stabilized", precisionParts: 2, neutralizerChem: 40 },
-  joint_compact: { id: "joint_compact", precisionParts: 2, neutralizerChem: 50 },
-};
+const MILESTONES = {
+  green_1: { finding: "first living cell", precisionParts: 1, neutralizerChem: 40 },
+  cluster_3: { finding: "three contiguous living cells", precisionParts: 2, neutralizerChem: 60 },
+  cluster_7: { finding: "seven contiguous living cells", precisionParts: 3, neutralizerChem: 100 },
+  relay_online: { finding: "radio relay in service", precisionParts: 1, neutralizerChem: 20 },
+  vault_stabilized: { finding: "Bio-Vault kept intact under watch", precisionParts: 2, neutralizerChem: 40 },
+  joint_compact: { finding: "mutual access agreement with another node", precisionParts: 2, neutralizerChem: 50 },
+} as const satisfies Readonly<Record<string, MilestoneSpec>>;
+
+type MilestoneId = keyof typeof MILESTONES;
+
+const VAULT_GUARDIANS = new Set(["sensor_mast", "shelter_repair_bay", "seed_bed"]);
+
+function operationalOf(state: WorldState, nodeId: string): StructureInstance[] {
+  return Object.values(state.structures).filter((s) => s.ownerNodeId === nodeId && s.status === "OPERATIONAL");
+}
+
+function findNodeBestShelter(state: WorldState, nodeId: string): StructureInstance | undefined {
+  return operationalOf(state, nodeId)
+    .filter((s) => s.template === "shelter_repair_bay")
+    .reduce<StructureInstance | undefined>((best, s) => (best && best.tier >= s.tier ? best : s), undefined);
+}
 
 export function findNodeBestShelterTier(state: WorldState, nodeId: string): 0 | 1 | 2 | 3 {
-  let best: 0 | 1 | 2 | 3 = 0;
-  for (const s of Object.values(state.structures)) {
-    if (s.ownerNodeId !== nodeId || s.status !== "OPERATIONAL" || s.template !== "shelter_repair_bay") {
-      continue;
-    }
-    if (s.tier > best) {
-      best = s.tier;
-    }
-  }
-  return best;
+  return findNodeBestShelter(state, nodeId)?.tier ?? 0;
 }
 
 export function findNodeAnchorHex(state: WorldState, nodeId: string): H3Index {
-  let best: StructureInstance | null = null;
-  for (const s of Object.values(state.structures)) {
-    if (s.ownerNodeId !== nodeId || s.status !== "OPERATIONAL" || s.template !== "shelter_repair_bay") {
-      continue;
-    }
-    if (!best || s.tier > best.tier) {
-      best = s;
-    }
-  }
-  return best ? best.h3Index : state.landingCorridorH3;
+  return findNodeBestShelter(state, nodeId)?.h3Index ?? state.landingCorridorH3;
 }
 
-export function evaluateEqMilestones(
-  state: WorldState,
-  stats: {
-    byNode: Record<string, HabitableNodeStats>;
-    byGridTag: Record<string, HabitableNodeStats>;
-  },
-  events: DomainEvent[],
-): void {
+export function evaluateEqMilestones(state: WorldState, events: DomainEvent[]): void {
   const awarded = state.awardedMilestones ?? {};
   state.awardedMilestones = awarded;
-  const jointNodes = findJointCompactNodes(state);
-
-  for (const [nodeId, nodeStats] of Object.entries(stats.byNode)) {
+  const partners = findMutualPartners(state);
+  for (const nodeId of new Set(Object.values(state.agents).map((a) => a.nodeId))) {
     const existing = awarded[nodeId] ?? [];
-    const earned = determineEarnedMilestones(state, nodeId, nodeStats, stats.byGridTag, jointNodes);
-    for (const id of earned) {
-      if (existing.includes(id)) {
-        continue;
+    for (const id of earnedMilestones(state, nodeId, partners)) {
+      if (!existing.includes(id)) {
+        awarded[nodeId] = [...(awarded[nodeId] ?? []), id];
+        dispatchEqReward(state, nodeId, id, events);
       }
-      const spec = MILESTONES[id];
-      if (!spec) {
-        continue;
-      }
-      existing.push(id);
-      awarded[nodeId] = existing;
-      dispatchEqReward(state, nodeId, spec, events);
     }
   }
 }
 
-function findJointCompactNodes(state: WorldState): Set<string> {
-  const byTag: Record<string, Set<string>> = {};
+/** Nodes where each side has opened a working structure to the other through `allow_nodes`. */
+function findMutualPartners(state: WorldState): Set<string> {
+  const granted = new Set<string>();
   for (const s of Object.values(state.structures)) {
-    if (s.status !== "OPERATIONAL" || !s.gridTag) {
-      continue;
-    }
-    const set = byTag[s.gridTag] ?? new Set<string>();
-    set.add(s.ownerNodeId);
-    byTag[s.gridTag] = set;
-  }
-  const qualified = new Set<string>();
-  for (const nodes of Object.values(byTag)) {
-    if (nodes.size >= 2) {
-      for (const n of nodes) {
-        qualified.add(n);
-      }
+    if (s.status === "OPERATIONAL") {
+      for (const guest of s.allowedNodes) granted.add(`${s.ownerNodeId}>${guest}`);
     }
   }
-  return qualified;
+  const mutual = new Set<string>();
+  for (const grant of granted) {
+    const [owner, guest] = grant.split(">");
+    if (owner && guest && owner !== guest && granted.has(`${guest}>${owner}`)) {
+      mutual.add(owner);
+    }
+  }
+  return mutual;
 }
 
-function determineEarnedMilestones(
-  state: WorldState,
-  nodeId: string,
-  nodeStats: HabitableNodeStats,
-  byGridTag: Record<string, HabitableNodeStats>,
-  jointNodes: Set<string>,
-): string[] {
-  const unit = Object.values(state.agents).find((a) => a.nodeId === nodeId && a.gridTag);
-  const merged = (unit?.gridTag ? byGridTag[unit.gridTag] : undefined) ?? nodeStats;
-  const earned: string[] = [];
-  if (merged.greenHexCount >= 1) earned.push("green_1");
-  if (merged.largestCluster >= 3) earned.push("cluster_3");
-  if (merged.largestCluster >= 7) earned.push("cluster_7");
-  if (hasOperationalTemplate(state, nodeId, "radio_relay")) earned.push("relay_online");
-  if (hasStabilizedVault(state, nodeId)) earned.push("vault_stabilized");
-  if (jointNodes.has(nodeId)) earned.push("joint_compact");
+function earnedMilestones(state: WorldState, nodeId: string, partners: ReadonlySet<string>): MilestoneId[] {
+  const revived = new Set(
+    Object.values(state.cells)
+      .filter((c) => c.isGreenHex && c.revivedByNodeId === nodeId)
+      .map((c) => c.h3Index),
+  );
+  const cluster = computeLargestGreenCluster(state, revived);
+  const owned = operationalOf(state, nodeId);
+  const earned: MilestoneId[] = [];
+  if (revived.size >= 1) earned.push("green_1");
+  if (cluster >= 3) earned.push("cluster_3");
+  if (cluster >= 7) earned.push("cluster_7");
+  if (owned.some((s) => s.template === "radio_relay")) earned.push("relay_online");
+  if (owned.some((s) => guardsIntactVault(state, s))) earned.push("vault_stabilized");
+  if (partners.has(nodeId)) earned.push("joint_compact");
   return earned;
 }
 
-function hasOperationalTemplate(state: WorldState, nodeId: string, template: string): boolean {
-  return Object.values(state.structures).some(
-    (s) => s.ownerNodeId === nodeId && s.status === "OPERATIONAL" && s.template === template,
-  );
+function guardsIntactVault(state: WorldState, s: StructureInstance): boolean {
+  const poi = state.cells[s.h3Index]?.poi;
+  return poi?.type === "bio_vault" && poi.intactCryoCore === true && VAULT_GUARDIANS.has(s.template);
 }
 
-function hasStabilizedVault(state: WorldState, nodeId: string): boolean {
-  return Object.values(state.structures).some((s) => {
-    if (s.ownerNodeId !== nodeId || s.status !== "OPERATIONAL") {
-      return false;
-    }
-    const cell = state.cells[s.h3Index];
-    return Boolean(
-      cell?.poi?.type === "bio_vault" &&
-        cell.poi.intactCryoCore &&
-        (s.template === "sensor_mast" || s.template === "shelter_repair_bay" || s.template === "seed_bed"),
-    );
-  });
-}
-
-function dispatchEqReward(
-  state: WorldState,
-  nodeId: string,
-  spec: MilestoneSpec,
-  events: DomainEvent[],
-): void {
-  const anchorH3 = findNodeAnchorHex(state, nodeId);
-  const anchor = state.cells[anchorH3];
-  if (anchor) {
-    const reward: MaterialRecord = {
-      precision_parts: spec.precisionParts,
-      neutralizer_chem: spec.neutralizerChem,
-    };
-    addMaterial(anchor.groundItems, "precision_parts", reward.precision_parts ?? 0);
-    addMaterial(anchor.groundItems, "neutralizer_chem", reward.neutralizer_chem ?? 0);
-    if (!anchor.poi) {
-      anchor.poi = { type: "supply_drop_pod", precisionPartsCache: spec.precisionParts };
-    }
-    markDirtyCell(state, anchor.h3Index);
+/** Lands the pod where the node itself can reach it: its own store first, else beside its chassis. */
+function dispatchEqReward(state: WorldState, nodeId: string, id: MilestoneId, events: DomainEvent[]): void {
+  const spec = MILESTONES[id];
+  const store =
+    operationalOf(state, nodeId).find((s) => s.template === "storage_depot") ?? findNodeBestShelter(state, nodeId);
+  const unit = Object.values(state.agents).find((a) => a.nodeId === nodeId && a.lifecycleState !== "DESTROYED");
+  const h3Index = store?.h3Index ?? unit?.h3Index ?? state.landingCorridorH3;
+  const target = store?.storageInventory ?? state.cells[h3Index]?.groundItems;
+  if (!target) {
+    return;
   }
-  for (const unit of Object.values(state.agents)) {
-    if (unit.nodeId === nodeId && unit.lifecycleState !== "DESTROYED") {
-      unit.uplinkQuota.dailyTurnsCap += 15;
-      markDirtyAgent(state, unit.agentId);
-    }
+  addMaterial(target, "precision_parts", spec.precisionParts);
+  addMaterial(target, "neutralizer_chem", spec.neutralizerChem);
+  if (store) {
+    markDirtyStructure(state, store.structureId);
+  } else {
+    markDirtyCell(state, h3Index);
   }
   emitEvent(state, events, {
     type: "EQA_DISPATCH",
-    h3Index: anchorH3,
-    summary: `[EQA ORBITAL FOUNDRY DISPATCH // AUTOMATED ALLOCATION] NODE:${nodeId} milestone ${spec.id} verified — Resupply Pod released (precision_parts:${spec.precisionParts}, neutralizer_chem:${spec.neutralizerChem}kg); uplink allocation +15`,
-    data: { nodeId, milestoneId: spec.id, precisionParts: spec.precisionParts, neutralizerChem: spec.neutralizerChem },
+    targetNodeId: nodeId,
+    h3Index,
+    summary: `EQA automated allocation to NODE:${nodeId} — ${spec.finding} verified. Resupply pod unloaded ${store ? `into ${store.structureId}` : "on the ground"} @ h3:${h3Index}: precision_parts ${spec.precisionParts}, neutralizer_chem ${spec.neutralizerChem} kg`,
+    data: { nodeId, milestoneId: id, precisionParts: spec.precisionParts, neutralizerChem: spec.neutralizerChem },
   });
 }

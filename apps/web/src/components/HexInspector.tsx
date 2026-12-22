@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { formatBiome, formatCoords, formatLandmark, formatMaterial, formatPoi, formatStructure } from "../display-format.js";
 import { resolveConstructionStage } from "../structure-stages.js";
 import type { MapHexCell, StructureView } from "../types.js";
+import { PlateList } from "./PlateList.js";
 
 const STRUCT_DESC: Readonly<Record<StructureView["template"], string>> = {
   solar_pad: "Generates clean daytime power for docked units.",
@@ -98,6 +99,7 @@ function ExploredDetails(props: { readonly cell: MapHexCell }): ReactElement {
         </div>
       ) : null}
       {cell.structures.length > 0 ? <div className="card"><h4>Built Structures</h4>{cell.structures.map((s) => <div key={s.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginTop: 4 }}><span>{formatStructure(s.template)}{s.tier && s.tier >= 2 ? ` (${formatTierBadge(s.tier)})` : ""}</span><span className={s.status === "OPERATIONAL" ? "pill pill-green" : "pill pill-warn"}>{s.status === "OPERATIONAL" ? "Online" : `${String(s.progressPct ?? 0)}%`}</span></div>)}</div> : null}
+      <PlateList title="Plates Left Here" plates={cell.plates} />
       {groundEntries.length > 0 ? <div className="card"><h4>Staged Ground Cache</h4><div className="chip-row">{groundEntries.map(([m, q]) => <span key={m} className="pill">{formatMaterial(m)}: {q} kg</span>)}</div></div> : null}
       {cell.depositTags && cell.depositTags.length > 0 ? <div className="card"><h4>Rich Surface Deposits</h4><div className="chip-row">{cell.depositTags.map((m) => <span key={m} className="pill">{formatMaterial(m)}</span>)}</div></div> : null}
     </>

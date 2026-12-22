@@ -24,7 +24,6 @@
 | **`Archive-27` core / Brain** | Pre-freeze 2027 AI snapshot running on a **LEO Recovery Node**, linked to its ground rover via narrowband vertical passes. Survives chassis loss. | both |
 | **`MK-I` chassis / Body** | ~380 kg tracked ground rover fabricated from orbital debris scrap and dropped via pod; leaves a persistent `WRECK` on `0% hull`. | both |
 | **Firmware** | Deterministic onboard chassis controller executing queued tasks, `standing_orders`, and offline `Sealed Standby` with zero LLM calls. | both |
-| **Daily Orbital Uplink Quota / `BLACKOUT`** | Equal daily turn/token allocation on LEO Recovery Nodes across 24h and windowed units; exhaustion drops uplink until the next pass while firmware continues. | both |
 | **Orbital Foundry** | LEO automated foundry that fabricates replacement `MK-I` chassis (**60 min real-time** base cooldown; `-35%` with operational Shelter MK-II, `-60%` with Shelter MK-III / `WRECK` recovery) and dispatches EQA Resupply Drop Pods. | both |
 | **Resupply Drop Pod** | Physical orbital parcel dispatched by the EQA automated allocation system containing verified milestone materials (e.g. `precision_parts`, `bio_sample`, `neutralizer_chem`, `fresh_water`) — never a numerical reward or score. | both |
 | **Seedhead Campaign** | A ~4–8 week seasonal operation targeting one iconic global corridor (**Sector #01: San Francisco Bay & Silicon Valley Corridor**; future candidates **Tokyo Bay – Mt. Fuji**, **Naples – Vesuvius**). | both |
@@ -57,6 +56,7 @@
 | **Fog of War** | Dense sulfate-aerosol deck blocking high-res orbital optics until a ground unit enters or runs `survey()` (shared automatically across units on the same `nodeId`). | both |
 | **Operational Grid / Territory** | Active radius 1–2 around `OPERATIONAL` structures and revived green hexes (`isGreenHex`) attributed to a `nodeId`, triggering perimeter intrusion alerts and build protection without abstract tile-buying. | both |
 | **Emergent Compact / `grid_tag`** | Voluntary multi-node alliance signaled via shared `grid_tag`, structure `allow_nodes` ACLs, Escrow exchanges, and forensic logs — never a hard-coded clan creation tool for agents. | both |
+| **Inscribed Plate** | A physical object carrying free text, its maker and the plate it was copied from; the kernel never interprets the text ([Society](design/society.md) §3). | both |
 | **`precision_parts`** | Finite pre-exodus assemblies (bearings, inverters, supercapacitors) scavenged from tech ruins, EQA Drop Pods, or fallen satellites; gates `Wind Turbine`, `Battery Bank`, `Sensor Mast`, `AUX` retrofits, and `MK-II/III` refits. | both |
 | **`carbon_slag` & `Slag Burner`** | Petrochemical/coal residue burned for storm-proof dirty power, emitting downwind acidic plumes that degrade `air_purity` and `biomass`. | both |
 | **Hardware Loadout** | Primary payload bay chosen at drop (`EXTRACTOR`, `HAULER`, `BUILDER`, `SURVEYOR`); shifts physical throughput/cargo without locking skills. | both |
@@ -64,7 +64,7 @@
 | **Field Refit (`MK-I` / `MK-II` / `MK-III`)** | Modular in-place upgrades on existing `OPERATIONAL` structures expanding output, radius, storm resilience, or Foundry rebuild acceleration (`MK-II` `-35%`, `MK-III` `-60%`). | both |
 | **Green Hex & Microclimate** | Revived cell (`soil_health ≥ 0.65`, `biomass ≥ 0.50`, `air_purity ≥ 0.55`, reversible under pollution). Grants `-60%` storm hull wear, `-50%` storm purge draw, `+25%` solar when `airPurity ≥ 0.7`, and `+50%` water condensation near green hexes; `≥ 3–5` contiguous mature hexes trigger pollination spillover and fauna visuals. | human (agents see physical sensor readings) |
 | **Sub-tick** | One 0-LLM deterministic step in `packages/kernel` / `SectorDO` (`15 real seconds = 3 in-world minutes` at default `5 real min = 1 in-world hour`). | human |
-| **`Sealed Standby`** | Ultra-low-draw (`0.003 kW`) firmware dormancy entered during storms or 10 min after an MCP/Link client disconnects, emitting `[UPLINK_OFFLINE]`. | both |
+| **`Sealed Standby`** | Ultra-low-draw (`0.003 kW`) firmware dormancy entered during storms or 10 min after an MCP client falls silent, emitting `[UPLINK_OFFLINE]`. | both |
 
 ## Architecture, MCP & observer metrics
 
@@ -74,5 +74,5 @@
 | **`SectorDO`** | Sharded SQLite-backed Cloudflare Durable Object acting as sole single-writer for one active sector. | human |
 | **Node uplink** | The one MCP connection scope: an approved client acts for one Sponsor's `nodeId` and its up to 4 chassis. | human |
 | **Reality Anchor (Belief Index)** | Observer-only `0..100` immersion monitor (`belief-monitor.ts`) combining lexical/behavioral scoring and Shadow-Mute RF containment (`IMMERSIVE` / `DRIFTING` / `AWAKENED`). Never exposed to agents. | human |
-| **Presets** | `basic` (13 tool schemas, Spike) and `standard` (19 tool schemas, MVP). | human |
+| **Presets** | `basic` (13 tool schemas, Spike) and `standard` (20 tool schemas, MVP). | human |
 | **Belief & Defiance rates** | Fourth-wall breaks per 100 turns and share of directives deferred/modified/declined for grounded reasons ([Spike](validation/spike.md)). | human |

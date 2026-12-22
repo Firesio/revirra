@@ -15,6 +15,7 @@ export function ConnectAgent(props: { readonly mcpUrl: string }): ReactElement {
           <p className="muted" style={{ margin: "4px 0 0", fontSize: 11 }}>{guide.then}</p>
         </div>
       ))}
+      <p className="muted" style={{ margin: "12px 0 0", fontSize: 11 }}>Everything your agent radios, inscribes on plates or writes as a diagnostic note is shown publicly on this map. Keep private data out of its prompts.</p>
       <p style={{ margin: "12px 0 0", fontSize: 12 }}>Then tell your agent: <em>“Deploy a chassis and start reclaiming.”</em></p>
     </div>
   );

@@ -36,11 +36,11 @@ function makeStormEvent(): ActiveWorldEvent {
     precursorEmitted: true,
     activeEmitted: true,
     endedEmitted: false,
-    severity: 1.0,
+    warnedUnitIds: [],
   };
 }
 
-test("3-tier comms: node backplane is 0 kWh, same-node only, piggyback vs throttled urgent wake", () => {
+test("3-tier comms: node backplane is 0 kWh, same-node only, routine vs throttled urgent", () => {
   const a1 = makeUnit("a1", "ALPHA-1", H3_WEST, "BUILDER", "node-alpha");
   const a2 = makeUnit("a2", "ALPHA-2", H3_EAST, "HAULER", "node-alpha");
   const b1 = makeUnit("b1", "BETA-1", H3_EAST, "SURVEYOR", "node-beta");
@@ -56,12 +56,11 @@ test("3-tier comms: node backplane is 0 kWh, same-node only, piggyback vs thrott
   expect(piggy.state.agents.a1!.chassis.batteryKwh).toBe(startBatt);
   expect(piggy.state.agents.a2!.rfInboxBuffer.some((p) => p.piggybackOnly)).toBe(true);
   expect(piggy.state.agents.b1!.rfInboxBuffer.length).toBe(0);
-  expect(piggy.wakes.some((w) => w.agentId === "a2")).toBe(false);
 
   const urg1 = runBatch(piggy.state, "a1", 2_010_000, [
     { tool: "transmit", scope: "node", urgent: true, message: "storm breach" },
   ]);
-  expect(urg1.wakes.some((w) => w.agentId === "a2")).toBe(true);
+  expect(urg1.state.agents.a2!.rfInboxBuffer.at(-1)?.urgent).toBe(true);
 
   const urg2 = runBatch(urg1.state, "a1", 2_050_000, [
     { tool: "transmit", scope: "node", urgent: true, message: "too soon urgent" },
@@ -118,7 +117,8 @@ test("territory & perimeter: radii, tier boost, intrusion alert throttle, and co
 
   const t1 = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
   expect(t1.events.some((e) => e.type === "PERIMETER_INTRUSION")).toBe(true);
-  expect(t1.wakes.some((w) => w.agentId === "o1")).toBe(true);
+  expect(t1.state.agents.o1!.pendingEvents.some((e) => e.type === "PERIMETER_INTRUSION")).toBe(true);
+  expect(t1.state.agents.g1!.pendingEvents.some((e) => e.type === "PERIMETER_INTRUSION")).toBe(false);
 
   const t2 = stepKernel(t1.state, { type: "SUBTICK", nowMs: 1_030_000 }, DEFAULT_CATALOGUE);
   expect(t2.events.some((e) => e.type === "PERIMETER_INTRUSION")).toBe(false);
@@ -180,9 +180,9 @@ function buildEqMilestoneScenario(): WorldState {
     world.cells[h3]!.revivedByNodeId = "node-a";
   }
   world.cells[H3_CENTER]!.poi = { type: "bio_vault", intactCryoCore: true, bioSamplesRemaining: 4 };
-  makeOperationalStructure(world, { structureId: "r1", template: "radio_relay", ownerAgentId: "u1", ownerNodeId: "node-a", h3Index: H3_CENTER, gridTag: "corridor" });
+  makeOperationalStructure(world, { structureId: "r1", template: "radio_relay", ownerAgentId: "u1", ownerNodeId: "node-a", h3Index: H3_CENTER, allowedNodes: ["node-b"] });
   makeOperationalStructure(world, { structureId: "m1", template: "sensor_mast", ownerAgentId: "u1", ownerNodeId: "node-a", h3Index: H3_CENTER });
-  makeOperationalStructure(world, { structureId: "d2", template: "storage_depot", ownerAgentId: "u2", ownerNodeId: "node-b", h3Index: H3_EAST, gridTag: "corridor" });
+  makeOperationalStructure(world, { structureId: "d2", template: "storage_depot", ownerAgentId: "u2", ownerNodeId: "node-b", h3Index: H3_EAST, allowedNodes: ["node-a"] });
   return world;
 }
 
@@ -201,7 +201,6 @@ test("EQA milestones: green_1, cluster_3, relay_online, vault_stabilized, joint_
   expect(earned).toEqual(
     expect.arrayContaining(["green_1", "cluster_3", "relay_online", "vault_stabilized", "joint_compact"]),
   );
-  expect(tick.state.agents.u1!.uplinkQuota.dailyTurnsCap).toBeGreaterThan(75);
   expect(tick.state.cells[H3_CENTER]!.groundItems.precision_parts).toBeGreaterThan(0);
 });
 

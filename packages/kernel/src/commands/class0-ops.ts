@@ -2,8 +2,8 @@ import {
   emitEvent,
   isNodeAuthorizedForStructure,
   markDirtyAgent,
-  markDirtyCell,
   markDirtyStructure,
+  sanitizeNodeId,
 } from "../helpers/state-utils";
 import type {
   AbortInput,
@@ -17,6 +17,7 @@ import type {
   StandingOrderInput,
   WorldState,
 } from "../types/index";
+import { releaseOccupation } from "./navigation";
 import { fail, succeed } from "./results";
 
 const MAX_NVRAM_CHARS = 2000;
@@ -140,18 +141,6 @@ function handleAckDirective(
   );
 }
 
-function releaseOccupation(state: WorldState, agent: AgentUnit): void {
-  if (!agent.occupyingH3) {
-    return;
-  }
-  const cell = state.cells[agent.occupyingH3];
-  if (cell && cell.occupiedByUnitId === agent.agentId) {
-    cell.occupiedByUnitId = null;
-    markDirtyCell(state, cell.h3Index);
-  }
-  agent.occupyingH3 = null;
-}
-
 function handleAbort(
   state: WorldState,
   agent: AgentUnit,
@@ -233,7 +222,7 @@ function sanitizeNodeList(raw: readonly string[]): string[] {
   const unique = new Set<string>();
   for (const item of raw) {
     if (typeof item === "string") {
-      const cleaned = item.trim().slice(0, 64);
+      const cleaned = sanitizeNodeId(item);
       if (cleaned.length > 0 && unique.size < 32) {
         unique.add(cleaned);
       }

@@ -22,7 +22,7 @@ function buildStormScenario() {
     precursorEmitted: true,
     activeEmitted: true,
     endedEmitted: false,
-    severity: 1.0,
+    warnedUnitIds: [],
   };
   const state = createFixtureWorld([u1], [storm]);
   for (const h3 of [H3_EAST, H3_WEST]) {
@@ -56,7 +56,7 @@ test("Dilemma 2: strip extraction dumps tailings that wash downhill during Acid 
     precursorEmitted: true,
     activeEmitted: false,
     endedEmitted: false,
-    severity: 1.0,
+    warnedUnitIds: [],
   };
   let state = createFixtureWorld([u1], [monsoon]);
   const initialCenterSoil = state.cells[H3_CENTER]!.revivalMetrics.soilHealth;

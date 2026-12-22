@@ -12,12 +12,12 @@ export function acceptSpectatorSocket(state: DoStateLike, ws: HibernatableWebSoc
   ws.serializeAttachment({ cursor_subtick: cursorSubtick });
 }
 
-export function broadcastSpectatorDiff(state: DoStateLike, diff: JsonRecord, subtick: number): number {
+export function broadcastSpectatorDiff(state: DoStateLike, buildDiff: () => JsonRecord, subtick: number): number {
   const sockets = state.getWebSockets(SPECTATOR_TAG);
   if (sockets.length === 0) {
     return 0;
   }
-  const payload = JSON.stringify({ type: "SUBTICK_DIFF", ...diff, subtick });
+  const payload = JSON.stringify({ type: "SUBTICK_DIFF", ...buildDiff(), subtick });
   for (const ws of sockets) {
     ws.serializeAttachment({ cursor_subtick: subtick });
     ws.send(payload);

@@ -1,10 +1,7 @@
 import { collectHexRing } from "../helpers/hex-math";
-import {
-  emitEvent,
-  markDirtyAgent,
-  pushWakeTrigger,
-} from "../helpers/state-utils";
+import { emitEvent, isNodeAuthorizedForStructure } from "../helpers/state-utils";
 import type {
+  AgentUnit,
   DomainEvent,
   H3Index,
   StructureInstance,
@@ -19,7 +16,7 @@ import {
 export { findNodeAnchorHex, findNodeBestShelterTier };
 
 export const H3_RES8_HEX_KM2 = 0.7373;
-const PERIMETER_ALERT_THROTTLE_MIN = 15;
+const PERIMETER_ALERT_THROTTLE_MIN = 60;
 const RADIUS_TWO_TEMPLATES = new Set(["sensor_mast", "radio_relay"]);
 const RADIUS_ONE_TEMPLATES = new Set([
   "solar_pad",
@@ -190,7 +187,7 @@ function buildStatsForNodes(
   };
 }
 
-function computeLargestGreenCluster(
+export function computeLargestGreenCluster(
   state: WorldState,
   greenSet: Set<H3Index>,
 ): number {
@@ -234,12 +231,11 @@ export function runTerritoryAndCharterSystem(
   events: DomainEvent[],
 ): void {
   checkPerimeterIntrusions(state, events);
-  evaluateEqMilestones(state, computeHabitableStats(state), events);
+  evaluateEqMilestones(state, events);
 }
 
 function checkPerimeterIntrusions(state: WorldState, events: DomainEvent[]): void {
-  const throttle = state.perimeterAlertThrottle ?? {};
-  state.perimeterAlertThrottle = throttle;
+  const throttle = pruneAlertThrottle(state);
   for (const s of Object.values(state.structures)) {
     if (s.status !== "OPERATIONAL" || (s.template !== "sensor_mast" && s.template !== "shelter_repair_bay")) {
       continue;
@@ -247,6 +243,28 @@ function checkPerimeterIntrusions(state: WorldState, events: DomainEvent[]): voi
     const radius = s.template === "sensor_mast" ? (s.tier >= 2 ? 3 : 2) : 1;
     alertForeignUnitsInRing(state, s, new Set(collectHexRing(state, s.h3Index, radius)), throttle, events);
   }
+}
+
+function pruneAlertThrottle(state: WorldState): Record<string, number> {
+  const cutoff = state.clock.epochMin - PERIMETER_ALERT_THROTTLE_MIN;
+  const fresh = Object.entries(state.perimeterAlertThrottle ?? {}).filter(([, at]) => at > cutoff);
+  const throttle = Object.fromEntries(fresh);
+  state.perimeterAlertThrottle = throttle;
+  return throttle;
+}
+
+/** The structure whose perimeter bars this unit from building here; the landing corridor belongs to nobody. */
+export function findForeignPerimeter(
+  state: WorldState,
+  agent: AgentUnit,
+  h3Index: H3Index,
+): StructureInstance | null {
+  if (collectHexRing(state, state.landingCorridorH3, 1).includes(h3Index)) {
+    return null;
+  }
+  const sourceId = computeOperationalTerritory(state)[h3Index]?.sourceStructureId;
+  const source = sourceId ? state.structures[sourceId] : undefined;
+  return source && !isNodeAuthorizedForStructure(agent, source) ? source : null;
 }
 
 function alertForeignUnitsInRing(
@@ -260,35 +278,22 @@ function alertForeignUnitsInRing(
     if (
       intruder.lifecycleState === "DESTROYED" ||
       !covered.has(intruder.h3Index) ||
-      intruder.nodeId === s.ownerNodeId ||
-      s.allowedNodes.includes(intruder.nodeId) ||
-      (s.gridTag && s.gridTag === intruder.gridTag)
+      isNodeAuthorizedForStructure(intruder, s)
     ) {
       continue;
     }
-    const key = `${s.structureId}:${intruder.agentId}:${intruder.h3Index}`;
-    const last = throttle[key];
-    if (last !== undefined && state.clock.epochMin - last < PERIMETER_ALERT_THROTTLE_MIN) {
+    const key = `${s.ownerNodeId}:${intruder.agentId}`;
+    if (throttle[key] !== undefined) {
       continue;
     }
     throttle[key] = state.clock.epochMin;
     emitEvent(state, events, {
       type: "PERIMETER_INTRUSION",
-      agentId: intruder.agentId,
+      targetNodeId: s.ownerNodeId,
       structureId: s.structureId,
       h3Index: intruder.h3Index,
       summary: `[PERIMETER_ALERT] Foreign unit ${intruder.callsign} (NODE:${intruder.nodeId}) entered ${s.template} perimeter @ h3:${intruder.h3Index}`,
-      data: { ownerNodeId: s.ownerNodeId, intruderNodeId: intruder.nodeId },
+      data: { ownerNodeId: s.ownerNodeId, intruderNodeId: intruder.nodeId, intruderAgentId: intruder.agentId },
     });
-    wakeNodeActiveUnits(state, s.ownerNodeId);
-  }
-}
-
-function wakeNodeActiveUnits(state: WorldState, nodeId: string): void {
-  for (const unit of Object.values(state.agents)) {
-    if (unit.nodeId === nodeId && unit.lifecycleState === "ACTIVE") {
-      pushWakeTrigger(unit, "W5_SOCIAL_OR_CONTACT");
-      markDirtyAgent(state, unit.agentId);
-    }
   }
 }

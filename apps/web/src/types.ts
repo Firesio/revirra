@@ -134,6 +134,27 @@ export interface MapHexCell {
   readonly structures: readonly StructureView[];
   readonly groundItems?: Readonly<Record<string, number>>;
   readonly depositTags?: readonly string[];
+  readonly plates?: readonly PlateView[];
+}
+
+/** An inscribed steel plate and where its text came from. */
+export interface PlateView {
+  readonly id: string;
+  readonly text: string;
+  readonly maker: string;
+  readonly generation: number;
+  readonly conditionPct: number;
+  readonly madeAt: string;
+  readonly structureId?: string;
+  readonly copyOf?: string;
+  readonly copyOfMaker?: string;
+}
+
+export interface PlateTallyView {
+  readonly inscribed: number;
+  readonly copies: number;
+  readonly editedCopies: number;
+  readonly crossNodeCopies: number;
 }
 
 export interface ThoughtRadioEntry {
@@ -194,18 +215,12 @@ export interface UnitView {
   readonly cargoCapKg: number;
   readonly visor: VisorState;
   readonly auxRetrofits: readonly (AuxRetrofitId | null)[];
-  readonly hardConstraints: readonly string[];
-  readonly priorities: readonly string[];
-  readonly inventory: Readonly<Record<string, number>>;
   readonly subsystems: Readonly<Record<string, number>>;
   readonly activeTask: string;
   readonly taskProgress?: TaskProgressView;
   readonly belief?: UnitBeliefView;
   readonly standingOrders: readonly StandingOrderView[];
-  readonly quotaTurnsUsed: number;
-  readonly quotaTurnsCap: number;
-  readonly relayCharges: number;
-  readonly relayChargesMax: number;
+  readonly plates?: readonly PlateView[];
   readonly contacts: readonly ContactLedgerRow[];
   readonly timeline: readonly ThoughtRadioEntry[];
   readonly directives: readonly DirectiveRecord[];
@@ -287,14 +302,21 @@ export interface NodeMilestoneView {
   readonly epochLabel: string;
 }
 
+/** What only the owner sees of a chassis. */
+export interface OwnedUnitView {
+  readonly unitId: string;
+  readonly hardConstraints: readonly string[];
+  readonly priorities: readonly string[];
+  readonly inventory: Readonly<Record<string, number>>;
+}
+
 /** The signed-in sponsor's own node (`/api/sponsor/me`), never part of public snapshots. */
 export interface SponsorNodeView {
   readonly sponsorId: string;
   readonly nodeId: string;
   readonly maxUnits: number;
-  readonly relayCharges: number;
   readonly foundryPriorityPct: number;
-  readonly unitIds: readonly string[];
+  readonly units: readonly OwnedUnitView[];
 }
 
 export interface GlobalFeedItem {
@@ -319,6 +341,7 @@ export interface SectorBootstrap {
   readonly compacts?: readonly CompactView[];
   readonly nodeMilestones?: readonly NodeMilestoneView[];
   readonly globalFeed?: readonly GlobalFeedItem[];
+  readonly plateTally?: PlateTallyView;
   readonly cells: readonly MapHexCell[];
   readonly units: readonly UnitView[];
   readonly wrecks: readonly WreckView[];
@@ -357,7 +380,10 @@ export interface SubtickDiff {
   readonly weather?: WeatherKind;
   readonly windDeg?: number;
   readonly windSpeedMs?: number;
-  readonly cellPatches?: readonly Partial<MapHexCell>[];
-  readonly unitPatches?: readonly (Partial<UnitView> & { readonly unitId: string })[];
+  /** Whole cells: a find that is gone must disappear from the map too. */
+  readonly cellPatches?: readonly MapHexCell[];
+  /** Full lists: a chassis that landed or was lost shows up without a reload. */
+  readonly units?: readonly UnitView[];
+  readonly wrecks?: readonly WreckView[];
   readonly newTicker?: readonly TickerItem[];
 }

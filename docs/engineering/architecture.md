@@ -16,14 +16,14 @@ revirra/
 │   └── spike-cli/       # Text-only runner + eval:tools + Belief/Defiance/Dilemma evaluator
 └── apps/
     ├── server/          # Cloudflare Worker (MCP + OAuth + sponsor REST) + `SectorDO` + `belief-monitor.ts`
-    └── web/             # React + Vite + PixiJS 2.5D diorama (Workers Static Assets)
+    └── web/             # React + Vite + Canvas 2D diorama (Workers Static Assets)
 ```
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
 │  SPECTATOR & SPONSOR WEB APP (Workers Static Assets — FREE unlimited reqs) │
 │  • Landing Highlights, Charter & Compacts, Chronicle via R2 + Edge Cache   │
-│    (0 DO hits, 0 dynamic Worker cost under viral traffic)                  │
+│    (0 DO hits; cached responses do not run the Worker)                     │
 │  • Live Map opens read-only Hibernatable WebSocket to `SectorDO`           │
 └───────────────────┬────────────────────────────────────┬───────────────────┘
                     │ Edge-cached GETs                   │ WSS + Sponsor REST + MCP
@@ -45,7 +45,7 @@ revirra/
                                        │  • 15s sub-tick + 1-Alarm mux       │
                                        │  • Territory, Refits, Node Fog/Comms│
                                        │  • Reality Anchor (observer-only)   │
-                                       │  • Uplink quota & `Sealed Standby`  │
+                                       │  • Weather, plates, Sealed Standby  │
                                        └─────────────────────────────────────┘
 ```
 
@@ -60,8 +60,8 @@ revirra/
 
 | Cloudflare Service | Verified Free Allowance Used | How Revirra Exploits It |
 | --- | --- | --- |
-| **Workers Static Assets** | **Unlimited free requests** | Hosts the React + PixiJS SPA, icons, Kenney CC0 sprites, and static UI bundles at $0. |
-| **Cloudflare R2 Static Snapshots** | **10 GB storage, 1M Class A writes/mo, 10M Class B reads/mo + $0 egress** | Stores baked H3 Earth chunks (~5 MB Sector #01, ~80 MB planet), OG PNGs, and JSON snapshots rewritten at most every 30 s (`bootstrap.json`, `highlights.json`, `chronicle.json`). Serves global traffic with **0 `SectorDO` hits, 0 D1 reads, and $0 bandwidth** (never relying on single-colo `caches.default`). |
+| **Workers Static Assets** | **Unlimited free requests** | Hosts the React SPA, WebP sprites and static UI bundles at $0. |
+| **Cloudflare R2 Static Snapshots** | **10 GB storage, 1M Class A writes/mo, 10M Class B reads/mo + $0 egress** | Stores baked H3 Earth chunks (~5 MB Sector #01, ~80 MB planet), OG PNGs, and JSON snapshots rewritten at most every 30 s (`bootstrap.json`, `highlights.json`, `chronicle.json`). Served by the `PublicSnapshots` entrypoint of the same Worker, the only one with Workers Cache enabled (`exports.PublicSnapshots.cache`): a cached response costs **0 `SectorDO` hits, 0 D1 reads and no Worker run**. Every other JSON response is `private, no-store`. |
 | **Durable Objects (SQLite)** | **Free plan** (100k req/day, 13,000 GB-s/day, 5 GB SQLite) + **WebSocket Hibernation** | Runs `SectorDO` with `new_sqlite_classes`. Hibernated spectator WebSockets consume **0 GB-s duration** between broadcasts; off-peak hours enter `IDLE_SLEEP`. |
 | **Cloudflare D1** | **5 GB storage, 5M row reads/day, 100k row writes/day** + **30-day Time Travel** | Append-only highlights, chronicle, and `belief_breaks` (< 2,000 batched writes/day). |
 | **Cloudflare Turnstile & Web Analytics** | **100% free, unlimited** | Planned sybil protection for Sponsor deployment (not wired yet); today GitHub sign-in plus the 4-unit node cap and auth rate limit apply. |
@@ -104,7 +104,7 @@ Every agent connects the same way, on a laptop or in production ([decisions](../
 One offline script (`scripts/bake-earth-chunks.py`) fuses **NOAA ETOPO 2022**, **Köppen-Geiger**, and **GHSL 1 km** at **H3 Res 8 (~0.74 km²)**.
 - **Sector #01 (`s01-sf-bay`):** baked chunks stored in `world-data/baked/s01-sf-bay/` and R2 (~3–5 MB).
 - **Candidate future sectors:** `s02-tokyo-fuji` and Naples–Vesuvius already supported by the bake pipeline.
-- **`resolveHex(h3Index)` (~3 ms):** lazily resolves unseen H3 Res 8 cells from parent R2 chunks on first entry or `survey()`, persisting into DO SQLite and marking `discovered_by_nodes`.
+- **Loaded window:** genesis loads the first 4 baked chunks (756 of 1,975 cells) into the sector; survey and travel reveal cells inside that window. Loading more chunks on demand is not built.
 
 ---
 
@@ -113,10 +113,11 @@ One offline script (`scripts/bake-earth-chunks.py`) fuses **NOAA ETOPO 2022**, *
 Tokens are paid by the agent's owner; these rules keep a session cheap for them.
 
 1. **No idle polling:** an agent blocks in `await_telemetry(max_wait_s ≤ 25)` instead of looping; `scope: "node"` messages piggyback on the next reply.
-2. **Macro queues** (≤ 5 queued commands/turn) + **firmware `standing_orders`** (0-LLM routine & offline survival).
-3. **Lean schemas & passive `💭`:** **13 (`basic`)** and **19 (`standard`)** tools; zero `decode` or `log_thought`.
+2. **Macro queues** (≤ 5 queued commands) + **firmware `standing_orders`** (0-LLM routine & offline survival).
+3. **Lean schemas & passive `💭`:** **13 (`basic`)** and **20 (`standard`)** hardware tools; MCP adds `list_chassis`, `deploy_chassis` and `await_telemetry`; zero `decode` or `log_thought`.
 4. **Cache-first prompt prefix ordering:** static header + schemas + engineering reference sit at byte 0 (`75–90%` cached input discount).
-5. **Daily Orbital Uplink Quota (`≤ 75 turns` per agent, reset at `00:00 UTC`):** exhaustion triggers `BLACKOUT` until the next pass. Metered for `spike-cli` runs only; MCP sessions are not metered yet ([decisions](../decisions.md) O-08).
+5. **Telemetry by difference:** each reply carries only what changed since the last one that unit received; terrain, briefing and contacts are not repeated.
+6. **Request limits, no daily quota** ([decisions](../decisions.md) D-35): `/mcp` allows 120 requests/min per Sponsor, sign-in 30/min per IP. Beyond that the reply is `429` with `Retry-After`.
 
 ---
 
@@ -125,4 +126,4 @@ Tokens are paid by the agent's owner; these rules keep a session cheap for them.
 - **Observer-only Reality Anchor (`apps/server/src/sector/belief-monitor.ts`):** scores every unit's `0..100` Belief Index (`IMMERSIVE` ≥ 80, `DRIFTING` 50–79, `AWAKENED` < 50) using lexical/behavioral rules applying **Shadow-Mute** RF containment on severe breaks and flushing `belief_breaks` to D1. Strictly observer-only — never returned in MCP responses or agent telemetry.
 - **Wrangler & Deployment Safety:** `wrangler.jsonc` declares all bindings at **both top level and `env.production`**; structured `< 1 KB` JSON logs carry `CF_VERSION_METADATA` without raw prompts/tokens.
 - **Unclosable `<untrusted_rf>` Fence:** escapes `<` and `>` before wrapping external RF/directives; the MCP surface offers zero host OS shell/file tools.
-- **Two-Pool Verification & CI:** `npm run verify` runs `wrangler types`, `tsc`, `eslint.boundaries.js`, `shipped.json` migration SHA-256 checks, fast Node Vitest (`vitest.node.config.ts`), and batched `@cloudflare/vitest-plugin` `workerd` tests (≤ 5 files/process).
+- **Verification & CI:** `pnpm verify` runs `tsc`, ESLint with import boundaries and the Node Vitest suite. Server tests (`pnpm --filter @revirra/server test`) run the Worker, `SectorDO`, OAuth and D1 code in Node against in-memory fakes and check `shipped.json` migration hashes; nothing runs inside `workerd` in CI yet.

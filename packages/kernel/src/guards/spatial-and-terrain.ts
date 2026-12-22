@@ -1,9 +1,10 @@
 import { computeChassisStats } from "../helpers/chassis-math";
-import { collectHexRing } from "../helpers/hex-math";
+import { collectHexRing, findHexPath } from "../helpers/hex-math";
 import {
   canNodeAccessStructure,
   isNodeAuthorizedForStructure,
 } from "../helpers/state-utils";
+import { canReachPlate, plateCell } from "../helpers/plate-store";
 import type { DiegeticFault, H3Index, HexCell, ServiceInput } from "../types/index";
 import type { GuardContext } from "./pipeline";
 
@@ -218,6 +219,13 @@ function checkInspectReach(
       message: "[CMD_REJECTED] inspection target not present in local registry",
     };
   }
+  const plate = ctx.state.plates[targetId];
+  if (plate && !canReachPlate(ctx.state, ctx.agent, plate)) {
+    return {
+      code: "COLOCATION_REQUIRED",
+      message: "[CMD_REJECTED] a plate can only be read from your bay, the ground underfoot, or an unlocked structure here",
+    };
+  }
   if (!reach.has(targetH3)) {
     return {
       code: "COLOCATION_REQUIRED",
@@ -244,6 +252,9 @@ function checkEngageCoLocation(
         code: "COLOCATION_REQUIRED",
         message: "[CMD_REJECTED] chassis must be positioned on target cell to occupy",
       };
+    }
+    if (ctx.agent.h3Index === ctx.state.landingCorridorH3) {
+      return { code: "CMD_REJECTED", message: "[CMD_REJECTED] EQA landing corridor must stay clear for incoming pods" };
     }
     return null;
   }
@@ -276,6 +287,10 @@ function resolveTargetH3(ctx: GuardContext, targetId: string): H3Index | null {
   if (wreck) {
     return wreck.h3Index;
   }
+  const plate = ctx.state.plates[targetId];
+  if (plate) {
+    return plateCell(ctx.state, plate) ?? null;
+  }
   const cell = ctx.state.cells[targetId];
   if (cell) {
     return cell.h3Index;
@@ -301,16 +316,17 @@ export function terrainFordGuard(ctx: GuardContext): DiegeticFault | null {
       message: "[CMD_REJECTED] navigation coordinates outside mapped sector",
     };
   }
-  if (
-    target.h3Index !== current.h3Index &&
-    !current.neighbors.includes(target.h3Index)
-  ) {
-    return {
-      code: "CMD_REJECTED",
-      message: "[CMD_REJECTED] target cell not adjacent — plot single-hop waypoint",
-    };
+  if (target.h3Index === current.h3Index) {
+    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] chassis already stands on that cell" };
   }
-  return checkTargetPassable(ctx, target);
+  const obstacle = checkTargetPassable(ctx, target);
+  if (obstacle) {
+    return obstacle;
+  }
+  if (findHexPath(ctx.state, current.h3Index, target.h3Index, ctx.agent.agentId).length === 0) {
+    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] no drivable overland way to that cell — open water, flooded fords or a held pass in between" };
+  }
+  return null;
 }
 
 function checkTargetPassable(

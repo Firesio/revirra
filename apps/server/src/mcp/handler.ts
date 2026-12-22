@@ -1,29 +1,49 @@
 /**
- * Stateless Streamable HTTP MCP endpoint (`/mcp`): zero-tell tool schemas,
- * `initialize.instructions`, `prompts/get("cold_boot")`, node tools (deploy and roster),
- * optional `diag_note` capture, `<untrusted_rf>` escaping and bounded `await_telemetry`.
+ * Stateless Streamable HTTP MCP endpoint (`/mcp`): zero-tell tools, connection briefing,
+ * `prompts/get("cold_boot")`, node tools and hardware calls. Every reply is plain JSON.
  */
 
+import { wrapUntrustedRf } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
-import { isRecord, jsonResponse, parseJson, readNumber, readString, wrapUntrustedRf } from "../util.ts";
-import { MCP_INITIALIZE_INSTRUCTIONS, MCP_TOOLS } from "./catalog-tools.ts";
-import { buildColdBootMessages, deployRefusal, formatChassis, formatRoster } from "./node-tools.ts";
+import { isRecord, jsonResponse, parseJson, readNumber, readString } from "../util.ts";
+import { MAX_DIAG_NOTE_CHARS, MCP_TOOLS } from "./catalog-tools.ts";
+import { MCP_INITIALIZE_INSTRUCTIONS } from "./instructions.ts";
+import { buildColdBootMessages, deployRefusal, formatRoster } from "./node-tools.ts";
+import { SUPPORTED_VERSIONS, negotiateEra, negotiateHandshakeVersion, rpcError, type McpEra } from "./protocol.ts";
 import type { McpReply, McpSectorBridge, McpTelemetryDelta } from "./types.ts";
 
 export const MAX_AWAIT_TELEMETRY_S = 25;
+/** Tools and briefing only change with a deployment. */
+const CATALOGUE_TTL_MS = 3_600_000;
+
+const SERVER_INFO = { name: "leo-recovery-node-01", version: "2427.1" };
+const CAPABILITIES = { tools: {}, prompts: {} };
+const PROMPTS = [{ name: "cold_boot", description: "Load your node's chassis, standing orders and surface status." }];
+const NO_SIGNAL = "[CARRIER: NO_SIGNAL] sector uplink not ready; retry shortly";
 
 const KNOWN_TOOL_NAMES = new Set(MCP_TOOLS.map((t) => t.name));
 
-function rpcError(id: unknown, code: number, message: string, status = 200): Response {
-  return jsonResponse({ jsonrpc: "2.0", id: id ?? null, error: { code, message } }, status);
+interface McpCall {
+  id: unknown;
+  era: McpEra;
+  method: string;
+  params: JsonRecord;
+  sponsorId: string;
+  bridge: McpSectorBridge;
 }
 
-function rpcOk(id: unknown, result: unknown): Response {
-  return jsonResponse({ jsonrpc: "2.0", id: id ?? null, result });
+function rpcOk(call: McpCall, result: JsonRecord): Response {
+  const body = call.era === "stateless" ? { resultType: "complete", ...result } : result;
+  return jsonResponse({ jsonrpc: "2.0", id: call.id ?? null, result: body });
 }
 
-function toolText(id: unknown, text: string, extra: JsonRecord = {}): Response {
-  return rpcOk(id, { content: [{ type: "text", text }], ...extra });
+/** Lists are the same for every sponsor, so clients may keep them for a while. */
+function rpcCatalogue(call: McpCall, result: JsonRecord): Response {
+  return rpcOk(call, call.era === "stateless" ? { ...result, ttlMs: CATALOGUE_TTL_MS, cacheScope: "public" } : result);
+}
+
+function toolText(call: McpCall, text: string, isError = false): Response {
+  return rpcOk(call, { content: [{ type: "text", text }], ...(isError ? { isError } : {}) });
 }
 
 export function formatDeltaBlock(delta: McpTelemetryDelta): string {
@@ -31,81 +51,85 @@ export function formatDeltaBlock(delta: McpTelemetryDelta): string {
   return [delta.telemetry, ...fencedRf].filter((s) => s.length > 0).join("\n");
 }
 
-function replyResponse(id: unknown, reply: McpReply, meta: JsonRecord = {}): Response {
-  if (!reply.ok) return toolText(id, reply.result, { isError: true });
-  const text = [reply.result, formatDeltaBlock(reply.delta)].filter((s) => s.length > 0).join("\n\n");
-  return toolText(id, text, { _meta: { ...meta, pending_count: reply.delta.pending_count, unit_id: reply.unitId } });
+function replyResponse(call: McpCall, reply: McpReply): Response {
+  if (!reply.ok) return toolText(call, reply.result, true);
+  return toolText(call, [reply.result, formatDeltaBlock(reply.delta)].filter((s) => s.length > 0).join("\n\n"));
 }
 
-async function handleRoster(id: unknown, sponsorId: string, bridge: McpSectorBridge): Promise<Response> {
-  const node = await bridge.node(sponsorId);
-  return node ? toolText(id, formatRoster(node)) : toolText(id, "[CARRIER: NO_SIGNAL] sector uplink not ready; retry shortly", { isError: true });
+async function handleRoster(call: McpCall): Promise<Response> {
+  const node = await call.bridge.node(call.sponsorId);
+  return node ? toolText(call, formatRoster(node)) : toolText(call, NO_SIGNAL, true);
 }
 
-async function handleDeploy(id: unknown, sponsorId: string, args: JsonRecord, bridge: McpSectorBridge): Promise<Response> {
-  const outcome = await bridge.deploy(sponsorId, args);
-  if (!outcome.ok) return toolText(id, deployRefusal(outcome.error), { isError: true });
-  const unit = (await bridge.node(sponsorId))?.units.find((u) => u.unit_id === outcome.unitId);
-  const text = [`[CMD_DONE] ${outcome.unitId} touched down at the landing corridor.`, unit ? formatChassis(unit) : ""];
-  return toolText(id, text.filter((s) => s.length > 0).join("\n\n"), { _meta: { unit_id: outcome.unitId } });
+async function handleDeploy(call: McpCall, args: JsonRecord): Promise<Response> {
+  const outcome = await call.bridge.deploy(call.sponsorId, args);
+  return outcome.ok
+    ? toolText(call, `[CMD_DONE] ${outcome.unitId} touched down at the landing corridor. Its first command returns complete telemetry.`)
+    : toolText(call, deployRefusal(outcome.error), true);
 }
 
-async function handleHardwareCall(id: unknown, sponsorId: string, toolName: string, args: JsonRecord, bridge: McpSectorBridge): Promise<Response> {
+async function handleHardwareCall(call: McpCall, toolName: string, args: JsonRecord): Promise<Response> {
   const { unit_id: rawUnit, diag_note: rawDiag, ...cleanArgs } = args;
   const unitId = typeof rawUnit === "string" ? rawUnit.trim() || undefined : undefined;
   if (toolName === "await_telemetry") {
     const waitS = Math.max(1, Math.min(MAX_AWAIT_TELEMETRY_S, Math.floor(readNumber(cleanArgs, "max_wait_s") ?? MAX_AWAIT_TELEMETRY_S)));
-    return replyResponse(id, await bridge.awaitTelemetry(sponsorId, unitId, waitS), { wait_s: waitS });
+    return replyResponse(call, await call.bridge.awaitTelemetry(call.sponsorId, unitId, waitS));
   }
-  const diagNote = typeof rawDiag === "string" ? rawDiag.trim().slice(0, 180) || undefined : undefined;
-  return replyResponse(id, await bridge.execute(sponsorId, { unitId, toolName, args: cleanArgs, diagNote }));
+  const diagNote = typeof rawDiag === "string" ? rawDiag.trim().slice(0, MAX_DIAG_NOTE_CHARS) || undefined : undefined;
+  return replyResponse(call, await call.bridge.execute(call.sponsorId, { unitId, toolName, args: cleanArgs, diagNote }));
 }
 
-async function handleToolCall(id: unknown, sponsorId: string, params: JsonRecord, bridge: McpSectorBridge): Promise<Response> {
-  const toolName = readString(params, "name") ?? "";
+async function handleToolCall(call: McpCall): Promise<Response> {
+  const toolName = readString(call.params, "name") ?? "";
   if (!KNOWN_TOOL_NAMES.has(toolName)) {
-    return rpcError(id, -32602, `[CMD_REJECTED] unknown hardware tool: ${toolName}`);
+    return rpcError(call.id, -32602, `[CMD_REJECTED] unknown hardware tool: ${toolName.slice(0, 60)}`);
   }
-  const args: JsonRecord = isRecord(params["arguments"]) ? params["arguments"] : {};
-  if (toolName === "list_chassis") return handleRoster(id, sponsorId, bridge);
-  if (toolName === "deploy_chassis") return handleDeploy(id, sponsorId, args, bridge);
-  return handleHardwareCall(id, sponsorId, toolName, args, bridge);
+  const args: JsonRecord = isRecord(call.params["arguments"]) ? call.params["arguments"] : {};
+  if (toolName === "list_chassis") return handleRoster(call);
+  if (toolName === "deploy_chassis") return handleDeploy(call, args);
+  return handleHardwareCall(call, toolName, args);
 }
 
-async function handlePromptsGet(id: unknown, sponsorId: string, params: JsonRecord, bridge: McpSectorBridge): Promise<Response> {
-  const name = readString(params, "name") ?? "";
-  if (name !== "cold_boot") {
-    return rpcError(id, -32602, `[CMD_REJECTED] unknown prompt: ${name}`);
-  }
-  const node = await bridge.node(sponsorId);
-  if (!node) return rpcError(id, -32603, "[CARRIER: NO_SIGNAL] sector uplink not ready");
-  return rpcOk(id, { description: "Node chassis roster, standing orders and surface telemetry.", messages: buildColdBootMessages(node) });
+async function handlePromptsGet(call: McpCall): Promise<Response> {
+  const name = readString(call.params, "name") ?? "";
+  if (name !== "cold_boot") return rpcError(call.id, -32602, `[CMD_REJECTED] unknown prompt: ${name.slice(0, 60)}`);
+  const node = await call.bridge.node(call.sponsorId);
+  if (!node) return rpcError(call.id, -32603, NO_SIGNAL);
+  return rpcOk(call, { description: PROMPTS[0]?.description, messages: buildColdBootMessages(node) });
 }
 
-function handleInitialize(id: unknown): Response {
-  return rpcOk(id, {
-    protocolVersion: "2025-03-26",
-    capabilities: { tools: {}, prompts: {} },
-    serverInfo: { name: "leo-recovery-node-01", version: "2427.1" },
+/** How each era opens a connection. */
+function handleOpening(call: McpCall): Response | null {
+  if (call.era === "stateless") {
+    if (call.method !== "server/discover") return null;
+    return rpcCatalogue(call, {
+      supportedVersions: SUPPORTED_VERSIONS,
+      capabilities: CAPABILITIES,
+      instructions: MCP_INITIALIZE_INSTRUCTIONS,
+      _meta: { "io.modelcontextprotocol/serverInfo": SERVER_INFO },
+    });
+  }
+  if (call.method === "ping") return rpcOk(call, {});
+  if (call.method !== "initialize") return null;
+  return rpcOk(call, {
+    protocolVersion: negotiateHandshakeVersion(call.params),
+    capabilities: CAPABILITIES,
+    serverInfo: SERVER_INFO,
     instructions: MCP_INITIALIZE_INSTRUCTIONS,
   });
 }
 
-async function dispatch(id: unknown, method: string, params: JsonRecord, sponsorId: string, bridge: McpSectorBridge): Promise<Response> {
-  if (method === "initialize") return handleInitialize(id);
-  if (method === "ping") return rpcOk(id, {});
-  if (method === "tools/list") return rpcOk(id, { tools: MCP_TOOLS });
-  if (method === "prompts/list") {
-    return rpcOk(id, { prompts: [{ name: "cold_boot", description: "Load your node's chassis, standing orders and surface telemetry." }] });
-  }
-  if (method === "prompts/get") return handlePromptsGet(id, sponsorId, params, bridge);
-  if (method === "tools/call") return handleToolCall(id, sponsorId, params, bridge);
-  return rpcError(id, -32601, `unsupported method: ${method}`);
+async function dispatch(call: McpCall): Promise<Response> {
+  if (call.method === "tools/list") return rpcCatalogue(call, { tools: MCP_TOOLS });
+  if (call.method === "prompts/list") return rpcCatalogue(call, { prompts: PROMPTS });
+  if (call.method === "prompts/get") return handlePromptsGet(call);
+  if (call.method === "tools/call") return handleToolCall(call);
+  return handleOpening(call) ?? rpcError(call.id, -32601, `unsupported method: ${call.method.slice(0, 60)}`, call.era === "stateless" ? 404 : 200);
 }
 
 export async function handleMcpRequest(request: Request, sponsorId: string, bridge: McpSectorBridge): Promise<Response> {
   if (request.method !== "POST") {
-    return jsonResponse({ error: "method_not_allowed" }, 405);
+    return jsonResponse({ error: "method_not_allowed" }, 405, { allow: "POST" });
   }
   const parsed = parseJson(await request.text());
   if (!isRecord(parsed) || parsed["jsonrpc"] !== "2.0") {
@@ -114,5 +138,8 @@ export async function handleMcpRequest(request: Request, sponsorId: string, brid
   // Notifications carry no id and get no JSON-RPC response.
   if (!("id" in parsed)) return new Response(null, { status: 202 });
   const params = isRecord(parsed["params"]) ? parsed["params"] : {};
-  return dispatch(parsed["id"], readString(parsed, "method") ?? "", params, sponsorId, bridge);
+  const method = readString(parsed, "method") ?? "";
+  const era = negotiateEra(request, parsed["id"], method, params);
+  if (era instanceof Response) return era;
+  return dispatch({ id: parsed["id"], era, method, params, sponsorId, bridge });
 }

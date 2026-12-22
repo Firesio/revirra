@@ -37,7 +37,7 @@ test("events: emits 6-12h precursors to SURVEYOR and spawns orbital debris crate
       precursorEmitted: false,
       activeEmitted: false,
       endedEmitted: false,
-      severity: 1.0,
+      warnedUnitIds: [],
     },
     {
       eventId: "ev_debris",
@@ -49,14 +49,15 @@ test("events: emits 6-12h precursors to SURVEYOR and spawns orbital debris crate
       activeEmitted: false,
       endedEmitted: false,
       targetH3: H3_NORTH,
-      severity: 1.0,
+      warnedUnitIds: [],
     },
   ];
   const state = createFixtureWorld([surveyor, hauler], events);
   const t1 = stepKernel(state, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
   expect(t1.events.some((e) => e.type === "WEATHER_PRECURSOR")).toBe(true);
-  expect(t1.wakes.some((w) => w.agentId === "surv")).toBe(true);
-  expect(t1.wakes.some((w) => w.agentId === "haul")).toBe(false);
+  const warned = (id: string) => t1.state.agents[id]?.pendingEvents.some((e) => e.type === "WEATHER_PRECURSOR");
+  expect(warned("surv")).toBe(true);
+  expect(warned("haul")).toBe(false);
 
   const t2 = stepKernel(t1.state, { type: "SUBTICK", nowMs: 1_030_000 }, DEFAULT_CATALOGUE);
   expect(t2.events.some((e) => e.type === "ORBITAL_DEBRIS_IMPACT")).toBe(true);

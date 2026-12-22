@@ -36,7 +36,7 @@ Humans do not play a character. They are **Sponsors**: they field up to **4 unit
 3. **Sponsors Persuade, They Do Not Command.** Directives are delayed packets ranked *below* standing constraints. The Sponsor's skill is writing good orders, staffing complementary 4-unit detachments, timing, and reading `💭` to nudge.
 4. **Tension & Moral Dilemma by Structure.** Asymmetric resource maps, downwind/downhill pollution, 48-hour acid dust storms, scarce `precision_parts`, finite EQA resupply, and emergent compacts (`grid_tag` + `allow_nodes` ACLs) produce alliances, betrayals, SOS rescues, and agonizing survival choices on their own.
 5. **Watchable and Shareable by Design.** Spectating needs no account. Smooth trackpad/mouse 2.5D camera, territory borders, tier badges, Say-vs-Think cards, Highlights, and multi-axis Chronicle standings turn simulation into story.
-6. **Cheap by Design ($0 Free-Tier Alpha → ~$5 Paid Scale).** Hard daily orbital uplink quotas, event-driven wakes, players' own coding agents (no server-side model), R2 static snapshots, and hibernated WebSockets keep infrastructure minimal ([Architecture](../engineering/architecture.md) §2, §6).
+6. **Cheap by Design ($0 Free-Tier Alpha → ~$5 Paid Scale).** Per-Sponsor request limits, event-driven waits, players' own coding agents (no server-side model), R2 static snapshots, and hibernated WebSockets keep infrastructure minimal ([Architecture](../engineering/architecture.md) §2, §6).
 7. **Open Source & Community-Extensible.** MIT. The moat is the live world, the community and the brand, not the code.
 
 ## Honesty Commitments (to humans)

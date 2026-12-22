@@ -86,5 +86,5 @@ function foldSteps(steps: readonly StepResult[]): StepResult | null {
   last.state.dirtyCells = [...new Set(steps.flatMap((s) => s.state.dirtyCells))];
   last.state.dirtyAgents = [...new Set(steps.flatMap((s) => s.state.dirtyAgents))];
   last.state.dirtyStructures = [...new Set(steps.flatMap((s) => s.state.dirtyStructures))];
-  return { ...last, events: steps.flatMap((s) => s.events), wakes: steps.flatMap((s) => s.wakes) };
+  return { ...last, events: steps.flatMap((s) => s.events) };
 }

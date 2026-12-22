@@ -20,7 +20,6 @@ function extractBindingNames(config: Record<string, unknown>): Record<string, st
   };
   const durable = isRecord(config["durable_objects"]) ? config["durable_objects"] : {};
   const queues = isRecord(config["queues"]) ? config["queues"] : {};
-  const unsafe = isRecord(config["unsafe"]) ? config["unsafe"] : {};
   const ai = isRecord(config["ai"]) ? config["ai"] : {};
   const versionMeta = isRecord(config["version_metadata"]) ? config["version_metadata"] : {};
   const assets = isRecord(config["assets"]) ? config["assets"] : {};
@@ -35,9 +34,8 @@ function extractBindingNames(config: Record<string, unknown>): Record<string, st
     queueProducers: Array.isArray(queues["producers"])
       ? queues["producers"].filter((i): i is Record<string, unknown> => isRecord(i)).map((i) => String(i["binding"]))
       : [],
-    unsafe: Array.isArray(unsafe["bindings"])
-      ? unsafe["bindings"].filter((i): i is Record<string, unknown> => isRecord(i)).map((i) => String(i["name"]))
-      : [],
+    ratelimits: listNames("ratelimits", "name"),
+    unsafe: Object.keys(isRecord(config["unsafe"]) ? config["unsafe"] : {}),
     ai: [String(ai["binding"] ?? "")],
     version: [String(versionMeta["binding"] ?? "")],
     assets: [String(assets["binding"] ?? "")],
@@ -60,7 +58,8 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
     r2: ["WORLD_BUCKET"],
     durable: ["SECTOR_DO"],
     queueProducers: [],
-    unsafe: ["AUTH_LIMITER"],
+    ratelimits: ["AUTH_LIMITER", "SPONSOR_LIMITER"],
+    unsafe: [],
     ai: [""],
     version: ["CF_VERSION_METADATA"],
     assets: ["ASSETS"],
@@ -70,9 +69,15 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
   const firstMigration = isRecord(migrations[0]) ? migrations[0] : {};
   expect(firstMigration["new_sqlite_classes"]).toEqual(["SectorDO"]);
 
+  const cachedEntrypoint = { PublicSnapshots: { type: "worker", cache: { enabled: true } } };
+  for (const block of [parsed, prod]) {
+    expect(block["exports"]).toEqual(cachedEntrypoint);
+    expect(block["cache"], "caching the default entrypoint would cache private replies").toBeUndefined();
+    expect(block["limits"]).toBeUndefined();
+  }
 });
 
-test("migrations/shipped.json SHA-256 lock matches 0001_initial.sql exactly", () => {
+test("migrations/shipped.json SHA-256 lock matches every migration", () => {
   const shippedRaw: unknown = JSON.parse(readFileSync(path.join(SERVER_ROOT, "migrations/shipped.json"), "utf8"));
   expect(isRecord(shippedRaw)).toBe(true);
   if (!isRecord(shippedRaw) || !Array.isArray(shippedRaw["migrations"])) {

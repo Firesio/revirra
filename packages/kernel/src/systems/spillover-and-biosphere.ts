@@ -10,18 +10,25 @@ import {
   hasActiveWeather,
   markDirtyCell,
 } from "../helpers/state-utils";
+import { crossedInterval } from "../helpers/world-interval";
 import type { CatalogueData, DomainEvent, WorldState } from "../types/index";
+
+/** Every cell drifts back slowly; doing it hourly keeps a quiet sector from rewriting itself each step. */
+const AIR_RECOVERY_INTERVAL_MIN = 60;
 
 export function runSpilloverAndBiosphereSystem(
   state: WorldState,
-  dtHours: number,
+  stepMin: number,
   emissions: readonly EmissionRecord[],
   catalogue: CatalogueData,
   events: DomainEvent[],
 ): void {
+  const dtHours = stepMin / 60;
   propagateEmissionPlumes(state, emissions, events);
   propagateMonsoonRunoff(state, dtHours, events);
-  passiveAirRecovery(state, dtHours);
+  if (crossedInterval(state, stepMin, AIR_RECOVERY_INTERVAL_MIN)) {
+    passiveAirRecovery(state, AIR_RECOVERY_INTERVAL_MIN / 60);
+  }
   updateGreenHexStates(state, catalogue, events);
   propagateClusterPollination(state, dtHours, catalogue, events);
 }
@@ -111,6 +118,7 @@ function passiveAirRecovery(state: WorldState, dtHours: number): void {
         0,
         0.65,
       );
+      markDirtyCell(state, cell.h3Index);
     }
   }
 }

@@ -99,7 +99,6 @@ export function makeUnit(
     serialNumber: `OF-${agentId.toUpperCase()}`,
     callsign,
     sponsorOperatorTag: "Volunteer Operator #482 // Ceres Relay",
-    controlMode: "runner",
     modelId: "link:test",
     loadout,
     h3Index,

@@ -109,22 +109,13 @@ function settleOffer(
   addMaterial(buyer.inventory, offer.offerItem, offer.offerQty);
   markDirtyAgent(state, buyer.agentId);
   emitEvent(state, events, {
-    type: "CARGO_TRANSFERRED",
-    agentId: buyer.agentId,
-    targetAgentId: offer.sellerAgentId,
-    structureId: depot.structureId,
-    h3Index: depot.h3Index,
-    summary: `${buyer.callsign} settled escrow ${offer.offerId}: ${offer.offerQty} ${offer.offerItem} released for ${paid} ${offer.requestItem}`,
-    data: { offerId: offer.offerId, item: offer.offerItem, qty: offer.offerQty },
-  });
-  emitEvent(state, events, {
     type: "ESCROW_SETTLED",
     agentId: buyer.agentId,
     targetAgentId: offer.sellerAgentId,
     structureId: depot.structureId,
     h3Index: depot.h3Index,
-    summary: `Escrow ${offer.offerId} on ${depot.structureId} settled between NODE:${offer.sellerNodeId} and NODE:${buyer.nodeId}`,
-    data: { offerId: offer.offerId },
+    summary: `Escrow ${offer.offerId} on ${depot.structureId} settled: ${buyer.callsign} (NODE:${buyer.nodeId}) took ${offer.offerQty} ${offer.offerItem} for ${paid} ${offer.requestItem}`,
+    data: { offerId: offer.offerId, soldItem: offer.offerItem, soldQty: offer.offerQty, paidItem: offer.requestItem, paidQty: paid },
   });
 }
 

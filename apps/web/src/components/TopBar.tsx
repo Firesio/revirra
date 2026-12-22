@@ -12,13 +12,12 @@ export interface TopBarProps {
   readonly revivedGreenHexes: number;
   readonly totalHexes: number;
   readonly powerOnlineCount: number;
-  readonly vaultIntact: boolean;
-  readonly vaultSeeds: number;
+  readonly vaultsFound: number;
+  readonly vaultsIntact: number;
   readonly fleetBeliefPct: number;
   readonly beliefAlert: "ok" | "warn" | "danger";
   readonly highlightCount: number;
   readonly streamStatus: "connecting" | "live" | "offline";
-  readonly usedDemoFallback: boolean;
   readonly showChronicle: boolean;
   readonly isLocalhost: boolean;
   readonly onSelectTier: (tier: ViewTier) => void;
@@ -40,14 +39,14 @@ function BreadcrumbAndMeta(props: TopBarProps): ReactElement {
         <button type="button" className={props.viewTier === "tactical" ? "crumb-btn active" : "crumb-btn"} onClick={() => props.onSelectTier("tactical")}>⬡ Tactical</button>
       </nav>
       <div className="hud-meta-strip">
-        <span className={props.usedDemoFallback ? "live-dot warn" : "live-dot"} title={props.usedDemoFallback ? "Preview Mode" : props.streamStatus} />
-        <span>{props.usedDemoFallback ? "Preview" : "Live"}</span><span className="muted">·</span>
+        <span className={props.streamStatus === "live" ? "live-dot" : "live-dot warn"} />
+        <span>{props.streamStatus === "live" ? "Live" : "Reconnecting"}</span><span className="muted">·</span>
         <span>Day {dayNum} {shortTime}</span><span className="muted">·</span>
         <span className={props.weather === "clear" ? "" : "sev-warn"}>{formatWeather(props.weather, props.dayPhase)}</span>
       </div>
       <div className="hud-meta-strip">
-        <span style={{ color: props.powerOnlineCount > 0 ? "#5eead4" : "#fcd34d" }}>⚡ Power {props.powerOnlineCount}/1</span><span className="muted">·</span>
-        <span style={{ color: props.vaultIntact ? "#67e8f9" : "#f87171" }}>{props.vaultIntact ? `❄ Bio-Vault Safe (${props.vaultSeeds}/3)` : "⚠ Bio-Vault Stripped"}</span><span className="muted">·</span>
+        <span style={{ color: props.powerOnlineCount > 0 ? "#5eead4" : "#fcd34d" }}>⚡ Power {props.powerOnlineCount}</span><span className="muted">·</span>
+        <span style={{ color: props.vaultsIntact < props.vaultsFound ? "#f87171" : "#67e8f9" }}>{props.vaultsFound === 0 ? "❄ No Bio-Vault found yet" : `❄ Bio-Vaults intact ${String(props.vaultsIntact)}/${String(props.vaultsFound)}`}</span><span className="muted">·</span>
         <span style={{ color: props.revivedGreenHexes > 0 ? "#4ade80" : "#cbd5e1" }}>🌿 {props.revivedGreenHexes}/{props.totalHexes}</span><span className="muted">·</span>
         <span style={{ color: props.beliefAlert === "danger" ? "#f87171" : props.beliefAlert === "warn" ? "#fcd34d" : "#a78bfa" }} title="Observer-only Reality Anchor belief score">🧠 Belief {props.fleetBeliefPct}%</span>
       </div>

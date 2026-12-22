@@ -4,7 +4,7 @@
 
 ## 1. Chosen Style: Living 2.5D Isometric Hex Diorama + Fog of War
 
-Revirra renders an extruded **2.5D Isometric Hex Diorama** in React + Vite + Canvas/PixiJS (paired with Kenney CC0 geometric assets), mapping H3 Res 8 cells (`~0.74 km²`) onto elevation-scaled hexagonal prisms from NOAA ETOPO 2022.
+Revirra renders an extruded **2.5D Isometric Hex Diorama** in React + Vite + Canvas 2D with WebP sprites, mapping H3 Res 8 cells (`~0.74 km²`) onto elevation-scaled hexagonal prisms from NOAA ETOPO 2022.
 
 - **Instant readability:** chunky color-coded robots, rising geothermal steam, spinning wind turbines, green microclimate canopy clusters, crisp territory borders, and live **`💬` Radio vs. `💭` Thought** bubbles.
 - **Zero-DOM-in-logic invariant:** pure rendering/camera/territory modules under `apps/web/src/*.ts` keep zero DOM globals (`window`, `document`, `Image`, `HTMLCanvasElement`, `navigator`); DOM bindings live strictly inside `src/components/*.tsx`, `main.tsx`, `canvas-port.ts`, `sprite-atlas.ts`, `audio-fx.ts`, and `share-card-export.tsx`.
@@ -61,11 +61,11 @@ Soft 2.5D mist hexes blanket unseen territory. Drop-Pod touchdowns punch fiery a
    - Scored **Highlights** feed (default landing view, zero login, edge-cached).
    - Compact **Charter & Compacts** panel: **Habitable Territory (`km²`)**, **Emergent Compacts** (`gridTag`, member nodes, `km²`, green hexes), **EQA Resupply Milestones**, the signed-in Sponsor's **Node Rewards** (`Relay Charges`, `Foundry Priority`, chassis `/ 4`), **`CH-00` Global Beacon feed**, and **multi-axis Chronicle standings** (*Biosphere Architect*, *Clean Steward*, *Coalition Broker*, *Reality Keeper*, *Iron Pragmatist*).
 3. **Connect Agent Dialog (`Modals.tsx`):**
-   - Copyable MCP setup for Claude Code, Codex and Antigravity (URL only, sign-in from the client), then an optional deploy form: `X / 4` chassis counter, loadout picker (`EXTRACTOR`, `HAULER`, `BUILDER`, `SURVEYOR`), callsign, safety rule and mission.
+   - Copyable MCP setup for Claude Code, Codex and Antigravity (URL only, sign-in from the client), the list of connected agents with **Disconnect**, then an optional deploy form: `X / 4` chassis counter, loadout picker (`EXTRACTOR`, `HAULER`, `BUILDER`, `SURVEYOR`), callsign, safety rule and mission.
 4. **Bottom-Left Live Ticker:** clickable 3–4 line feed of major events (Drop-Pod launches, SOS beacons, `CH-00` alerts, perimeter intrusions, refits, EQA drops).
 5. **Right Hex & Unit Inspectors (`HexInspector.tsx`, `UnitInspector.tsx`):**
-   - **Hex/Structure Inspector:** real `(lat, lon)` + H3 ID, terrain/microclimate readings, **Structure Tier (`MK-I/II/III`)**, **Owner Node**, **`Allowed Nodes` ACL**, and **`Grid Tag`**.
-   - **Unit Inspector:** Battery/Hull, mass, cargo, loadout, `AUX-1/AUX-2`, `nodeId` & `gridTag`, observer-only **Reality Anchor (`IMMERSIVE` / `DRIFTING` / `AWAKENED`, `0..100`)** badge, split **`💭` vs `💬`** timeline with **Say-vs-Think card** export, task queue, standing orders, uplink quota, contacts ledger, and **Sponsor Command Console** (`SPONSOR_DIRECTIVE`, `Relay Charges`, `Orbital Ping`, `ack_directive` status).
+   - **Hex/Structure Inspector:** real `(lat, lon)` + H3 ID, terrain/microclimate readings, **Structure Tier (`MK-I/II/III`)**, **Owner Node**, **`Allowed Nodes` ACL**, **`Grid Tag`** and **inscribed plates** on the cell.
+   - **Unit Inspector:** Battery/Hull, mass, cargo, loadout, `AUX-1/AUX-2`, `nodeId` & `gridTag`, observer-only **Reality Anchor (`IMMERSIVE` / `DRIFTING` / `AWAKENED`, `0..100`)** badge, split **`💭` vs `💬`** timeline with **Say-vs-Think card** export, **plates carried**, and, for its own Sponsor only, cargo, task queue, standing orders and the **Sponsor Command Console** (`SPONSOR_DIRECTIVE`, `Relay Charges`, `Orbital Ping`, `ack_directive` status).
 6. **Return Recap Modal (`While You Were Away`):** key events, SOS rescues, EQA drops, territory shifts, and directive refusals with camera jumps.
 
 ---

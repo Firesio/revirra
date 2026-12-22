@@ -6,6 +6,7 @@
 import { DEFAULT_GUARD_PIPELINE, getToolMeta, runGuardPipeline } from "../guards/index";
 import { deductBomMaterials } from "../guards/bom-and-power";
 import { allocateId, emitEvent, markDirtyStructure } from "../helpers/state-utils";
+import { plotNextLeg } from "./navigation";
 import type {
   AgentUnit,
   BuildInput,
@@ -37,6 +38,9 @@ export function startQueuedTask(
       summary: `[EVT #${task.taskId}] queued ${task.input.tool} not started: ${fault.message}`,
       data: { code: fault.code },
     });
+    return false;
+  }
+  if (task.input.tool === "navigate" && !plotNextLeg(state, agent, task, task.input, catalogue)) {
     return false;
   }
   if (task.input.tool === "build") {

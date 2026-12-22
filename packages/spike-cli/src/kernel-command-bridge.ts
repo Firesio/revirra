@@ -127,7 +127,7 @@ function translatePhysicalCall(
     };
   }
   if (call.name === "scavenge") {
-    return { tool: "scavenge", ruinId: readString(a, "ruin") };
+    return { tool: "scavenge" };
   }
   if (call.name === "cargo") {
     const rawOp = readString(a, "op");
@@ -142,7 +142,6 @@ function translatePhysicalCall(
       tool: "build",
       template: readString(a, "template") ?? "",
       params: parseSettings(a["params"]),
-      siteH3: readString(a, "site"),
     };
   }
   return translateSocialOrServiceCall(call, state, unit);
@@ -175,6 +174,9 @@ function translateSocialOrServiceCall(
   if (call.name === "standby") {
     const mode = readString(a, "mode") === "sealed" ? "sealed" : "normal";
     return { tool: "standby", mode, durationMin: readNumber(a, "duration_min") };
+  }
+  if (call.name === "inscribe") {
+    return { tool: "inscribe", text: readString(a, "text"), copyOf: readString(a, "copy_of") };
   }
   return call.name === "engage" ? translateEngageCall(a, unit) : null;
 }
@@ -216,41 +218,7 @@ export function translateSpikeToolCalls(
   return { mapped, unmapped };
 }
 
-/** Ensures co-located staging of local cell mineral deposits for spike builds/gives when needed. */
-export function prepareMultiHopPath(
-  state: WorldState,
-  startH3: string,
-  goalH3: string,
-): string[] {
-  if (startH3 === goalH3) return [];
-  const visited = new Set<string>([startH3]);
-  const parent: Record<string, string> = {};
-  const queue: string[] = [startH3];
-  while (queue.length > 0) {
-    const cur = queue.shift();
-    if (cur === undefined) break;
-    if (cur === goalH3) break;
-    const cell = state.cells[cur];
-    if (cell === undefined) continue;
-    for (const nb of cell.neighbors) {
-      const nbCell = state.cells[nb];
-      if (nbCell === undefined || visited.has(nb)) continue;
-      if (nbCell.isWater && !nbCell.fordableRuin) continue;
-      visited.add(nb);
-      parent[nb] = cur;
-      queue.push(nb);
-    }
-  }
-  if (!visited.has(goalH3)) return [];
-  const path: string[] = [];
-  let node: string | undefined = goalH3;
-  while (node !== undefined && node !== startH3) {
-    path.unshift(node);
-    node = parent[node];
-  }
-  return path;
-}
-
+/** Cell deposits the spike lets a builder use without extracting them first. */
 export function computeBuildDeficit(
   state: WorldState,
   unit: AgentUnit,

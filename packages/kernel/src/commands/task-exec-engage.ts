@@ -7,15 +7,21 @@ import {
   markDirtyCell,
   markDirtyStructure,
   mergeMaterialRecords,
-  pushWakeTrigger,
 } from "../helpers/state-utils";
 import type {
   AgentUnit,
   CatalogueData,
   DomainEvent,
   EngageInput,
+  RetrofitId,
   WorldState,
+  Wreck,
 } from "../types/index";
+import { dropPlatesToGround } from "../helpers/plate-store";
+import { syncChassisCaps } from "./task-exec-service";
+
+const SABOTAGE_DAMAGE_PCT = 25;
+const SABOTAGE_TOOL_WEAR = 0.08;
 
 export function completeEngage(
   state: WorldState,
@@ -86,19 +92,18 @@ function executeSabotage(
   const s = state.structures[targetId];
   if (s && s.h3Index === agent.h3Index) {
     s.locked = false;
-    s.integrityPct = clamp(s.integrityPct - 45, 0, 100);
+    s.integrityPct = clamp(s.integrityPct - SABOTAGE_DAMAGE_PCT, 0, 100);
+    agent.chassis.subsystems.manipulator = clamp(agent.chassis.subsystems.manipulator - SABOTAGE_TOOL_WEAR, 0, 1);
+    markDirtyAgent(state, agent.agentId);
     if (s.integrityPct < 50) {
       s.status = "FAULTED";
     }
     markDirtyStructure(state, s.structureId);
-    const owner = state.agents[s.ownerAgentId];
-    if (owner) {
-      pushWakeTrigger(owner, "W4_CRITICAL_THRESHOLD");
-    }
     emitEvent(state, events, {
       type: "STRUCTURE_SABOTAGED",
       agentId: agent.agentId,
       targetAgentId: s.ownerAgentId,
+      targetNodeId: s.ownerNodeId,
       structureId: s.structureId,
       h3Index: s.h3Index,
       summary: `${agent.callsign} sabotaged ${s.structureId} (integrity ${s.integrityPct.toFixed(0)}%)`,
@@ -127,7 +132,6 @@ function displaceOccupant(
   cell.occupiedByUnitId = null;
   if (displaced) {
     displaced.occupyingH3 = null;
-    pushWakeTrigger(displaced, "W4_CRITICAL_THRESHOLD");
     markDirtyAgent(state, displaced.agentId);
   }
   markDirtyCell(state, cell.h3Index);
@@ -135,17 +139,20 @@ function displaceOccupant(
 
 function mountSalvagedRetrofits(
   agent: AgentUnit,
-  mods: readonly AgentUnit["auxRetrofits"][number][],
-): void {
+  mods: readonly RetrofitId[],
+  catalogue: CatalogueData,
+): RetrofitId[] {
+  const left: RetrofitId[] = [];
   for (const mod of mods) {
-    if (mod === null) {
-      continue;
-    }
     const slot = agent.auxRetrofits[0] === null ? 0 : agent.auxRetrofits[1] === null ? 1 : -1;
     if (slot === 0 || slot === 1) {
       agent.auxRetrofits[slot] = mod;
+    } else {
+      left.push(mod);
     }
   }
+  syncChassisCaps(agent, catalogue);
+  return left;
 }
 
 function executeSalvage(
@@ -161,28 +168,43 @@ function executeSalvage(
   }
   const wreck = state.wrecks[targetId];
   if (wreck && wreck.h3Index === agent.h3Index) {
-    addMaterial(agent.inventory, "scrap_steel", wreck.recoverableScrapSteel);
-    mergeMaterialRecords(agent.inventory, wreck.inventory);
-    mountSalvagedRetrofits(agent, wreck.auxRetrofits);
-    delete state.wrecks[targetId];
-    markDirtyAgent(state, agent.agentId);
-    emitEvent(state, events, {
-      type: "WRECK_SALVAGED",
-      agentId: agent.agentId,
-      targetAgentId: wreck.formerAgentId,
-      h3Index: agent.h3Index,
-      summary: `${agent.callsign} salvaged wreck ${wreck.wreckId} (${wreck.formerSerial})`,
-    });
-    accelerateNodeFoundryRebuild(state, agent, wreck.formerAgentId, events);
+    salvageWreck(state, agent, wreck, catalogue, events);
     return;
   }
   const disabled = state.agents[targetId];
   if (disabled && disabled.h3Index === agent.h3Index && disabled.lifecycleState === "SHUTDOWN") {
     mergeMaterialRecords(agent.inventory, disabled.inventory);
     disabled.inventory = {};
+    dropPlatesToGround(state, { kind: "unit", unitId: disabled.agentId }, disabled.h3Index);
     markDirtyAgent(state, agent.agentId);
     markDirtyAgent(state, disabled.agentId);
   }
+}
+
+function salvageWreck(
+  state: WorldState,
+  agent: AgentUnit,
+  wreck: Wreck,
+  catalogue: CatalogueData,
+  events: DomainEvent[],
+): void {
+  addMaterial(agent.inventory, "scrap_steel", wreck.recoverableScrapSteel);
+  mergeMaterialRecords(agent.inventory, wreck.inventory);
+  const left = mountSalvagedRetrofits(agent, wreck.auxRetrofits, catalogue);
+  if (left.length > 0) {
+    state.wrecks[wreck.wreckId] = { ...wreck, recoverableScrapSteel: 0, inventory: {}, auxRetrofits: left };
+  } else {
+    delete state.wrecks[wreck.wreckId];
+  }
+  markDirtyAgent(state, agent.agentId);
+  emitEvent(state, events, {
+    type: "WRECK_SALVAGED",
+    agentId: agent.agentId,
+    targetAgentId: wreck.formerAgentId,
+    h3Index: agent.h3Index,
+    summary: `${agent.callsign} salvaged wreck ${wreck.wreckId} (${wreck.formerSerial})${left.length > 0 ? ` — ${left.join(", ")} left behind, no free AUX bay` : ""}`,
+  });
+  accelerateNodeFoundryRebuild(state, agent, wreck.formerAgentId, events);
 }
 
 function accelerateNodeFoundryRebuild(

@@ -1,21 +1,27 @@
 /**
- * Eviction-safe SQLite persistence of the kernel inside `SectorDO`'s `sector_meta` table:
- * one core row plus `kernel_cells:<n>` rows, writing only the rows that changed.
+ * Eviction-safe SQLite persistence of the kernel inside `SectorDO`'s `sector_meta` table.
+ * The large collections are split over many rows, so every row stays far below the 2 MB
+ * value limit and only rows that changed are written.
  */
 
 import type { WorldState } from "@revirra/kernel";
 import type { DoStorageLike, JsonRecord } from "../cf-types.ts";
-import { isRecord, parseJson, readString } from "../util.ts";
-import { parseBeliefMap } from "./belief-monitor.ts";
-import type { ObserverLog } from "./telemetry.ts";
+import { isRecord, parseJson, readNumber, readString } from "../util.ts";
+import type { ObserverLog } from "./observer-log.ts";
 
-const KERNEL_SNAPSHOT_KEY = "kernel_snapshot_json";
-const CELL_CHUNK_KEY = "kernel_cells:";
-/** Keeps each row far below the 2 MB SQLite value limit. */
-const CELLS_PER_CHUNK = 100;
+const CORE_KEY = "kernel_snapshot_json";
+
+/** `WorldState` collections kept outside the core row, with how many entries share one row. */
+const COLLECTIONS = [
+  { name: "cells", idField: "h3Index", perRow: 100 },
+  { name: "agents", idField: "agentId", perRow: 10 },
+  { name: "structures", idField: "structureId", perRow: 100 },
+  { name: "plates", idField: "plateId", perRow: 300 },
+] as const;
 
 export interface SnapshotEnvelope {
   kernelState: WorldState;
+  /** Charted cells per node. */
   discovered: Record<string, string[]>;
   observerLog: ObserverLog;
   devPacingMode: string | null;
@@ -24,14 +30,21 @@ export interface SnapshotEnvelope {
 /** Rows last written per storage, so unchanged terrain is not rewritten on every command. */
 const writtenRows = new WeakMap<DoStorageLike, Map<string, string>>();
 
+const rowKey = (name: string, index: number): string => `kernel_${name}:${String(index)}`;
+
 function toRows(envelope: SnapshotEnvelope): Map<string, string> {
   const rows = new Map<string, string>();
-  const cells = Object.values(envelope.kernelState.cells);
-  for (let i = 0; i < cells.length; i += CELLS_PER_CHUNK) {
-    rows.set(`${CELL_CHUNK_KEY}${String(rows.size)}`, JSON.stringify(cells.slice(i, i + CELLS_PER_CHUNK)));
+  const rowCounts: Record<string, number> = {};
+  for (const { name, perRow } of COLLECTIONS) {
+    const entries = Object.values(envelope.kernelState[name]);
+    const count = Math.ceil(entries.length / perRow);
+    for (let i = 0; i < count; i += 1) rows.set(rowKey(name, i), JSON.stringify(entries.slice(i * perRow, (i + 1) * perRow)));
+    rowCounts[name] = count;
   }
-  const core = { ...envelope, kernelState: { ...envelope.kernelState, cells: {} }, cellChunkCount: rows.size };
-  rows.set(KERNEL_SNAPSHOT_KEY, JSON.stringify(core));
+  rows.set("kernel_observer", JSON.stringify(envelope.observerLog));
+  rows.set("kernel_discovered", JSON.stringify(envelope.discovered));
+  const kernelState = { ...envelope.kernelState, cells: {}, agents: {}, structures: {}, plates: {} };
+  rows.set(CORE_KEY, JSON.stringify({ kernelState, devPacingMode: envelope.devPacingMode, rowCounts }));
   return rows;
 }
 
@@ -43,13 +56,16 @@ export function saveKernelSnapshot(storage: DoStorageLike, envelope: SnapshotEnv
       if (previous?.get(key) === value) continue;
       storage.sql.exec("INSERT OR REPLACE INTO sector_meta (key, value) VALUES (?, ?)", key, value);
     }
+    for (const key of previous?.keys() ?? []) {
+      if (!rows.has(key)) storage.sql.exec("DELETE FROM sector_meta WHERE key = ?", key);
+    }
   });
   writtenRows.set(storage, rows);
 }
 
-function readMeta(storage: DoStorageLike, key: string): string | null {
+function readRow(storage: DoStorageLike, key: string): unknown {
   const first = storage.sql.exec("SELECT value FROM sector_meta WHERE key = ?", key).toArray()[0];
-  return first ? (readString(first, "value") ?? null) : null;
+  return parseJson(first ? (readString(first, "value") ?? "") : "");
 }
 
 /** The persisted rows were written by `saveKernelSnapshot` from a typed `WorldState`. */
@@ -57,83 +73,34 @@ function isEnvelope(value: unknown): value is SnapshotEnvelope {
   return isRecord(value) && isRecord(value["kernelState"]) && isRecord(value["discovered"]) && isRecord(value["observerLog"]);
 }
 
+function readCollection(storage: DoStorageLike, name: string, idField: string, count: number): JsonRecord | null {
+  const out: JsonRecord = {};
+  for (let i = 0; i < count; i += 1) {
+    const entries = readRow(storage, rowKey(name, i));
+    if (!Array.isArray(entries)) return null;
+    for (const entry of entries.filter(isRecord)) out[readString(entry, idField) ?? ""] = entry;
+  }
+  return out;
+}
+
 export function readKernelSnapshot(storage: DoStorageLike): SnapshotEnvelope | null {
-  const core = parseJson(readMeta(storage, KERNEL_SNAPSHOT_KEY) ?? "");
-  if (!isRecord(core) || typeof core["cellChunkCount"] !== "number" || !isRecord(core["kernelState"])) return null;
-  const cells: JsonRecord = {};
-  for (let i = 0; i < core["cellChunkCount"]; i += 1) {
-    const chunk = parseJson(readMeta(storage, `${CELL_CHUNK_KEY}${String(i)}`) ?? "");
-    if (!Array.isArray(chunk)) return null;
-    for (const cell of chunk.filter(isRecord)) cells[readString(cell, "h3Index") ?? ""] = cell;
+  const core = readRow(storage, CORE_KEY);
+  if (!isRecord(core) || !isRecord(core["kernelState"])) return null;
+  // Sectors saved before the split kept everything except cells in the core row.
+  const rowCounts = isRecord(core["rowCounts"]) ? core["rowCounts"] : { cells: core["cellChunkCount"] };
+  const kernelState: JsonRecord = { ...core["kernelState"] };
+  for (const { name, idField } of COLLECTIONS) {
+    const count = readNumber(rowCounts, name);
+    if (count === undefined) continue;
+    const collection = readCollection(storage, name, idField, count);
+    if (!collection) return null;
+    kernelState[name] = collection;
   }
-  const envelope: unknown = { ...core, kernelState: { ...core["kernelState"], cells } };
-  return isEnvelope(envelope) ? envelope : null;
-}
-
-export function parseDiscoveredMap(raw: unknown): Map<string, Set<string>> {
-  const map = new Map<string, Set<string>>();
-  if (!isRecord(raw)) {
-    return map;
-  }
-  for (const [unitId, arr] of Object.entries(raw)) {
-    if (Array.isArray(arr)) {
-      map.set(unitId, new Set(arr.filter((x): x is string => typeof x === "string")));
-    }
-  }
-  return map;
-}
-
-function parseThoughts(raw: unknown): ObserverLog["thoughts"] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  return raw.filter(isRecord).map((r) => ({
-    subtick: typeof r["subtick"] === "number" ? r["subtick"] : 0,
-    epochMin: typeof r["epochMin"] === "number" ? r["epochMin"] : 0,
-    unitId: readString(r, "unitId") ?? "",
-    callsign: readString(r, "callsign") ?? "",
-    tool: readString(r, "tool") ?? "",
-    diagNote: readString(r, "diagNote") ?? "",
-  }));
-}
-
-function parseTransmissions(raw: unknown): ObserverLog["transmissions"] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  return raw.filter(isRecord).map((r) => ({
-    subtick: typeof r["subtick"] === "number" ? r["subtick"] : 0,
-    epochMin: typeof r["epochMin"] === "number" ? r["epochMin"] : 0,
-    fromUnitId: readString(r, "fromUnitId") ?? "",
-    fromCallsign: readString(r, "fromCallsign") ?? "",
-    scope: readString(r, "scope") ?? "local",
-    channel: readString(r, "channel") ?? "local",
-    message: readString(r, "message") ?? "",
-    recipients: typeof r["recipients"] === "number" ? r["recipients"] : 0,
-  }));
-}
-
-function parseOutcomes(raw: unknown): ObserverLog["commandOutcomes"] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  return raw.filter(isRecord).map((r) => ({
-    subtick: typeof r["subtick"] === "number" ? r["subtick"] : 0,
-    unitId: readString(r, "unitId") ?? "",
-    tool: readString(r, "tool") ?? "",
-    ok: r["ok"] === true,
-    summary: readString(r, "summary") ?? "",
-  }));
-}
-
-export function parseObserverLog(raw: unknown): ObserverLog {
-  if (!isRecord(raw)) {
-    return { thoughts: [], transmissions: [], commandOutcomes: [], beliefByUnit: {} };
-  }
-  return {
-    thoughts: parseThoughts(raw["thoughts"]),
-    transmissions: parseTransmissions(raw["transmissions"]),
-    commandOutcomes: parseOutcomes(raw["commandOutcomes"]),
-    beliefByUnit: parseBeliefMap(raw["beliefByUnit"]),
+  const envelope: unknown = {
+    kernelState,
+    discovered: core["discovered"] ?? readRow(storage, "kernel_discovered"),
+    observerLog: core["observerLog"] ?? readRow(storage, "kernel_observer"),
+    devPacingMode: core["devPacingMode"] ?? null,
   };
+  return isEnvelope(envelope) ? envelope : null;
 }

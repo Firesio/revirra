@@ -1,16 +1,26 @@
 import { formatWgs84, collectHexRing } from "../helpers/hex-math";
-import { emitEvent, markDirtyAgent, markDirtyCell } from "../helpers/state-utils";
+import {
+  MARK_LABEL,
+  canNodeAccessStructure,
+  emitEvent,
+  markDirtyAgent,
+  markDirtyCell,
+  sanitizeUntrustedText,
+  wrapUntrustedRf,
+} from "../helpers/state-utils";
 import { computeChassisStats } from "../helpers/chassis-math";
 import type {
   AgentUnit,
   CatalogueData,
   CommandExecutionResult,
   DomainEvent,
+  InscribedPlate,
   InspectInput,
-  KernelPorts,
+  StructureInstance,
   SurveyInput,
   WorldState,
 } from "../types/index";
+
 
 export function handleSurvey(
   state: WorldState,
@@ -18,7 +28,6 @@ export function handleSurvey(
   input: SurveyInput,
   catalogue: CatalogueData,
   events: DomainEvent[],
-  ports?: KernelPorts,
 ): CommandExecutionResult {
   const stats = computeChassisStats(agent, catalogue);
   const radius = Math.max(1, Math.min(input.radius ?? stats.surveyRadiusHexes, stats.surveyRadiusHexes));
@@ -26,11 +35,10 @@ export function handleSurvey(
   const h3List = collectHexRing(state, agent.h3Index, radius);
   let newlyRevealed = 0;
   for (const h3 of h3List) {
-    const cell = state.cells[h3] ?? ports?.terrain?.resolveHex(h3) ?? null;
+    const cell = state.cells[h3];
     if (!cell) {
       continue;
     }
-    state.cells[h3] = cell;
     if (cell.discoveredBy === null) {
       cell.discoveredBy = agent.agentId;
       cell.discoveredAtEpochMin = state.clock.epochMin;
@@ -87,17 +95,46 @@ function buildInspectReport(
   }
   const s = state.structures[targetId];
   if (s) {
-    return `[INSPECT ${s.structureId}] ${s.template} · status ${s.status} (${s.buildStagesDone}/${s.buildStagesTotal}) · integrity ${s.integrityPct.toFixed(0)}% · locked=${String(s.locked)}`;
+    return buildStructureReport(s, agent);
+  }
+  const plate = state.plates[targetId];
+  if (plate) {
+    return buildPlateReport(state, plate);
+  }
+  const peer = state.agents[targetId];
+  if (peer) {
+    return `[INSPECT ${peer.callsign}] id ${peer.agentId} · NODE:${peer.nodeId} · SN ${peer.serialNumber} · ${peer.loadout} · state ${peer.lifecycleState} · hull ${peer.chassis.hullPct.toFixed(0)}%`;
   }
   const cell = state.cells[targetId] ?? state.cells[agent.h3Index];
   if (cell?.poi) {
     return buildPoiInspectReport(state, cell.h3Index, cell.lat, cell.lon, cell.poi);
   }
-  const peer = state.agents[targetId];
-  if (peer) {
-    return `[INSPECT ${peer.callsign}] SN ${peer.serialNumber} · ${peer.loadout} · state ${peer.lifecycleState} · hull ${peer.chassis.hullPct.toFixed(0)}%`;
-  }
   return `[INSPECT] no diagnostic signature for ${targetId}`;
+}
+
+function buildPlateReport(state: WorldState, plate: InscribedPlate): string {
+  const ageHours = Math.round((state.clock.epochMin - plate.createdAtEpochMin) / 60);
+  const lineage = plate.parentPlateId ? `copied after ${plate.parentPlateId}, ${plate.generation} removed from the first` : "original";
+  const header = `[INSPECT PLATE ${plate.plateId}] made by ${plate.makerCallsign} (NODE:${plate.makerNodeId}) ~${ageHours}h ago · ${lineage} · condition ${plate.integrityPct.toFixed(0)}%`;
+  return `${header}\n${wrapUntrustedRf(`plate ${plate.plateId}`, plate.text)}`;
+}
+
+function buildStructureReport(s: StructureInstance, reader: AgentUnit): string {
+  const lines = [
+    `[INSPECT ${s.structureId}] ${s.template} ${MARK_LABEL[s.tier]} · NODE:${s.ownerNodeId} · status ${s.status} (${s.buildStagesDone}/${s.buildStagesTotal}) · integrity ${s.integrityPct.toFixed(0)}% · ${s.locked ? "locked" : "unlocked"}`,
+  ];
+  if (s.gridTag) lines.push(`grid_tag ${sanitizeUntrustedText(s.gridTag, 32)}`);
+  if (s.allowedNodes.length > 0) lines.push(`allow_nodes ${s.allowedNodes.join(", ")}`);
+  if (canNodeAccessStructure(reader, s)) {
+    const stock = Object.entries(s.storageInventory).map(([item, qty]) => `${item} ${qty}`);
+    if (stock.length > 0) lines.push(`stored: ${stock.join(", ")}`);
+    if (s.storedKwh > 0) lines.push(`charge ${s.storedKwh.toFixed(1)} kWh`);
+  }
+  for (const offer of s.escrowOffers ?? []) {
+    const reserved = offer.targetNodeId ? ` (reserved for NODE:${offer.targetNodeId})` : "";
+    lines.push(`offer ${offer.offerId}: ${offer.offerQty} ${offer.offerItem} for ${offer.requestQty} ${offer.requestItem}${reserved}`);
+  }
+  return lines.join(" · ");
 }
 
 function buildPoiInspectReport(

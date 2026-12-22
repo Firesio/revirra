@@ -11,8 +11,8 @@ import {
   type WorldState,
 } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
-import type { ObserverLog } from "./telemetry.ts";
-import { decodeDisplayText } from "./web-planet-projector.ts";
+import type { ObserverLog } from "./observer-log.ts";
+import { publicText } from "./public-text.ts";
 
 const H3_KM2 = 0.7373;
 
@@ -53,7 +53,7 @@ export function buildStructureV3Fields(s: StructureInstance): JsonRecord {
     ownerNodeId: s.ownerNodeId,
     tier: s.tier,
     allowedNodes: [...s.allowedNodes],
-    ...(s.gridTag ? { gridTag: s.gridTag } : {}),
+    ...(s.gridTag ? { gridTag: publicText(s.gridTag) } : {}),
   };
 }
 
@@ -70,7 +70,7 @@ export function buildCellTerritoryFields(
   return {
     territoryNodeId: info.ownerNodeId,
     territoryColor: nodeTerritoryColor(info.ownerNodeId),
-    ...(info.gridTag ? { territoryGridTag: info.gridTag } : {}),
+    ...(info.gridTag ? { territoryGridTag: publicText(info.gridTag) } : {}),
   };
 }
 
@@ -88,7 +88,7 @@ export function buildGlobalFeed(state: WorldState, log: ObserverLog): JsonRecord
       epochLabel: epochLabel(t.epochMin),
       nodeId,
       callsign: t.fromCallsign,
-      message: decodeDisplayText(t.message),
+      message: publicText(t.message),
     });
   }
   return out;
@@ -98,7 +98,7 @@ function buildCompacts(byGridTag: ReturnType<typeof computeHabitableStats>["byGr
   return Object.values(byGridTag)
     .sort((a, b) => b.habitableKm2 - a.habitableKm2 || b.nodeIds.length - a.nodeIds.length)
     .map((entry) => ({
-      gridTag: entry.id,
+      gridTag: publicText(entry.id),
       nodeIds: [...entry.nodeIds],
       habitableKm2: entry.habitableKm2,
       greenHexes: entry.greenHexCount,

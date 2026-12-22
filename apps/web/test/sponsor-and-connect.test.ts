@@ -15,8 +15,8 @@ describe("connect guides", () => {
 
 describe("sponsor node", () => {
   it("reads /api/sponsor/me and rejects other shapes", () => {
-    const node = parseSponsorNode({ sponsor_id: "gh-1", node_id: "gh-1", max_units: 4, relay_charges: 2, foundry_priority_pct: 0, units: [{ unit_id: "unit-03" }] });
-    expect(node).toMatchObject({ sponsorId: "gh-1", maxUnits: 4, relayCharges: 2, unitIds: ["unit-03"] });
+    const node = parseSponsorNode({ sponsor_id: "gh-1", node_id: "gh-1", max_units: 4, foundry_priority_pct: 0, units: [{ unit_id: "unit-03" }] });
+    expect(node).toMatchObject({ sponsorId: "gh-1", maxUnits: 4, units: [{ unitId: "unit-03", hardConstraints: [], inventory: {} }] });
     expect(parseSponsorNode({ error: "nope" })).toBeNull();
   });
 

@@ -45,11 +45,11 @@ test("a queued build whose materials are gone is reported and dropped", () => {
   expect(Object.keys(after.state.structures)).toHaveLength(0);
 });
 
-test("a queued move that is no longer one hop away does not happen", () => {
+test("a move queued behind another drives on from wherever that one ends", () => {
   const unit = makeUnit("u1", "BUILD-1", H3_CENTER);
   const toWest = runBatch(createFixtureWorld([unit]), "u1", 1_001_000, [{ tool: "navigate", targetH3: H3_WEST }]);
   const toEast = runBatch(toWest.state, "u1", 1_002_000, [{ tool: "navigate", targetH3: H3_EAST }]);
   const after = advanceSubticks(toEast.state, 40, 1_002_000);
-  expect(after.state.agents.u1!.h3Index).toBe(H3_WEST);
+  expect(after.state.agents.u1!.h3Index).toBe(H3_EAST);
   expect(after.state.agents.u1!.taskQueue).toHaveLength(0);
 });

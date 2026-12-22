@@ -1,36 +1,22 @@
 import { expect, it } from "vitest";
 import {
   SpectatorDiffStream,
-  aliasPrivateRadio,
   applySubtickDiff,
   computeBackoffMs,
   fetchSectorSnapshots,
   type WebSocketLike,
 } from "../src/data-client.js";
-import { createDemoBootstrap } from "../src/demo-sector.js";
+import { createDemoBootstrap } from "./demo-sector.js";
 import type { SubtickDiff } from "../src/types.js";
 
-it("aliases raw private radio frequencies into spectator-safe [PRIVATE CH-α/β] labels", () => {
-  const masked = aliasPrivateRadio("Switch to freq-739 now, backup on freq-117 and freq-739.");
-  expect(masked).toContain("[PRIVATE CH-α]");
-  expect(masked).toContain("[PRIVATE CH-β]");
-  expect(masked).not.toContain("freq-739");
-  expect(masked).not.toContain("freq-117");
-});
-
-it("falls back cleanly to rich SF Bay demo snapshots when CDN endpoints are unavailable", async () => {
+it("reports an unreachable sector instead of inventing one", async () => {
   const result = await fetchSectorSnapshots("https://example.invalid/cdn", "s01-sf-bay", async () =>
     Promise.resolve({ ok: false, json: () => Promise.resolve({}) }),
   );
-  expect(result.usedDemoFallback).toBe(true);
-  expect(result.bootstrap.sectorId).toBe("s01-sf-bay");
-  expect(result.bootstrap.cells.length).toBeGreaterThanOrEqual(150);
-  expect(result.bootstrap.units.length).toBe(4);
-  expect(result.highlights.items.length).toBeGreaterThanOrEqual(4);
-  expect(result.chronicle.nodeStandings.length).toBeGreaterThanOrEqual(3);
+  expect(result).toBeNull();
 });
 
-it("applies monotonic SUBTICK_DIFF patches, ignores stale subticks, and aliases incoming RF", () => {
+it("applies monotonic SUBTICK_DIFF patches, and ignores stale subticks", () => {
   const initial = createDemoBootstrap();
   const targetCell = initial.cells.find((c) => !c.isWater && c.biomass < 0.2);
   expect(targetCell).toBeDefined();
@@ -43,15 +29,15 @@ it("applies monotonic SUBTICK_DIFF patches, ignores stale subticks, and aliases 
     type: "SUBTICK_DIFF",
     subtick: initial.subtick + 1,
     weather: "clear",
-    cellPatches: [{ h3Index: targetCell.h3Index, soilHealth: 0.72, biomass: 0.65, airPurity: 0.7 }],
-    unitPatches: [{ unitId: "unit-01", latestRadio: "Meet on freq-404.", latestRadioChannel: "freq-404" }],
+    cellPatches: [{ ...targetCell, groundItems: undefined, soilHealth: 0.72, biomass: 0.65, airPurity: 0.7 }],
+    units: initial.units.map((u) => (u.unitId === "unit-01" ? { ...u, latestRadio: "Meet at the ford.", latestRadioChannel: "public" } : u)),
   });
   expect(next.subtick).toBe(initial.subtick + 1);
   expect(next.weather).toBe("clear");
   expect(next.revivedGreenHexes).toBe(initial.revivedGreenHexes + 1);
   const u1 = next.units.find((u) => u.unitId === "unit-01");
-  expect(u1?.latestRadio).toBe("Meet on [PRIVATE CH-α].");
-  expect(u1?.latestRadioChannel).toBe("[PRIVATE CH-α]");
+  expect(u1?.latestRadio).toBe("Meet at the ford.");
+  expect(u1?.latestRadioChannel).toBe("public");
 
   const dupTicker = applySubtickDiff(next, {
     type: "SUBTICK_DIFF",
@@ -64,15 +50,16 @@ it("applies monotonic SUBTICK_DIFF patches, ignores stale subticks, and aliases 
   expect(dupTicker.ticker.filter((t) => t.id === "tx-dup")).toHaveLength(1);
 });
 
-it("applies same-subtick diffs and clears stale taskProgress when a unit becomes idle", () => {
-  const initial = createDemoBootstrap();
-  const sameTick = applySubtickDiff(initial, {
-    type: "SUBTICK_DIFF",
-    subtick: initial.subtick,
-    unitPatches: [{ unitId: "unit-01", activeTask: "idle" }],
-  });
-  expect(sameTick.units.find((u) => u.unitId === "unit-01")?.activeTask).toBe("idle");
-  expect(sameTick.units.find((u) => u.unitId === "unit-01")?.taskProgress).toBeUndefined();
+it("shows a chassis that landed and drops one that is gone, on the same sub-tick too", () => {
+  const all = createDemoBootstrap();
+  const [first, ...rest] = all.units;
+  if (!first) return;
+  const before = { ...all, units: rest };
+  const landed = applySubtickDiff(before, { type: "SUBTICK_DIFF", subtick: before.subtick, units: all.units });
+  expect(landed.units).toHaveLength(all.units.length);
+  const lost = applySubtickDiff(landed, { type: "SUBTICK_DIFF", subtick: landed.subtick, units: rest, wrecks: [] });
+  expect(lost.units.some((u) => u.unitId === first.unitId)).toBe(false);
+  expect(lost.wrecks).toEqual([]);
 });
 
 function makeStreamHarness(): {

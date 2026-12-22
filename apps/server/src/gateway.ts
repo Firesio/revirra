@@ -4,8 +4,8 @@
  * - `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`
  * - `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/auth/*`
  * - `/mcp` (Streamable HTTP MCP, OAuth 2.1 bearer token): the only way an agent connects
- * - `/cdn/<sector>/(bootstrap|highlights|chronicle).json` (R2 + CDN Cache-Control, 0 DO hits)
- * - `/api/sponsor/(me|deploy|directive|ping)` (session cookie -> DO RPC)
+ * - `/cdn/*` (public snapshots, answered from the edge cache of `PublicSnapshots`)
+ * - `/api/sponsor/*` (session cookie: own node, deploy, directive, ping, connected agents)
  * - `/ws/spectator` (Origin-checked)
  */
 
@@ -18,8 +18,8 @@ import type { Env } from "./cf-types.ts";
 import { handleDevSectorRoute } from "./dev-sector-routes.ts";
 import { handleMcpRequest } from "./mcp/handler.ts";
 import { createSectorBridge } from "./mcp/sector-bridge.ts";
-import { SNAPSHOT_CACHE_CONTROL, snapshotKey } from "./sector/snapshots.ts";
-import { handleSponsorRoute, isOriginAllowed } from "./sponsor-routes.ts";
+import { readPublicSnapshot } from "./snapshot-route.ts";
+import { handleSponsorRoute, isOriginAllowed, isSponsorLimited } from "./sponsor-routes.ts";
 import { formatStructuredLog, jsonResponse } from "./util.ts";
 
 export interface GatewayDeps {
@@ -27,9 +27,9 @@ export interface GatewayDeps {
   now?: () => number;
   /** Outbound calls to GitHub during sign-in. */
   fetchImpl?: GitHubDeps["fetchImpl"];
+  /** The cached entrypoint for `/cdn/*`; without one the snapshot is read directly. */
+  fetchSnapshot?: (request: Request) => Promise<Response>;
 }
-
-const SNAPSHOT_FILES = ["bootstrap.json", "highlights.json", "chronicle.json"] as const;
 
 /** One live sector: only localhost may address another DO, so no client can spawn worlds. */
 function resolveSectorId(url: URL, env: Env): string {
@@ -43,34 +43,17 @@ async function isRateLimited(request: Request, env: Env): Promise<boolean> {
   return !(await env.AUTH_LIMITER.limit({ key })).success;
 }
 
-async function handleCdnRoute(url: URL, env: Env): Promise<Response> {
-  const parts = url.pathname.split("/").filter(Boolean);
-  const sectorId = parts[1] ?? "";
-  const file = SNAPSHOT_FILES.find((f) => f === parts[2]);
-  if (parts.length !== 3 || !file) return jsonResponse({ error: "not_found" }, 404);
-  const key = snapshotKey(sectorId, file);
-  let obj = await env.WORLD_BUCKET.get(key);
-  if (!obj && sectorId === env.DEFAULT_SECTOR_ID) {
-    // First visitor of a fresh sector: booting the Durable Object publishes the snapshots.
-    await env.SECTOR_DO.getByName(sectorId).fetch(new Request("https://sector.internal/status"));
-    obj = await env.WORLD_BUCKET.get(key);
-  }
-  if (!obj) return jsonResponse({ error: "snapshot_not_found" }, 404);
-  return new Response(await obj.text(), {
-    status: 200,
-    headers: {
-      "content-type": obj.httpMetadata?.contentType ?? "application/json; charset=utf-8",
-      "cache-control": obj.httpMetadata?.cacheControl ?? SNAPSHOT_CACHE_CONTROL,
-    },
-  });
-}
-
 async function handleMcpRoute(request: Request, url: URL, env: Env, oauth: OAuthServer, deps: GatewayDeps): Promise<Response> {
+  const origin = request.headers.get("origin");
+  if (origin && !isOriginAllowed(origin, env.ALLOWED_ORIGINS)) return jsonResponse({ error: "forbidden_origin" }, 403);
   const auth = await oauth.verifyBearerToken(request.headers.get("authorization"));
   if (!auth) {
     return jsonResponse({ error: "unauthorized" }, 401, {
       "www-authenticate": `Bearer resource_metadata="${env.PUBLIC_ORIGIN}/.well-known/oauth-protected-resource"`,
     });
+  }
+  if (await isSponsorLimited(env, auth.sponsor_id)) {
+    return jsonResponse({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "[CARRIER: SATURATED] uplink window full; hold for a minute" } }, 429, { "retry-after": "60" });
   }
   const res = await handleMcpRequest(request, auth.sponsor_id, createSectorBridge(env, resolveSectorId(url, env)));
   deps.log?.(formatStructuredLog(env.CF_VERSION_METADATA, "mcp_call", { sponsor: auth.sponsor_id, status: res.status }));
@@ -101,10 +84,9 @@ async function routeSector(request: Request, url: URL, env: Env, deps: GatewayDe
   const sectorId = resolveSectorId(url, env);
   if (url.pathname.startsWith("/api/sponsor/")) return handleSponsorRoute(request, url, env, sectorId, (deps.now ?? Date.now)());
   if (url.pathname.startsWith("/api/dev/sector/")) return handleDevSectorRoute(request, url, env, sectorId);
+  if (url.pathname.startsWith("/cdn/") && request.method === "GET") return deps.fetchSnapshot?.(request) ?? readPublicSnapshot(url, env);
   const stub = env.SECTOR_DO.getByName(sectorId);
   if (url.pathname === "/api/sector/status" && request.method === "GET") return stub.fetch(new Request("https://sector.internal/status"));
-  if (url.pathname === "/cdn/planet.json" && request.method === "GET") return stub.fetch(new Request("https://sector.internal/rpc/planet"));
-  if (url.pathname.startsWith("/cdn/") && request.method === "GET") return handleCdnRoute(url, env);
   if (url.pathname !== "/ws/spectator") return null;
   if (!isOriginAllowed(request.headers.get("origin"), env.ALLOWED_ORIGINS)) return jsonResponse({ error: "forbidden_origin" }, 403);
   return stub.fetch(request);

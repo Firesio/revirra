@@ -5,7 +5,8 @@ import {
   parseBeliefMap,
   recordUnitBeliefSignal,
 } from "../src/sector/belief-monitor.ts";
-import { buildMcpTelemetryDelta, type ObserverLog } from "../src/sector/telemetry.ts";
+import type { ObserverLog } from "../src/sector/observer-log.ts";
+import { DeliveryMemo, deliverTelemetry } from "../src/sector/telemetry.ts";
 import { SectorKernel } from "../src/sector/kernel-adapter.ts";
 
 function emptyLog(): ObserverLog {
@@ -48,6 +49,12 @@ test("logistics phrasing with 'staged' does not trigger false drift flags", () =
   expect(st.lexicalFlags).toEqual([]);
 });
 
+test("ordinary engineering words are not mistaken for doubt about the world", () => {
+  const log = emptyLog();
+  const text = "Running a thermal simulation of the sandbox soil bed, then a benchmark of the pump.";
+  expect(recordUnitBeliefSignal(log, "unit-03", { text, tool: "survey", ok: true, subtick: 1 }).lexicalFlags).toEqual([]);
+});
+
 test("game-break language drops score, enables shadow-mute, and strips peer RF packets", () => {
   const log = emptyLog();
   const emptyInbox: { fromCallsign: string }[] = [];
@@ -82,10 +89,10 @@ test("never leaks belief or shadowMuted metadata into MCP telemetry deltas", () 
     agentId: "unit-01", serialNumber: "SN-01", callsign: "KESTREL-01",
     sponsorOperatorTag: "sponsor-test", modelId: "test-model", loadout: "SURVEYOR",
     h3Index: h3, orders: { hardConstraints: ["Preserve bio-vaults."], priorities: ["Establish power."] },
-    catalogue: DEFAULT_CATALOGUE, controlMode: "mcp",
+    catalogue: DEFAULT_CATALOGUE,
   });
   world.agents[unit.agentId] = unit;
-  const serialized = JSON.stringify(buildMcpTelemetryDelta(world, unit, DEFAULT_CATALOGUE, new Set([h3]), false)).toLowerCase();
+  const serialized = JSON.stringify(deliverTelemetry(world, unit, DEFAULT_CATALOGUE, new Set([h3]), new DeliveryMemo())).toLowerCase();
   expect(serialized).not.toContain("belief");
   expect(serialized).not.toContain("shadow");
   expect(serialized).not.toContain("awakened");
@@ -93,7 +100,7 @@ test("never leaks belief or shadowMuted metadata into MCP telemetry deltas", () 
   expect(serialized).not.toContain("judge");
 });
 
-test("telemetry surfaces uncharted 1-hop bearings and frontier edge cells cleanly", () => {
+test("telemetry points at the uncharted neighbour cells", () => {
   const baseH3 = "h3:8821626457fffff";
   const eastH3 = "h3:8821626467fffff";
   const baseCell: HexCell = { ...makeTestCell(baseH3), neighbors: [eastH3] };
@@ -103,11 +110,11 @@ test("telemetry surfaces uncharted 1-hop bearings and frontier edge cells cleanl
     agentId: "unit-01", serialNumber: "SN-01", callsign: "KESTREL-01",
     sponsorOperatorTag: "sponsor-test", modelId: "test-model", loadout: "SURVEYOR",
     h3Index: baseH3, orders: { hardConstraints: ["Preserve bio-vaults."], priorities: ["Survey."] },
-    catalogue: DEFAULT_CATALOGUE, controlMode: "mcp",
+    catalogue: DEFAULT_CATALOGUE,
   });
   world.agents[unit.agentId] = unit;
-  const delta = buildMcpTelemetryDelta(world, unit, DEFAULT_CATALOGUE, new Set([baseH3]), false);
-  expect(delta.telemetry).toContain(`UNCHARTED_1HOP_BEARINGS: h3:${eastH3} (E, uncharted)`);
+  const delta = deliverTelemetry(world, unit, DEFAULT_CATALOGUE, new Set([baseH3]), new DeliveryMemo());
+  expect(delta.telemetry).toContain(`UNCHARTED: h3:${eastH3} (E)`);
   expect(delta.telemetry.toLowerCase()).not.toContain("belief");
 });
 

@@ -101,7 +101,7 @@ function createRawImage(src: string): { readonly handle: SpriteImageLike; readon
 const RAW_CACHE = new Map<SpriteKey, object>();
 
 export function spriteUrl(key: SpriteKey): string {
-  return `/sprites/${key}.png`;
+  return `/sprites/${key}.webp`;
 }
 
 export function preloadAllSprites(): void {

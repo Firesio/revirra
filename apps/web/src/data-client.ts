@@ -1,6 +1,5 @@
-import { createDemoBootstrap, createDemoChronicle, createDemoHighlights } from "./demo-sector.js";
 import { fallbackPlanetOverview } from "./planet-data.js";
-import type { ChronicleSnapshot, HighlightsSnapshot, MapHexCell, PlanetOverview, SectorBootstrap, SubtickDiff, UnitView } from "./types.js";
+import type { ChronicleSnapshot, HighlightsSnapshot, MapHexCell, PlanetOverview, SectorBootstrap, SubtickDiff } from "./types.js";
 
 export type FetchJsonLike = (url: string) => Promise<{ readonly ok: boolean; json(): Promise<unknown> }>;
 
@@ -13,21 +12,6 @@ export interface WebSocketLike {
 }
 
 export type WebSocketFactory = (url: string) => WebSocketLike;
-
-const PRIVATE_FREQ_RE = /\bfreq-\d{2,4}\b/gi;
-
-export function aliasPrivateRadio(text: string): string {
-  const seen = new Map<string, string>();
-  const labels = ["α", "β", "γ", "δ", "ε"];
-  return text.replace(PRIVATE_FREQ_RE, (match) => {
-    const key = match.toLowerCase();
-    const existing = seen.get(key);
-    if (existing !== undefined) return existing;
-    const label = `[PRIVATE CH-${labels[seen.size % labels.length] ?? "α"}]`;
-    seen.set(key, label);
-    return label;
-  });
-}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -60,11 +44,18 @@ export function unwrapSubtickDiff(value: unknown): SubtickDiff | null {
   return isSubtickDiff(value) ? value : null;
 }
 
+export interface SectorSnapshots {
+  readonly bootstrap: SectorBootstrap;
+  readonly highlights: HighlightsSnapshot;
+  readonly chronicle: ChronicleSnapshot;
+}
+
+/** `null` when the sector cannot be reached: the page then says so. */
 export async function fetchSectorSnapshots(
   cdnBaseUrl: string,
   sectorId: string,
-  fetchFn: FetchJsonLike = (url) => fetch(url, { cache: "no-store" }),
-): Promise<{ readonly bootstrap: SectorBootstrap; readonly highlights: HighlightsSnapshot; readonly chronicle: ChronicleSnapshot; readonly usedDemoFallback: boolean }> {
+  fetchFn: FetchJsonLike = (url) => fetch(url),
+): Promise<SectorSnapshots | null> {
   const base = `${cdnBaseUrl.replace(/\/$/, "")}/${sectorId}`;
   try {
     const [bRes, hRes, cRes] = await Promise.all([
@@ -75,15 +66,15 @@ export async function fetchSectorSnapshots(
     if (!bRes.ok || !hRes.ok || !cRes.ok) throw new Error("Non-OK CDN response");
     const [bJson, hJson, cJson] = await Promise.all([bRes.json(), hRes.json(), cRes.json()]);
     if (!isBootstrap(bJson) || !isHighlights(hJson) || !isChronicle(cJson)) throw new Error("Invalid snapshot shape");
-    return { bootstrap: bJson, highlights: hJson, chronicle: cJson, usedDemoFallback: false };
+    return { bootstrap: bJson, highlights: hJson, chronicle: cJson };
   } catch {
-    return { bootstrap: createDemoBootstrap(), highlights: createDemoHighlights(), chronicle: createDemoChronicle(), usedDemoFallback: true };
+    return null;
   }
 }
 
 export async function fetchPlanetOverview(sector?: SectorBootstrap): Promise<PlanetOverview> {
   try {
-    const res = await fetch("/cdn/planet.json", { cache: "no-store" });
+    const res = await fetch("/cdn/planet.json");
     if (!res.ok) return fallbackPlanetOverview(sector);
     const json: unknown = await res.json();
     return isPlanetOverview(json) ? json : fallbackPlanetOverview(sector);
@@ -110,34 +101,15 @@ export function postDevEvent(payload: Record<string, unknown>) {
   return postJson("/api/dev/sector/event", payload);
 }
 
-function patchCells(cells: readonly MapHexCell[], patches: readonly Partial<MapHexCell>[] | undefined): readonly MapHexCell[] {
+function patchCells(cells: readonly MapHexCell[], patches: readonly MapHexCell[] | undefined): readonly MapHexCell[] {
   if (!patches || patches.length === 0) return cells;
-  const byH3 = new Map<string, Partial<MapHexCell>>();
-  for (const patch of patches) if (typeof patch.h3Index === "string") byH3.set(patch.h3Index, patch);
-  return cells.map((cell) => {
-    const patch = byH3.get(cell.h3Index);
-    return patch ? { ...cell, ...patch } : cell;
-  });
-}
-
-function patchUnits(units: readonly UnitView[], patches: readonly (Partial<UnitView> & { readonly unitId: string })[] | undefined): readonly UnitView[] {
-  if (!patches || patches.length === 0) return units;
-  const byId = new Map<string, Partial<UnitView>>();
-  for (const patch of patches) byId.set(patch.unitId, patch);
-  return units.map((unit) => {
-    const patch = byId.get(unit.unitId);
-    if (!patch) return unit;
-    const sanitizedChannel = patch.latestRadioChannel !== undefined ? aliasPrivateRadio(patch.latestRadioChannel) : unit.latestRadioChannel;
-    const sanitizedRadio = patch.latestRadio !== undefined ? aliasPrivateRadio(patch.latestRadio) : unit.latestRadio;
-    const clearTaskProgress = patch.activeTask === "idle" && patch.taskProgress === undefined;
-    return { ...unit, ...patch, ...(clearTaskProgress ? { taskProgress: undefined } : {}), latestRadio: sanitizedRadio, latestRadioChannel: sanitizedChannel };
-  });
+  const byH3 = new Map(patches.map((patch) => [patch.h3Index, patch]));
+  return cells.map((cell) => byH3.get(cell.h3Index) ?? cell);
 }
 
 export function applySubtickDiff(state: SectorBootstrap, diff: SubtickDiff): SectorBootstrap {
   if (diff.subtick < state.subtick) return state;
   const cells = patchCells(state.cells, diff.cellPatches);
-  const units = patchUnits(state.units, diff.unitPatches);
   const revivedGreenHexes = cells.filter((c) => c.soilHealth >= 0.65 && c.biomass >= 0.5 && c.airPurity >= 0.55).length;
   const merged = diff.newTicker && diff.newTicker.length > 0 ? [...diff.newTicker, ...state.ticker] : state.ticker;
   const seen = new Set<string>();
@@ -149,7 +121,7 @@ export function applySubtickDiff(state: SectorBootstrap, diff: SubtickDiff): Sec
   return {
     ...state, subtick: diff.subtick, epochIso: diff.epochIso ?? state.epochIso, dayPhase: diff.dayPhase ?? state.dayPhase,
     weather: diff.weather ?? state.weather, windDeg: diff.windDeg ?? state.windDeg, windSpeedMs: diff.windSpeedMs ?? state.windSpeedMs,
-    revivedGreenHexes, cells, units, ticker,
+    revivedGreenHexes, cells, units: diff.units ?? state.units, wrecks: diff.wrecks ?? state.wrecks, ticker,
   };
 }
 

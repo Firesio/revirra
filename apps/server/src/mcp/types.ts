@@ -6,7 +6,6 @@ import type { ChassisBriefing } from "../sector/sector-types.ts";
 export interface McpTelemetryDelta {
   telemetry: string;
   rf_messages: { src: string; body: string }[];
-  pending_count: number;
 }
 
 export interface McpToolDefinition {

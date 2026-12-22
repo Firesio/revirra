@@ -1,82 +1,35 @@
-/**
- * Shared Node Fog of War helpers: every unit belonging to the same LEO Recovery Node
- * (`agent.nodeId`) shares a unified discovered H3 cell set across seeding, movement, and survey.
- */
+/** Charted cells, shared by every chassis of one LEO Recovery Node. */
 
 import type { WorldState } from "@revirra/kernel";
+import { isRecord } from "../util.ts";
+import { stringsOf } from "./observer-log.ts";
 
-function ensureNodeSet(
-  discoveredByUnit: Map<string, Set<string>>,
-  state: WorldState,
-  nodeId: string,
-): Set<string> {
-  const shared = new Set<string>();
-  for (const agent of Object.values(state.agents)) {
-    if (agent.nodeId !== nodeId) continue;
-    const existing = discoveredByUnit.get(agent.agentId);
-    if (existing) {
-      for (const h3 of existing) shared.add(h3);
-    }
-  }
-  return shared;
-}
+export class NodeFog {
+  private readonly byNode = new Map<string, Set<string>>();
 
-export function mergeNodeDiscovered(
-  discoveredByUnit: Map<string, Set<string>>,
-  state: WorldState,
-  unitId: string,
-  h3List: readonly string[],
-): void {
-  const agent = state.agents[unitId];
-  if (!agent) {
-    const known = discoveredByUnit.get(unitId) ?? new Set<string>();
-    for (const h3 of h3List) known.add(h3);
-    discoveredByUnit.set(unitId, known);
-    return;
+  /** Accepts the persisted record, keyed by node or (older sectors) by chassis. */
+  static restore(raw: unknown, state: WorldState): NodeFog {
+    const fog = new NodeFog();
+    for (const [key, cells] of Object.entries(isRecord(raw) ? raw : {})) fog.reveal(state.agents[key]?.nodeId ?? key, stringsOf(cells));
+    for (const agent of Object.values(state.agents)) fog.reveal(agent.nodeId, [agent.h3Index]);
+    return fog;
   }
-  const shared = ensureNodeSet(discoveredByUnit, state, agent.nodeId);
-  for (const h3 of h3List) shared.add(h3);
-  for (const peer of Object.values(state.agents)) {
-    if (peer.nodeId === agent.nodeId) {
-      discoveredByUnit.set(peer.agentId, shared);
-    }
-  }
-}
 
-export function getUnitDiscoveredSet(
-  discoveredByUnit: Map<string, Set<string>>,
-  state: WorldState,
-  unitId: string,
-): Set<string> {
-  const agent = state.agents[unitId];
-  if (!agent) {
-    return discoveredByUnit.get(unitId) ?? new Set<string>();
+  reveal(nodeId: string, cells: Iterable<string>): void {
+    const known = this.byNode.get(nodeId) ?? new Set<string>();
+    for (const h3 of cells) known.add(h3);
+    this.byNode.set(nodeId, known);
   }
-  const existing = discoveredByUnit.get(unitId);
-  if (existing) {
-    return existing;
-  }
-  const shared = ensureNodeSet(discoveredByUnit, state, agent.nodeId);
-  shared.add(agent.h3Index);
-  discoveredByUnit.set(unitId, shared);
-  return shared;
-}
 
-export function syncAllNodesFog(
-  discoveredByUnit: Map<string, Set<string>>,
-  state: WorldState,
-): void {
-  const nodeIds = new Set<string>();
-  for (const agent of Object.values(state.agents)) {
-    nodeIds.add(agent.nodeId);
+  knownTo(nodeId: string): ReadonlySet<string> {
+    return this.byNode.get(nodeId) ?? new Set<string>();
   }
-  for (const nodeId of nodeIds) {
-    const shared = ensureNodeSet(discoveredByUnit, state, nodeId);
-    for (const peer of Object.values(state.agents)) {
-      if (peer.nodeId === nodeId) {
-        shared.add(peer.h3Index);
-        discoveredByUnit.set(peer.agentId, shared);
-      }
-    }
+
+  union(): Set<string> {
+    return new Set([...this.byNode.values()].flatMap((set) => [...set]));
+  }
+
+  toRecord(): Record<string, string[]> {
+    return Object.fromEntries([...this.byNode].map(([nodeId, set]) => [nodeId, [...set]]));
   }
 }

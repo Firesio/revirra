@@ -20,12 +20,8 @@ export type WeatherKind =
   | "thermal_inversion";
 
 export type LifecycleState =
-  | "JOINING"
-  | "INTRODUCING"
-  | "DROPPING"
   | "ACTIVE"
   | "SEALED_STANDBY"
-  | "BLACKOUT"
   | "SHUTDOWN"
   | "DESTROYED";
 

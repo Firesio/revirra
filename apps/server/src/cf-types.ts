@@ -82,12 +82,23 @@ export interface AssetsBinding {
   fetch(request: Request): Promise<Response>;
 }
 
+export interface EntrypointStub {
+  fetch(request: Request): Promise<Response>;
+}
+
+export interface WorkerContext {
+  exports: { PublicSnapshots: EntrypointStub };
+}
+
 export interface Env {
   DB: D1DatabaseLike;
   WORLD_BUCKET: R2BucketLike;
   SECTOR_DO: SectorDoNamespace;
   CF_VERSION_METADATA: VersionMetadata;
+  /** Sign-in and OAuth routes, per IP address. */
   AUTH_LIMITER?: RateLimiterBinding;
+  /** MCP and web console commands, per sponsor. */
+  SPONSOR_LIMITER?: RateLimiterBinding;
   ASSETS?: AssetsBinding;
   PUBLIC_ORIGIN: string;
   ALLOWED_ORIGINS: string;

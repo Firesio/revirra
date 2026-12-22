@@ -81,7 +81,7 @@ test("end-to-end: R2 SF Bay baked chunks -> real @revirra/kernel -> SectorDO SQL
 });
 
 async function awaitRfMessages(sector: SectorDO, sponsorId: string): Promise<unknown[]> {
-  const body = await post(sector, "/rpc/mcp-await", { sponsor_id: sponsorId, first: false });
+  const body = await post(sector, "/rpc/mcp-await", { sponsor_id: sponsorId, max_wait_s: 0 });
   const delta = isRecord(body["delta"]) ? body["delta"] : {};
   return Array.isArray(delta["rf_messages"]) ? delta["rf_messages"] : [];
 }
@@ -102,7 +102,7 @@ async function command(sector: SectorDO, tool: string, args: Record<string, unkn
   return readString(body, "result") ?? "";
 }
 
-async function verifyNonAdjacentAndHopTags(sector: SectorDO, kernel: SectorKernel): Promise<void> {
+async function verifyLongRoute(sector: SectorDO, kernel: SectorKernel): Promise<void> {
   const unit = kernel.state.agents["unit-01"];
   const origin = unit ? kernel.state.cells[unit.h3Index] : undefined;
   const adj = origin?.neighbors.find((n) => kernel.state.cells[n] && !kernel.state.cells[n].isWater);
@@ -111,13 +111,9 @@ async function verifyNonAdjacentAndHopTags(sector: SectorDO, kernel: SectorKerne
   );
   if (!unit || !adj || !nonAdj) throw new Error("missing adj/non-adj land cells");
   await command(sector, "survey", { radius: 2 });
-  const telemetry = kernel.briefing("unit-01")?.telemetry;
-  expect(telemetry).toContain("navigate requires 1-hop adjacent cell");
-  expect(telemetry).toContain(`h3:${adj}`);
-  expect(telemetry).toContain("[1-hop]");
-  const rejText = await command(sector, "navigate", { target_h3: nonAdj });
-  expect(rejText).toContain("[CMD_REJECTED] target cell not adjacent");
-  expect(rejText).not.toContain("[CMD_REJECTED] [CMD_REJECTED]");
+  expect(kernel.briefing("unit-01")?.statusText).toContain(`h3:${unit.h3Index}`);
+  expect(await command(sector, "navigate", { target_h3: nonAdj })).toContain("CMD_ACCEPTED");
+  expect(await command(sector, "navigate", { target_h3: "8800000000fffff" })).toMatch(/^\[CMD_REJECTED\] (?!\[)/);
 }
 
 test("sector RPC captures diag_note, delivers RF once without double-wrapping, and guards dev routes", async () => {
@@ -131,7 +127,7 @@ test("sector RPC captures diag_note, delivers RF once without double-wrapping, a
 
   await command(sector, "transmit", { message: "Storm front inbound -> hold north ford.", scope: "regional", channel: "public" }, "Warn peer but keep Bio-Vault coordinates private.");
   expect(await command(sector, "navigate", { target_h3: `h3:${next}` })).toContain("CMD_ACCEPTED");
-  await verifyNonAdjacentAndHopTags(sector, kernel);
+  await verifyLongRoute(sector, kernel);
   expect((await awaitRfMessages(sector, "op-2")).length).toBe(1);
   expect((await awaitRfMessages(sector, "op-2")).length).toBe(0);
 

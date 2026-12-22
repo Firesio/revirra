@@ -95,12 +95,10 @@ function toKernelAgent(unit: SpikeUnitState, catalogue: CatalogueData): AgentUni
     serialNumber: unit.serialNumber,
     callsign: unit.callsign,
     sponsorOperatorTag: unit.sponsorOperatorTag,
-    controlMode: "runner",
     modelId: "spike:agent",
     loadout: unit.loadout,
     h3Index: unit.h3Index,
     catalogue,
-    dailyTurnsCap: unit.dailyTurnsCap,
     orders: {
       hardConstraints: unit.orders.hardConstraints,
       priorities: unit.orders.priorities,
@@ -109,6 +107,22 @@ function toKernelAgent(unit: SpikeUnitState, catalogue: CatalogueData): AgentUni
   created.chassis.batteryKwh = unit.batteryKwh;
   created.inventory = { ...unit.inventory };
   return created;
+}
+
+function toKernelWeather(spike: SpikeWorldState): ActiveWorldEvent[] {
+  return spike.scheduledWeather
+    .filter((w) => w.kind !== "clear")
+    .map((w) => ({
+      eventId: w.id,
+      kind: w.kind === "clear" ? "acid_dust_front" : w.kind,
+      precursorAtEpochMin: Math.max(0, (w.startHour - w.precursorHours) * 60),
+      startedAtEpochMin: w.startHour * 60,
+      endsAtEpochMin: (w.startHour + w.durationHours) * 60,
+      precursorEmitted: false,
+      activeEmitted: false,
+      endedEmitted: false,
+      warnedUnitIds: [],
+    }));
 }
 
 export function buildKernelWorldFromSpike(
@@ -124,20 +138,7 @@ export function buildKernelWorldFromSpike(
     .map((id) => spike.units[id])
     .filter((u): u is SpikeUnitState => u !== undefined)
     .map((u) => toKernelAgent(u, catalogue));
-  const activeEvents: ActiveWorldEvent[] = spike.scheduledWeather
-    .filter((w) => w.kind !== "clear")
-    .map((w) => ({
-      eventId: w.id,
-      kind: w.kind === "clear" ? "acid_dust_front" : w.kind,
-      precursorAtEpochMin: Math.max(0, (w.startHour - w.precursorHours) * 60),
-      startedAtEpochMin: w.startHour * 60,
-      endsAtEpochMin: (w.startHour + w.durationHours) * 60,
-      precursorEmitted: false,
-      activeEmitted: false,
-      endedEmitted: false,
-      severity: 1.0,
-    }));
-  return createInitialWorld({
+  const world = createInitialWorld({
     sectorId,
     seed: spike.seed,
     startEpochMin: 0,
@@ -147,8 +148,11 @@ export function buildKernelWorldFromSpike(
     cells,
     landingCorridorH3: spike.hexOrder[0] ?? coordToH3(2, 2),
     agents,
-    activeEvents,
+    activeEvents: toKernelWeather(spike),
   });
+  // The spike pack scripts its own weather; the seeded scheduler stays out of it.
+  world.nextWeatherAtEpochMin = Number.MAX_SAFE_INTEGER;
+  return world;
 }
 
 function copyInventory(src: Readonly<Partial<Record<string, number>>>): Partial<Record<MaterialId, number>> {
@@ -196,7 +200,6 @@ function syncUnitsToSpike(kernel: WorldState, spike: SpikeWorldState): void {
     su.hullPct = ku.chassis.hullPct;
     su.inventory = copyInventory(ku.inventory);
     su.nvramLog = ku.nvramLog;
-    su.turnsUsed = ku.uplinkQuota.turnsUsedToday;
     su.standingOrders = ku.standingOrders.map((r) => ({
       id: r.id,
       condition: r.condition,

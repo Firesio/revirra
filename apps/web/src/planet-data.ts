@@ -46,7 +46,7 @@ export function fallbackPlanetOverview(sector?: SectorBootstrap): PlanetOverview
         lon: -122.42,
         status: "LIVE",
         weather: sector?.weather ?? "clear",
-        unitCount: sector?.units.length ?? 4,
+        unitCount: sector?.units.length ?? 0,
         structuresOnline,
         revivedHexes: revived,
         totalHexes: sector?.cells.length ?? 0,

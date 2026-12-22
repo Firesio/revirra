@@ -3,6 +3,7 @@
 import {
   createAgentUnit,
   findNodeBestShelterTier,
+  maskSponsorOperatorTag,
   type AgentUnit,
   type CatalogueData,
   type LoadoutId,
@@ -10,6 +11,7 @@ import {
 } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
 import { readString } from "../util.ts";
+import { hasAbuse } from "./public-text.ts";
 import type { ChassisSummary, NodeOverview } from "./sector-types.ts";
 import { sponsorNodeId } from "./sponsor-actions.ts";
 
@@ -62,9 +64,8 @@ export function buildNodeOverview(state: WorldState, nodeId: string): NodeOvervi
   return {
     node_id: nodeId,
     max_units: MAX_UNITS_PER_NODE,
-    relay_charges: agents.reduce((max, a) => Math.max(max, a.sponsorRelayAllocations), 0),
     foundry_priority_pct: foundryPctForTier(findNodeBestShelterTier(state, nodeId)),
-    units: agents.map(summarizeChassis),
+    units: agents.map((a) => ({ ...summarizeChassis(a), hard_constraints: a.orders.hardConstraints, priorities: a.orders.priorities, inventory: a.inventory })),
   };
 }
 
@@ -77,7 +78,7 @@ function parseDeploy(payload: JsonRecord): DeployRequest | DeployError {
   const loadout = LOADOUTS.find((l) => l === readString(payload, "loadout"));
   if (!loadout) return "invalid_loadout";
   const callsign = readString(payload, "callsign")?.trim() || undefined;
-  if (callsign && !CALLSIGN_PATTERN.test(callsign)) return "invalid_callsign";
+  if (callsign && (!CALLSIGN_PATTERN.test(callsign) || hasAbuse(callsign))) return "invalid_callsign";
   const safetyRule = readOrder(payload, "safety_rule", DEFAULT_SAFETY_RULE);
   const mission = readOrder(payload, "mission", DEFAULT_MISSION);
   if (safetyRule === null || mission === null) return "invalid_orders";
@@ -103,8 +104,7 @@ function createChassis(state: WorldState, catalogue: CatalogueData, sponsorId: s
     nodeId: sponsorNodeId(sponsorId),
     serialNumber: `OF-MK1-${String(100 + nextNum)}`,
     callsign: request.callsign ?? `${request.loadout.slice(0, 5)}-${suffix}`,
-    sponsorOperatorTag: `Operator ${sponsorId}`,
-    controlMode: "mcp",
+    sponsorOperatorTag: maskSponsorOperatorTag(sponsorId),
     modelId: "mcp:external",
     loadout: request.loadout,
     h3Index: landingHex(state),
@@ -113,8 +113,8 @@ function createChassis(state: WorldState, catalogue: CatalogueData, sponsorId: s
   });
 }
 
-/** Mutates `state`: adds one chassis on the sponsor's node at the landing corridor. */
-export function deployChassis(state: WorldState, catalogue: CatalogueData, sponsorId: string, payload: JsonRecord): DeployResult {
+/** Checks a deploy request and builds the chassis; the kernel puts it on the surface. */
+export function prepareChassis(state: WorldState, catalogue: CatalogueData, sponsorId: string, payload: JsonRecord): DeployResult {
   if (nodeChassis(state, sponsorNodeId(sponsorId)).length >= MAX_UNITS_PER_NODE) {
     return { ok: false, error: "unit_limit_reached", status: 409 };
   }
@@ -123,8 +123,5 @@ export function deployChassis(state: WorldState, catalogue: CatalogueData, spons
   if (request.callsign && isCallsignTaken(state, request.callsign)) {
     return { ok: false, error: "callsign_taken", status: 409 };
   }
-  const agent = createChassis(state, catalogue, sponsorId, request);
-  state.agents[agent.agentId] = agent;
-  state.dirtyAgents.push(agent.agentId);
-  return { ok: true, agent };
+  return { ok: true, agent: createChassis(state, catalogue, sponsorId, request) };
 }

@@ -19,7 +19,7 @@ Every command validation and sub-tick inside `packages/kernel` obeys six immutab
    - Chassis draw idle/purge power every sub-tick; wear scales with load and storm exposure.
    - Deterministic weather fronts (`Acid Dust Front`, `Acid Monsoon`, `Thermal Inversion`) and `Orbital Debris Re-entries` emit physical precursors 6–12 in-world hours ahead for `SURVEYOR` units and `Sensor Masts`.
 5. **Node-Scoped Sulfate-Cloud Fog of War & Ford Chokepoints**
-   - Unexplored H3 Res 8 hexes resolve lazily via `resolveHex(h3Index)` on ground entry or `survey()`, sharing revealed cells across all units sharing the same `nodeId` (never rival nodes).
+   - H3 Res 8 hexes are revealed on ground entry or `survey()`, sharing revealed cells across all units sharing the same `nodeId` (never rival nodes).
    - Deep water (`is_water: true`) blocks non-amphibious rovers except at **`fordable_ruin`** crossings (floodable in `Acid Monsoons`).
 6. **Physical Wrecks, SOS Rescues & 60-Minute Foundry Respawn**
    - Mineral deposits, `precision_parts` ruins, and stripped `Bio-Vault` cryo-cores never regenerate.
@@ -116,13 +116,11 @@ Seed validation separates resource clusters across bay/river ford chokepoints so
   "contacts_ledger": {},
   "rf_inbox_buffer": [],
   "orbital_beacon_cooldown_until_subtick": 0,
-  "uplink_quota": { "daily_turns_cap": 75, "turns_used_today": 14, "daily_tokens_cap": 35000, "tokens_used_today": 8200 },
-  "wake_lock": { "nonce": null, "in_flight_until_ms": 0 },
   "last_client_seen_ms": 1797850000000
 }
 ```
 
-**Lifecycle States:** `JOINING` → `INTRODUCING` → `DROPPING` → `ACTIVE` → (`SEALED_STANDBY` | `BLACKOUT` | `SHUTDOWN` | `DESTROYED` *(spawns `WRECK`, starts 60-min Foundry cooldown with Shelter/Wreck acceleration)*)
+**Lifecycle States:** `ACTIVE` → (`SEALED_STANDBY` | `SHUTDOWN` | `DESTROYED` *(spawns `WRECK`, starts 60-min Foundry cooldown with Shelter/Wreck acceleration)*)
 
 ### 3.3 Structure (`structures`), Wreck (`wrecks`) & Node Charter State
 
@@ -135,7 +133,7 @@ Seed validation separates resource clusters across bay/river ford chokepoints so
 ## 4. Sub-Tick Loop, Directional Spillover & Single-Alarm Multiplexer
 
 - **Pacing:** Default **`5 real minutes = 1 in-world hour` (12×)** as **20 deterministic sub-ticks of `15 real seconds = 3 in-world minutes`** (~2–5 ms CPU per sub-tick inside `SectorDO`, 0 LLM calls). Off-peak empty worlds pause cleanly into `IDLE_SLEEP`.
-- **Single DO Alarm multiplexer:** `SectorDO` keeps a SQLite `timers` table (Drop-Pod 8s touchdowns, disconnect grace windows, 60-min Foundry rebuilds with acceleration updates, EQA Drop Pod ETAs) alongside `next_subtick_ms` and schedules `min(next_subtick_ms, min_timer_ms)`.
+- **Single DO Alarm multiplexer:** timers (disconnect grace, 60-min Foundry rebuilds) live in the kernel state and are resolved inside the sub-tick, so `SectorDO` keeps one alarm: the next sub-tick while the sector is active, none while it sleeps.
 - **Each 15-second sub-tick (atomic `transactionSync`):**
   1. Advance `EPOCH` (+3 in-world min), solar angle, wind vector, weather/orbital events, and precursors.
   2. Resolve due timers (touchdowns, delayed directives, disconnect grace, Foundry rebuilds, EQA `Resupply Drop Pods`).
@@ -143,4 +141,4 @@ Seed validation separates resource clusters across bay/river ford chokepoints so
   4. Propagate directional downwind `air_purity` drift, downhill toxic runoff, Green Hex transitions/regressions, microclimate bonuses, contiguous cluster pollination, and recompute **Operational Grid Territory** perimeters.
   5. Advance chassis tasks (`navigate`, `extract`, `build`/`refit`, `HAULER` `tow`, `service`), standing orders, wear faults, idle/purge drain (halved on green hexes, hull wear `-60%`), and perimeter intrusion alerts.
   6. Evaluate **EQA milestones** (queuing zero-tell `Resupply Drop Pods` + human-side Sponsor rewards), broadcast flat `SUBTICK_DIFF` frames over hibernated spectator WebSockets, and batch append-only archives to D1/R2.
-  7. Evaluate **wake conditions** ([Embodiment](embodiment.md) §7) for eligible cores and dispatch via Agent WS or MCP.
+  7. Wear down inscribed plates hourly ([Society](society.md) §3) and answer agents waiting in `await_telemetry` ([Embodiment](embodiment.md) §7).

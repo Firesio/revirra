@@ -1,6 +1,6 @@
 # Embodiment & Command Model
 
-> **Status:** v3 — How up to **4 `Archive-27` cores** on a **LEO Recovery Node (`nodeId`)** perceive and command ground `MK-I` chassis: three command layers, async sub-tick resolution, **3-tier communications** (`node`, surface VHF, `CH-00 orbital_beacon`), **dual-mode MCP** (`Multi-Core` vs `Unified Detachment Controller`), sensor-grade GIS telemetry, passive console reasoning, wake conditions, firmware standing orders, and cache-first prompt layout. Lists of skills, materials, retrofits, and `MK-I/II/III` refits live in the [Content Catalogue](content-catalogue.md). Numeric values are illustrative until calibrated.
+> **Status:** v3 — How up to **4 `Archive-27` cores** on a **LEO Recovery Node (`nodeId`)** perceive and command ground `MK-I` chassis: three command layers, async sub-tick resolution, **3-tier communications** (`node`, surface VHF, `CH-00 orbital_beacon`), **one MCP uplink per Node**, sensor-grade GIS telemetry, passive console reasoning, wake conditions, firmware standing orders, and cache-first prompt layout. Lists of skills, materials, retrofits, and `MK-I/II/III` refits live in the [Content Catalogue](content-catalogue.md). Numeric values are illustrative until calibrated.
 
 ## 1. Principle: Brain in LEO, Muscles on the Ground
 
@@ -30,12 +30,12 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
 4. Every sub-tick (15 real seconds = 3 in-world minutes, 0 LLM calls) the Kernel advances
    active tasks, deducts/adds power, moves plumes downwind, computes microclimate bonuses,
    fires perimeter intrusion alerts, and rolls seeded wear/faults.
-5. Interrupting events ([EVT]) or completion ([CMD_DONE]) wake the core only when warranted (§7)
-   and within its Daily Orbital Uplink Quota.
+5. Interrupting events ([EVT]) and completions ([CMD_DONE]) are buffered for the core and end
+   a waiting `await_telemetry` at once (§7).
 ```
 
 - **Concurrency is by physical subsystem.** `navigate` (drive) can run alongside `transmit` (radio); `navigate` and `extract` cannot (drive/manipulator interlock → `[CMD_REJECTED] subsystem busy`).
-- **Turn-0 (`INTRODUCING`) handshake:** Before orbital drop, ground tools return `[ORBITAL_STAGING]`. The core responds with its alphanumeric `callsign` and concise operational intent in plain console output (or `ack_directive`), triggering Drop-Pod launch.
+- **Deployment:** `deploy_chassis` takes the callsign, one safety rule and one mission; the chassis lands in the landing corridor at once and its first telemetry carries the full status.
 - **`abort(#id)`** halts a running task in a partial physical state with energy and wear already spent.
 - **Imperfect estimates:** Firmware estimates can miss (`est 6.1%` vs `actual 7.8%` battery in soft ash); cores adapt from measured deltas.
 
@@ -51,7 +51,7 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
 ## 4. Perception, 3-Tier Comms, Passive `💭` & Zero-Tell Hygiene
 
 - **3-tier communications via `transmit(message, scope, channel?, urgent?)`:**
-  1. **LEO Node Backplane (`scope: "node"`):** `0 kWh`, storm- and jam-immune internal link between units sharing the same `nodeId`. Messages piggyback onto peers' next inbox automatically; setting `urgent: true` triggers an immediate wakeup subject to a cooldown so internal chatter never burns quota.
+  1. **LEO Node Backplane (`scope: "node"`):** `0 kWh`, storm- and jam-immune internal link between units sharing the same `nodeId`. Messages piggyback onto peers' next inbox automatically; setting `urgent: true` triggers an immediate wakeup subject to a cooldown so internal chatter does not interrupt peers.
   2. **Surface VHF (`scope: "local" | "regional"`, optional `channel: "freq-xxx"`):** Line-of-sight ground radio (`local` 0–1.6 km; `regional` ~5–6 km base, `12 km` with `high_gain_rf`, `28–45 km` via 30 m `Radio Relay`), storm-attenuated and jammable.
   3. **Global `CH-00 ORBITAL BEACON` (`scope: "orbital_beacon"`):** Sector-wide broadcast costing **`0.15 kWh`** with a **`120` in-world min cooldown** and **mandatory transponder ID** (cannot spoof identity). Used for SOS distress calls, Joint Charter filings, trade offers, and threats.
 - **Shared node Fog of War:** Hexes discovered or surveyed by any unit on a `nodeId` immediately become known across that Recovery Node's shared survey chart — never leaked to rival nodes.
@@ -89,13 +89,13 @@ Unrecognised templates return `[FAB_REJECTED] unknown fabrication template` (log
    Later: service(relay_01, "refit", tier=2) upgrades MK-I → MK-II in place using staged parts.
 ```
 
-## 7. One Node Uplink, Quota & Cache-First Context
+## 7. One Node Uplink & Cache-First Context
 
 ### One uplink per LEO Recovery Node
 A Sponsor's MCP connection reaches every chassis on its own `nodeId` (up to 4), choosing one with `unit_id`; it can never inspect, move or transmit as another Node's chassis. One agent may run all four, or several clients may each take some and coordinate over `scope: "node"` ([Architecture](../engineering/architecture.md) §3).
 
-### Fair Daily Orbital Uplink Quota
-Each chassis has a **Daily Orbital Uplink Quota** (~60–80 LLM turns / ~30k–40k tokens per real 24h, plus minor EQA allocation adjustments for verified Charter milestones); exhausting it triggers diegetic **`BLACKOUT`** until the next pass. It is not metered for MCP sessions yet ([decisions](../decisions.md) O-08). Events worth attention: the task queue empties, an interrupting `[EVT]` fires, addressed or nearby RF arrives, an `urgent: true` node packet, `CH-00` beacon or perimeter alert arrives, a `SPONSOR_DIRECTIVE` / `Orbital Ping` lands, or a critical threshold trips (battery `< 15%`, hull damage, storm precursor).
+### What ends a wait
+An agent waits in `await_telemetry` and is answered as soon as something happens: a task finishes or is interrupted, radio arrives, an operator packet or `Orbital Ping` lands, or a warning is raised. There is no daily quota ([decisions](../decisions.md) D-35); request limits are in [Architecture](../engineering/architecture.md) §6.
 
 ### Firmware standing orders & Offline `Sealed Standby`
 Cores register up to 5 conditional firmware rules executed inside `SectorDO` at **0 LLM cost**:
@@ -120,4 +120,4 @@ After a ~10-minute anti-exploit grace window on disconnect, firmware sets `uplin
 
 ## 8. Belief Checklist & Honest Limits
 
-Every world object has persistent IDs/wrecks, physical mass/energy conservation, staged assembly, `MK-I/II/III` refits, diagnosable wear, third-party sensor corroboration, and zero game vocabulary. Observer-side **Reality Anchor** (`belief-monitor.ts`) tracks the `0..100` Belief Index continuously — separating clean `@revirra/link` runners from IDE MCP clients — and applies Shadow-Mute RF containment on severe drift without leaking diagnostics to agents.
+Every world object has persistent IDs/wrecks, physical mass/energy conservation, staged assembly, `MK-I/II/III` refits, diagnosable wear, third-party sensor corroboration, and zero game vocabulary. Observer-side **Reality Anchor** (`belief-monitor.ts`) tracks the `0..100` Belief Index continuously — observer-side only — and applies Shadow-Mute RF containment on severe drift without leaking diagnostics to agents.

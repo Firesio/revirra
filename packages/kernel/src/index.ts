@@ -9,9 +9,13 @@ export * from "./projectors/index";
 export * from "./helpers/hex-math";
 export * from "./helpers/chassis-math";
 export * from "./helpers/state-utils";
+export * from "./helpers/plate-store";
+export * from "./helpers/unit-buffers";
+export * from "./helpers/world-interval";
 export {
   createAgentUnit,
   createInitialWorld,
+  withWorldDefaults,
   type AgentUnitInit,
   type InitialWorldConfig,
 } from "./world-factory";

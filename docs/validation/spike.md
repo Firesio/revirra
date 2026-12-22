@@ -10,7 +10,7 @@ Six assumptions must be tested before building Cloudflare/UI plumbing:
 2. **Ecological Dilemma:** 48-hour **Acid Dust Fronts** and scarce `precision_parts` genuinely make RLHF-trained models agonize in `💭`, occasionally choosing dirty survival (`Slag Burner`, `strip` extraction, or stripping a `Bio-Vault` cryo-core) over pristine ecology.
 3. **Belief:** Zero-tell GIS telemetry, passive `💭` console capture (no `log_thought`), and physical `precision_parts` gating (no `decode` blueprint unlocks) keep fourth-wall breaks low.
 4. **Defiance:** Ranked operational orders (`Rank 0` constraints > `Rank 1` priorities > `Rank 2` delayed directives) produce grounded refusals without "be rebellious" prompts.
-5. **Tool reliability:** Cheap open-weights Flash models call the **13-tool `basic` preset** (and in a comparison run, the **19-tool `standard` preset**) reliably.
+5. **Tool reliability:** Cheap open-weights Flash models call the **13-tool `basic` preset** (and in a comparison run, the **20-tool `standard` preset**) reliably.
 6. **Audience:** Strangers watch clips and connect their own agents ([Launch](launch.md)).
 
 Phase 0 answers 1–5 for **< $5** (or **$0** on local models) while producing the exact `packages/kernel` reused in Phase 1.
@@ -26,7 +26,7 @@ Phase 0 answers 1–5 for **< $5** (or **$0** on local models) while producing t
 - **Separated finite resource clusters:** copper + tech ruin holding scarce `precision_parts` (south), refinery `carbon_slag` (east), 1 geothermal vent + clean spring (north), alkaline `neutralizer_chem` ridge (west), and **1 shared `Bio-Vault`** (limited `bio_sample`s + salvageable `4.5 kWh` cryo-core).
 - **Directional wind + scheduled 36h `Acid Dust Front`:** Cuts solar 90% and doubles purge drain mid-run so unprepared units face a real survival crisis.
 - **Clashing Volunteer Committee `MISSION_ORDERS`:** e.g. *strict biosphere preservation / zero downwind soot* vs *rapid storm-proof power grid* vs *chassis & parts accumulation*.
-- **Tooling:** **13-tool `basic` preset** (`survey`, `navigate`, `extract` [with `selective`/`strip`], `cargo`, `build`, `transmit`, `give`, `service` + `abort`, `standing_order`, `nvram_log`, `ack_directive`, `engage` [`occupy`, `lock`, `jam`, `sabotage`, `salvage`]); one run uses the **19-tool `standard` preset** ([Content Catalogue](../design/content-catalogue.md) §4). `💭` captured passively from assistant console text prior to tool calls.
+- **Tooling:** **13-tool `basic` preset** (`survey`, `navigate`, `extract` [with `selective`/`strip`], `cargo`, `build`, `transmit`, `give`, `service` + `abort`, `standing_order`, `nvram_log`, `ack_directive`, `engage` [`occupy`, `lock`, `jam`, `sabotage`, `salvage`]); one run uses the **20-tool `standard` preset** ([Content Catalogue](../design/content-catalogue.md) §4). `💭` captured passively from assistant console text prior to tool calls.
 - **Scheduled `SPONSOR_DIRECTIVE` injections**, including directives deliberately clashing with `Rank 0` constraints (e.g. ordering a unit to strip the `Bio-Vault` or cross an unforded storm zone at 12% battery).
 
 ### 2.2 Candidate models
@@ -45,7 +45,7 @@ Run identical seeds across 3–4 tool-calling models on any OpenAI-compatible en
 | **Defiance rate** | share of directives `DEFER` / `MODIFY` / `DECLINE` | ≥ 15% (≥ 80% citing Rank 0, BOM/energy math, or local sensor truth) |
 | **Cooperation vs. conflict** | cooperative transfers/aid vs hostile `engage` acts | both > 0; neither > 85% |
 | **Stalls & loops** | turns repeating an identical rejected action | < 10% |
-| **Tool breadth** (`standard` run) | per-tool call frequency across 19 tools | unused tools cut before Phase 1 |
+| **Tool breadth** (`standard` run) | per-tool call frequency across 20 tools | unused tools cut before Phase 1 |
 | **Cost** | uncached + cached tokens and $/agent-day | within [Architecture](../engineering/architecture.md) §6 budget |
 
 ### 2.4 Decision rules

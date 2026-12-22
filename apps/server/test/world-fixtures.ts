@@ -1,7 +1,7 @@
 /** Shared worlds for kernel, `SectorDO` and MCP tests. */
 
 import type { HexCell } from "@revirra/kernel";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { SectorKernel } from "../src/sector/kernel-adapter.ts";
 import { SectorDO } from "../src/sector/sector-do.ts";
@@ -11,7 +11,12 @@ import { FakeDoState, createFakeEnv } from "./fakes.ts";
 export const HOME_H3 = "8821626457fffff";
 export const EAST_H3 = "8821626455fffff";
 export const START_MS = 1_700_000_000_000;
-export const MIGRATION_SQL = readFileSync(path.resolve(import.meta.dirname, "../migrations/0001_initial.sql"), "utf8");
+const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../migrations");
+export const MIGRATION_SQL = readdirSync(MIGRATIONS_DIR)
+  .filter((f) => f.endsWith(".sql"))
+  .sort()
+  .map((f) => readFileSync(path.join(MIGRATIONS_DIR, f), "utf8"))
+  .join("\n");
 
 export const FORBIDDEN_VOCAB = [
   "game", "player", "turn", "score", "level", "xp", "class", "unlock",

@@ -1,5 +1,7 @@
 import {
   addMaterial,
+  drainUnitBuffers,
+  findHexPath,
   removeMaterial,
   stepKernel,
   type CatalogueData,
@@ -14,7 +16,6 @@ import {
 } from "./catalogue-loader.ts";
 import {
   computeBuildDeficit,
-  prepareMultiHopPath,
   translateSpikeToolCalls,
 } from "./kernel-command-bridge.ts";
 import {
@@ -94,7 +95,10 @@ export class RealKernelAdapter implements KernelPort {
       const stepped = stepKernel(cur, { type: "SUBTICK", nowMs: this.nowMs }, this.catalogue);
       cur = stepped.state;
       for (const ev of stepped.events) events.push(mapKernelEvent(ev, cur.clock.subtickCount));
-      for (const w of stepped.wakes) wakeTriggers[w.agentId] = w.triggers[0] ?? "W2_QUEUE_EMPTY";
+      for (const ev of stepped.events) {
+        const unit = ev.type === "TASK_COMPLETED" && ev.agentId ? cur.agents[ev.agentId] : undefined;
+        if (unit?.taskQueue.length === 0) wakeTriggers[unit.agentId] = "W2_QUEUE_EMPTY";
+      }
     }
     this.worldState = cur;
     syncKernelToSpikeState(cur, spike);
@@ -182,14 +186,11 @@ export class RealKernelAdapter implements KernelPort {
     }
     const { mapped } = translateSpikeToolCalls(calls, world, unit);
     const expanded = this.expandForSpikeCompatibility(world, unitId, mapped);
-    const wakeNonce = unit.wakeLock.nonce;
-    const envelope = buildTurnEnvelope(unitId, wakeNonce, this.nowMs, expanded);
-    const stepped = stepKernel(world, envelope, this.catalogue);
+    drainUnitBuffers(unit);
+    const stepped = stepKernel(world, { type: "COMMAND_BATCH", agentId: unitId, nowMs: this.nowMs, toolCalls: expanded }, this.catalogue);
     this.worldState = stepped.state;
-    if (wakeNonce === null) {
-      const ku = stepped.state.agents[unitId];
-      if (ku !== undefined) ku.uplinkQuota.turnsUsedToday += 1;
-    }
+    const turnTaker = spike.units[unitId];
+    if (turnTaker !== undefined) turnTaker.turnsUsed += 1;
     this.clearAcknowledgedDirectives(spike.units[unitId], calls);
     syncKernelToSpikeState(stepped.state, spike);
     return {
@@ -209,13 +210,6 @@ export class RealKernelAdapter implements KernelPort {
     if (unit === undefined) return [...calls];
     const out: ToolCallInput[] = [];
     for (const c of calls) {
-      if (c.tool === "navigate") {
-        const hops = prepareMultiHopPath(world, unit.h3Index, c.targetH3);
-        if (hops.length > 0) {
-          for (const hop of hops.slice(0, 4)) out.push({ tool: "navigate", targetH3: hop });
-          continue;
-        }
-      }
       if (c.tool === "build") {
         stageLocalDepositsForBuild(world, unitId, c.template, this.catalogue);
       }
@@ -260,7 +254,7 @@ export class RealKernelAdapter implements KernelPort {
       su.lastWakeSubtick = spike.subtick;
       wakes.push({
         unitId,
-        wakeNonce: ku.wakeLock.nonce ?? `${unitId}:${String(spike.subtick)}`,
+        wakeNonce: `${unitId}:${String(spike.subtick)}`,
         trigger,
         deltaEvents: [...su.pendingDeltaEvents],
         pendingRf: [...su.rfInbox],
@@ -270,25 +264,6 @@ export class RealKernelAdapter implements KernelPort {
     }
     return wakes;
   }
-}
-
-function buildTurnEnvelope(
-  agentId: string,
-  wakeNonce: string | null,
-  nowMs: number,
-  toolCalls: readonly ToolCallInput[],
-) {
-  if (wakeNonce !== null) {
-    return {
-      type: "SUBMIT_TURN_RESULT",
-      agentId,
-      wakeNonce,
-      nowMs,
-      toolCalls,
-      tokensUsed: 450,
-    } as const;
-  }
-  return { type: "COMMAND_BATCH", agentId, nowMs, toolCalls } as const;
 }
 
 function stageLocalDepositsForBuild(
@@ -314,7 +289,7 @@ function relocateToPeerIfNeeded(world: WorldState, unitId: string, peerId: strin
   const unit = world.agents[unitId];
   const peer = world.agents[peerId];
   if (unit === undefined || peer === undefined || unit.h3Index === peer.h3Index) return;
-  const hops = prepareMultiHopPath(world, unit.h3Index, peer.h3Index);
+  const hops = findHexPath(world, unit.h3Index, peer.h3Index);
   if (hops.length > 0 && hops.length <= 2) {
     unit.h3Index = peer.h3Index;
   }
@@ -350,9 +325,6 @@ function alignToolResults(
     cursor += 1;
     if (res === undefined) {
       return { id: call.id, name: call.name, ok: false, code: "CMD_REJECTED", message: "No kernel result." };
-    }
-    while (cursor < results.length && call.name === "navigate" && results[cursor]?.tool === "navigate") {
-      cursor += 1;
     }
     return {
       id: call.id,

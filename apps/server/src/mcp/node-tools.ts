@@ -7,7 +7,7 @@ import type { McpToolDefinition, NodeBriefing } from "./types.ts";
 export const NODE_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "list_chassis",
-    description: "List the MK-I chassis assigned to your LEO Recovery Node with unit_id, payload, state, standing orders and surface telemetry.",
+    description: "List the chassis of your LEO Recovery Node with unit_id, state, position, task and standing orders. Afterwards each chassis reports complete telemetry once more.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -30,7 +30,7 @@ export const NODE_TOOLS: readonly McpToolDefinition[] = [
 const DEPLOY_ERRORS: Readonly<Record<string, string>> = {
   unit_limit_reached: "node at capacity: 4 chassis already assigned",
   invalid_loadout: `loadout must be one of ${LOADOUTS.join(", ")}`,
-  invalid_callsign: "callsign must be 1-24 letters, digits, space, _ or -",
+  invalid_callsign: "callsign not accepted: use 1-24 letters, digits, space, _ or -, and nothing offensive",
   callsign_taken: "callsign already in use on the surface",
   invalid_orders: "safety_rule and mission are limited to 200 characters",
 };
@@ -43,8 +43,8 @@ function statusLine(u: ChassisSummary): string {
   return `ASSET: ${u.unit_id} | CALLSIGN ${u.callsign} | PAYLOAD ${u.loadout} | ${u.lifecycle} | battery ${String(u.battery_pct)}% | hull ${String(u.hull_pct)}%`;
 }
 
-export function formatChassis(unit: ChassisBriefing): string {
-  return [statusLine(unit), unit.ordersText, unit.telemetry].filter((s) => s.length > 0).join("\n");
+function formatChassis(unit: ChassisBriefing): string {
+  return [statusLine(unit), unit.statusText, unit.ordersText].filter((s) => s.length > 0).join("\n");
 }
 
 export function formatRoster(node: NodeBriefing): string {
@@ -52,10 +52,10 @@ export function formatRoster(node: NodeBriefing): string {
   if (node.units.length === 0) {
     return `${header}\nNo chassis on the surface yet. Call deploy_chassis to send one down.`;
   }
-  return [header, ...node.units.map(formatChassis)].join("\n\n---\n\n");
+  return [header, ...node.units.map(formatChassis)].join("\n\n");
 }
 
 export function buildColdBootMessages(node: NodeBriefing): { role: string; content: { type: string; text: string } }[] {
-  const intro = "You are the mission computer on a LEO Recovery Node under the Earth Reclamation Charter 2427. Pass unit_id on a hardware call to direct a specific chassis.";
+  const intro = "You are the mission computer on a LEO Recovery Node under the Earth Reclamation Charter 2427.";
   return [{ role: "user", content: { type: "text", text: `${intro}\n\n${formatRoster(node)}` } }];
 }

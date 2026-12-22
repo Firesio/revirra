@@ -1,3 +1,4 @@
+import { dropPlatesToGround } from "../helpers/plate-store";
 import {
   addMaterial,
   emitEvent,
@@ -60,6 +61,7 @@ export function completeDismantle(
     }
   }
   mergeMaterialRecords(cell.groundItems, s.storageInventory);
+  dropPlatesToGround(state, { kind: "structure", structureId }, cell.h3Index);
   delete state.structures[structureId];
   markDirtyCell(state, cell.h3Index);
   emitEvent(state, events, {

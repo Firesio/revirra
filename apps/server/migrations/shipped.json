@@ -4,6 +4,10 @@
     {
       "file": "0001_initial.sql",
       "sha256": "4c8fadcd0d7b0e146a46378cc9d8cd1ec294b786512e54efe36664ce0e8eff55"
+    },
+    {
+      "file": "0002_drop_unused_archives.sql",
+      "sha256": "a99797bdceceffd71a3d455a58056083c4a857b1aff6a1ce60a91ba60d99e574"
     }
   ]
 }

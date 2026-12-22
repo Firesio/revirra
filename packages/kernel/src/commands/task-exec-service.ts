@@ -10,9 +10,9 @@ import {
   markDirtyCell,
   markDirtyStructure,
   mergeMaterialRecords,
-  pushWakeTrigger,
   removeMaterial,
 } from "../helpers/state-utils";
+import { restartIfCharged } from "../helpers/unit-power";
 import type {
   AgentUnit,
   CatalogueData,
@@ -157,6 +157,7 @@ function serviceAgent(
 ): void {
   if (action === "recharge") {
     rechargeUnit(state, actor, target, catalogue);
+    restartIfCharged(state, target, events);
   } else {
     target.chassis.hullPct = clamp(target.chassis.hullPct + 25, 0, 100);
     for (const sub of SUBSYSTEM_IDS) {
@@ -193,10 +194,6 @@ function rechargeUnit(
     added = give * PEER_TRANSFER_EFFICIENCY;
   }
   target.chassis.batteryKwh = clamp(target.chassis.batteryKwh + added, 0, maxKwh);
-  if (target.lifecycleState === "SHUTDOWN" && target.chassis.batteryKwh > 0.5) {
-    target.lifecycleState = "ACTIVE";
-    pushWakeTrigger(target, "W1_BOOT_OR_TOUCHDOWN");
-  }
 }
 
 /** Draws from co-located storage banks first, then the hex bus surplus buffer. */
@@ -269,7 +266,7 @@ function executeRetrofit(
   });
 }
 
-function syncChassisCaps(agent: AgentUnit, catalogue: CatalogueData): void {
+export function syncChassisCaps(agent: AgentUnit, catalogue: CatalogueData): void {
   const stats = computeChassisStats(agent, catalogue);
   agent.chassis.batteryMaxKwh = stats.batteryMaxKwh;
   agent.chassis.cargoCapacityKg = stats.cargoCapacityKg;

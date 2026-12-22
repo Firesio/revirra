@@ -13,6 +13,8 @@ const SCORE_TABLE: Readonly<Record<string, { score: number; category: HighlightC
   TOXIC_RUNOFF: { score: 65, category: "ecological_dilemma" },
   STRUCTURE_COMMISSIONED: { score: 60, category: "infrastructure" },
   CARGO_TRANSFERRED: { score: 55, category: "cooperation" },
+  ESCROW_SETTLED: { score: 58, category: "cooperation" },
+  PLATE_INSCRIBED: { score: 52, category: "cooperation" },
 };
 
 export function scoreHighlightEvents(

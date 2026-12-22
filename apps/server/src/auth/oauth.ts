@@ -6,12 +6,16 @@
 
 import type { D1DatabaseLike, JsonRecord } from "../cf-types.ts";
 import { isRecord, jsonResponse, parseJson, randomToken, readNumber, readString, readStringArray, sha256Base64Url, sha256Hex } from "../util.ts";
+import { purgeDeadOAuthRows, revokeGrant } from "./connected-agents.ts";
 
 const NO_STORE_HEADERS = { "cache-control": "no-store", pragma: "no-cache" } as const;
 const CODE_TTL_MS = 300_000;
 const ACCESS_TTL_MS = 3_600_000;
 const REFRESH_TTL_MS = 30 * 86_400_000;
 const SCOPE = "node:operate";
+const MAX_CLIENT_NAME_CHARS = 60;
+const MAX_REDIRECT_URIS = 10;
+const MAX_REDIRECT_URI_CHARS = 2000;
 
 export interface VerifiedAuth {
   sponsor_id: string;
@@ -27,7 +31,7 @@ const BLOCKED_SCHEMES = new Set(["javascript:", "data:", "file:", "vbscript:", "
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 function isSafeRedirectUri(raw: string): boolean {
-  if (!URL.canParse(raw)) return false;
+  if (raw.length > MAX_REDIRECT_URI_CHARS || !URL.canParse(raw)) return false;
   const url = new URL(raw);
   if (url.protocol === "http:") return LOOPBACK_HOSTS.has(url.hostname);
   return !BLOCKED_SCHEMES.has(url.protocol);
@@ -67,6 +71,7 @@ export class OAuthServer {
       grant_types_supported: ["authorization_code", "refresh_token"],
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
+      authorization_response_iss_parameter_supported: true,
     });
   }
 
@@ -75,9 +80,9 @@ export class OAuthServer {
     if (!isRecord(parsed)) {
       return oauthError("invalid_client_metadata", "body must be JSON object");
     }
-    const clientName = readString(parsed, "client_name") ?? "MCP Client";
+    const clientName = (readString(parsed, "client_name") ?? "").replace(/[\p{C}\s]+/gu, " ").trim().slice(0, MAX_CLIENT_NAME_CHARS) || "MCP Client";
     const redirectUris = readStringArray(parsed, "redirect_uris");
-    if (!redirectUris || redirectUris.length === 0 || !redirectUris.every(isSafeRedirectUri)) {
+    if (!redirectUris || redirectUris.length === 0 || redirectUris.length > MAX_REDIRECT_URIS || !redirectUris.every(isSafeRedirectUri)) {
       return oauthError("invalid_redirect_uri", "redirect_uris must be https, loopback http, or an app scheme");
     }
     const clientId = `rvr_cli_${randomToken(12)}`;
@@ -140,6 +145,7 @@ export class OAuthServer {
       return { ok: false, response: errorResponse };
     }
     const nowMs = this.now();
+    await purgeDeadOAuthRows(this.db, nowMs);
     const grantId = `gr_${randomToken(12)}`;
     const code = randomToken(24);
     const codeHash = await sha256Hex(code);
@@ -193,14 +199,14 @@ export class OAuthServer {
       const existing = await this.db.prepare("SELECT grant_id FROM oauth_codes WHERE code_hash = ?").bind(codeHash).first();
       const existingGrant = existing ? readString(existing, "grant_id") : undefined;
       if (existingGrant) {
-        await this.revokeGrant(existingGrant);
+        await revokeGrant(this.db, existingGrant, nowMs);
       }
       return oauthError("invalid_grant", "authorization code invalid or already used");
     }
     const grantId = readString(claimed, "grant_id") ?? "";
     const valid = await this.verifyClaimedCode(claimed, clientId, redirectUri, verifier, resource, nowMs);
     if (!valid) {
-      await this.revokeGrant(grantId);
+      await revokeGrant(this.db, grantId, nowMs);
       return oauthError("invalid_grant", "code verification failed");
     }
     return this.issueTokensForGrant(grantId);
@@ -243,14 +249,14 @@ export class OAuthServer {
       const reused = await this.db.prepare("SELECT grant_id FROM oauth_refresh_tokens WHERE token_hash = ?").bind(tokenHash).first();
       const reusedGrant = reused ? readString(reused, "grant_id") : undefined;
       if (reusedGrant) {
-        await this.revokeGrant(reusedGrant);
+        await revokeGrant(this.db, reusedGrant, nowMs);
       }
       return oauthError("invalid_grant", "refresh token invalid or reused");
     }
     const grantId = readString(claimed, "grant_id") ?? "";
     const expires = readNumber(claimed, "expires_at_ms") ?? 0;
     if (readString(claimed, "client_id") !== clientId || expires < nowMs) {
-      await this.revokeGrant(grantId);
+      await revokeGrant(this.db, grantId, nowMs);
       return oauthError("invalid_grant", "refresh token expired or client mismatch");
     }
     return this.issueTokensForGrant(grantId);
@@ -269,6 +275,8 @@ export class OAuthServer {
     const refreshToken = `rvr_rt_${randomToken(24)}`;
     const scope = readString(grant, "scope") ?? SCOPE;
     await this.db.batch([
+      this.db.prepare("DELETE FROM access_tokens WHERE grant_id = ? AND expires_at_ms < ?").bind(grantId, nowMs),
+      this.db.prepare("DELETE FROM oauth_refresh_tokens WHERE grant_id = ? AND expires_at_ms < ?").bind(grantId, nowMs),
       this.db
         .prepare(
           "INSERT INTO access_tokens (token_hash, grant_id, sponsor_id, scope, resource, expires_at_ms, revoked_at_ms, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
@@ -285,15 +293,6 @@ export class OAuthServer {
       200,
       NO_STORE_HEADERS,
     );
-  }
-
-  async revokeGrant(grantId: string): Promise<void> {
-    const nowMs = this.now();
-    await this.db.batch([
-      this.db.prepare("UPDATE oauth_grants SET revoked_at_ms = ? WHERE grant_id = ?").bind(nowMs, grantId),
-      this.db.prepare("UPDATE oauth_refresh_tokens SET revoked_at_ms = ? WHERE grant_id = ?").bind(nowMs, grantId),
-      this.db.prepare("UPDATE access_tokens SET revoked_at_ms = ? WHERE grant_id = ?").bind(nowMs, grantId),
-    ]);
   }
 
   async verifyBearerToken(authHeader: string | null): Promise<VerifiedAuth | null> {

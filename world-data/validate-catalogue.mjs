@@ -139,7 +139,7 @@ function validateSkills(data) {
   const basic = data.presets?.basic ?? [];
   const standard = data.presets?.standard ?? [];
   assert(basic.length === 13, `basic preset has 13 skills (got ${basic.length})`);
-  assert(standard.length === 19, `standard preset has 19 skills (got ${standard.length})`);
+  assert(standard.length === 20, `standard preset has 20 skills (got ${standard.length})`);
   const map = new Map();
   const classCounts = { 0: 0, 1: 0, 2: 0 };
   for (const s of data.skills ?? []) {
@@ -150,8 +150,8 @@ function validateSkills(data) {
     map.set(s.name, s);
     scanStrings({ name: s.name, description: s.description, parameters: s.parameters }, `skills.${s.name}`);
   }
-  assert(map.size === 19, `skills array has 19 entries (got ${map.size})`);
-  assert(classCounts[0] === 5 && classCounts[1] === 4 && classCounts[2] === 10, 'execution class distribution 5/4/10');
+  assert(map.size === 20, `skills array has 20 entries (got ${map.size})`);
+  assert(classCounts[0] === 5 && classCounts[1] === 4 && classCounts[2] === 11, 'execution class distribution 5/4/11');
   for (const name of [...basic, ...standard]) assert(map.has(name), `preset skill ${name} defined`);
   for (const name of basic) assert(standard.includes(name), `basic skill ${name} included in standard`);
 }

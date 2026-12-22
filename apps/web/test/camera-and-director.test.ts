@@ -11,7 +11,7 @@ import {
   tierAlphas,
   zoomCameraByWheel,
 } from "../src/camera.js";
-import { createDemoBootstrap, createDemoHighlights } from "../src/demo-sector.js";
+import { createDemoBootstrap, createDemoHighlights } from "./demo-sector.js";
 import { fallbackPlanetOverview } from "../src/planet-data.js";
 import { pickPlanetSectorAtScreen } from "../src/renderer-earth.js";
 import { equirectToScreen } from "../src/planet-data.js";

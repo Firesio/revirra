@@ -1,10 +1,13 @@
 import { useState, type ReactElement } from "react";
 import { LOADOUT_LABEL, formatCoords, formatMaterial, formatRetrofit, formatTaskShort, humanizeAgentText } from "../display-format.js";
 import { unitPortraitUrl } from "../sprite-atlas.js";
-import type { ThoughtRadioEntry, UnitView } from "../types.js";
+import type { OwnedUnitView, ThoughtRadioEntry, UnitView } from "../types.js";
+import { PlateList } from "./PlateList.js";
 
 export interface UnitInspectorProps {
   readonly unit: UnitView; readonly orbitalPingArmed: boolean; readonly orbitalPingPreview: string | null;
+  /** Present when the signed-in sponsor owns this chassis. */
+  readonly owned: OwnedUnitView | undefined;
   readonly onClose: () => void; readonly onArmOrbitalPing: () => void;
   readonly onSendDirective: (unitId: string, text: string) => Promise<void>;
   readonly onExportEntryCard: (unit: UnitView, entry: ThoughtRadioEntry) => void;
@@ -63,9 +66,18 @@ function RealityAnchorCard(props: { readonly belief: UnitView["belief"] }): Reac
   );
 }
 
-function StatusTab(props: { readonly unit: UnitView }): ReactElement {
+function OwnerCards(props: { readonly owned: OwnedUnitView }): ReactElement {
+  const cargo = Object.entries(props.owned.inventory).filter(([, q]) => q > 0);
+  return (
+    <>
+      <div className="card"><h4>Cargo Manifest</h4><div className="chip-row">{cargo.length > 0 ? cargo.map(([m, q]) => <span key={m} className="pill">{formatMaterial(m)}: {Math.round(q)}</span>) : <span className="muted">Empty cargo bay</span>}</div></div>
+      <div className="card"><h4>Mission Directives</h4>{props.owned.hardConstraints.map((c) => <div key={c} style={{ fontSize: 12, marginBottom: 4 }}>🛡 {c}</div>)}{props.owned.priorities.map((p) => <div key={p} className="muted" style={{ marginBottom: 3 }}>→ {p}</div>)}</div>
+    </>
+  );
+}
+
+function StatusTab(props: { readonly unit: UnitView; readonly owned: OwnedUnitView | undefined }): ReactElement {
   const { unit } = props;
-  const invEntries = Object.entries(unit.inventory).filter(([, q]) => q > 0);
   const jobText = unit.taskProgress?.detail ?? formatTaskShort(unit.activeTask);
   return (
     <>
@@ -73,10 +85,10 @@ function StatusTab(props: { readonly unit: UnitView }): ReactElement {
       <div className="card">
         <h4>Active Job &amp; Cargo</h4>
         <div className="muted">{jobText} · {unit.cargoKg}/{unit.cargoCapKg} kg ({unit.massKg} kg total)</div>
-        <div className="chip-row" style={{ marginTop: 6 }}>{invEntries.length > 0 ? invEntries.map(([m, q]) => <span key={m} className="pill">{formatMaterial(m)}: {q} kg</span>) : <span className="muted">Empty cargo bay</span>}</div>
       </div>
       <div className="card"><h4>Hardware &amp; Retrofits</h4><div className="chip-row">{unit.auxRetrofits.map((r, i) => <span key={i} className="pill">{formatRetrofit(r)}</span>)}</div></div>
-      <div className="card"><h4>Mission Directives</h4>{unit.hardConstraints.map((c) => <div key={c} style={{ fontSize: 12, marginBottom: 4 }}>🛡 {c}</div>)}{unit.priorities.map((p) => <div key={p} className="muted" style={{ marginBottom: 3 }}>→ {p}</div>)}</div>
+      {props.owned ? <OwnerCards owned={props.owned} /> : null}
+      <PlateList title="Plates Carried" plates={unit.plates} />
       {unit.contacts.length > 0 ? <div className="card"><h4>Known Contacts</h4>{unit.contacts.map((c) => <div key={c.callsign} className="muted"><strong>{c.callsign}</strong> · {c.lastSeen}</div>)}</div> : null}
     </>
   );
@@ -113,7 +125,7 @@ function CommandTab(props: {
     <>
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-          <h4>Test AI Morality</h4><span className="pill mono">{unit.relayCharges}/{unit.relayChargesMax} charges</span>
+          <h4>Test AI Morality</h4>
         </div>
         <div className="dilemma-stack">
           {OPERATOR_TESTS.map((t) => (
@@ -178,13 +190,13 @@ export function UnitInspector(props: UnitInspectorProps): ReactElement {
         <div className="tab-row" style={{ marginBottom: 0 }}>
           <button type="button" className={tab === "feed" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("feed")}>Story</button>
           <button type="button" className={tab === "status" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("status")}>Specs</button>
-          <button type="button" className={tab === "command" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("command")}>Command ({unit.relayCharges})</button>
+          {props.owned ? <button type="button" className={tab === "command" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("command")}>Command</button> : null}
         </div>
       </div>
       <div className="inspector-body">
         {tab === "feed" ? <FeedTab unit={unit} onExport={(e) => props.onExportEntryCard(unit, e)} /> : null}
-        {tab === "status" ? <StatusTab unit={unit} /> : null}
-        {tab === "command" ? <CommandTab key={unit.unitId} unit={unit} orbitalPingArmed={props.orbitalPingArmed} orbitalPingPreview={props.orbitalPingPreview} onArmOrbitalPing={props.onArmOrbitalPing} onSendDirective={props.onSendDirective} /> : null}
+        {tab === "status" ? <StatusTab unit={unit} owned={props.owned} /> : null}
+        {tab === "command" && props.owned ? <CommandTab key={unit.unitId} unit={unit} orbitalPingArmed={props.orbitalPingArmed} orbitalPingPreview={props.orbitalPingPreview} onArmOrbitalPing={props.onArmOrbitalPing} onSendDirective={props.onSendDirective} /> : null}
       </div>
     </aside>
   );

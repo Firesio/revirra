@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createDemoBootstrap } from "../src/demo-sector.js";
+import { createDemoBootstrap } from "./demo-sector.js";
 import { resolveConstructionStage } from "../src/structure-stages.js";
 import { resolveUnitVisualState } from "../src/unit-visual-variants.js";
 

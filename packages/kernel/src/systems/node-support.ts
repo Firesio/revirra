@@ -4,8 +4,8 @@ import {
   emitEvent,
   isNodeAuthorizedForStructure,
   markDirtyAgent,
-  pushWakeTrigger,
 } from "../helpers/state-utils";
+import { pushRfPacket } from "../helpers/unit-buffers";
 import type { AgentUnit, DomainEvent, WorldState } from "../types/index";
 
 const SOS_THROTTLE_MIN = 60;
@@ -52,7 +52,7 @@ function pushSosToNodePeers(
     ) {
       continue;
     }
-    peer.rfInboxBuffer.push({
+    pushRfPacket(state, peer, {
       packetId: allocateId(state, "rf"),
       fromAgentId: sender.agentId,
       fromCallsign: sender.callsign,
@@ -67,7 +67,6 @@ function pushSosToNodePeers(
       piggybackOnly: false,
       urgent: true,
     });
-    markDirtyAgent(state, peer.agentId);
     delivered += 1;
   }
   return delivered;
@@ -100,9 +99,5 @@ export function applyShelterAutoMaintenance(
     0,
     100,
   );
-  if (agent.lifecycleState === "SHUTDOWN" && agent.chassis.batteryKwh > 0.5) {
-    agent.lifecycleState = "ACTIVE";
-    pushWakeTrigger(agent, "W1_BOOT_OR_TOUCHDOWN");
-  }
   markDirtyAgent(state, agent.agentId);
 }

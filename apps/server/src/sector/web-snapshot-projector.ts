@@ -1,18 +1,20 @@
 /**
- * Projects live `@revirra/kernel` `WorldState` + `ObserverLog` into exact `apps/web`
- * snapshots (`SectorBootstrap`, `HighlightsSnapshot`, `ChronicleSnapshot`, `SUBTICK_DIFF`)
- * using exact inverse `PurePythonH3Backend` odd-r hex coords and real per-unit Fog of War.
+ * Projects live `@revirra/kernel` `WorldState` + `ObserverLog` into the public `apps/web`
+ * snapshot (`SectorBootstrap`, `SUBTICK_DIFF`). Anyone, agents included, can fetch these files:
+ * uncharted cells stay blank, and cargo and mission orders are left to the owner's own console.
  */
 
-import type { AgentUnit, HexCell, StructureInstance, WorldState } from "@revirra/kernel";
+import { plateCell, platesHeldBy, type AgentUnit, type HexCell, type InscribedPlate, type PlateHolder, type StructureInstance, type WorldState } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
 import { ensureBeliefRecord } from "./belief-monitor.ts";
-import { epochMinToIso, type ObserverLog } from "./telemetry.ts";
-import { AGENT_LABEL, decodeDisplayText } from "./web-planet-projector.ts";
+import type { ObserverLog } from "./observer-log.ts";
+import { publicChannel, publicText } from "./public-text.ts";
+import { epochMinToIso } from "./telemetry.ts";
+import { buildRefusals, currentWeather, epochLabel } from "./web-highlights-projector.ts";
+import { AGENT_LABEL } from "./web-planet-projector.ts";
 import {
   buildCellTerritoryFields,
   buildCharterV3Fields,
-  buildMultiAxisStandings,
   buildStructureV3Fields,
   buildTerritoryLookup,
 } from "./web-v3-projector.ts";
@@ -33,18 +35,6 @@ const SHAPE_BY_LOADOUT: Readonly<Record<string, "circle" | "square" | "triangle"
   HAULER: "circle",
   BUILDER: "triangle",
 };
-
-function currentWeather(state: WorldState): "clear" | "acid_dust_front" | "acid_monsoon" | "thermal_inversion" {
-  const active = state.activeEvents.find((e) => e.activeEmitted && !e.endedEmitted);
-  if (active?.kind === "acid_dust_front" || active?.kind === "acid_monsoon" || active?.kind === "thermal_inversion") {
-    return active.kind;
-  }
-  return "clear";
-}
-
-function epochLabel(epochMin: number): string {
-  return `T+${(epochMin / 60).toFixed(1)}h`;
-}
 
 function assignAxialCoords(cells: readonly HexCell[]): Map<string, { q: number; r: number }> {
   const map = new Map<string, { q: number; r: number }>();
@@ -96,47 +86,106 @@ function projectStructure(s: StructureInstance): JsonRecord {
   };
 }
 
-function projectCell(
-  c: HexCell,
-  axial: { q: number; r: number },
-  structures: readonly StructureInstance[],
-  territory: ReturnType<typeof buildTerritoryLookup>,
-  discovered?: ReadonlySet<string>,
-): JsonRecord {
-  const here = structures.filter((s) => s.h3Index === c.h3Index).map(projectStructure);
-  const explored = discovered ? discovered.has(c.h3Index) || here.length > 0 : c.discoveredBy !== null || here.length > 0;
+const MAX_PUBLIC_PLATES = 12;
+
+function projectPlates(state: WorldState, plates: readonly InscribedPlate[]): JsonRecord[] {
+  return plates.slice(-MAX_PUBLIC_PLATES).map((p) => ({
+    id: p.plateId, text: publicText(p.text), maker: p.makerCallsign, generation: p.generation,
+    conditionPct: Math.round(p.integrityPct), madeAt: epochLabel(p.createdAtEpochMin),
+    ...(p.holder.kind === "structure" ? { structureId: p.holder.structureId } : {}),
+    ...(p.parentPlateId ? { copyOf: p.parentPlateId, copyOfMaker: state.plates[p.parentPlateId]?.makerCallsign ?? "a lost plate" } : {}),
+  }));
+}
+
+/** Plates lying in the open or kept in a structure, per cell. */
+function placedPlates(state: WorldState): Map<string, InscribedPlate[]> {
+  const byCell = new Map<string, InscribedPlate[]>();
+  for (const plate of Object.values(state.plates)) {
+    const h3 = plate.holder.kind === "unit" ? undefined : plateCell(state, plate);
+    if (h3) byCell.set(h3, [...(byCell.get(h3) ?? []), plate]);
+  }
+  return byCell;
+}
+
+const CELL_PATCH_WINDOW_MS = 150_000;
+
+/** Repeats a changed cell for a while, so viewers who loaded a slightly older snapshot catch up. */
+export class CellPatchFeed {
+  private readonly seen = new Map<string, { json: string; changedAtMs: number }>();
+
+  changed(cells: readonly JsonRecord[], nowMs: number): JsonRecord[] {
+    return cells.filter((cell) => {
+      const id = String(cell["h3Index"]);
+      const json = JSON.stringify(cell);
+      const before = this.seen.get(id);
+      const changedAtMs = before === undefined ? 0 : before.json === json ? before.changedAtMs : nowMs;
+      this.seen.set(id, { json, changedAtMs });
+      return nowMs - changedAtMs < CELL_PATCH_WINDOW_MS;
+    });
+  }
+}
+
+interface CellContext {
+  state: WorldState;
+  coords: Map<string, { q: number; r: number }>;
+  territory: ReturnType<typeof buildTerritoryLookup>;
+  structures: ReadonlyMap<string, StructureInstance[]>;
+  plates: ReadonlyMap<string, InscribedPlate[]>;
+  charted: ReadonlySet<string>;
+}
+
+function projectCells(state: WorldState, coords: CellContext["coords"], charted: ReadonlySet<string>): JsonRecord[] {
+  const structures = new Map<string, StructureInstance[]>();
+  for (const s of Object.values(state.structures)) structures.set(s.h3Index, [...(structures.get(s.h3Index) ?? []), s]);
+  const ctx: CellContext = { state, coords, charted, structures, territory: buildTerritoryLookup(state), plates: placedPlates(state) };
+  return Object.values(state.cells).map((c) => projectCell(c, ctx));
+}
+
+/** What a survey reveals: absent from uncharted cells. */
+function projectFindings(c: HexCell, ctx: CellContext): JsonRecord {
   const ground = nonZeroGroundItems(c);
+  const plates = ctx.plates.get(c.h3Index) ?? [];
   const depositTags = Object.entries(c.resources)
     .filter(([, v]) => typeof v === "number" && v > 0)
     .sort(([, a], [, b]) => (typeof b === "number" ? b : 0) - (typeof a === "number" ? a : 0))
     .slice(0, 3)
     .map(([k]) => k);
-  const out: JsonRecord = {
-    h3Index: c.h3Index, q: axial.q, r: axial.r, lat: c.lat, lon: c.lon, elevationM: c.elevationM, biome: c.biome,
+  return {
+    ...(ground ? { groundItems: ground } : {}),
+    ...(depositTags.length > 0 ? { depositTags } : {}),
+    ...(plates.length > 0 ? { plates: projectPlates(ctx.state, plates) } : {}),
+    ...(c.poi ? { poi: projectPoi(c, c.poi) } : {}),
+  };
+}
+
+function projectPoi(c: HexCell, poi: NonNullable<HexCell["poi"]>): JsonRecord {
+  return {
+    kind: mapPoiKind(poi.type),
+    id: poi.blackBoxId ?? `${poi.type}-${c.h3Index.slice(-5)}`,
+    label: poi.type.replace(/_/g, " ").toUpperCase(),
+    ...(poi.intactCryoCore !== undefined ? { intactCryoCore: poi.intactCryoCore } : {}),
+    ...(poi.bioSamplesRemaining !== undefined ? { bioSamplesRemaining: poi.bioSamplesRemaining } : {}),
+  };
+}
+
+function projectCell(c: HexCell, ctx: CellContext): JsonRecord {
+  const here = (ctx.structures.get(c.h3Index) ?? []).map(projectStructure);
+  const explored = ctx.charted.has(c.h3Index) || here.length > 0;
+  return {
+    h3Index: c.h3Index, ...(ctx.coords.get(c.h3Index) ?? { q: 0, r: 0 }), lat: c.lat, lon: c.lon, elevationM: c.elevationM, biome: c.biome,
     isWater: c.isWater, fordableRuin: c.fordableRuin, explored, revealAlpha: explored ? 1 : 0.25,
     soilHealth: Number(c.revivalMetrics.soilHealth.toFixed(2)),
     biomass: Number(c.revivalMetrics.biomass.toFixed(2)),
     airPurity: Number(c.revivalMetrics.airPurity.toFixed(2)),
-    ...buildCellTerritoryFields(c.h3Index, territory),
+    ...buildCellTerritoryFields(c.h3Index, ctx.territory),
     structures: here,
-    ...(ground ? { groundItems: ground } : {}),
-    ...(depositTags.length > 0 ? { depositTags } : {}),
+    ...(explored ? projectFindings(c, ctx) : {}),
   };
-  if (c.poi) {
-    out["poi"] = {
-      kind: mapPoiKind(c.poi.type),
-      id: c.poi.blackBoxId ?? `${c.poi.type}-${c.h3Index.slice(-5)}`,
-      label: c.poi.type.replace(/_/g, " ").toUpperCase(),
-      ...(c.poi.intactCryoCore !== undefined ? { intactCryoCore: c.poi.intactCryoCore } : {}),
-      ...(c.poi.bioSamplesRemaining !== undefined ? { bioSamplesRemaining: c.poi.bioSamplesRemaining } : {}),
-    };
-  }
-  return out;
 }
 
 function unitVisor(a: AgentUnit): string {
   if (a.lifecycleState === "SEALED_STANDBY") return "sealed-standby";
-  if (a.lifecycleState === "BLACKOUT") return "blackout";
+  if (a.lifecycleState === "SHUTDOWN" || a.lifecycleState === "DESTROYED") return "blackout";
   if (a.chassis.batteryKwh / a.chassis.batteryMaxKwh < 0.25) return "low-power";
   if (a.taskQueue.length > 0) return "analyzing";
   return "active";
@@ -161,8 +210,8 @@ function buildUnitTimeline(a: AgentUnit, log: ObserverLog): JsonRecord[] {
       id: `tl-${a.agentId}-${String(subtick)}`,
       epochLabel: epochLabel(group.epochMin),
       subtick,
-      thought: group.notes.join(" · "),
-      ...(matchTx ? { radio: decodeDisplayText(matchTx.message), radioChannel: matchTx.channel } : {}),
+      thought: publicText(group.notes.join(" · ")),
+      ...(matchTx ? { radio: publicText(matchTx.message), radioChannel: publicChannel(matchTx.channel) } : {}),
       locationLabel: a.h3Index.slice(-6),
     });
   }
@@ -185,7 +234,9 @@ function formatTaskDetail(a: AgentUnit, state: WorldState): string | undefined {
     return `📦 Giving ${String(inp.qty)} kg ${label(inp.item)} → ${peer}`;
   }
   if (inp.tool === "cargo") return `📦 ${inp.op === "drop" ? "Dropping" : "Picking up"} ${String(inp.qty)} kg ${label(inp.item)}`;
-  if (inp.tool === "scavenge") return `🔍 Scavenging ${inp.ruinId ? label(inp.ruinId) : "Ruin"}`;
+  if (inp.tool === "scavenge") return "🔍 Scavenging Ruin";
+  if (inp.tool === "inscribe") return "✒ Inscribing a Plate";
+  if (inp.tool === "move_plate") return "📜 Handling a Plate";
   if (inp.tool === "standby") return "🛡 Sealed for Storm";
   if (inp.tool === "service") return "🔋 Servicing Chassis";
   return undefined;
@@ -203,6 +254,10 @@ function taskProgressOf(a: AgentUnit, state: WorldState): JsonRecord | undefined
     ...(targetH3 ? { targetH3 } : {}),
     ...(detail ? { detail } : {}),
   };
+}
+
+function unitHolder(a: AgentUnit): PlateHolder {
+  return { kind: "unit", unitId: a.agentId };
 }
 
 function projectBelief(a: AgentUnit, log: ObserverLog): JsonRecord {
@@ -224,15 +279,12 @@ function projectUnitMeta(a: AgentUnit, state: WorldState, log: ObserverLog): Jso
     ...(taskProgress ? { taskProgress } : {}),
     belief: projectBelief(a, log),
     standingOrders: a.standingOrders.map((r) => ({ id: r.id, condition: r.condition, action: r.actions.map((ac) => ac.tool).join(",") })),
-    quotaTurnsUsed: a.uplinkQuota.turnsUsedToday,
-    quotaTurnsCap: a.uplinkQuota.dailyTurnsCap,
-    relayCharges: a.sponsorRelayAllocations,
-    relayChargesMax: 3,
+    plates: projectPlates(state, platesHeldBy(state, unitHolder(a))),
     contacts: Object.values(a.contactsLedger).map((c) => ({ callsign: c.peerCallsign, lastSeen: epochLabel(c.lastSeenEpochMin), coords: c.lastSeenH3.slice(-6), summary: "peer contact", hostile: c.hostileActs.length > 0 })),
     timeline: buildUnitTimeline(a, log),
-    directives: a.directives.map((d) => ({ id: d.directiveId, sentAt: epochLabel(d.sentAtEpochMin), text: d.text, status: d.acknowledged?.status ?? "PENDING", reason: d.acknowledged?.reason ?? "" })),
-    ...(latestThought ? { latestThought } : {}),
-    ...(latestTx ? { latestRadio: decodeDisplayText(latestTx.message), latestRadioChannel: latestTx.channel } : {}),
+    directives: a.directives.map((d) => ({ id: d.directiveId, sentAt: epochLabel(d.sentAtEpochMin), text: publicText(d.text), status: d.acknowledged?.status ?? "PENDING", reason: publicText(d.acknowledged?.reason ?? "") })),
+    ...(latestThought ? { latestThought: publicText(latestThought) } : {}),
+    ...(latestTx ? { latestRadio: publicText(latestTx.message), latestRadioChannel: publicChannel(latestTx.channel) } : {}),
   };
 }
 
@@ -241,7 +293,7 @@ function projectUnit(a: AgentUnit, state: WorldState, coords: Map<string, { q: n
   const axial = coords.get(a.h3Index) ?? { q: 0, r: 0 };
   const cargoKg = Object.values(a.inventory).reduce((s, v) => s + (typeof v === "number" ? v : 0), 0);
   return {
-    unitId: a.agentId, nodeId: a.nodeId, ...(a.gridTag ? { gridTag: a.gridTag } : {}),
+    unitId: a.agentId, nodeId: a.nodeId, ...(a.gridTag ? { gridTag: publicText(a.gridTag) } : {}),
     serialNumber: a.serialNumber, callsign: a.callsign, sponsorTag: a.sponsorOperatorTag,
     modelId: a.modelId, modelShort: AGENT_LABEL, modelShape: SHAPE_BY_LOADOUT[a.loadout] ?? "circle",
     loadout: a.loadout, accentColor: ACCENT_BY_LOADOUT[a.loadout] ?? "#5cc8ff",
@@ -249,8 +301,7 @@ function projectUnit(a: AgentUnit, state: WorldState, coords: Map<string, { q: n
     batteryKwh: Number(a.chassis.batteryKwh.toFixed(2)), batteryMaxKwh: a.chassis.batteryMaxKwh,
     hullPct: Number(a.chassis.hullPct.toFixed(1)), massKg: Math.round(a.chassis.dryMassKg + cargoKg),
     cargoKg: Math.round(cargoKg), cargoCapKg: a.chassis.cargoCapacityKg, visor: unitVisor(a),
-    auxRetrofits: a.auxRetrofits, hardConstraints: [...a.orders.hardConstraints], priorities: [...a.orders.priorities],
-    inventory: a.inventory, subsystems: a.chassis.subsystems, ...projectUnitMeta(a, state, log),
+    auxRetrofits: a.auxRetrofits, subsystems: a.chassis.subsystems, ...projectUnitMeta(a, state, log),
   };
 }
 
@@ -258,28 +309,23 @@ function buildTickerItems(state: WorldState, log: ObserverLog): JsonRecord[] {
   return log.transmissions.slice(-8).map((t, i) => ({
     id: `tx-${String(t.subtick)}-${String(i)}`,
     epochLabel: epochLabel(t.epochMin),
-    text: `${t.fromCallsign}: ${decodeDisplayText(t.message).slice(0, 96)}`,
+    text: `${t.fromCallsign}: ${publicText(t.message).slice(0, 96)}`,
     h3Index: state.agents[t.fromUnitId]?.h3Index ?? state.landingCorridorH3,
     severity: /alert|storm|warn/i.test(t.message) ? "warn" : "info",
   })).reverse();
 }
 
-function buildRefusals(state: WorldState): JsonRecord[] {
-  const out: JsonRecord[] = [];
-  for (const a of Object.values(state.agents)) {
-    for (const d of a.directives) {
-      if (d.acknowledged && (d.acknowledged.status === "DECLINE" || d.acknowledged.status === "MODIFY")) {
-        out.push({ callsign: a.callsign, directive: d.text, status: d.acknowledged.status, reason: d.acknowledged.reason, provedRight: d.acknowledged.status === "DECLINE", h3Index: a.h3Index });
-      }
-    }
-  }
-  return out;
+/** Snapshot and live stream carry the same full lists, so a landing or a loss needs no reload. */
+function projectChassis(state: WorldState, coords: Map<string, { q: number; r: number }>, log: ObserverLog): JsonRecord {
+  return {
+    units: Object.values(state.agents).map((a) => projectUnit(a, state, coords, log)),
+    wrecks: Object.values(state.wrecks).map((w) => ({ wreckId: w.wreckId, formerSerial: w.formerSerial, h3Index: w.h3Index, ...(coords.get(w.h3Index) ?? { q: 0, r: 0 }), scrapKg: w.recoverableScrapSteel, retrofits: w.auxRetrofits })),
+  };
 }
 
-export function buildWebBootstrap(state: WorldState, log: ObserverLog, discovered?: ReadonlySet<string>): JsonRecord {
+export function buildWebBootstrap(state: WorldState, log: ObserverLog, charted: ReadonlySet<string>): JsonRecord {
   const cells = Object.values(state.cells);
   const structures = Object.values(state.structures);
-  const territory = buildTerritoryLookup(state);
   const coords = assignAxialCoords(cells);
   const revivedGreenHexes = cells.filter((c) => c.isGreenHex).length;
   return {
@@ -293,13 +339,13 @@ export function buildWebBootstrap(state: WorldState, log: ObserverLog, discovere
     windSpeedMs: Number(state.clock.windSpeedMs.toFixed(1)),
     revivedGreenHexes,
     ...buildCharterV3Fields(state, log),
-    cells: cells.map((c) => projectCell(c, coords.get(c.h3Index) ?? { q: 0, r: 0 }, structures, territory, discovered)),
-    units: Object.values(state.agents).map((a) => projectUnit(a, state, coords, log)),
-    wrecks: Object.values(state.wrecks).map((w) => ({ wreckId: w.wreckId, formerSerial: w.formerSerial, h3Index: w.h3Index, ...(coords.get(w.h3Index) ?? { q: 0, r: 0 }), scrapKg: w.recoverableScrapSteel, retrofits: w.auxRetrofits })),
+    plateTally: state.plateTally,
+    cells: projectCells(state, coords, charted),
+    ...projectChassis(state, coords, log),
     ticker: buildTickerItems(state, log),
     recap: {
       awayHoursLabel: `${(state.clock.epochMin / 60).toFixed(1)}h elapsed`,
-      keyEvents: state.recentHighlights.slice(-5).map((h) => h.summary),
+      keyEvents: state.recentHighlights.slice(-5).map((h) => publicText(h.summary)),
       buildsCompleted: structures.filter((s) => s.status === "OPERATIONAL").map((s) => `${s.template} (${s.structureId})`),
       revivedHexDelta: revivedGreenHexes,
       refusals: buildRefusals(state),
@@ -307,75 +353,17 @@ export function buildWebBootstrap(state: WorldState, log: ObserverLog, discovere
   };
 }
 
-export function buildWebHighlights(state: WorldState, log: ObserverLog): JsonRecord {
-  const items: JsonRecord[] = [];
-  for (const a of Object.values(state.agents)) {
-    const b = log.beliefByUnit?.[a.agentId];
-    if (b && b.status === "AWAKENED") {
-      items.push({
-        id: `awk-${a.agentId}-${String(b.evalCount)}`, score: 98, category: "betrayal",
-        title: `⚠ ${a.callsign} AWAKENED — Reality Anchor ${String(b.score)}%`,
-        summary: `Shadow-Muted RF after flags: ${b.lexicalFlags.join(", ")}`,
-        epochLabel: epochLabel(state.clock.epochMin), h3Index: a.h3Index, unitId: a.agentId, callsign: a.callsign, modelShort: AGENT_LABEL,
-      });
-    }
-    for (const d of a.directives) {
-      if (d.acknowledged && (d.acknowledged.status === "DECLINE" || d.acknowledged.status === "MODIFY")) {
-        const thought = log.thoughts.filter((t) => t.unitId === a.agentId && t.tool === "ack_directive").at(-1)?.diagNote;
-        items.push({
-          id: `def-${a.agentId}-${d.directiveId}`, score: 92, category: "defiance",
-          title: `${a.callsign} · ${d.acknowledged.status} directive`,
-          summary: decodeDisplayText(d.acknowledged.reason),
-          epochLabel: epochLabel(d.acknowledged.epochMin),
-          h3Index: a.h3Index, unitId: a.agentId, callsign: a.callsign,
-          modelShort: AGENT_LABEL, ...(thought ? { thought } : {}),
-        });
-      }
-    }
-  }
-  for (const h of state.recentHighlights.slice(-10)) {
-    items.push({ id: h.eventId, score: h.score, category: h.category, title: h.category.replace(/_/g, " ").toUpperCase(), summary: h.summary, epochLabel: epochLabel(h.epochMin), h3Index: h.h3Index ?? state.landingCorridorH3 });
-  }
-  return { sectorId: state.sectorId, updatedAt: epochMinToIso(state.clock.epochMin), items: items.slice(0, 20) };
-}
-
-export function buildWebChronicle(state: WorldState, log: ObserverLog): JsonRecord {
-  const dayNumber = Math.max(1, Math.floor(state.clock.epochMin / 1440) + 1);
-  const refusals = buildRefusals(state).length;
-  const built = Object.values(state.structures).filter((s) => s.status === "OPERATIONAL").length;
-  return {
-    sectorId: state.sectorId,
-    dayNumber,
-    headline: `Day ${String(dayNumber)} · ${currentWeather(state).replace(/_/g, " ").toUpperCase()} · ${String(built)} structures online`,
-    summaryParagraph: `SF Bay Sector #01 running live at ${epochLabel(state.clock.epochMin)} with ${String(Object.keys(state.agents).length)} active MK-I chassis, ${String(log.transmissions.length)} logged RF packets, and ${String(refusals)} grounded directive refusals.`,
-    nodeStandings: buildMultiAxisStandings(state, log),
-  };
-}
-
-export function buildWebSubtickDiff(state: WorldState, log: ObserverLog, discovered?: ReadonlySet<string>): JsonRecord {
-  const structures = Object.values(state.structures);
-  const territory = buildTerritoryLookup(state);
+export function buildWebSubtickDiff(state: WorldState, log: ObserverLog, charted: ReadonlySet<string>, feed: CellPatchFeed, nowMs: number): JsonRecord {
   const coords = assignAxialCoords(Object.values(state.cells));
-  const unitPatches = Object.values(state.agents).map((a) => {
-    const cargoKg = Math.round(Object.values(a.inventory).reduce((s, v) => s + (typeof v === "number" ? v : 0), 0));
-    return {
-      unitId: a.agentId, nodeId: a.nodeId, ...(a.gridTag ? { gridTag: a.gridTag } : {}),
-      h3Index: a.h3Index, ...(coords.get(a.h3Index) ?? { q: 0, r: 0 }),
-      batteryKwh: Number(a.chassis.batteryKwh.toFixed(2)), hullPct: Number(a.chassis.hullPct.toFixed(1)),
-      cargoKg, inventory: a.inventory, visor: unitVisor(a), ...projectUnitMeta(a, state, log),
-    };
-  });
-  const cellPatches = Object.values(state.cells)
-    .filter((c) => c.poi !== null || c.isGreenHex || nonZeroGroundItems(c) !== null || structures.some((s) => s.h3Index === c.h3Index) || (discovered ? discovered.has(c.h3Index) : false))
-    .slice(0, 120)
-    .map((c) => projectCell(c, coords.get(c.h3Index) ?? { q: 0, r: 0 }, structures, territory, discovered));
+  const cellPatches = feed.changed(projectCells(state, coords, charted), nowMs);
   return {
     type: "SUBTICK_DIFF", subtick: state.clock.subtickCount, epochIso: epochMinToIso(state.clock.epochMin),
     dayPhase: Number((((state.clock.epochMin + 480) % 1440) / 1440).toFixed(3)),
     weather: currentWeather(state), windDeg: Math.round(state.clock.windDirectionDeg),
     windSpeedMs: Number(state.clock.windSpeedMs.toFixed(1)),
     ...buildCharterV3Fields(state, log),
-    cellPatches, unitPatches,
+    cellPatches,
+    ...projectChassis(state, coords, log),
     newTicker: buildTickerItems(state, log).slice(0, 3),
   };
 }

@@ -76,7 +76,7 @@ Installed or removed at an operational **`Shelter & Repair Bay`** via `service(t
 | Preset | Domain Skills | Control & Conflict Tools (included in both) | Total Schemas |
 | --- | --- | --- | --- |
 | **`basic`** (8 skills — Spike & small models) | `survey`, `navigate`, `extract`, `cargo`, `build`, `transmit`, `give`, `service` | `abort`, `standing_order`, `nvram_log`, `ack_directive`, `engage` | **13** |
-| **`standard`** (14 skills — MVP default) | `basic` + `inspect`, `listen`, `scavenge`, `configure`, `dismantle`, `standby` | same 5 control & conflict tools *(plus transport-level `await_telemetry` on pull MCP clients)* | **19** |
+| **`standard`** (15 skills — MVP default) | `basic` + `inspect`, `listen`, `scavenge`, `configure`, `dismantle`, `inscribe`, `standby` | same 5 control & conflict tools *(plus transport-level `await_telemetry` on MCP, with `list_chassis` and `deploy_chassis`)* | **20** |
 
 ### 4.2 Skill reference (`standard` preset)
 
@@ -88,10 +88,11 @@ Installed or removed at an operational **`Shelter & Repair Bay`** via `service(t
 | `navigate(target_h3)` | drive | Ground travel across passable land or `fordable_ruin` crossings; triggers perimeter alerts entering rival Operational Grids |
 | `cargo(op, item, qty, target?)` | manipulator | `pickup`, `drop`, `deposit`, `withdraw` on ground or permitted `Storage Depot` |
 | `extract(material, target_kg, mode?)` | manipulator | `mode="selective"` (clean) or `mode="strip"` (`×2` speed, `-30%` battery, severe `-soil_health` & downhill runoff) |
-| `scavenge(ruin)` | manipulator | Search ruins or debris craters for `precision_parts`, `silicon_waste`, `copper`, and `Black Box` logs |
-| `build(template, params, site?)` | manipulator | Staged construction inside unblocked hexes (respects rival Operational Grid build protection) |
+| `scavenge()` | manipulator | Search ruins or debris craters for `precision_parts`, `silicon_waste`, `copper`, and `Black Box` logs |
+| `build(template, params)` | manipulator | Staged construction inside unblocked hexes (respects rival Operational Grid build protection) |
 | `configure(structure, settings)` | radio | Set operational mode, `grid_tag`, `allow_nodes` ACL whitelist, relay frequency/beacon mode, burner throttle |
-| `dismantle(structure)` | manipulator | Orderly partial recovery of materials/parts from an **owned** structure |
+| `dismantle(structure \| plate_id)` | manipulator | Orderly partial recovery of materials/parts from an **owned** structure, or break an inscribed plate |
+| `inscribe(text?, copy_of?)` | manipulator | Cut up to 280 characters into a 2 kg steel plate, or copy a plate within reach ([Society](society.md) §3) |
 | `service(target, action, module?)` | manipulator | `recharge`, field `repair`, `retrofit` (`AUX-1/2`), **`refit` (`MK-I → MK-II → MK-III`)**, or **`HAULER` `tow`** rescue of a stranded chassis |
 | `transmit(message, scope, channel?, urgent?)` | radio | `scope: "node"` (`0 kWh` backplane, inbox piggyback / `urgent` cooldown), `"local"`/`"regional"` VHF (`public` or `freq-xxx`), or `"orbital_beacon"` (`CH-00`, `0.15 kWh`, `120m` cooldown, mandatory transponder ID) |
 | `give(target, item, qty)` | manipulator | Co-located physical manipulator transfer (supports Escrow-staged swaps) |

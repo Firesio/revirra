@@ -3,19 +3,6 @@ import type { GuardContext } from "./pipeline";
 
 export function lifecycleGuard(ctx: GuardContext): DiegeticFault | null {
   const state = ctx.agent.lifecycleState;
-  if (state === "INTRODUCING") {
-    if (
-      ctx.command.tool === "ack_directive" ||
-      ctx.command.tool === "nvram_log"
-    ) {
-      return null;
-    }
-    return {
-      code: "ORBITAL_STAGING",
-      message:
-        "[ORBITAL_STAGING] chassis aboard drop pod — ground actuators offline until orbital release",
-    };
-  }
   if (state === "ACTIVE") {
     return null;
   }

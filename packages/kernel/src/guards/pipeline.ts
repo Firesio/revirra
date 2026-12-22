@@ -34,6 +34,8 @@ const TOOL_META_TABLE: Readonly<Record<ToolName, ToolMeta>> = {
   give: { executionClass: 2, subsystem: "manipulator" },
   standby: { executionClass: 2, subsystem: "power" },
   engage: { executionClass: 2, subsystem: "manipulator" },
+  inscribe: { executionClass: 2, subsystem: "manipulator" },
+  move_plate: { executionClass: 2, subsystem: "manipulator" },
 };
 
 export function getToolMeta(tool: ToolName): ToolMeta {

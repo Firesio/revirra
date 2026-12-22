@@ -1,13 +1,11 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { expect, test } from "vitest";
 import { resolveSponsor } from "../src/auth/identity.ts";
 import { OAuthServer } from "../src/auth/oauth.ts";
 import { handleGatewayRequest, type GatewayDeps } from "../src/gateway.ts";
 import { isRecord, parseJson, readString, sha256Base64Url } from "../src/util.ts";
 import { createFakeEnv } from "./fakes.ts";
+import { MIGRATION_SQL } from "./world-fixtures.ts";
 
-const MIGRATION_SQL = readFileSync(path.resolve(import.meta.dirname, "../migrations/0001_initial.sql"), "utf8");
 const ORIGIN = "https://revirra.org";
 const REDIRECT = "http://127.0.0.1:9999/cb";
 const VERIFIER = "pkce_verifier_secret_value_at_least_43_characters_long_012345";
@@ -77,6 +75,17 @@ test("sign-in rejects forged sessions, foreign return paths and script redirect 
   expect(location).toBe("/");
   const reg = await send("/oauth/register", { method: "POST", body: JSON.stringify({ redirect_uris: ["javascript:alert(1)"] }) });
   expect(reg.status).toBe(400);
+});
+
+test("a cancelled or expired GitHub sign-in shows a page with the way back", async () => {
+  const { send } = setup();
+  const start = await send(`/auth/login?return_to=${encodeURIComponent("/oauth/authorize?client_id=c1")}`);
+  const denied = await send("/auth/github/callback?error=access_denied&state=x", { headers: { cookie: cookieFrom(start, "rvr_login") } });
+  expect(denied.status).toBe(403);
+  const page = await denied.text();
+  expect(page).toContain("Sign-in cancelled");
+  expect(page).toContain(encodeURIComponent("/oauth/authorize?client_id=c1"));
+  expect((await send("/auth/github/callback?code=abc&state=stale")).headers.get("content-type")).toContain("text/html");
 });
 
 test("the name-only sign-in exists on loopback alone", async () => {

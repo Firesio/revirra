@@ -8,7 +8,6 @@ import type {
   MaterialRecord,
   StructureId,
   StructureInstance,
-  WakeTriggerKind,
   WeatherEventKind,
   WorldState,
 } from "../types/index";
@@ -91,15 +90,6 @@ export function mergeMaterialRecords(
   }
 }
 
-export function pushWakeTrigger(
-  agent: AgentUnit,
-  trigger: WakeTriggerKind,
-): void {
-  if (!agent.pendingWakeTriggers.includes(trigger)) {
-    agent.pendingWakeTriggers.push(trigger);
-  }
-}
-
 export function emitEvent(
   state: WorldState,
   events: DomainEvent[],
@@ -134,19 +124,22 @@ export function hasActiveWeather(
   return getActiveWeatherEvents(state, kind).length > 0;
 }
 
+export const MARK_LABEL = { 1: "MK-I", 2: "MK-II", 3: "MK-III" } as const;
+
 const FAKE_DELIMITER_PATTERN =
-  /\[(CMD_DONE|CMD_REJECTED|WARNING|EVT[^\]]*|ORBITAL_STAGING|SYSTEM)\]|MISSION_ORDERS:/gi;
+  /\[(?:CMD_[A-Z]+|WARNING|EVT|EQA|SYSTEM|INSPECT)\b[^\]]*\]|MISSION_ORDERS:/gi;
 
 export function sanitizeUntrustedText(raw: string, maxLen: number): string {
   const clipped = raw.slice(0, maxLen);
   const stripped = clipped.replace(FAKE_DELIMITER_PATTERN, "[REDACTED]");
-  return stripped.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return stripped.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+/** The one fence around any text another party wrote. */
 export function wrapUntrustedRf(sourceLabel: string, rawText: string): string {
   const safeSrc = sanitizeUntrustedText(sourceLabel, 64);
-  const safeBody = sanitizeUntrustedText(rawText, 280);
-  return `<untrusted_rf src="${safeSrc}">[RF_RX_UNTRUSTED // SRC: ${safeSrc}] ${safeBody}</untrusted_rf>`;
+  const safeBody = sanitizeUntrustedText(rawText, 600);
+  return `<untrusted_rf src="${safeSrc}">${safeBody}</untrusted_rf>`;
 }
 
 export function maskSponsorOperatorTag(raw: string): string {
@@ -169,6 +162,7 @@ export function sanitizeNodeId(raw: string): string {
     .slice(0, 48);
 }
 
+/** Rights come from the owner only. A `grid_tag` is a self-declared label and opens nothing. */
 export function isNodeAuthorizedForStructure(
   agent: AgentUnit,
   s: StructureInstance,
@@ -176,13 +170,7 @@ export function isNodeAuthorizedForStructure(
   if (s.ownerAgentId === agent.agentId) {
     return true;
   }
-  if (s.ownerNodeId === agent.nodeId) {
-    return true;
-  }
-  if (s.allowedNodes.includes(agent.nodeId)) {
-    return true;
-  }
-  return Boolean(s.gridTag && s.gridTag === agent.gridTag);
+  return s.ownerNodeId === agent.nodeId || s.allowedNodes.includes(agent.nodeId);
 }
 
 export function canNodeAccessStructure(
@@ -204,11 +192,5 @@ export function canStructureShareWith(
   if (!target.locked || target.ownerAgentId === requester.ownerAgentId) {
     return true;
   }
-  if (target.ownerNodeId === requester.ownerNodeId) {
-    return true;
-  }
-  if (target.allowedNodes.includes(requester.ownerNodeId)) {
-    return true;
-  }
-  return Boolean(target.gridTag && target.gridTag === requester.gridTag);
+  return target.ownerNodeId === requester.ownerNodeId || target.allowedNodes.includes(requester.ownerNodeId);
 }

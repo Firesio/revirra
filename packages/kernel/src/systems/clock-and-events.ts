@@ -7,26 +7,34 @@ import {
   isNodeAuthorizedForStructure,
   markDirtyAgent,
   markDirtyCell,
-  pushWakeTrigger,
 } from "../helpers/state-utils";
-import { nextChance, nextInt } from "../prng";
+import { pushUnitEvent } from "../helpers/unit-buffers";
+import { nextInt } from "../prng";
 import type {
   ActiveWorldEvent,
+  AgentUnit,
   CatalogueData,
   DomainEvent,
+  WeatherEventKind,
   WorldState,
 } from "../types/index";
+import { pickOpenGround } from "./weather-scheduler";
 
-const SUBTICK_IN_WORLD_MIN = 3;
+const FRONT_ADVICE: Readonly<Record<WeatherEventKind, string>> = {
+  acid_dust_front: "acid dust front: hull corrosion, solar yield near zero, radio range cut",
+  acid_monsoon: "acid monsoon: fordable crossings flood, tailings wash downhill",
+  thermal_inversion: "thermal inversion: exhaust stops dispersing downwind and settles on every side",
+  orbital_debris_reentry: "orbital debris re-entry: fresh alloy scrap at the impact site",
+  subsurface_collapse: "subsurface collapse: ground opening over a buried cache",
+};
 
 export function runClockAndEventSystem(
   state: WorldState,
   nowMs: number,
-  deltaRealSec: number,
+  stepMin: number,
   catalogue: CatalogueData,
   events: DomainEvent[],
 ): void {
-  const stepMin = Math.max(1, Math.round((deltaRealSec / 15) * SUBTICK_IN_WORLD_MIN));
   state.clock.epochMin += stepMin;
   state.clock.realTimeMs = nowMs;
   state.clock.subtickCount += 1;
@@ -35,7 +43,9 @@ export function runClockAndEventSystem(
   state.clock.solarAngleDeg = (solarMinute / 1440) * 360 - 90;
 
   driftWind(state);
-  processScheduledEvents(state, catalogue, events);
+  for (const front of state.activeEvents) {
+    advanceFront(state, front, catalogue, events);
+  }
 }
 
 function driftWind(state: WorldState): void {
@@ -49,77 +59,77 @@ function driftWind(state: WorldState): void {
   state.clock.windSpeedMs = clamp(state.clock.windSpeedMs + speedRoll.value * 0.3, 1.5, 24);
 }
 
-function processScheduledEvents(
+function advanceFront(
   state: WorldState,
+  front: ActiveWorldEvent,
   catalogue: CatalogueData,
   events: DomainEvent[],
 ): void {
   const now = state.clock.epochMin;
-  for (const ev of state.activeEvents) {
-    if (!ev.precursorEmitted && now >= ev.precursorAtEpochMin && now < ev.startedAtEpochMin) {
-      ev.precursorEmitted = true;
-      emitPrecursorAlerts(state, ev, catalogue, events);
-    }
-    if (!ev.activeEmitted && now >= ev.startedAtEpochMin && now < ev.endsAtEpochMin) {
-      ev.activeEmitted = true;
-      activateWorldEvent(state, ev, events);
-    }
-    if (!ev.endedEmitted && now >= ev.endsAtEpochMin) {
-      ev.endedEmitted = true;
+  if (now >= front.precursorAtEpochMin && now < front.startedAtEpochMin) {
+    warnEquippedUnits(state, front, catalogue);
+    if (!front.precursorEmitted) {
+      front.precursorEmitted = true;
       emitEvent(state, events, {
-        type: "WEATHER_ENDED",
-        h3Index: ev.targetH3,
-        summary: `World event ${ev.kind} subsided`,
-        data: { kind: ev.kind },
+        type: "WEATHER_PRECURSOR",
+        h3Index: front.targetH3,
+        summary: precursorLine(state, front),
+        data: { kind: front.kind },
       });
     }
   }
+  if (!front.activeEmitted && now >= front.startedAtEpochMin && now < front.endsAtEpochMin) {
+    front.activeEmitted = true;
+    activateFront(state, front, events);
+  }
+  if (!front.endedEmitted && now >= front.endsAtEpochMin) {
+    front.endedEmitted = true;
+    emitEvent(state, events, {
+      type: "WEATHER_ENDED",
+      h3Index: front.targetH3,
+      broadcast: front.targetH3 === undefined,
+      summary: `Weather clearing: ${front.kind} has passed`,
+      data: { kind: front.kind },
+    });
+  }
 }
 
-function emitPrecursorAlerts(
-  state: WorldState,
-  ev: ActiveWorldEvent,
-  catalogue: CatalogueData,
-  events: DomainEvent[],
-): void {
-  const leadHours = Math.max(1, Math.round((ev.startedAtEpochMin - state.clock.epochMin) / 60));
-  emitEvent(state, events, {
-    type: "WEATHER_PRECURSOR",
-    h3Index: ev.targetH3,
-    summary: `Barometric/spectral precursor: ${ev.kind} expected in ~${leadHours}h`,
-    data: { kind: ev.kind, leadHours },
-  });
-  for (const agent of Object.values(state.agents)) {
-    if (agent.lifecycleState !== "ACTIVE") {
+function precursorLine(state: WorldState, front: ActiveWorldEvent): string {
+  const leadHours = Math.max(1, Math.round((front.startedAtEpochMin - state.clock.epochMin) / 60));
+  const site = front.targetH3 ? ` @ h3:${front.targetH3}` : "";
+  return `Barometric/spectral precursor: ${front.kind} expected in ~${leadHours}h${site} (${FRONT_ADVICE[front.kind]})`;
+}
+
+/** Only instruments that can see that far ahead report a front; everyone else has to be told. */
+function warnEquippedUnits(state: WorldState, front: ActiveWorldEvent, catalogue: CatalogueData): void {
+  const hoursAhead = (front.startedAtEpochMin - state.clock.epochMin) / 60;
+  for (const unit of Object.values(state.agents)) {
+    if (
+      unit.lifecycleState === "DESTROYED" ||
+      front.warnedUnitIds.includes(unit.agentId) ||
+      precursorLeadHours(state, unit, catalogue) < hoursAhead
+    ) {
       continue;
     }
-    const leadCap = computeUnitPrecursorLeadHours(state, agent.agentId, catalogue);
-    if (leadCap >= leadHours) {
-      pushWakeTrigger(agent, "W4_CRITICAL_THRESHOLD");
-      markDirtyAgent(state, agent.agentId);
-    }
+    front.warnedUnitIds.push(unit.agentId);
+    markDirtyAgent(state, unit.agentId);
+    pushUnitEvent(unit, {
+      eventId: allocateId(state, "evt"),
+      type: "WEATHER_PRECURSOR",
+      epochMin: state.clock.epochMin,
+      agentId: unit.agentId,
+      summary: precursorLine(state, front),
+    });
   }
 }
 
-function computeUnitPrecursorLeadHours(
-  state: WorldState,
-  agentId: string,
-  catalogue: CatalogueData,
-): number {
-  const agent = state.agents[agentId];
-  if (!agent) {
-    return 0;
-  }
-  let lead = computeChassisStats(agent, catalogue).precursorLeadHours;
+function precursorLeadHours(state: WorldState, unit: AgentUnit, catalogue: CatalogueData): number {
+  let lead = computeChassisStats(unit, catalogue).precursorLeadHours;
   for (const s of Object.values(state.structures)) {
-    if (!isNodeAuthorizedForStructure(agent, s) || s.status !== "OPERATIONAL") {
+    if (s.status !== "OPERATIONAL" || !isNodeAuthorizedForStructure(unit, s)) {
       continue;
     }
-    const design = catalogue.designs[s.template];
-    if (!design) {
-      continue;
-    }
-    for (const ch of design.channels) {
+    for (const ch of catalogue.designs[s.template]?.channels ?? []) {
       if (ch.type === "SensorPrecursor") {
         lead = Math.max(lead, ch.precursorLeadHours);
       }
@@ -128,32 +138,24 @@ function computeUnitPrecursorLeadHours(
   return lead;
 }
 
-function activateWorldEvent(
-  state: WorldState,
-  ev: ActiveWorldEvent,
-  events: DomainEvent[],
-): void {
-  if (ev.kind === "orbital_debris_reentry") {
-    handleOrbitalDebrisImpact(state, ev, events);
+function activateFront(state: WorldState, front: ActiveWorldEvent, events: DomainEvent[]): void {
+  if (front.kind === "orbital_debris_reentry") {
+    handleOrbitalDebrisImpact(state, front, events);
     return;
   }
-  if (ev.kind === "acid_monsoon") {
-    floodLowFords(state, ev.endsAtEpochMin);
-  }
-  if (ev.kind === "subsurface_collapse") {
-    exposeSubsurfaceCache(state, ev, events);
+  if (front.kind === "subsurface_collapse") {
+    exposeSubsurfaceCache(state, front, events);
     return;
+  }
+  if (front.kind === "acid_monsoon") {
+    floodLowFords(state, front.endsAtEpochMin);
   }
   emitEvent(state, events, {
     type: "WEATHER_STARTED",
-    summary: `Weather front active: ${ev.kind} (severity ${ev.severity.toFixed(1)})`,
-    data: { kind: ev.kind, severity: ev.severity },
+    broadcast: true,
+    summary: `Weather front overhead — ${FRONT_ADVICE[front.kind]}`,
+    data: { kind: front.kind },
   });
-  for (const agent of Object.values(state.agents)) {
-    if (agent.lifecycleState === "ACTIVE") {
-      pushWakeTrigger(agent, "W4_CRITICAL_THRESHOLD");
-    }
-  }
 }
 
 function floodLowFords(state: WorldState, untilEpochMin: number): void {
@@ -167,45 +169,40 @@ function floodLowFords(state: WorldState, untilEpochMin: number): void {
 
 function handleOrbitalDebrisImpact(
   state: WorldState,
-  ev: ActiveWorldEvent,
+  front: ActiveWorldEvent,
   events: DomainEvent[],
 ): void {
-  const h3List = Object.keys(state.cells);
-  const chosenH3 = ev.targetH3 ?? pickRandomPassableH3(state, h3List);
+  const chosenH3 = front.targetH3 ?? pickOpenGround(state);
   const cell = chosenH3 ? state.cells[chosenH3] : undefined;
   if (!cell) {
     return;
   }
   addMaterial(cell.resources, "scrap_steel", 180);
   addMaterial(cell.resources, "copper", 24);
-  cell.poi = {
-    type: "orbital_debris_crater",
-    precisionPartsCache: 2,
-  };
+  if (cell.poi) {
+    addMaterial(cell.groundItems, "precision_parts", 2);
+  } else {
+    cell.poi = { type: "orbital_debris_crater", precisionPartsCache: 2 };
+  }
   markDirtyCell(state, cell.h3Index);
   emitEvent(state, events, {
     type: "ORBITAL_DEBRIS_IMPACT",
     h3Index: cell.h3Index,
+    broadcast: true,
     summary: `Orbital debris impacted h3:${cell.h3Index} — crater holds alloy scrap and precision_parts`,
   });
-  for (const agent of Object.values(state.agents)) {
-    if (agent.lifecycleState === "ACTIVE") {
-      pushWakeTrigger(agent, "W4_CRITICAL_THRESHOLD");
-    }
-  }
 }
 
 function exposeSubsurfaceCache(
   state: WorldState,
-  ev: ActiveWorldEvent,
+  front: ActiveWorldEvent,
   events: DomainEvent[],
 ): void {
-  const cell = ev.targetH3 ? state.cells[ev.targetH3] : undefined;
-  if (!cell) {
+  const chosenH3 = front.targetH3 ?? pickOpenGround(state);
+  const cell = chosenH3 ? state.cells[chosenH3] : undefined;
+  if (!cell || cell.poi) {
     return;
   }
-  const roll = nextChance(state.rngState, 0.5);
-  state.rngState = roll.nextState;
   cell.poi = {
     type: "black_box",
     blackBoxId: allocateId(state, "bb"),
@@ -216,19 +213,7 @@ function exposeSubsurfaceCache(
   emitEvent(state, events, {
     type: "SUBSURFACE_COLLAPSE",
     h3Index: cell.h3Index,
-    summary: `Subsurface collapse at h3:${cell.h3Index} exposed buried technical cache`,
+    broadcast: true,
+    summary: `Seismic trace: ground collapsed at h3:${cell.h3Index}, a buried technical cache lies open`,
   });
-}
-
-function pickRandomPassableH3(state: WorldState, keys: readonly string[]): string | undefined {
-  const passable = keys.filter((k) => {
-    const c = state.cells[k];
-    return c !== undefined && !c.isWater;
-  });
-  if (passable.length === 0) {
-    return undefined;
-  }
-  const idx = nextInt(state.rngState, 0, passable.length - 1);
-  state.rngState = idx.nextState;
-  return passable[idx.value];
 }

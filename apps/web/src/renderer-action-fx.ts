@@ -1,5 +1,5 @@
 import type { Canvas2DSink } from "./canvas-port.js";
-import { formatMaterial, formatStructure } from "./display-format.js";
+import { formatStructure } from "./display-format.js";
 import { axialToWorld, type CameraState, computeUnitSlotOffset, worldToScreen } from "./renderer-geometry.js";
 import type { SectorBootstrap, UnitView } from "./types.js";
 import { getInterpolatedUnitWorldPos } from "./unit-motion.js";
@@ -13,7 +13,7 @@ interface FloatingPopup {
 }
 
 const POPUPS: FloatingPopup[] = [];
-const PREV_INV = new Map<string, Record<string, number>>();
+const PREV_CARGO_KG = new Map<string, number>();
 const PREV_ONLINE = new Set<string>();
 let PREV_EXPLORED = -1;
 
@@ -158,14 +158,9 @@ function trackStatePopups(state: SectorBootstrap, timeMs: number): void {
     }
   }
   for (const u of state.units) {
-    const prev = PREV_INV.get(u.unitId);
-    if (prev && !firstRun) {
-      for (const [mat, qty] of Object.entries(u.inventory)) {
-        const delta = qty - (prev[mat] ?? 0);
-        if (delta >= 5) { const p = axialToWorld(u.q, u.r); POPUPS.push({ x: p.x, y: p.y - 34, text: `+${String(Math.round(delta))} ${formatMaterial(mat)}`, color: "#fcd34d", startMs: timeMs }); }
-      }
-    }
-    PREV_INV.set(u.unitId, { ...u.inventory });
+    const gained = u.cargoKg - (PREV_CARGO_KG.get(u.unitId) ?? u.cargoKg);
+    if (!firstRun && gained >= 5) { const p = axialToWorld(u.q, u.r); POPUPS.push({ x: p.x, y: p.y - 34, text: `+${String(gained)} kg`, color: "#fcd34d", startMs: timeMs }); }
+    PREV_CARGO_KG.set(u.unitId, u.cargoKg);
   }
 }
 

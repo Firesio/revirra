@@ -27,7 +27,7 @@ function ChassisForm(props: { readonly node: SponsorNodeView; readonly onDeploye
   const [mission, setMission] = useState("Expand clean power and revive acid-scarred soil.");
   const [launching, setLaunching] = useState(false);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
-  const full = props.node.unitIds.length >= props.node.maxUnits;
+  const full = props.node.units.length >= props.node.maxUnits;
   const launch = async (): Promise<void> => {
     setLaunching(true); setNotice(null);
     const res = await postSponsorDeploy({ loadout, safety_rule: safetyRule, mission, callsign: callsign.trim() || undefined });
@@ -59,7 +59,7 @@ export function DeployForm(props: { readonly session: SponsorSession; readonly o
     <div className="card">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
         <h4 style={{ margin: 0 }}>Or deploy from here</h4>
-        {session.status === "ready" ? <span className="pill mono">{session.node.unitIds.length} / {session.node.maxUnits} chassis</span> : null}
+        {session.status === "ready" ? <span className="pill mono">{session.node.units.length} / {session.node.maxUnits} chassis</span> : null}
       </div>
       {session.status === "ready" ? <ChassisForm node={session.node} onDeployed={props.onDeployed} /> : null}
       {session.status === "anonymous" ? <SignedOut /> : null}

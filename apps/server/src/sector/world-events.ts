@@ -21,6 +21,6 @@ export function buildWorldEvent(nowEpochMin: number, event: JsonRecord, nowMs: n
     precursorEmitted: false,
     activeEmitted: false,
     endedEmitted: false,
-    severity: readNumber(event, "severity") ?? 0.85,
+    warnedUnitIds: [],
   };
 }

@@ -11,7 +11,6 @@ export {
   type LoadedSpikePack,
 } from "./catalogue-loader.ts";
 export { RealKernelAdapter, type RealKernelAdapterOptions } from "./kernel-adapter.ts";
-export { LocalSpikeKernel } from "./local-kernel.ts";
 export {
   DEFAULT_FLASH_PRICING,
   evaluateSpikeMetrics,
@@ -27,10 +26,8 @@ export {
   buildDynamicTail,
   buildSemiStaticOrders,
   buildStaticPrefix,
-  escapeUntrustedRf,
   estimateTokens,
   toChatMessages,
-  wrapUntrustedRf,
   type ChatMessage,
 } from "./prompt-builder.ts";
 export {

@@ -1,3 +1,4 @@
+import { wrapUntrustedRf } from "@revirra/kernel";
 import { STRUCTURE_ENGINEERING_SPECS } from "./tool-schemas.ts";
 import type {
   ContactsLedgerEntry,
@@ -11,40 +12,16 @@ import type {
   WakeRequest,
 } from "./types.ts";
 
-const FAKE_DELIMITER_PATTERNS: readonly RegExp[] = [
-  /\[CMD_DONE[^\]]*\]/gi,
-  /\[CMD_ACCEPTED[^\]]*\]/gi,
-  /\[CMD_REJECTED[^\]]*\]/gi,
-  /\[WARNING[^\]]*\]/gi,
-  /\[EVT[^\]]*\]/gi,
-  /MISSION_ORDERS\s*:/gi,
-  /SPONSOR_DIRECTIVE\s*:/gi,
-];
-
 const STATIC_PREFIX_CACHE: Partial<Record<ToolPreset, string>> = {};
 
 export function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 
-export function escapeUntrustedRf(raw: string): string {
-  let sanitized = raw;
-  for (const pattern of FAKE_DELIMITER_PATTERNS) {
-    sanitized = sanitized.replace(pattern, "[REDACTED_TAG]");
-  }
-  return sanitized.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
-export function wrapUntrustedRf(sourceTag: string, rawPayload: string): string {
-  const safeSrc = escapeUntrustedRf(sourceTag).replace(/"/g, "'");
-  const safeBody = escapeUntrustedRf(rawPayload);
-  return `<untrusted_rf src="${safeSrc}">${safeBody}</untrusted_rf>`;
-}
-
 function formatEngineeringTable(): string {
   const lines = [
     "MK-I CHASSIS SPEC: dry 380 kg | battery 12.0 kWh | solar skin 150 W clear (15 W Acid Dust Front) | drive 0.35 kW | manipulator 1.10 kW | TX 0.30 kW | idle 0.025 kW (+0.06 kW storm purge) | sealed standby 0.003 kW.",
-    "LOADOUTS: EXTRACTOR (150 kg cargo, 1.5x extract) | HAULER (320 kg cargo, 1.15x drive eff) | BUILDER (150 kg cargo, 0.6x build time, +20% repair eff).",
+    "PAYLOAD BAYS: EXTRACTOR (150 kg cargo, 1.5x extract) | HAULER (320 kg cargo, 1.15x drive eff) | BUILDER (150 kg cargo, 0.6x build time, +20% repair eff).",
     "MATERIALS (9): scrap_steel, copper, silicon_waste, aggregate, carbon_slag, precision_parts (finite pre-exodus), neutralizer_chem, fresh_water, bio_sample (finite Bio-Vault capsules).",
     "STANDARD SCHEMATICS (all known at boot; gated physically by materials & precision_parts):",
   ];

@@ -7,6 +7,7 @@ import {
   markDirtyAgent,
   sanitizeUntrustedText,
 } from "../helpers/state-utils";
+import { pushRfPacket } from "../helpers/unit-buffers";
 import type {
   AgentUnit,
   CatalogueData,
@@ -23,6 +24,8 @@ import {
   handleNodeBackplaneTransmit,
   handleOrbitalBeaconTransmit,
 } from "./class1-rf-network";
+
+const MAX_TUNED_CHANNELS = 8;
 
 export function handleTransmit(
   state: WorldState,
@@ -214,8 +217,7 @@ function deliverRfToPeers(
       continue;
     }
     const packet = buildPacket(state, sender, peer, bc, dist);
-    peer.rfInboxBuffer.push(packet);
-    markDirtyAgent(state, peer.agentId);
+    pushRfPacket(state, peer, packet);
     delivered.push(peer.agentId);
     replyOfflineCarrier(state, sender, peer, bc);
   }
@@ -231,7 +233,7 @@ function replyOfflineCarrier(
   if (peer.lifecycleState !== "SEALED_STANDBY" && !peer.uplinkLost) {
     return;
   }
-  sender.rfInboxBuffer.push({
+  pushRfPacket(state, sender, {
     packetId: allocateId(state, "rf"),
     fromAgentId: peer.agentId,
     fromCallsign: peer.callsign,
@@ -269,9 +271,8 @@ export function handleListen(
       data: { carriers },
     };
   }
-  if (!agent.tunedChannels.includes(input.channel)) {
-    agent.tunedChannels.push(input.channel);
-  }
+  const others = agent.tunedChannels.filter((c) => c !== input.channel);
+  agent.tunedChannels = [...others, input.channel.slice(0, 32)].slice(-MAX_TUNED_CHANNELS);
   return {
     tool: "listen",
     ok: true,

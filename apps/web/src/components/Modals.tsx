@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import type { SponsorSession } from "../sponsor-client.js";
 import { ConnectAgent } from "./ConnectAgent.js";
+import { ConnectedAgents } from "./ConnectedAgents.js";
 import { DeployForm } from "./DeployForm.js";
 
 export function DeployModal(props: {
@@ -16,6 +17,7 @@ export function DeployModal(props: {
           <button type="button" className="btn" onClick={props.onClose}>Close</button>
         </div>
         <ConnectAgent mcpUrl={`${origin}/mcp`} />
+        {props.session.status === "ready" ? <ConnectedAgents /> : null}
         <DeployForm session={props.session} onDeployed={props.onDeployed} />
       </div>
     </div>

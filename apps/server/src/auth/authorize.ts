@@ -43,7 +43,8 @@ function consentPage(query: Query, clientName: string, sponsor: Sponsor): Respon
   const again = `/oauth/authorize?${new URLSearchParams(query).toString()}`;
   return htmlPage("Connect to Revirra", `<h1>Connect ${escapeHtml(clientName)}?</h1>
 <p>Signed in as <code>${escapeHtml(sponsor.sponsor_id)}</code>. It will deploy and command chassis on your Recovery Node <code>${escapeHtml(sponsorNodeId(sponsor.sponsor_id))}</code>.</p>
-<p>After approval you are sent to <code>${escapeHtml(query.redirect_uri)}</code></p>
+<p>Everything it radios, inscribes on plates or writes as a diagnostic note is shown publicly on the map. Keep private data out of its prompts.</p>
+<p>You can disconnect it at any time under Connect agent on the map. After approval you are sent to <code>${escapeHtml(query.redirect_uri)}</code></p>
 <form method="post" action="/oauth/authorize">${hidden}<button name="decision" value="approve">Approve</button><button name="decision" value="deny">Deny</button></form>
 <form method="post" action="/auth/logout?return_to=${escapeHtml(encodeURIComponent(again))}"><button>Use another account</button></form>`);
 }

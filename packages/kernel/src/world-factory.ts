@@ -1,5 +1,6 @@
 import { maskSponsorOperatorTag, sanitizeNodeId } from "./helpers/state-utils";
 import { normalizeSeed } from "./prng";
+import { FIRST_FRONT_DELAY_MIN } from "./systems/weather-scheduler";
 import type {
   ActiveWorldEvent,
   AgentId,
@@ -10,7 +11,6 @@ import type {
   HexCell,
   LoadoutId,
   MissionOrders,
-  UplinkQuota,
   WorldState,
 } from "./types/index";
 
@@ -52,15 +52,23 @@ export function createInitialWorld(config: InitialWorldConfig): WorldState {
     agents,
     structures: {},
     wrecks: {},
+    ...createSocietyDefaults(config.startEpochMin ?? 0),
     activeEvents: (config.activeEvents ?? []).map((e) => ({ ...e })),
     timers: [],
     nextIdSeq: 0,
-    privateChannelAliases: {},
     landingCorridorH3: config.landingCorridorH3,
     dirtyCells: [],
     dirtyAgents: [],
     dirtyStructures: [],
     recentHighlights: [],
+  };
+}
+
+function createSocietyDefaults(startEpochMin: number) {
+  return {
+    plates: {},
+    plateTally: { inscribed: 0, copies: 0, editedCopies: 0, crossNodeCopies: 0 },
+    nextWeatherAtEpochMin: startEpochMin + FIRST_FRONT_DELAY_MIN,
     awardedMilestones: {},
     perimeterAlertThrottle: {},
     nodeBeaconCooldownEpochMin: {},
@@ -74,15 +82,12 @@ export interface AgentUnitInit {
   readonly serialNumber: string;
   readonly callsign: string;
   readonly sponsorOperatorTag: string;
-  readonly controlMode: "runner" | "mcp";
   readonly modelId: string;
   readonly loadout: LoadoutId;
   readonly h3Index: H3Index;
   readonly orders: MissionOrders;
   readonly catalogue: CatalogueData;
   readonly lifecycleState?: AgentUnit["lifecycleState"];
-  readonly dailyTurnsCap?: number;
-  readonly dailyTokensCap?: number;
 }
 
 function createInitialChassis(init: AgentUnitInit): ChassisState {
@@ -105,17 +110,6 @@ function createInitialChassis(init: AgentUnitInit): ChassisState {
   };
 }
 
-function createInitialQuota(init: AgentUnitInit): UplinkQuota {
-  return {
-    dailyTurnsCap: init.dailyTurnsCap ?? 75,
-    turnsUsedToday: 0,
-    dailyTokensCap: init.dailyTokensCap ?? 35000,
-    tokensUsedToday: 0,
-    reservedTurns: 0,
-    reservedTokens: 0,
-  };
-}
-
 function resolveNodeId(init: AgentUnitInit): string {
   const derivedNode = init.nodeId
     ? sanitizeNodeId(init.nodeId)
@@ -130,10 +124,8 @@ function createAgentRuntimeDefaults() {
     nvramLog: "",
     contactsLedger: {},
     rfInboxBuffer: [],
-    wakeLock: { nonce: null, inFlightUntilMs: 0, reservedTokens: 0 },
-    lastClientSeenMs: 0,
-    lastWakeMs: 0,
-    rfSenderThrottleMs: {},
+    rfOverflowCount: 0,
+    eventOverflowCount: 0,
     tunedChannels: [],
     standbyMode: "none" as const,
     standbyUntilEpochMin: null,
@@ -143,9 +135,18 @@ function createAgentRuntimeDefaults() {
     jammingRadiusKm: 0,
     directives: [],
     pendingEvents: [],
-    pendingWakeTriggers: [],
-    standingOrderTriggeredThisTick: false,
+    standingOrderFiredAtMin: {},
   };
+}
+
+/** Fills fields a sector saved by an earlier build does not carry yet. */
+export function withWorldDefaults(saved: WorldState): WorldState {
+  const blank = createInitialWorld({ sectorId: saved.sectorId, seed: saved.seed, startEpochMin: saved.clock.epochMin, cells: [], landingCorridorH3: saved.landingCorridorH3 });
+  const agents: Record<AgentId, AgentUnit> = {};
+  for (const [id, unit] of Object.entries(saved.agents)) {
+    agents[id] = { ...createAgentRuntimeDefaults(), ...unit };
+  }
+  return { ...blank, ...saved, agents };
 }
 
 export function createAgentUnit(init: AgentUnitInit): AgentUnit {
@@ -156,17 +157,14 @@ export function createAgentUnit(init: AgentUnitInit): AgentUnit {
     serialNumber: init.serialNumber,
     callsign: init.callsign,
     sponsorOperatorTag: maskSponsorOperatorTag(init.sponsorOperatorTag),
-    controlMode: init.controlMode,
     modelId: init.modelId,
     lifecycleState: init.lifecycleState ?? "ACTIVE",
     loadout: init.loadout,
     auxRetrofits: [null, null],
     orders: init.orders,
-    sponsorRelayAllocations: 3,
     h3Index: init.h3Index,
     chassis: createInitialChassis(init),
     inventory: {},
-    uplinkQuota: createInitialQuota(init),
     ...createAgentRuntimeDefaults(),
   };
 }

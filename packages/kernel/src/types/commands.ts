@@ -10,7 +10,6 @@ export type FaultCode =
   | "CMD_REJECTED"
   | "BOM_SHORTFALL"
   | "FAB_REJECTED"
-  | "ORBITAL_STAGING"
   | "SUBSYSTEM_BUSY"
   | "COLOCATION_REQUIRED"
   | "WATER_IMPENETRABLE"
@@ -19,7 +18,6 @@ export type FaultCode =
   | "STRUCTURE_LOCKED"
   | "LIFECYCLE_BLOCKED"
   | "CONFIRMATION_REQUIRED"
-  | "QUOTA_EXHAUSTED"
   | "RF_COOLDOWN"
   | "INVALID_TARGET";
 
@@ -127,7 +125,6 @@ export interface ExtractInput {
 
 export interface ScavengeInput {
   readonly tool: "scavenge";
-  readonly ruinId?: string;
 }
 
 export type EscrowCargoOp = "escrow_offer" | "escrow_accept" | "escrow_cancel";
@@ -148,7 +145,6 @@ export interface BuildInput {
   readonly tool: "build";
   readonly template: string;
   readonly params?: Readonly<Record<string, string | number | boolean>>;
-  readonly siteH3?: string;
 }
 
 export interface DismantleInput {
@@ -187,6 +183,21 @@ export interface EngageInput {
   readonly confirmIrreversible?: boolean;
 }
 
+export interface InscribeInput {
+  readonly tool: "inscribe";
+  /** Omitted when copying a plate word for word. */
+  readonly text?: string;
+  readonly copyOf?: string;
+}
+
+/** Physical handling of an existing plate: `take` from ground or structure, `put` down or into one. */
+export interface MovePlateInput {
+  readonly tool: "move_plate";
+  readonly op: "take" | "put" | "give" | "break";
+  readonly plateId: string;
+  readonly targetId?: string;
+}
+
 export type Class0ToolInput =
   | NvramLogInput
   | StandingOrderInput
@@ -210,7 +221,9 @@ export type Class2ToolInput =
   | ServiceInput
   | GiveInput
   | StandbyInput
-  | EngageInput;
+  | EngageInput
+  | InscribeInput
+  | MovePlateInput;
 
 export type ToolCallInput = Class0ToolInput | Class1ToolInput | Class2ToolInput;
 

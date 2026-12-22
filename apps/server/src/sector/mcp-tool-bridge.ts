@@ -1,5 +1,5 @@
 /**
- * Full 19-tool MCP -> `@revirra/kernel` command bridge covering every hardware tool
+ * MCP -> `@revirra/kernel` command bridge covering every hardware tool
  * in `world-data/catalogue/skills.json` with parameter alias normalization.
  */
 
@@ -105,13 +105,13 @@ function mapControlTool(name: string, a: JsonRecord): ToolCallInput | null {
   return null;
 }
 
-function mapSensorRadioTool(name: string, a: JsonRecord, unit: AgentUnit): ToolCallInput | null {
+function mapSensorRadioTool(name: string, a: JsonRecord, state: WorldState, unit: AgentUnit): ToolCallInput | null {
   if (name === "survey") {
     return { tool: "survey", radius: readNumber(a, "radius") };
   }
   if (name === "inspect") {
     const raw = stripH3Prefix(readString(a, "target")) ?? unit.h3Index;
-    const targetId = raw.includes("bio-vault") || raw.includes("bio_vault") ? "bio_vault" : raw;
+    const targetId = raw.includes("bio-vault") || raw.includes("bio_vault") ? "bio_vault" : findPeerId(state, raw);
     return { tool: "inspect", targetId };
   }
   if (name === "listen") {
@@ -149,6 +149,23 @@ function findCargoOp(raw: string | undefined) {
     : undefined;
 }
 
+/** A `plate_id` on `cargo`, `give` or `dismantle` moves or breaks that inscribed plate. */
+function mapPlateMove(name: string, a: JsonRecord, state: WorldState): ToolCallInput | null {
+  const plateId = readString(a, "plate_id");
+  if (!plateId) return null;
+  if (name === "dismantle") return { tool: "move_plate", op: "break", plateId };
+  const target = readString(a, "target");
+  if (name === "give") return { tool: "move_plate", op: "give", plateId, targetId: findPeerId(state, target ?? "") };
+  if (name !== "cargo") return null;
+  const op = readString(a, "op");
+  if (op === "pickup" || op === "withdraw") return { tool: "move_plate", op: "take", plateId };
+  return op === "drop" || op === "deposit" ? { tool: "move_plate", op: "put", plateId, ...(target ? { targetId: target } : {}) } : null;
+}
+
+function findPeerId(state: WorldState, ref: string): string {
+  return Object.values(state.agents).find((u) => u.agentId === ref || u.callsign === ref)?.agentId ?? ref;
+}
+
 function mapCargoTool(a: JsonRecord): ToolCallInput | null {
   const op = findCargoOp(readString(a, "op"));
   const rawItem = readString(a, "item");
@@ -181,7 +198,7 @@ function mapMobilityWorkTool(name: string, a: JsonRecord): ToolCallInput | null 
     return targetH3 ? { tool: "navigate", targetH3 } : null;
   }
   if (name === "extract") return mapExtractTool(a);
-  if (name === "scavenge") return { tool: "scavenge", ruinId: readString(a, "ruin") };
+  if (name === "scavenge") return { tool: "scavenge" };
   return name === "cargo" ? mapCargoTool(a) : null;
 }
 
@@ -189,11 +206,10 @@ function mapServiceTool(a: JsonRecord, state: WorldState): ToolCallInput | null 
   const action = readString(a, "action") ?? "recharge";
   if (action !== "recharge" && action !== "repair" && action !== "retrofit" && action !== "upgrade" && action !== "tow") return null;
   const rawTarget = readString(a, "target") ?? "self";
-  const peer = action === "tow" ? Object.values(state.agents).find((u) => u.agentId === rawTarget || u.callsign === rawTarget) : undefined;
   const targetH3 = stripH3Prefix(readString(a, "target_h3") ?? readString(a, "targetH3"));
   return {
     tool: "service",
-    targetId: peer?.agentId ?? rawTarget,
+    targetId: findPeerId(state, rawTarget),
     action,
     module: findRetrofit(readString(a, "module")),
     removeModule: readString(a, "retrofit_op") === "remove",
@@ -203,7 +219,7 @@ function mapServiceTool(a: JsonRecord, state: WorldState): ToolCallInput | null 
 
 function mapFabSocialTool(name: string, a: JsonRecord, state: WorldState, unit: AgentUnit): ToolCallInput | null {
   if (name === "build") {
-    return { tool: "build", template: readString(a, "template") ?? "", params: parseBuildParams(a["params"]), siteH3: stripH3Prefix(readString(a, "site")) };
+    return { tool: "build", template: readString(a, "template") ?? "", params: parseBuildParams(a["params"]) };
   }
   if (name === "dismantle") {
     return { tool: "dismantle", structureId: readString(a, "structure") ?? readString(a, "structure_id") ?? "" };
@@ -212,10 +228,11 @@ function mapFabSocialTool(name: string, a: JsonRecord, state: WorldState, unit: 
     return mapServiceTool(a, state);
   }
   if (name === "give") {
-    const ref = readString(a, "target") ?? "";
-    const peer = Object.values(state.agents).find((u) => u.agentId === ref || u.callsign === ref);
     const item = findMaterial(readString(a, "item"));
-    return item ? { tool: "give", targetAgentId: peer?.agentId ?? ref, item, qty: readNumber(a, "qty") ?? 1 } : null;
+    return item ? { tool: "give", targetAgentId: findPeerId(state, readString(a, "target") ?? ""), item, qty: readNumber(a, "qty") ?? 1 } : null;
+  }
+  if (name === "inscribe") {
+    return { tool: "inscribe", text: readString(a, "text"), copyOf: readString(a, "copy_of") };
   }
   if (name === "standby") {
     return { tool: "standby", mode: readString(a, "mode") === "sealed" ? "sealed" : "normal", durationMin: readNumber(a, "duration") ?? readNumber(a, "duration_min") };
@@ -247,9 +264,10 @@ export function translateMcpToolCall(
   if (name === "standing_order") {
     return standingOrderCall(args, unit.standingOrders);
   }
+  if (typeof args["plate_id"] === "string") return mapPlateMove(name, args, state);
   return (
     mapControlTool(name, args) ??
-    mapSensorRadioTool(name, args, unit) ??
+    mapSensorRadioTool(name, args, state, unit) ??
     mapMobilityWorkTool(name, args) ??
     mapFabSocialTool(name, args, state, unit)
   );

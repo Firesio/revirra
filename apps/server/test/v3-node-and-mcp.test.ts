@@ -1,6 +1,7 @@
-import { DEFAULT_CATALOGUE, createInitialWorld, stepKernel, type HexCell } from "@revirra/kernel";
+import type { HexCell } from "@revirra/kernel";
 import { expect, test } from "vitest";
-import { MCP_INITIALIZE_INSTRUCTIONS, MCP_TOOLS } from "../src/mcp/catalog-tools.ts";
+import { MCP_TOOLS } from "../src/mcp/catalog-tools.ts";
+import { MCP_INITIALIZE_INSTRUCTIONS } from "../src/mcp/instructions.ts";
 import { MAX_UNITS_PER_NODE } from "../src/sector/chassis.ts";
 import { SectorKernel } from "../src/sector/kernel-adapter.ts";
 import { translateMcpToolCall } from "../src/sector/mcp-tool-bridge.ts";
@@ -71,19 +72,19 @@ test("shares fog of war within a node and keeps other nodes isolated", () => {
   const cells = makeCells();
   const adapter = makeAdapter(cells);
   const farCell = cells[3]!.h3Index;
-  const beforePeer = adapter.readTelemetry("unit-02", false);
+  const beforePeer = adapter.readTelemetry("unit-02");
   expect(beforePeer.telemetry).not.toContain(farCell);
 
   adapter.executeTool("unit-01", "survey", { radius: 2 }, undefined, 1000);
 
-  const peerDelta = adapter.readTelemetry("unit-02", false);
-  const rivalDelta = adapter.readTelemetry("unit-03", false);
+  const peerDelta = adapter.readTelemetry("unit-02");
+  const rivalDelta = adapter.readTelemetry("unit-03");
   expect(peerDelta.telemetry).toContain(farCell);
   expect(rivalDelta.telemetry).not.toContain(farCell);
   expect(peerDelta.telemetry).not.toMatch(/belief|shadowMuted|sponsorRewards/i);
 
   const restored = SectorKernel.fromSnapshot(JSON.parse(JSON.stringify(adapter.snapshotEnvelope())));
-  expect(restored.readTelemetry("unit-02", false).telemetry).toContain(farCell);
+  expect(restored.readTelemetry("unit-02").telemetry).toContain(farCell);
 });
 
 function seedCharterScenario(adapter: SectorKernel, homeH3: string): void {
@@ -126,5 +127,4 @@ test("projects v3 web snapshot fields, multi-axis standings, and zero forbidden 
   for (const label of labels) expect(label).toMatch(/^Volunteer Operator #\d{3}\b/);
   expect(isRecord(standings[0]) && typeof standings[0]["title"]).toBe("string");
   assertZeroForbiddenWords(`${JSON.stringify(MCP_TOOLS)}\n${MCP_INITIALIZE_INSTRUCTIONS}`, "v3 MCP surface");
-  expect(stepKernel(createInitialWorld({ sectorId: "t", seed: 1, startRealTimeMs: 0, cells, landingCorridorH3: cells[0]!.h3Index, agents: [] }), { type: "UTC_ROLLOVER", nowMs: 1 }, DEFAULT_CATALOGUE).state.sectorId).toBe("t");
 });

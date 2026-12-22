@@ -1,9 +1,10 @@
 /** Internal RPC of `SectorDO` for the sponsor console and the MCP endpoint. */
 
 import type { DoStorageLike, JsonRecord } from "../cf-types.ts";
-import { isRecord, jsonResponse, parseJson, readString } from "../util.ts";
+import { isRecord, jsonResponse, parseJson, readNumber, readString } from "../util.ts";
 import type { SectorKernel } from "./kernel-adapter.ts";
 import { mergeEffects, noEffects, type ChassisBriefing, type SectorEffects } from "./sector-types.ts";
+import { SNAPSHOT_CACHE_CONTROL } from "./snapshots.ts";
 import { sponsorNodeId } from "./sponsor-actions.ts";
 
 export interface SectorRpcHost {
@@ -12,6 +13,8 @@ export interface SectorRpcHost {
   nowMs: number;
   /** Leaves `IDLE_SLEEP` and re-arms the sub-tick alarm. */
   wake: () => Promise<void>;
+  /** Resolves once the chassis has something its agent has not read, or after `maxWaitMs`. */
+  waitForNews: (unitId: string, maxWaitMs: number) => Promise<void>;
   /** Persists the kernel and delivers highlights and the spectator diff. */
   commit: (effects: SectorEffects) => Promise<void>;
   /** Rewrites the public R2 snapshots immediately. */
@@ -68,20 +71,21 @@ async function handleMcpCall(request: Request, host: SectorRpcHost): Promise<Res
   return jsonResponse({ ok: true, result: out.result, delta: out.delta, unit_id: owned.unitId });
 }
 
-/** Long-poll step: only the first poll of a wait re-links the node. */
+/** Long poll: the request is parked here until a commit brings news for the chassis. */
 async function handleMcpAwait(request: Request, host: SectorRpcHost): Promise<Response> {
   const body = await readBody(request);
   const sponsorId = readString(body, "sponsor_id") ?? "";
   const requested = readString(body, "unit_id");
   const owned = host.kernel.ownedChassis(sponsorId, requested);
   if (!owned.ok) return refuseUnit(requested);
-  const linked = body["first"] === true ? await linkNode(host, sponsorId) : noEffects();
-  const delta = host.kernel.readTelemetry(owned.unitId, true);
-  await host.commit(linked);
+  await host.commit(await linkNode(host, sponsorId));
+  await host.waitForNews(owned.unitId, (readNumber(body, "max_wait_s") ?? 1) * 1000);
+  const delta = host.kernel.readTelemetry(owned.unitId);
+  await host.commit(noEffects());
   return jsonResponse({ ok: true, delta, unit_id: owned.unitId });
 }
 
-/** Roster with standing orders and telemetry, for `list_chassis` and `cold_boot`. */
+/** Roster with standing orders, for `list_chassis` and `cold_boot`. */
 async function handleMcpNode(request: Request, host: SectorRpcHost): Promise<Response> {
   const sponsorId = readString(await readBody(request), "sponsor_id") ?? "";
   await host.commit(await linkNode(host, sponsorId));
@@ -107,7 +111,7 @@ const POST_ROUTES: Readonly<Record<string, (request: Request, host: SectorRpcHos
 
 export async function routeSectorRpc(request: Request, url: URL, host: SectorRpcHost): Promise<Response | null> {
   if (request.method === "GET" && url.pathname === "/rpc/planet") {
-    return jsonResponse(host.kernel.buildPlanetSnapshot());
+    return jsonResponse(host.kernel.buildPlanetSnapshot(), 200, { "cache-control": SNAPSHOT_CACHE_CONTROL });
   }
   const handler = request.method === "POST" ? POST_ROUTES[url.pathname] : undefined;
   return handler ? handler(request, host) : null;

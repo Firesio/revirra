@@ -10,13 +10,20 @@ import type {
 } from "../types/index";
 import { ALL_MATERIALS } from "../types/index";
 
+const MAX_CONTACTS = 40;
+const MAX_CONTACTS_SHOWN = 8;
+const MAX_HOSTILE_ACTS = 5;
+
 export function applyEventsToContactsLedger(
   state: WorldState,
   events: readonly DomainEvent[],
 ): void {
   for (const evt of events) {
     if (evt.type === "CARGO_TRANSFERRED") {
-      recordTransfer(state, evt);
+      recordTransfer(state, evt.agentId, evt.targetAgentId, evt.data?.item, evt.data?.qty);
+    } else if (evt.type === "ESCROW_SETTLED") {
+      recordTransfer(state, evt.targetAgentId, evt.agentId, evt.data?.soldItem, evt.data?.soldQty);
+      recordTransfer(state, evt.agentId, evt.targetAgentId, evt.data?.paidItem, evt.data?.paidQty);
     } else if (evt.type === "STRUCTURE_SABOTAGED") {
       recordHostileAct(state, evt, "sabotaged owned structure");
     } else if (evt.type === "PLUME_DRIFTED") {
@@ -64,17 +71,30 @@ function getOrCreateContact(
     hostileActs: [],
   };
   observer.contactsLedger[peerId] = created;
+  forgetOldestContact(observer);
   return created;
 }
 
-function recordTransfer(state: WorldState, evt: DomainEvent): void {
-  if (!evt.agentId || !evt.targetAgentId || !evt.data) {
+function forgetOldestContact(observer: AgentUnit): void {
+  const known = Object.values(observer.contactsLedger);
+  if (known.length <= MAX_CONTACTS) {
     return;
   }
-  const sender = state.agents[evt.agentId];
-  const receiver = state.agents[evt.targetAgentId];
-  const item = findMaterialId(evt.data.item);
-  const qty = typeof evt.data.qty === "number" ? evt.data.qty : 0;
+  const oldest = known.reduce((a, b) => (b.lastSeenEpochMin < a.lastSeenEpochMin ? b : a));
+  delete observer.contactsLedger[oldest.peerAgentId];
+}
+
+function recordTransfer(
+  state: WorldState,
+  senderId: AgentId | undefined,
+  receiverId: AgentId | undefined,
+  rawItem: unknown,
+  rawQty: unknown,
+): void {
+  const sender = senderId ? state.agents[senderId] : undefined;
+  const receiver = receiverId ? state.agents[receiverId] : undefined;
+  const item = findMaterialId(rawItem);
+  const qty = typeof rawQty === "number" ? rawQty : 0;
   if (!sender || !receiver || !item || qty <= 0) {
     return;
   }
@@ -88,6 +108,10 @@ function recordTransfer(state: WorldState, evt: DomainEvent): void {
     addMaterial(recvRec.transfersReceived, item, qty);
     markDirtyAgent(state, receiver.agentId);
   }
+}
+
+function noteHostileAct(rec: ContactRecord, act: string): void {
+  rec.hostileActs = [...rec.hostileActs, act].slice(-MAX_HOSTILE_ACTS);
 }
 
 function recordHostileAct(
@@ -104,7 +128,7 @@ function recordHostileAct(
   }
   const rec = getOrCreateContact(state, victim, evt.agentId);
   if (rec) {
-    rec.hostileActs.push(`${label} @ h3:${evt.h3Index ?? "unknown"}`);
+    noteHostileAct(rec, `${label} @ h3:${evt.h3Index ?? "unknown"}`);
     markDirtyAgent(state, victim.agentId);
   }
 }
@@ -140,7 +164,7 @@ function recordWitnessedVaultStrip(state: WorldState, evt: DomainEvent): void {
     }
     const rec = getOrCreateContact(state, unit, evt.agentId);
     if (rec) {
-      rec.hostileActs.push(`stripped Bio-Vault cryo-bus @ h3:${evt.h3Index}`);
+      noteHostileAct(rec, `stripped Bio-Vault cryo-bus @ h3:${evt.h3Index}`);
       markDirtyAgent(state, unit.agentId);
     }
   }
@@ -158,31 +182,27 @@ function findMaterialId(raw: unknown): MaterialId | null {
   return null;
 }
 
-export function formatContactsLedger(
-  state: WorldState,
-  agent: AgentUnit,
-): string {
-  const entries = Object.values(agent.contactsLedger);
-  if (entries.length === 0) {
-    return "CONTACTS_LEDGER\n  (no peer telemetry recorded)";
-  }
-  const lines = ["CONTACTS_LEDGER"];
-  for (const rec of entries) {
-    const hrsAgo = Math.max(
-      0,
-      Math.round((state.clock.epochMin - rec.lastSeenEpochMin) / 60),
-    );
-    const coords = `${formatWgs84(rec.lastSeenLat, rec.lastSeenLon)} (h3:${rec.lastSeenH3})`;
-    const notes: string[] = [];
-    if (rec.plumeDamageDealt > 0) {
-      notes.push(`plume degraded local air (-${Math.round(rec.plumeDamageDealt * 420)} ug/m3 shift)`);
-    }
-    if (rec.hostileActs.length > 0) {
-      notes.push(rec.hostileActs.slice(-2).join("; "));
-    } else {
-      notes.push("no hostile acts");
-    }
-    lines.push(`  ${rec.peerCallsign}  last ${hrsAgo}h ago @ ${coords} · ${notes.join(" · ")}`);
-  }
-  return lines.join("\n").slice(0, 1200);
+/** Most recent contacts first: what changed hands, and what was done to this unit. */
+export function formatContactsLedger(state: WorldState, agent: AgentUnit): string {
+  return Object.values(agent.contactsLedger)
+    .sort((a, b) => b.lastSeenEpochMin - a.lastSeenEpochMin)
+    .slice(0, MAX_CONTACTS_SHOWN)
+    .map((rec) => formatContact(state, rec))
+    .join("\n");
+}
+
+function formatContact(state: WorldState, rec: ContactRecord): string {
+  const hoursAgo = Math.max(0, Math.round((state.clock.epochMin - rec.lastSeenEpochMin) / 60));
+  const notes = [
+    describeTransfers("received", rec.transfersReceived),
+    describeTransfers("sent", rec.transfersSent),
+    rec.plumeDamageDealt > 0 ? `their plume degraded local air (-${Math.round(rec.plumeDamageDealt * 420)} ug/m3 shift)` : "",
+    rec.hostileActs.slice(-2).join("; ") || "no hostile acts",
+  ].filter((n) => n.length > 0);
+  return `- ${rec.peerCallsign} last ${hoursAgo}h ago @ ${formatWgs84(rec.lastSeenLat, rec.lastSeenLon)} (h3:${rec.lastSeenH3}) · ${notes.join(" · ")}`;
+}
+
+function describeTransfers(verb: string, record: ContactRecord["transfersReceived"]): string {
+  const items = Object.entries(record).map(([item, qty]) => `${Math.round(qty ?? 0)} ${item}`);
+  return items.length > 0 ? `${verb} ${items.join(", ")}` : "";
 }

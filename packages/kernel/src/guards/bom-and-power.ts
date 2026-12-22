@@ -1,4 +1,5 @@
 import { computeChassisStats } from "../helpers/chassis-math";
+import { findForeignPerimeter } from "../systems/territory-and-charter";
 import {
   STRUCTURE_UPGRADE_BOMS,
   canNodeAccessStructure,
@@ -52,7 +53,7 @@ function validateUpgradeBom(
     return { code: "CMD_REJECTED", message: "[CMD_REJECTED] structure must be OPERATIONAL for refit" };
   }
   if (s.tier >= 3) {
-    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] structure already at maximum MK-III tier" };
+    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] structure already refitted to MK-III, the final chassis standard" };
   }
   const nextTier: 2 | 3 = s.tier === 1 ? 2 : 3;
   return checkBomShortfall(ctx.state, ctx.agent, STRUCTURE_UPGRADE_BOMS[nextTier]);
@@ -97,6 +98,13 @@ function validateBuildCommand(
     return {
       code: "CMD_REJECTED",
       message: "[CMD_REJECTED] site lacks viable geothermal vent borehead",
+    };
+  }
+  const holder = findForeignPerimeter(ctx.state, ctx.agent, cell.h3Index);
+  if (holder) {
+    return {
+      code: "CMD_REJECTED",
+      message: `[CMD_REJECTED] site lies inside the perimeter of ${holder.structureId} (NODE:${holder.ownerNodeId}) — its owner must add your node to allow_nodes first`,
     };
   }
   const stabilityFault = checkDesignStability(ctx, design, params);

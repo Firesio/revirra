@@ -5,7 +5,7 @@
  */
 
 import type { DoStateLike, Env, HibernatableWebSocketLike } from "../cf-types.ts";
-import { ArchiveRepository } from "../db/repository.ts";
+import { appendHighlights } from "../db/repository.ts";
 import { jsonResponse } from "../util.ts";
 import { armNextAlarm, ensureAlarmWatchdog } from "./alarm-mux.ts";
 import { createGenesisKernel } from "./genesis.ts";
@@ -16,6 +16,7 @@ import { routeSectorRpc, type SectorRpcHost } from "./sector-rpc.ts";
 import type { SectorEffects, SectorMode } from "./sector-types.ts";
 import { publishWebSnapshots } from "./snapshots.ts";
 import { ensureSectorSchema, readSectorMode, writeSectorMode } from "./storage.ts";
+import { TelemetryWaiters } from "./telemetry-waiters.ts";
 import { acceptSpectatorSocket, broadcastSpectatorDiff } from "./ws-hub.ts";
 import { createWebSocketUpgradeResponse } from "./ws-upgrade.ts";
 
@@ -26,6 +27,7 @@ export class SectorDO {
   private readonly ctx: DoStateLike;
   private readonly env: Env;
   private readonly now: () => number;
+  private readonly waiters = new TelemetryWaiters();
   private kernel: SectorKernel | null;
   private mode: SectorMode = "UNINITIALIZED";
   private hydrated = false;
@@ -78,7 +80,6 @@ export class SectorDO {
     if (!kernel) return;
     const nowMs = this.now();
     try {
-      // A sleeping sector is only alarmed when the daily uplink window is due.
       this.mode = "ACTIVE_PACING";
       const effects = kernel.stepSubtick(nowMs);
       if (effects.idle) this.mode = "IDLE_SLEEP";
@@ -90,23 +91,21 @@ export class SectorDO {
 
   private async commit(kernel: SectorKernel, effects: SectorEffects, nowMs: number): Promise<void> {
     this.save(kernel);
-    if (effects.spectatorDiff) {
-      broadcastSpectatorDiff(this.ctx, effects.spectatorDiff, kernel.state.clock.subtickCount);
-    }
+    broadcastSpectatorDiff(this.ctx, () => kernel.buildSpectatorDiff(nowMs), kernel.state.clock.subtickCount);
+    this.waiters.notify();
     if (effects.highlights.length > 0) await this.archiveHighlights(kernel, effects, nowMs);
     await this.publishSnapshots(kernel, nowMs, this.mode === "IDLE_SLEEP");
   }
 
   private async archiveHighlights(kernel: SectorKernel, effects: SectorEffects, nowMs: number): Promise<void> {
-    await new ArchiveRepository(this.env.DB).appendHighlights(
+    await appendHighlights(
+      this.env.DB,
       effects.highlights.map((h) => ({
         ...h,
         highlight_id: `${h.highlight_id}@${String(nowMs)}`,
         sector_id: kernel.state.sectorId,
         subtick: kernel.state.clock.subtickCount,
         epoch_iso: kernel.epochIso,
-        say_text: null,
-        think_text: null,
         created_at_ms: nowMs,
       })),
     );
@@ -131,6 +130,7 @@ export class SectorDO {
       kernel,
       nowMs,
       wake: () => this.wake(kernel, nowMs),
+      waitForNews: (unitId, maxWaitMs) => this.waiters.wait(() => kernel.hasUnread(unitId), maxWaitMs),
       commit: (effects) => this.commit(kernel, effects, nowMs),
       publish: () => this.publishSnapshots(kernel, nowMs, true),
     };

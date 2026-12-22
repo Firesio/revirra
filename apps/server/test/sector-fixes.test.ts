@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { nextUtcDayMs } from "../src/sector/alarm-mux.ts";
 import { SectorKernel } from "../src/sector/kernel-adapter.ts";
 import { readKernelSnapshot, saveKernelSnapshot } from "../src/sector/kernel-snapshot.ts";
 import { EAST_H3, START_MS, bootSector, makeKernel, post } from "./world-fixtures.ts";
@@ -30,21 +29,6 @@ test("a silent node seals after the grace window and the next MCP command wakes 
   expect(kernel.state.agents["unit-01"]?.lifecycleState).toBe("ACTIVE");
 });
 
-test("daily uplink quota and BLACKOUT reset on the first step of a new UTC day", async () => {
-  const kernel = makeKernel();
-  const { clock, sector } = bootSector(kernel);
-  await sector.alarm();
-  const agent = kernel.state.agents["unit-01"];
-  if (!agent) throw new Error("missing unit");
-  agent.uplinkQuota.turnsUsedToday = agent.uplinkQuota.dailyTurnsCap;
-  agent.lifecycleState = "BLACKOUT";
-
-  clock.ms = nextUtcDayMs(clock.ms) + 1;
-  await sector.alarm();
-  expect(kernel.state.agents["unit-01"]?.uplinkQuota.turnsUsedToday).toBe(0);
-  expect(kernel.state.agents["unit-01"]?.lifecycleState).not.toBe("BLACKOUT");
-});
-
 test("unknown enum values are rejected instead of silently substituted", () => {
   const kernel = makeKernel();
   const call = (tool: string, args: Record<string, unknown>) => kernel.executeTool("unit-02", tool, args, undefined, START_MS).result;
@@ -70,7 +54,7 @@ test("the world snapshot is split into rows, rewritten only when changed, and su
   const { doState, sector } = bootSector(kernel);
   await post(sector, "/rpc/mcp-call", { sponsor_id: "ceres-bloc", tool_name: "nvram_log", args: { op: "append", content: "cistern east" } });
   const rows = doState.storage.sql.exec("SELECT key FROM sector_meta WHERE key LIKE 'kernel_%'").toArray();
-  expect(rows.map((r) => r["key"])).toEqual(expect.arrayContaining(["kernel_snapshot_json", "kernel_cells:0"]));
+  expect(rows.map((r) => r["key"])).toEqual(expect.arrayContaining(["kernel_snapshot_json", "kernel_cells:0", "kernel_agents:0", "kernel_observer"]));
 
   const saved = readKernelSnapshot(doState.storage);
   const restored = saved ? SectorKernel.fromSnapshot(saved) : null;
@@ -83,5 +67,5 @@ test("the world snapshot is split into rows, rewritten only when changed, and su
     return exec(query, ...bindings);
   };
   saveKernelSnapshot(doState.storage, kernel.snapshotEnvelope());
-  expect(writes).not.toContain("kernel_cells:0");
+  expect(writes).toEqual([]);
 });

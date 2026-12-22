@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from "react";
-import type { AwayRecapData, ChronicleSnapshot, HighlightItem, HighlightsSnapshot, SectorBootstrap, SponsorNodeView } from "../types.js";
+import type { AwayRecapData, ChronicleSnapshot, HighlightItem, HighlightsSnapshot, PlateTallyView, SectorBootstrap, SponsorNodeView } from "../types.js";
 
 export interface HighlightsDrawerProps {
   readonly highlights: HighlightsSnapshot;
@@ -81,9 +81,25 @@ function SponsorRewardsCard(props: { readonly node: SponsorNodeView }): ReactEle
     <div className="card">
       <h4>Your Node Rewards</h4>
       <div className="chip-row">
-        <span className="pill pill-green">Relay allocations: {node.relayCharges}</span>
         <span className="pill">Foundry priority: +{node.foundryPriorityPct}%</span>
-        <span className="pill mono">Chassis: {node.unitIds.length}/{node.maxUnits}</span>
+        <span className="pill mono">Chassis: {node.units.length}/{node.maxUnits}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Whether knowledge travels: copies, and copies somebody improved. */
+function PlateTallyCard(props: { readonly tally: PlateTallyView | undefined }): ReactElement | null {
+  const { tally } = props;
+  if (!tally) return null;
+  return (
+    <div className="card">
+      <h4>Inscribed Plates</h4>
+      <div className="chip-row">
+        <span className="pill">Cut: {tally.inscribed}</span>
+        <span className="pill">Copied: {tally.copies}</span>
+        <span className="pill">Copied and amended: {tally.editedCopies}</span>
+        <span className="pill pill-green">Between nodes: {tally.crossNodeCopies}</span>
       </div>
     </div>
   );
@@ -163,6 +179,7 @@ function CharterTab(props: { readonly chronicle: ChronicleSnapshot; readonly sec
       </div>
       {props.sponsorNode ? <SponsorRewardsCard node={props.sponsorNode} /> : null}
       <CompactsAndMilestonesCards sector={props.sector} />
+      <PlateTallyCard tally={props.sector?.plateTally} />
       <GlobalBeaconAndStandings chronicle={props.chronicle} sector={props.sector} />
     </>
   );

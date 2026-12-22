@@ -1,7 +1,9 @@
+import { estimateJourney } from "../commands/navigation";
 import { computeChassisStats } from "../helpers/chassis-math";
 import { findHexPath } from "../helpers/hex-math";
 import {
   allocateId,
+  canNodeAccessStructure,
   emitEvent,
   hasActiveWeather,
   markDirtyAgent,
@@ -10,30 +12,40 @@ import type {
   AgentUnit,
   CatalogueData,
   DomainEvent,
+  H3Index,
   QueuedTask,
   StandingOrderAction,
   StandingOrderRule,
   WorldState,
 } from "../types/index";
 
+/** While its condition keeps holding, a rule may act again only after this long. */
+const REFIRE_AFTER_MIN = 60;
+
 export function evaluateStandingOrders(
   state: WorldState,
   agent: AgentUnit,
   catalogue: CatalogueData,
   events: DomainEvent[],
-): boolean {
-  if (agent.standingOrders.length === 0) {
-    return false;
-  }
+): void {
   const stats = computeChassisStats(agent, catalogue);
   for (const rule of agent.standingOrders) {
     if (!ruleMatches(state, agent, rule, stats.batteryPct, stats.cargoPct)) {
+      delete agent.standingOrderFiredAtMin[rule.id];
       continue;
     }
-    applyStandingOrderRule(state, agent, rule, events);
-    return true;
+    if (agent.taskQueue.some((t) => t.taskId.startsWith(`so_${rule.id}_`))) {
+      return;
+    }
+    if (mayFire(state, agent, rule) && fireRule(state, agent, rule, catalogue, events)) {
+      return;
+    }
   }
-  return false;
+}
+
+function mayFire(state: WorldState, agent: AgentUnit, rule: StandingOrderRule): boolean {
+  const last = agent.standingOrderFiredAtMin[rule.id];
+  return last === undefined || state.clock.epochMin - last >= REFIRE_AFTER_MIN;
 }
 
 function ruleMatches(
@@ -57,26 +69,20 @@ function ruleMatches(
   }
 }
 
-function applyStandingOrderRule(
+/** Returns false when there is nothing left to do, so the next rule gets its chance. */
+function fireRule(
   state: WorldState,
   agent: AgentUnit,
   rule: StandingOrderRule,
+  catalogue: CatalogueData,
   events: DomainEvent[],
-): void {
-  const alreadyHandling = agent.taskQueue.some((t) => t.taskId.startsWith(`so_${rule.id}_`));
-  if (alreadyHandling) {
-    agent.standingOrderTriggeredThisTick = true;
-    return;
-  }
-  const queued: QueuedTask[] = [];
-  for (const action of rule.actions) {
-    queued.push(...convertActionToTasks(state, agent, rule.id, action));
-  }
+): boolean {
+  const queued = rule.actions.flatMap((action) => planAction(state, agent, rule.id, action, catalogue));
   if (queued.length === 0) {
-    return;
+    return false;
   }
   agent.taskQueue = queued;
-  agent.standingOrderTriggeredThisTick = true;
+  agent.standingOrderFiredAtMin[rule.id] = state.clock.epochMin;
   markDirtyAgent(state, agent.agentId);
   emitEvent(state, events, {
     type: "STANDING_ORDER_EXECUTED",
@@ -85,13 +91,15 @@ function applyStandingOrderRule(
     summary: `${agent.callsign} firmware executed standing order ${rule.id}`,
     data: { ruleId: rule.id },
   });
+  return true;
 }
 
-function convertActionToTasks(
+function planAction(
   state: WorldState,
   agent: AgentUnit,
   ruleId: string,
   action: StandingOrderAction,
+  catalogue: CatalogueData,
 ): QueuedTask[] {
   const nextId = (): string => `so_${ruleId}_${allocateId(state, "fw")}`;
   if (action.tool === "standby") {
@@ -106,34 +114,44 @@ function convertActionToTasks(
     const input = { tool: "cargo", op: "deposit", item: action.item ?? "all", targetId: action.target } as const;
     return [makeFirmwareTask(nextId(), input, "manipulator", 6, 0.05)];
   }
-  const dest = action.target ? resolveStandingNavTarget(state, agent, action.target) : null;
-  if (!dest) {
+  const dest = action.target ? resolveNavTarget(state, agent, action.target) : null;
+  const path = dest ? findHexPath(state, agent.h3Index, dest) : [];
+  if (!dest || path.length === 0) {
     return [];
   }
-  return findHexPath(state, agent.h3Index, dest).map((targetH3) =>
-    makeFirmwareTask(nextId(), { tool: "navigate", targetH3 }, "drive", 24, 0.15),
-  );
+  const journey = estimateJourney(state, agent.h3Index, path, computeChassisStats(agent, catalogue));
+  const input = { tool: "navigate", targetH3: dest } as const;
+  return [makeFirmwareTask(nextId(), input, "drive", journey.minutes, journey.kwh)];
 }
 
-function resolveStandingNavTarget(
-  state: WorldState,
-  agent: AgentUnit,
-  target: string,
-): string | null {
+function resolveNavTarget(state: WorldState, agent: AgentUnit, target: string): H3Index | null {
   if (state.cells[target]) {
     return target;
   }
-  const s = state.structures[target];
-  if (s) {
-    return s.h3Index;
-  }
   if (target === "nearest_shelter") {
-    const bay = Object.values(state.structures).find(
-      (st) => st.status === "OPERATIONAL" && st.template === "shelter_repair_bay",
-    );
-    return bay ? bay.h3Index : null;
+    return findNearestShelter(state, agent);
   }
-  return agent.h3Index;
+  return state.structures[target]?.h3Index ?? null;
+}
+
+/** Nearest by driving distance among the repair bays this chassis may actually enter. */
+function findNearestShelter(state: WorldState, agent: AgentUnit): H3Index | null {
+  let best: { h3: H3Index; hops: number } | null = null;
+  for (const s of Object.values(state.structures)) {
+    if (
+      s.template !== "shelter_repair_bay" ||
+      s.status !== "OPERATIONAL" ||
+      !canNodeAccessStructure(agent, s)
+    ) {
+      continue;
+    }
+    const hops = s.h3Index === agent.h3Index ? 0 : findHexPath(state, agent.h3Index, s.h3Index).length;
+    const reachable = hops > 0 || s.h3Index === agent.h3Index;
+    if (reachable && (best === null || hops < best.hops)) {
+      best = { h3: s.h3Index, hops };
+    }
+  }
+  return best?.h3 ?? null;
 }
 
 function makeFirmwareTask(
