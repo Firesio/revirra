@@ -232,6 +232,12 @@ export function buildMcpTelemetryDelta(
   return { telemetry, rf_messages: rfMessages, pending_count: rfMessages.length };
 }
 
+export function formatUnitRecentConsoleLog(log: ObserverLog, unitId: string): string {
+  const recent = log.commandOutcomes.filter((o) => o.unitId === unitId).slice(-3);
+  if (recent.length === 0) return "";
+  return `RECENT_CONSOLE_LOG:\n${recent.map((o) => `- ${o.tool} (${o.ok ? "ok" : "rejected"}): ${o.summary.slice(0, 120)}`).join("\n")}`;
+}
+
 export function buildObserverSnapshot(state: WorldState, log: ObserverLog) {
   const revivedHexCount = Object.values(state.cells).filter((c) => c.isGreenHex).length;
   return {

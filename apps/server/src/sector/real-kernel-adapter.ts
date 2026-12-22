@@ -36,6 +36,7 @@ import {
   buildObserverSnapshot,
   buildUnitOrdersText,
   epochMinToIso,
+  formatUnitRecentConsoleLog,
   type ObserverLog,
 } from "./real-kernel-telemetry.ts";
 import { applySetHostingMode, recordTurnThoughtsAndBelief, spawnSponsorUnit } from "./dev-actions.ts";
@@ -370,7 +371,8 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       const view = agent ? projectAgentTelemetry(res.state, agent.agentId, this.catalogue) : null;
       if (!agent || !view) continue;
       const delta = buildMcpTelemetryDelta(res.state, agent, this.catalogue, getUnitDiscoveredSet(this.discoveredByUnit, res.state, agent.agentId), false);
-      const telemetry = [`ASSET: Autonomous Chassis MK-I | CALLSIGN ${agent.callsign} | PAYLOAD ${agent.loadout}`, buildUnitOrdersText(agent), delta.telemetry].filter((s) => s.length > 0).join("\n\n");
+      const recentLog = formatUnitRecentConsoleLog(this.observerLog, agent.agentId);
+      const telemetry = [`ASSET: Autonomous Chassis MK-I | CALLSIGN ${agent.callsign} | PAYLOAD ${agent.loadout}`, buildUnitOrdersText(agent), delta.telemetry, recentLog].filter((s) => s.length > 0).join("\n\n");
       out.push({ unit_id: agent.agentId, wake_nonce: decision.wakeNonce, hosting_mode: agent.controlMode === "link_cli" ? "link" : agent.controlMode, telemetry, rf_inbox: [...view.untrustedRfBlocks, ...view.untrustedDirectiveBlocks], estimated_tokens: decision.reservedTokens });
     }
     return out;

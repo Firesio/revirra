@@ -115,7 +115,7 @@ export async function runHouseAgentInference(
   gatewayId: string,
   payload: WakeQueuePayload,
 ): Promise<AiTurnOutput> {
-  const directive = "OPERATIONAL_ACTION: When idle or completing a task, emit 1-2 concrete hardware tool calls (survey, navigate, extract, scavenge, cargo, give, build, service, transmit, standby) with a concise diag_note recording your engineering rationale.";
+  const directive = "OPERATIONAL_ACTION: Emit 1-2 concrete hardware tool calls with a concise diag_note. If RECENT_CONSOLE_LOG already shows a completed survey here, do NOT repeat survey — instead extract local deposits, scavenge co-located ruins, navigate to a listed 1-hop UNCHARTED_1HOP_BEARINGS/FRONTIER_EDGE_CELLS H3, build solar_pad/storage_depot/shelter_repair_bay, or transmit on scope 'node'/'regional'/'orbital_beacon'.";
   const userContent = [payload.telemetry, ...payload.rf_inbox, directive].join("\n\n");
   const input: JsonRecord = {
     messages: [

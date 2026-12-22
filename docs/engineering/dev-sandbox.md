@@ -6,7 +6,7 @@
 
 - Every `/api/dev/*` route returns HTTP `404` unless `env.PUBLIC_ORIGIN` starts with `http://localhost`.
 - The `X-Dev-Sponsor` header on `/api/sponsor/(deploy|directive|ping)` is accepted **only** on `http://localhost` (sanitized to `[a-zA-Z0-9._-]{1,48}`). Production requires verified session auth.
-- The `🧪 Sandbox` button in the web HUD renders only when `window.location.hostname === "localhost"`.
+- Sandbox setup is strictly a **headless CLI / HTTP dev toolkit** (`scripts/dev-sandbox.mjs`, `/api/dev/sector/sandbox*`, `X-Dev-Sponsor`) with no extra Web UI clutter — any coding agent, MCP client, or script can drive tests directly.
 
 ## Quick Start (CLI)
 

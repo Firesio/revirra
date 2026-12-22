@@ -144,14 +144,6 @@ export function postDevEvent(payload: Record<string, unknown>) {
   return postJson("/api/dev/sector/event", payload);
 }
 
-export function postDevSandbox(payload: { players: number; agents_per_player: number; hosting_mode: "house" | "mcp" | "link" }) {
-  return postJson("/api/dev/sector/sandbox", payload);
-}
-
-export function postDevSandboxSpawn(payload: { sponsor_id: string; loadout: string; hosting_mode: "house" | "mcp" | "link"; callsign?: string }) {
-  return postJson("/api/dev/sector/sandbox/spawn", payload);
-}
-
 function patchCells(cells: readonly MapHexCell[], patches: readonly Partial<MapHexCell>[] | undefined): readonly MapHexCell[] {
   if (!patches || patches.length === 0) return cells;
   const byH3 = new Map<string, Partial<MapHexCell>>();

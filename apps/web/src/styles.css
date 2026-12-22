@@ -50,9 +50,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   50% { box-shadow: 0 0 12px 1px rgba(248, 113, 113, 0.95), 0 6px 16px rgba(127, 29, 29, 0.55); }
 }
 
-.colonist-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 22; display: flex; gap: 6px; padding: 5px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 11px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+.colonist-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 22; display: flex; gap: 5px; max-width: calc(100vw - 690px); overflow-x: auto; padding: 5px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 11px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
 .colonist-slot { position: relative; }
-.colonist-card { width: 78px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.22); background: rgba(12, 17, 25, 0.92); cursor: pointer; transition: transform 120ms ease, border-color 120ms ease; }
+.colonist-card { width: 70px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.22); background: rgba(12, 17, 25, 0.92); cursor: pointer; transition: transform 120ms ease, border-color 120ms ease; }
 .colonist-card:hover { border-color: var(--teal); transform: translateY(1px); }
 .colonist-card.selected { border-color: #fde047; background: rgba(34, 28, 18, 0.95); box-shadow: 0 0 10px rgba(250, 204, 21, 0.28); }
 .colonist-card.warn { border-color: rgba(245, 158, 11, 0.85); }

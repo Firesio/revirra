@@ -6,7 +6,6 @@ import { DioramaCanvas } from "./components/DioramaCanvas.js";
 import { HexInspector } from "./components/HexInspector.js";
 import { HighlightsDrawer } from "./components/HighlightsDrawer.js";
 import { LiveTicker } from "./components/LiveTicker.js";
-import { DevSandboxModal } from "./components/DevSandboxModal.js";
 import { DeployModal, SharePreviewModal } from "./components/Modals.js";
 import { TopBar } from "./components/TopBar.js";
 import { UnitInspector } from "./components/UnitInspector.js";
@@ -194,7 +193,7 @@ function useAppUiState() {
   const [showTerritory, setShowTerritory] = useState(true);
   const [inputMode, setInputMode] = useState<InputMode>("auto");
   const [reducedMotion, setReducedMotion] = useState(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [modal, setModal] = useState<"none" | "deploy" | "sandbox">("none");
+  const [modal, setModal] = useState<"none" | "deploy">("none");
   const [orbitalPingArmed, setOrbitalPingArmed] = useState(false);
   const [pingPreview, setPingPreview] = useState<{ h3: string | null; label: string | null }>({ h3: null, label: null });
   const [shareUrl, setShareUrl] = useState<string | null>(null);
@@ -248,7 +247,7 @@ export function App(): ReactElement {
     <div className={mobileSheetOpen ? "app-shell mobile-sheet-open" : "app-shell"}>
       {data.loading ? <div className="boot-overlay"><span>ACQUIRING LEO UPLINK · SEEDHEAD #01</span></div> : null}
       <DioramaCanvas state={data.sector} planetOverview={data.planet} camera={cam.camera} selectedUnitId={ui.selectedUnitId} selectedHexH3={ui.selectedHexH3} showBubbles={ui.showBubbles} showTerritory={ui.showTerritory} inputMode={ui.inputMode} reducedMotion={ui.reducedMotion} orbitalPingArmed={ui.orbitalPingArmed} orbitalPingH3={ui.pingPreview.h3} onCameraChange={cam.setCameraDirect} onSelectUnit={onPickUnit} onSelectHex={onPickHex} onSelectStructure={onPickStructure} onSelectPoi={onPickPoi} onPickHexForPing={(c) => { ui.setOrbitalPingArmed(false); void actions.handlePingHex(c, ui.setPingPreview); }} onClickPlanetSector={(s) => { if (s.status === "LIVE") actions.selectTier("regional"); else showToast(`${s.name} — ${s.status === "READY" ? "ready to launch" : "planned basin"}`); }} onZoomToCell={(c, minZoom = 0.95) => { playSfx("zoom", ui.sfxEnabled); cam.flyToHex(c.h3Index, minZoom); }} />
-      <TopBar viewTier={viewTier} sectorTitle={data.sector.sectorTitle} epochIso={data.sector.epochIso} weather={data.sector.weather} dayPhase={data.sector.dayPhase} activeUnits={data.sector.units.length} revivedGreenHexes={data.sector.revivedGreenHexes} totalHexes={data.sector.cells.length} powerOnlineCount={mission.powerOnlineCount} vaultIntact={mission.vaultIntact} vaultSeeds={mission.vaultSeeds} fleetBeliefPct={mission.fleetBeliefPct} beliefAlert={mission.beliefAlert} highlightCount={data.highlights.items.length} streamStatus={data.streamStatus} usedDemoFallback={data.usedDemoFallback} showChronicle={ui.showChronicle} isLocalhost={isLocalhost} onSelectTier={actions.selectTier} onToggleChronicle={() => ui.setShowChronicle((v) => !v)} onOpenDeploy={() => ui.setModal("deploy")} onOpenSandbox={() => ui.setModal("sandbox")} onDirectorAction={(a) => void actions.handleDirector(a)} />
+      <TopBar viewTier={viewTier} sectorTitle={data.sector.sectorTitle} epochIso={data.sector.epochIso} weather={data.sector.weather} dayPhase={data.sector.dayPhase} activeUnits={data.sector.units.length} revivedGreenHexes={data.sector.revivedGreenHexes} totalHexes={data.sector.cells.length} powerOnlineCount={mission.powerOnlineCount} vaultIntact={mission.vaultIntact} vaultSeeds={mission.vaultSeeds} fleetBeliefPct={mission.fleetBeliefPct} beliefAlert={mission.beliefAlert} highlightCount={data.highlights.items.length} streamStatus={data.streamStatus} usedDemoFallback={data.usedDemoFallback} showChronicle={ui.showChronicle} isLocalhost={isLocalhost} onSelectTier={actions.selectTier} onToggleChronicle={() => ui.setShowChronicle((v) => !v)} onOpenDeploy={() => ui.setModal("deploy")} onDirectorAction={(a) => void actions.handleDirector(a)} />
       {toast ? <div className={toast.err ? "toast err" : "toast"}>{toast.msg}</div> : null}
       {ui.showChronicle ? <HighlightsDrawer highlights={data.highlights} chronicle={data.chronicle} recap={data.sector.recap} sector={data.sector} onJumpToHex={jumpToHex} onExportCard={(item) => ui.setShareUrl(makeHighlightCard(data.sector, item))} onClose={() => ui.setShowChronicle(false)} /> : null}
       {selectedUnit ? <UnitInspector unit={selectedUnit} orbitalPingArmed={ui.orbitalPingArmed} orbitalPingPreview={ui.pingPreview.label} onClose={() => ui.setSelectedUnitId(null)} onArmOrbitalPing={() => ui.setOrbitalPingArmed((v) => !v)} onSendDirective={actions.handleSendDirective} onExportEntryCard={(u, e) => ui.setShareUrl(makeExportCard(data.sector, u, e))} /> : null}
@@ -257,7 +256,6 @@ export function App(): ReactElement {
       <UnitRosterDock units={data.sector.units} cells={data.sector.cells} selectedUnitId={ui.selectedUnitId} onSelectUnit={onPickUnit} />
       <CameraControls autoDirector={ui.autoDirector} sfxEnabled={ui.sfxEnabled} reducedMotion={ui.reducedMotion} showBubbles={ui.showBubbles} showTerritory={ui.showTerritory} inputMode={ui.inputMode} onZoomIn={() => cam.setCameraDirect(zoomCameraByWheel(cam.camera, -220))} onZoomOut={() => cam.setCameraDirect(zoomCameraByWheel(cam.camera, 220))} onReset={resetToFleet} onToggleAutoDirector={() => ui.setAutoDirector((v) => !v)} onToggleSfx={() => ui.setSfxEnabled((v) => !v)} onToggleReducedMotion={() => ui.setReducedMotion((v) => !v)} onToggleBubbles={() => ui.setShowBubbles((v) => !v)} onToggleTerritory={() => ui.setShowTerritory((v) => !v)} onCycleInputMode={() => ui.setInputMode((m) => cycleInputMode(m))} />
       {ui.modal === "deploy" ? <DeployModal sectorId={data.sector.sectorId} activeUnits={data.sector.sponsorRewards?.activeUnits ?? data.sector.units.length} maxUnits={data.sector.sponsorRewards?.maxUnits ?? 4} onDeployed={() => void data.reload()} onClose={() => ui.setModal("none")} /> : null}
-      {ui.modal === "sandbox" && isLocalhost ? <DevSandboxModal onUpdated={() => void data.reload()} onClose={() => ui.setModal("none")} /> : null}
       {ui.shareUrl ? <SharePreviewModal dataUrl={ui.shareUrl} onClose={() => ui.setShareUrl(null)} /> : null}
     </div>
   );

@@ -38,17 +38,33 @@ function parseArgs(argv) {
 }
 
 function loadSfBayCells() {
-  const chunks = ["chunk-8421626000000ff.json", "chunk-8421625000000ff.json"];
-  const byId = new Map();
+  const chunks = [
+    "chunk-8421624000000ff.json",
+    "chunk-8421625000000ff.json",
+    "chunk-8421626000000ff.json",
+    "chunk-8421627000000ff-p0.json",
+  ];
+  const rawById = new Map();
   for (const file of chunks) {
     const full = path.join(ROOT, "world-data", "baked", "s01-sf-bay", file);
     const parsed = JSON.parse(readFileSync(full, "utf8"));
     const list = Array.isArray(parsed.cells) ? parsed.cells : Array.isArray(parsed) ? parsed : [];
     for (const c of list) {
-      if (c && typeof c.h3_index === "string" && !byId.has(c.h3_index)) byId.set(c.h3_index, c);
+      if (c && typeof c.h3_index === "string" && !rawById.has(c.h3_index)) rawById.set(c.h3_index, c);
     }
   }
-  return Array.from(byId.values());
+  const all = Array.from(rawById.values());
+  const maxLat = Math.max(...all.map((c) => c.lat));
+  const minLon = Math.min(...all.map((c) => c.lon));
+  const byRC = new Map();
+  for (const c of all) {
+    const row = Math.round((maxLat - c.lat) / 0.0144);
+    const col = Math.round((c.lon - minLon) / 0.03645);
+    const key = `${row},${col}`;
+    const existing = byRC.get(key);
+    if (!existing || (!existing.poi && c.poi)) byRC.set(key, c);
+  }
+  return Array.from(byRC.values());
 }
 
 function distDeg(a, b) {
@@ -60,16 +76,25 @@ function pickAnchorCells(cells, landingH3, count) {
   const start = land.find((c) => c.h3_index === landingH3) || land[0];
   if (!start) return [];
   const chosen = [start];
-  const sorted = land
-    .filter((c) => c.h3_index !== start.h3_index)
-    .sort((a, b) => Math.abs(distDeg(a, start) - 0.045) - Math.abs(distDeg(b, start) - 0.045));
-  for (const cand of sorted) {
+  const targetOffsets = [
+    [-0.032, 0.0],     // South (expands downward 360°!)
+    [0.029, 0.036],    // North-East
+    [-0.028, 0.038],   // South-East
+    [0.030, -0.025],   // North-West
+    [0.0, 0.068],      // East
+  ];
+  for (const [dLat, dLon] of targetOffsets) {
     if (chosen.length >= count) break;
-    if (chosen.every((prev) => distDeg(prev, cand) >= 0.03)) chosen.push(cand);
+    const tLat = start.lat + dLat;
+    const tLon = start.lon + dLon;
+    const pick = land
+      .filter((c) => !chosen.includes(c))
+      .sort((a, b) => Math.hypot(a.lat - tLat, a.lon - tLon) - Math.hypot(b.lat - tLat, b.lon - tLon))[0];
+    if (pick) chosen.push(pick);
   }
-  for (const cand of sorted) {
+  for (const cand of land) {
     if (chosen.length >= count) break;
-    if (!chosen.includes(cand)) chosen.push(cand);
+    if (!chosen.includes(cand) && chosen.every((prev) => distDeg(prev, cand) >= 0.025)) chosen.push(cand);
   }
   return chosen.map((c) => c.h3_index);
 }
@@ -101,7 +126,7 @@ function buildUnits(anchors, players, agents, mode) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const cells = loadSfBayCells();
-  const landingH3 = "8821626457fffff";
+  const landingH3 = "8821626657fffff";
   const anchors = pickAnchorCells(cells, landingH3, opts.players);
   const units = buildUnits(anchors, opts.players, opts.agents, opts.mode);
   const res = await fetch(`${opts.origin}/api/dev/sector/init`, {

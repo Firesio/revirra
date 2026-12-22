@@ -24,7 +24,6 @@ export interface TopBarProps {
   readonly onSelectTier: (tier: ViewTier) => void;
   readonly onToggleChronicle: () => void;
   readonly onOpenDeploy: () => void;
-  readonly onOpenSandbox: () => void;
   readonly onDirectorAction: (action: "advance_15m" | "advance_1h" | "acid_dust_front" | "acid_monsoon" | "orbital_debris_reentry") => void;
 }
 
@@ -67,9 +66,7 @@ export function TopBar(props: TopBarProps): ReactElement {
           Chronicle {props.highlightCount > 0 ? <span className="badge-count">{props.highlightCount}</span> : null}
         </button>
         {props.isLocalhost ? (
-          <>
-            <button type="button" className="btn" onClick={props.onOpenSandbox}>🧪 Sandbox</button>
-            <div style={{ position: "relative" }}>
+          <div style={{ position: "relative" }}>
             <button type="button" className={dirOpen ? "btn btn-active" : "btn"} onClick={() => setDirOpen((v) => !v)}>⚡ Events</button>
             {dirOpen ? (
               <div className="popover-panel" style={{ position: "absolute", top: 42, right: 0 }}>
@@ -84,7 +81,6 @@ export function TopBar(props: TopBarProps): ReactElement {
               </div>
             ) : null}
           </div>
-          </>
         ) : null}
         <button type="button" className="btn btn-primary" onClick={props.onOpenDeploy}>+ Deploy</button>
       </div>
