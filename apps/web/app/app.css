@@ -3,3 +3,43 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./routes";
+
+/* The game's own colours: night sky, panel, robot teal, wordmark gold, thought violet, dead ground. */
+@theme {
+  --color-ink: #07090d;
+  --color-panel: #0d121b;
+  --color-line: #283142;
+  --color-fg: #f1f5f9;
+  --color-soft: #cbd5e1;
+  --color-muted: #94a3b8;
+  --color-teal: #2dd4bf;
+  --color-gold: #fbbf24;
+  --color-violet: #c4b5fd;
+  --color-rust: #dd9a72;
+}
+
+/* The public pages: everything inside `.site`. */
+@layer base {
+  body:has(.site) { margin: 0; background: var(--color-ink); color: var(--color-fg); }
+  .site { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; line-height: 1.6; color-scheme: dark; overflow-wrap: break-word; }
+  .site :where(*) { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--color-line); }
+  .site :where(a) { color: inherit; text-underline-offset: 0.2em; }
+  .site :where(img, picture) { display: block; max-width: 100%; height: auto; }
+  .site :where(ul, ol) { list-style: none; }
+  .site :where(button) { font: inherit; cursor: pointer; }
+  .site :where(h1, h2, h3) { line-height: 1.15; text-wrap: balance; }
+  .site :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 3px; }
+}
+
+@layer components {
+  /* Long text: privacy and terms. */
+  .prose h2 { margin: 2.25rem 0 0.5rem; font-size: 1.25rem; }
+  .prose p, .prose ul { margin-top: 0.75rem; color: var(--color-soft); }
+  .prose ul { list-style: disc; padding-left: 1.25rem; }
+  .prose li { margin-top: 0.35rem; }
+  .prose a { color: var(--color-teal); }
+  .prose code { font-size: 0.9em; color: var(--color-fg); }
+  /* Without scripting there is nothing to press: the command is there to select. */
+  .copy-button { display: none; }
+  @media (scripting: enabled) { .copy-button { display: inline-block; } }
+}

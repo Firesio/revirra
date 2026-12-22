@@ -9,11 +9,13 @@ const ELEMENT_DESCRIPTORS = [
   { type: "evals-test", pattern: "packages/evals/test", partialMatch: false },
   // The first match wins: the game is listed before the rest of `app`.
   { type: "game", pattern: "apps/web/app/game", partialMatch: false },
+  { type: "shared", pattern: "apps/web/app/shared", partialMatch: false },
   { type: "routes", pattern: "apps/web/app", partialMatch: false },
   { type: "server", pattern: "apps/web/server", partialMatch: false },
   { type: "workers", pattern: "apps/web/workers", partialMatch: false },
   { type: "game-test", pattern: "apps/web/test/game", partialMatch: false },
   { type: "server-test", pattern: "apps/web/test/server", partialMatch: false },
+  { type: "site-test", pattern: "apps/web/test/site", partialMatch: false },
   { type: "tools", pattern: "tools", partialMatch: false },
 ];
 
@@ -31,6 +33,8 @@ const FILE_DESCRIPTORS = [
     ],
     category: "root-config",
   },
+  // Checks the built pages; runs inside React Router's build.
+  { pattern: ["apps/web/site-build.ts", "apps/web/site-checks.ts"], category: "site-build" },
 ];
 
 const REACT = ["react", "react-*", "react/*"];
@@ -82,9 +86,13 @@ const BOUNDARY_POLICIES = [
     disallow: [{ to: { module: { source: NON_UI_FORBIDDEN_EXTERNALS } } }],
   },
   {
+    from: { element: { type: "shared" } },
+    allow: [{ to: { element: { type: "shared" } } }],
+  },
+  {
     from: { element: { type: "game" } },
     allow: [
-      { to: { element: { types: ["game", "kernel-src"] } } },
+      { to: { element: { types: ["game", "shared", "kernel-src"] } } },
       { to: { module: { origin: "external" } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
@@ -92,7 +100,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "routes" } },
     allow: [
-      { to: { element: { types: ["routes", "game", "kernel-src"] } } },
+      { to: { element: { types: ["routes", "game", "shared", "kernel-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
@@ -117,7 +125,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "game-test" } },
     allow: [
-      { to: { element: { types: ["game", "game-test", "kernel-src"] } } },
+      { to: { element: { types: ["game", "game-test", "shared", "kernel-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
@@ -131,6 +139,22 @@ const BOUNDARY_POLICIES = [
     disallow: [{ to: { module: { source: REACT } } }],
   },
   {
+    from: { element: { type: "site-test" } },
+    allow: [
+      { to: { element: { types: ["shared", "site-test"] } } },
+      { to: { file: { categories: "site-build" } } },
+      { to: { module: { origin: ["core", "external"] } } },
+    ],
+  },
+  {
+    from: { file: { categories: "site-build" } },
+    allow: [
+      { to: { element: { type: "shared" } } },
+      { to: { file: { categories: "site-build" } } },
+      { to: { module: { origin: ["core", "external"] } } },
+    ],
+  },
+  {
     from: { element: { type: "tools" } },
     allow: [
       { to: { element: { types: ["tools"] } } },
@@ -141,7 +165,8 @@ const BOUNDARY_POLICIES = [
   {
     from: { file: { categories: "root-config" } },
     allow: [
-      { to: { file: { categories: "root-config" } } },
+      { to: { file: { categories: ["root-config", "site-build"] } } },
+      { to: { element: { type: "shared" } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
   },

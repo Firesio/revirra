@@ -6,7 +6,10 @@ One React Router app served by one Cloudflare Worker. What the game shows and wh
 
 | Path | What lives there |
 | --- | --- |
-| `app/root.tsx`, `routes.ts`, `routes/` | Pages: `/`, `/play`, 404. `handle.isStatic` ships a page without JavaScript |
+| `app/root.tsx`, `routes.ts`, `routes/` | Pages: `/`, `/play`, `/connect`, `/privacy`, `/terms`, 404, `robots.txt`, `sitemap.xml`. `handle.isStatic` ships a page without JavaScript |
+| `app/routes/site/` | Frame, sections and pictures of the public pages |
+| `app/shared/` | What pages and game both use: site address, client connect guides. Imports nothing else |
+| `site-build.ts`, `site-checks.ts` | After the prerender: fails the build on a broken public page and writes the security headers |
 | `app/game/camera.ts`, `geo.ts`, `sun.ts` | One camera from space to the ground, spherical geometry, sunlight |
 | `app/game/earth/` | Shaders and the terrain tile atlas |
 | `app/game/overlay/` | Robots, buildings, bubbles, flights and names, drawn in Canvas 2D |
