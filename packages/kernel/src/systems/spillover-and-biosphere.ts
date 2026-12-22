@@ -128,6 +128,12 @@ function updateGreenHexStates(
       cell.revivalMetrics.airPurity >= th.airPurity;
     if (meets && !cell.isGreenHex) {
       cell.isGreenHex = true;
+      if (!cell.revivedByNodeId) {
+        const inferred = inferRevivingNodeId(state, cell.h3Index);
+        if (inferred) {
+          cell.revivedByNodeId = inferred;
+        }
+      }
       markDirtyCell(state, cell.h3Index);
       emitEvent(state, events, {
         type: "HEX_REVIVED",
@@ -144,6 +150,20 @@ function updateGreenHexStates(
       });
     }
   }
+}
+
+function inferRevivingNodeId(state: WorldState, h3Index: string): string | undefined {
+  for (const s of Object.values(state.structures)) {
+    if (s.h3Index === h3Index && s.status === "OPERATIONAL") {
+      return s.ownerNodeId;
+    }
+  }
+  for (const a of Object.values(state.agents)) {
+    if (a.h3Index === h3Index && a.lifecycleState !== "DESTROYED") {
+      return a.nodeId;
+    }
+  }
+  return undefined;
 }
 
 function propagateClusterPollination(

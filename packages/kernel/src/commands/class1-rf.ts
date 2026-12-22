@@ -18,6 +18,11 @@ import type {
   WorldState,
 } from "../types/index";
 
+import {
+  handleNodeBackplaneTransmit,
+  handleOrbitalBeaconTransmit,
+} from "./class1-rf-network";
+
 export function handleTransmit(
   state: WorldState,
   agent: AgentUnit,
@@ -26,16 +31,33 @@ export function handleTransmit(
   nowMs: number,
   events: DomainEvent[],
 ): CommandExecutionResult {
+  if (input.scope === "node") {
+    return handleNodeBackplaneTransmit(state, agent, input, nowMs, events);
+  }
+  if (input.scope === "orbital_beacon") {
+    return handleOrbitalBeaconTransmit(state, agent, input, nowMs, events);
+  }
+  return handleVhfTransmit(state, agent, input.scope, input, catalogue, nowMs, events);
+}
+
+function handleVhfTransmit(
+  state: WorldState,
+  agent: AgentUnit,
+  vhfScope: "local" | "regional",
+  input: TransmitInput,
+  catalogue: CatalogueData,
+  nowMs: number,
+  events: DomainEvent[],
+): CommandExecutionResult {
   const stats = computeChassisStats(agent, catalogue);
-  const channel = input.scope === "local" ? "local" : (input.channel ?? "public");
-  const powerCost = input.scope === "local" ? 0.002 : 0.025 * stats.rfPowerMult;
+  const channel = vhfScope === "local" ? "local" : (input.channel ?? "public");
+  const powerCost = vhfScope === "local" ? 0.002 : 0.025 * stats.rfPowerMult;
   agent.chassis.batteryKwh = Math.max(0, agent.chassis.batteryKwh - powerCost);
   markDirtyAgent(state, agent.agentId);
-
-  const rangeKm = computeEffectiveRfRangeKm(state, agent, input.scope, stats.rfRangeKm, catalogue);
+  const rangeKm = computeEffectiveRfRangeKm(state, agent, vhfScope, stats.rfRangeKm, catalogue);
   const cleanMsg = sanitizeUntrustedText(input.message, 280);
   const deliveredTo = deliverRfToPeers(state, agent, {
-    scope: input.scope,
+    scope: vhfScope,
     channel,
     message: cleanMsg,
     rangeKm,
@@ -46,12 +68,12 @@ export function handleTransmit(
     agentId: agent.agentId,
     h3Index: agent.h3Index,
     summary: `${agent.callsign} TX [${channel}]: ${cleanMsg}`,
-    data: { scope: input.scope, channel, message: cleanMsg, recipients: deliveredTo.length },
+    data: { scope: vhfScope, channel, message: cleanMsg, recipients: deliveredTo.length },
   });
   return {
     tool: "transmit",
     ok: true,
-    summary: `[RF_TX] ${input.scope}/${channel} radiated (${rangeKm.toFixed(1)} km horizon)`,
+    summary: `[RF_TX] ${vhfScope}/${channel} radiated (${rangeKm.toFixed(1)} km horizon)`,
     data: { rangeKm: Number(rangeKm.toFixed(1)), recipients: deliveredTo.length },
   };
 }

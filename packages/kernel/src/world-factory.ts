@@ -1,4 +1,4 @@
-import { maskSponsorOperatorTag } from "./helpers/state-utils";
+import { maskSponsorOperatorTag, sanitizeNodeId } from "./helpers/state-utils";
 import { normalizeSeed } from "./prng";
 import type {
   ActiveWorldEvent,
@@ -61,11 +61,16 @@ export function createInitialWorld(config: InitialWorldConfig): WorldState {
     dirtyAgents: [],
     dirtyStructures: [],
     recentHighlights: [],
+    awardedMilestones: {},
+    perimeterAlertThrottle: {},
+    nodeBeaconCooldownEpochMin: {},
   };
 }
 
 export interface AgentUnitInit {
   readonly agentId: AgentId;
+  readonly nodeId?: string;
+  readonly gridTag?: string;
   readonly serialNumber: string;
   readonly callsign: string;
   readonly sponsorOperatorTag: string;
@@ -111,9 +116,43 @@ function createInitialQuota(init: AgentUnitInit): UplinkQuota {
   };
 }
 
+function resolveNodeId(init: AgentUnitInit): string {
+  const derivedNode = init.nodeId
+    ? sanitizeNodeId(init.nodeId)
+    : sanitizeNodeId(init.sponsorOperatorTag);
+  return derivedNode.length > 0 ? derivedNode : `node-${init.agentId}`;
+}
+
+function createAgentRuntimeDefaults() {
+  return {
+    taskQueue: [],
+    standingOrders: [],
+    nvramLog: "",
+    contactsLedger: {},
+    rfInboxBuffer: [],
+    wakeLock: { nonce: null, inFlightUntilMs: 0, reservedTokens: 0 },
+    lastClientSeenMs: 0,
+    lastWakeMs: 0,
+    rfSenderThrottleMs: {},
+    tunedChannels: [],
+    standbyMode: "none" as const,
+    standbyUntilEpochMin: null,
+    uplinkLost: false,
+    occupyingH3: null,
+    jammingUntilEpochMin: null,
+    jammingRadiusKm: 0,
+    directives: [],
+    pendingEvents: [],
+    pendingWakeTriggers: [],
+    standingOrderTriggeredThisTick: false,
+  };
+}
+
 export function createAgentUnit(init: AgentUnitInit): AgentUnit {
   return {
     agentId: init.agentId,
+    nodeId: resolveNodeId(init),
+    ...(init.gridTag ? { gridTag: init.gridTag } : {}),
     serialNumber: init.serialNumber,
     callsign: init.callsign,
     sponsorOperatorTag: maskSponsorOperatorTag(init.sponsorOperatorTag),
@@ -127,26 +166,7 @@ export function createAgentUnit(init: AgentUnitInit): AgentUnit {
     h3Index: init.h3Index,
     chassis: createInitialChassis(init),
     inventory: {},
-    taskQueue: [],
-    standingOrders: [],
-    nvramLog: "",
-    contactsLedger: {},
-    rfInboxBuffer: [],
     uplinkQuota: createInitialQuota(init),
-    wakeLock: { nonce: null, inFlightUntilMs: 0, reservedTokens: 0 },
-    lastClientSeenMs: 0,
-    lastWakeMs: 0,
-    rfSenderThrottleMs: {},
-    tunedChannels: [],
-    standbyMode: "none",
-    standbyUntilEpochMin: null,
-    uplinkLost: false,
-    occupyingH3: null,
-    jammingUntilEpochMin: null,
-    jammingRadiusKm: 0,
-    directives: [],
-    pendingEvents: [],
-    pendingWakeTriggers: [],
-    standingOrderTriggeredThisTick: false,
+    ...createAgentRuntimeDefaults(),
   };
 }

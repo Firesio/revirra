@@ -103,8 +103,7 @@ function settleHexPowerBus(
       }
     }
     if (cell && surplus > 0) {
-      cell.busBufferKwh = clamp(cell.busBufferKwh + surplus, 0, 12);
-      markDirtyCell(state, h3);
+      distributeSurplusPower(state, cell, surplus, Boolean(pool.hasTier2Producer));
     }
     return;
   }
@@ -115,6 +114,39 @@ function settleHexPowerBus(
       entry.structure.storedKwh -= take;
       deficit -= take;
       markDirtyStructure(state, entry.structure.structureId);
+    }
+  }
+}
+
+function distributeSurplusPower(
+  state: WorldState,
+  cell: NonNullable<WorldState["cells"][string]>,
+  surplus: number,
+  shareToNeighbors: boolean,
+): void {
+  const localRoom = Math.max(0, 12 - cell.busBufferKwh);
+  const localTake = Math.min(localRoom, surplus);
+  if (localTake > 0) {
+    cell.busBufferKwh = clamp(cell.busBufferKwh + localTake, 0, 12);
+    markDirtyCell(state, cell.h3Index);
+  }
+  const leftover = surplus - localTake;
+  const targetSurplus = shareToNeighbors ? Math.max(leftover, surplus * 0.5) : 0;
+  if (!shareToNeighbors || targetSurplus <= 0) {
+    return;
+  }
+  const nbs = cell.neighbors
+    .map((id) => state.cells[id])
+    .filter((c): c is NonNullable<typeof c> => c !== undefined && !c.isWater);
+  if (nbs.length === 0) {
+    return;
+  }
+  const perNb = Math.min(targetSurplus, surplus) / nbs.length;
+  for (const nb of nbs) {
+    const next = clamp(nb.busBufferKwh + perNb, 0, 12);
+    if (next > nb.busBufferKwh) {
+      nb.busBufferKwh = next;
+      markDirtyCell(state, nb.h3Index);
     }
   }
 }

@@ -4,6 +4,7 @@ import {
   markDirtyAgent,
   pushWakeTrigger,
 } from "../helpers/state-utils";
+import { findNodeAnchorHex } from "./territory-and-charter";
 import type {
   DomainEvent,
   ScheduledTimer,
@@ -107,7 +108,8 @@ function resolveFoundryRebuild(
     return;
   }
   agent.serialNumber = allocateId(state, "OF").toUpperCase();
-  agent.h3Index = state.landingCorridorH3;
+  agent.h3Index = findNodeAnchorHex(state, agent.nodeId);
+  agent.spawnShieldUntilEpochMin = state.clock.epochMin + 15;
   agent.lifecycleState = "ACTIVE";
   agent.chassis.hullPct = 100;
   agent.chassis.batteryKwh = 12.0;

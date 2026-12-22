@@ -33,7 +33,12 @@ export function aliasPrivateChannel(
   state: WorldState,
   channel: string,
 ): string {
-  if (channel === "public" || channel === "local") {
+  if (
+    channel === "public" ||
+    channel === "local" ||
+    channel === "node" ||
+    channel === "CH-00"
+  ) {
     return channel;
   }
   const existing = state.privateChannelAliases[channel];
@@ -89,7 +94,7 @@ function buildSpectatorRfEntries(
     }
     const sender = state.agents[evt.agentId];
     const rawChannel = typeof evt.data.channel === "string" ? evt.data.channel : "public";
-    const rawScope = evt.data.scope === "local" ? "local" : "regional";
+    const rawScope = parseSpectatorRfScope(evt.data.scope);
     const rawMessage = typeof evt.data.message === "string" ? evt.data.message : "";
     entries.push({
       packetId: evt.eventId,
@@ -101,4 +106,11 @@ function buildSpectatorRfEntries(
     });
   }
   return entries;
+}
+
+function parseSpectatorRfScope(value: unknown): SpectatorRfEntry["scope"] {
+  if (value === "local" || value === "node" || value === "orbital_beacon") {
+    return value;
+  }
+  return "regional";
 }

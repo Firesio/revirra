@@ -64,6 +64,7 @@ export interface HexCell {
   busBufferKwh: number;
   occupiedByUnitId: AgentId | null;
   isGreenHex: boolean;
+  revivedByNodeId?: string;
   discoveredBy: AgentId | null;
   discoveredAtEpochMin: number | null;
 }
@@ -100,7 +101,7 @@ export interface RfPacket {
   readonly packetId: string;
   readonly fromAgentId: AgentId;
   readonly fromCallsign: string;
-  readonly scope: "local" | "regional";
+  readonly scope: "local" | "regional" | "node" | "orbital_beacon";
   readonly channel: string;
   readonly message: string;
   readonly epochMin: number;
@@ -110,6 +111,8 @@ export interface RfPacket {
   readonly addressed: boolean;
   readonly carrierOffline?: boolean;
   readonly jammed?: boolean;
+  readonly piggybackOnly?: boolean;
+  readonly urgent?: boolean;
 }
 
 export interface SponsorDirective {
@@ -140,7 +143,7 @@ export interface ContactRecord {
 }
 
 export interface UplinkQuota {
-  readonly dailyTurnsCap: number;
+  dailyTurnsCap: number;
   turnsUsedToday: number;
   readonly dailyTokensCap: number;
   tokensUsedToday: number;
@@ -156,6 +159,12 @@ export interface WakeLock {
 
 export interface AgentUnit {
   readonly agentId: AgentId;
+  nodeId: string;
+  gridTag?: string;
+  lastBeaconEpochMin?: number;
+  lastUrgentNodeMsgMs?: number;
+  spawnShieldUntilEpochMin?: number;
+  lastSosEpochMin?: number;
   serialNumber: string;
   callsign: string;
   sponsorOperatorTag: string;
@@ -194,11 +203,17 @@ export interface AgentUnit {
 
 export type StructureStatus = "IN_PROGRESS" | "OPERATIONAL" | "FAULTED";
 
+export type StructureTier = 1 | 2 | 3;
+
 export interface StructureInstance {
   readonly structureId: StructureId;
   readonly template: string;
   readonly params: Record<string, string | number | boolean>;
   readonly ownerAgentId: AgentId;
+  ownerNodeId: string;
+  tier: StructureTier;
+  allowedNodes: string[];
+  gridTag?: string;
   readonly h3Index: H3Index;
   integrityPct: number;
   status: StructureStatus;
@@ -305,6 +320,9 @@ export interface WorldState {
   dirtyAgents: AgentId[];
   dirtyStructures: StructureId[];
   recentHighlights: ScoredHighlight[];
+  awardedMilestones?: Record<string, string[]>;
+  perimeterAlertThrottle?: Record<string, number>;
+  nodeBeaconCooldownEpochMin?: Record<string, number>;
 }
 
 export type KernelEnvelope =

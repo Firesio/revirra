@@ -4,6 +4,7 @@ import {
   allocateId,
   clamp,
   emitEvent,
+  isNodeAuthorizedForStructure,
   markDirtyAgent,
   markDirtyCell,
   pushWakeTrigger,
@@ -111,7 +112,7 @@ function computeUnitPrecursorLeadHours(
   }
   let lead = computeChassisStats(agent, catalogue).precursorLeadHours;
   for (const s of Object.values(state.structures)) {
-    if (s.ownerAgentId !== agentId || s.status !== "OPERATIONAL") {
+    if (!isNodeAuthorizedForStructure(agent, s) || s.status !== "OPERATIONAL") {
       continue;
     }
     const design = catalogue.designs[s.template];

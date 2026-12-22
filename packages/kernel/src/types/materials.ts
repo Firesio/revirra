@@ -122,6 +122,7 @@ export const POI_TYPES = [
   "clean_spring",
   "alkaline_ridge",
   "orbital_debris_crater",
+  "supply_drop_pod",
 ] as const;
 export type PoiType = (typeof POI_TYPES)[number];
 

@@ -1,5 +1,10 @@
+import { computeChassisStats } from "../helpers/chassis-math";
 import { collectHexRing } from "../helpers/hex-math";
-import type { DiegeticFault, H3Index, HexCell } from "../types/index";
+import {
+  canNodeAccessStructure,
+  isNodeAuthorizedForStructure,
+} from "../helpers/state-utils";
+import type { DiegeticFault, H3Index, HexCell, ServiceInput } from "../types/index";
 import type { GuardContext } from "./pipeline";
 
 export function coLocationGuard(ctx: GuardContext): DiegeticFault | null {
@@ -12,7 +17,7 @@ export function coLocationGuard(ctx: GuardContext): DiegeticFault | null {
     case "dismantle":
       return checkOwnedStructureCoLocation(ctx, cmd.structureId);
     case "service":
-      return checkServiceCoLocation(ctx, cmd.targetId, cmd.action);
+      return checkServiceCoLocation(ctx, cmd);
     case "inspect":
       return checkInspectReach(ctx, cmd.targetId);
     case "engage":
@@ -60,7 +65,7 @@ function checkStructureAccess(
       message: "[CMD_REJECTED] target outside manipulator reach — co-location required",
     };
   }
-  if (checkLock && s.locked && s.ownerAgentId !== ctx.agent.agentId) {
+  if (checkLock && !canNodeAccessStructure(ctx.agent, s)) {
     return {
       code: "STRUCTURE_LOCKED",
       message: "[CMD_REJECTED] mechanical access interlock engaged by owner",
@@ -89,32 +94,108 @@ function checkOwnedStructureCoLocation(
 
 function checkServiceCoLocation(
   ctx: GuardContext,
-  targetId: string,
-  action: "recharge" | "repair" | "retrofit",
+  cmd: ServiceInput,
 ): DiegeticFault | null {
-  if (action === "retrofit") {
-    const hasBay = Object.values(ctx.state.structures).some(
-      (s) =>
-        s.h3Index === ctx.agent.h3Index &&
-        s.status === "OPERATIONAL" &&
-        (!s.locked || s.ownerAgentId === ctx.agent.agentId) &&
-        hasShelterChannel(ctx, s.template),
-    );
-    if (!hasBay) {
-      return {
-        code: "COLOCATION_REQUIRED",
-        message: "[CMD_REJECTED] retrofit requires co-located operational repair bay",
-      };
-    }
+  if (cmd.action === "retrofit") {
+    return checkRetrofitBay(ctx);
+  }
+  if (cmd.action === "upgrade") {
+    return checkUpgradeAccess(ctx, cmd.targetId);
+  }
+  if (cmd.action === "tow") {
+    return checkTowPreconditions(ctx, cmd.targetId, cmd.targetH3);
+  }
+  if (cmd.targetId === "self" || cmd.targetId === ctx.agent.agentId) {
     return null;
+  }
+  if (ctx.state.agents[cmd.targetId]) {
+    return checkPeerCoLocation(ctx, cmd.targetId);
+  }
+  return checkStructureAccess(ctx, cmd.targetId, false);
+}
+
+function checkRetrofitBay(ctx: GuardContext): DiegeticFault | null {
+  const hasBay = Object.values(ctx.state.structures).some(
+    (s) =>
+      s.h3Index === ctx.agent.h3Index &&
+      s.status === "OPERATIONAL" &&
+      canNodeAccessStructure(ctx.agent, s) &&
+      hasShelterChannel(ctx, s.template),
+  );
+  if (!hasBay) {
+    return {
+      code: "COLOCATION_REQUIRED",
+      message: "[CMD_REJECTED] retrofit requires co-located operational repair bay",
+    };
+  }
+  return null;
+}
+
+function checkUpgradeAccess(
+  ctx: GuardContext,
+  structureId: string,
+): DiegeticFault | null {
+  const fault = checkStructureAccess(ctx, structureId, false);
+  if (fault) {
+    return fault;
+  }
+  const s = ctx.state.structures[structureId];
+  if (s && !isNodeAuthorizedForStructure(ctx.agent, s)) {
+    return {
+      code: "CMD_REJECTED",
+      message: "[CMD_REJECTED] structure refit restricted to owning or authorized node",
+    };
+  }
+  return null;
+}
+
+function checkTowPreconditions(
+  ctx: GuardContext,
+  targetId: string,
+  targetH3: string | undefined,
+): DiegeticFault | null {
+  if (ctx.agent.loadout !== "HAULER") {
+    return {
+      code: "CMD_REJECTED",
+      message: "[CMD_REJECTED] tow rig requires HAULER chassis loadout",
+    };
   }
   if (targetId === "self" || targetId === ctx.agent.agentId) {
-    return null;
+    return { code: "INVALID_TARGET", message: "[CMD_REJECTED] cannot tow self" };
   }
-  if (ctx.state.agents[targetId]) {
-    return checkPeerCoLocation(ctx, targetId);
+  const colocation = checkPeerCoLocation(ctx, targetId);
+  if (colocation) {
+    return colocation;
   }
-  return checkStructureAccess(ctx, targetId, false);
+  const peer = ctx.state.agents[targetId];
+  const stats = peer ? computeChassisStats(peer, ctx.catalogue) : null;
+  const disabled = peer
+    ? peer.lifecycleState === "SHUTDOWN" ||
+      (stats !== null && stats.batteryPct < 20) ||
+      peer.chassis.subsystems.drive < 0.4
+    : false;
+  if (!disabled) {
+    return {
+      code: "CMD_REJECTED",
+      message: "[CMD_REJECTED] target chassis retains nominal drive authority",
+    };
+  }
+  return checkTowDestination(ctx, targetH3);
+}
+
+function checkTowDestination(
+  ctx: GuardContext,
+  targetH3: string | undefined,
+): DiegeticFault | null {
+  const current = ctx.state.cells[ctx.agent.h3Index];
+  const target = targetH3 ? ctx.state.cells[targetH3] : undefined;
+  if (!current || !target) {
+    return { code: "INVALID_TARGET", message: "[CMD_REJECTED] tow destination outside mapped sector" };
+  }
+  if (target.h3Index === current.h3Index || !current.neighbors.includes(target.h3Index)) {
+    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] tow destination must be adjacent single-hop cell" };
+  }
+  return checkTargetPassable(ctx, target);
 }
 
 function hasShelterChannel(ctx: GuardContext, template: string): boolean {

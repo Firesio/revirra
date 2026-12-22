@@ -1,5 +1,6 @@
 import {
   emitEvent,
+  isNodeAuthorizedForStructure,
   markDirtyAgent,
   markDirtyCell,
   markDirtyStructure,
@@ -194,20 +195,12 @@ function handleConfigure(
 ): CommandExecutionResult {
   const s = state.structures[input.structureId];
   if (!s) {
-    return fail(
-      "configure",
-      "INVALID_TARGET",
-      "[CMD_REJECTED] structure identifier not found",
-    );
+    return fail("configure", "INVALID_TARGET", "[CMD_REJECTED] structure identifier not found");
   }
-  if (s.ownerAgentId !== agent.agentId) {
-    return fail(
-      "configure",
-      "CMD_REJECTED",
-      "[CMD_REJECTED] configuration restricted to owning unit",
-    );
+  if (!isNodeAuthorizedForStructure(agent, s)) {
+    return fail("configure", "CMD_REJECTED", "[CMD_REJECTED] configuration restricted to owning unit or authorized node");
   }
-  Object.assign(s.settings, input.settings);
+  applyStructureSettings(state, s, input.settings);
   markDirtyStructure(state, s.structureId);
   emitEvent(state, events, {
     type: "CONFIGURED",
@@ -217,4 +210,63 @@ function handleConfigure(
     summary: `${agent.callsign} configured ${s.structureId}`,
   });
   return succeed("configure", `[OK] ${s.structureId} settings updated`);
+}
+
+function applyStructureSettings(
+  state: WorldState,
+  s: WorldState["structures"][string],
+  settings: ConfigureInput["settings"],
+): void {
+  for (const [key, value] of Object.entries(settings)) {
+    if (key === "allow_nodes" && Array.isArray(value)) {
+      s.allowedNodes = sanitizeNodeList(value);
+      continue;
+    }
+    if (key === "grid_tag" && typeof value === "string") {
+      applyGridTag(state, s, value);
+      continue;
+    }
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      s.settings[key] = value;
+    }
+  }
+}
+
+function sanitizeNodeList(raw: readonly string[]): string[] {
+  const unique = new Set<string>();
+  for (const item of raw) {
+    if (typeof item === "string") {
+      const cleaned = item.trim().slice(0, 64);
+      if (cleaned.length > 0 && unique.size < 32) {
+        unique.add(cleaned);
+      }
+    }
+  }
+  return Array.from(unique);
+}
+
+function applyGridTag(
+  state: WorldState,
+  s: WorldState["structures"][string],
+  rawTag: string,
+): void {
+  const cleaned = rawTag.trim().slice(0, 32);
+  if (cleaned.length === 0) {
+    delete s.gridTag;
+  } else {
+    s.gridTag = cleaned;
+  }
+  if (s.template === "radio_relay" || s.template === "shelter_repair_bay") {
+    for (const unit of Object.values(state.agents)) {
+      if (unit.nodeId !== s.ownerNodeId) {
+        continue;
+      }
+      if (cleaned.length === 0) {
+        delete unit.gridTag;
+      } else {
+        unit.gridTag = cleaned;
+      }
+      markDirtyAgent(state, unit.agentId);
+    }
+  }
 }

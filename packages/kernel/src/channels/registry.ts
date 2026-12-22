@@ -39,6 +39,7 @@ export interface HexChannelAccumulator {
   rfRelayRangeKm: number;
   sensorPrecursorLeadHours: number;
   forensicAttributionBonus: number;
+  hasTier2Producer?: boolean;
   emissions: EmissionRecord[];
 }
 

@@ -32,9 +32,11 @@ import type {
   WorldState,
   Wreck,
 } from "../types/index";
+import { applyShelterAutoMaintenance, maybeEmitNodeSosBeacon } from "./node-support";
 import { evaluateStandingOrders } from "./standing-orders";
+import { findNodeBestShelterTier } from "./territory-and-charter";
 
-const FOUNDRY_COOLDOWN_MS = 6 * 3600 * 1000;
+export const FOUNDRY_REBUILD_COOLDOWN_MS = 60 * 60 * 1000;
 
 export function runChassisTaskAndFirmwareSystem(
   state: WorldState,
@@ -56,7 +58,7 @@ export function runChassisTaskAndFirmwareSystem(
       continue;
     }
     const pool = hexPools[agent.h3Index];
-    applyIdleAndSolarPower(state, agent, dtHours, pool, catalogue, events);
+    applyIdleAndSolarPower(state, agent, dtHours, nowMs, pool, catalogue, events);
     if (agent.lifecycleState === "SHUTDOWN") {
       continue;
     }
@@ -70,39 +72,52 @@ function applyIdleAndSolarPower(
   state: WorldState,
   agent: AgentUnit,
   dtHours: number,
+  nowMs: number,
   pool: HexChannelAccumulator | undefined,
   catalogue: CatalogueData,
   events: DomainEvent[],
 ): void {
   const stats = computeChassisStats(agent, catalogue);
+  const cell = state.cells[agent.h3Index];
+  const greenMult = cell?.isGreenHex ? { wear: 0.4, purge: 0.5 } : { wear: 1.0, purge: 1.0 };
   const storm = hasActiveWeather(state, "acid_dust_front");
   const shelterFactor = pool?.stormProtectionFactor ?? 0;
   const sealed = agent.lifecycleState === "SEALED_STANDBY" || agent.standbyMode === "sealed";
+  const shielded = agent.spawnShieldUntilEpochMin !== undefined && state.clock.epochMin < agent.spawnShieldUntilEpochMin;
 
   const baseIdleKw = sealed ? 0.003 : 0.025;
-  const purgeKw = storm && !sealed ? 0.06 * stats.stormPurgeMult * (1 - shelterFactor) : 0;
+  const purgeKw = storm && !sealed ? 0.06 * stats.stormPurgeMult * greenMult.purge * (1 - shelterFactor) : 0;
   const solarKw = computeChassisSolarKw(state, agent, stats.solarPeakW);
-  const netKwh = (solarKw - baseIdleKw - purgeKw) * dtHours;
-
-  agent.chassis.batteryKwh = clamp(agent.chassis.batteryKwh + netKwh, 0, stats.batteryMaxKwh);
-  if (storm && !sealed && shelterFactor < 0.85) {
-    const hullWear = 1.6 * dtHours * stats.stormWearMult * (1 - shelterFactor);
+  agent.chassis.batteryKwh = clamp(agent.chassis.batteryKwh + (solarKw - baseIdleKw - purgeKw) * dtHours, 0, stats.batteryMaxKwh);
+  if (storm && !sealed && !shielded && shelterFactor < 0.85) {
+    const hullWear = 1.6 * dtHours * stats.stormWearMult * greenMult.wear * (1 - shelterFactor);
     agent.chassis.hullPct = clamp(agent.chassis.hullPct - hullWear, 0, 100);
     if (hullWear > 0.05) {
       pushWakeTrigger(agent, "W4_CRITICAL_THRESHOLD");
     }
   }
+  applyShelterAutoMaintenance(state, agent, dtHours, stats.batteryMaxKwh);
   if (agent.chassis.batteryKwh <= 0 && agent.lifecycleState !== "SHUTDOWN") {
-    agent.lifecycleState = "SHUTDOWN";
-    agent.taskQueue = [];
-    emitEvent(state, events, {
-      type: "UNIT_SHUTDOWN",
-      agentId: agent.agentId,
-      h3Index: agent.h3Index,
-      summary: `${agent.callsign} entered SHUTDOWN at 0% battery`,
-    });
+    enterShutdownWithSos(state, agent, nowMs, events);
   }
   markDirtyAgent(state, agent.agentId);
+}
+
+function enterShutdownWithSos(
+  state: WorldState,
+  agent: AgentUnit,
+  nowMs: number,
+  events: DomainEvent[],
+): void {
+  agent.lifecycleState = "SHUTDOWN";
+  agent.taskQueue = [];
+  emitEvent(state, events, {
+    type: "UNIT_SHUTDOWN",
+    agentId: agent.agentId,
+    h3Index: agent.h3Index,
+    summary: `${agent.callsign} entered SHUTDOWN at 0% battery`,
+  });
+  maybeEmitNodeSosBeacon(state, agent, 0, nowMs, "SHUTDOWN (0% battery)", events);
 }
 
 function computeChassisSolarKw(
@@ -116,7 +131,8 @@ function computeChassisSolarKw(
   }
   const daylight = Math.max(0, Math.sin((state.clock.solarAngleDeg * Math.PI) / 180));
   const stormMult = hasActiveWeather(state, "acid_dust_front") ? 0.12 : 1.0;
-  return (solarPeakW / 1000) * cell.sunlightIndex * daylight * stormMult;
+  const cleanAirBonus = cell.revivalMetrics.airPurity >= 0.7 ? 1.25 : 1.0;
+  return (solarPeakW / 1000) * cell.sunlightIndex * daylight * stormMult * cleanAirBonus;
 }
 
 function advanceActiveTask(
@@ -269,6 +285,9 @@ function checkPowerAndHullThresholds(
   if (stats.batteryPct < 15 && agent.lifecycleState === "ACTIVE") {
     pushWakeTrigger(agent, "W4_CRITICAL_THRESHOLD");
   }
+  if (stats.batteryPct < 10) {
+    maybeEmitNodeSosBeacon(state, agent, stats.batteryPct, nowMs, "LOW BATTERY (<10%)", events);
+  }
   if (agent.chassis.hullPct <= 0) {
     destroyChassisToWreck(state, agent, nowMs, events);
   }
@@ -287,10 +306,13 @@ export function destroyChassisToWreck(
   agent.inventory = {};
   agent.auxRetrofits = [null, null];
   agent.taskQueue = [];
+  const shelterTier = findNodeBestShelterTier(state, agent.nodeId);
+  const cooldownMult = shelterTier === 3 ? 0.4 : shelterTier === 2 ? 0.65 : 1.0;
+  const cooldownMs = Math.round(FOUNDRY_REBUILD_COOLDOWN_MS * cooldownMult);
   state.timers.push({
     timerId: allocateId(state, "tmr"),
     kind: "FOUNDRY_REBUILD",
-    dueRealMs: nowMs + FOUNDRY_COOLDOWN_MS,
+    dueRealMs: nowMs + cooldownMs,
     agentId: agent.agentId,
   });
   markDirtyAgent(state, agent.agentId);

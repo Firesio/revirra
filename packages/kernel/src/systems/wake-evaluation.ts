@@ -66,7 +66,7 @@ function expireStaleWakeLock(
 
 function evaluateBufferedRfTriggers(agent: AgentUnit, nowMs: number): void {
   for (const pkt of agent.rfInboxBuffer) {
-    if (pkt.carrierOffline) {
+    if (pkt.carrierOffline || pkt.piggybackOnly) {
       continue;
     }
     if (pkt.addressed) {
