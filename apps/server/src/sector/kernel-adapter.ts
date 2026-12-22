@@ -190,9 +190,8 @@ export class SectorKernel {
     if (!agent) return { result: "[CMD_REJECTED] unknown unit", delta: NO_CARRIER, effects: noEffects() };
     if (diagNote) this.recordThought(agent, toolName, diagNote);
     const mapped = translateMcpToolCall(toolName, args, this.kernelState, agent);
-    if (!mapped) {
-      const listing = toolName === "standing_order";
-      const result = listing ? `[CMD_DONE] standing_orders=${String(agent.standingOrders.length)}` : `[CMD_REJECTED] invalid arguments for ${toolName}`;
+    if (!mapped || "reply" in mapped) {
+      const result = mapped?.reply ?? `[CMD_REJECTED] invalid arguments for ${toolName}`;
       return { result, delta: this.readTelemetry(unitId, false), effects: noEffects() };
     }
     const res = stepKernel(this.kernelState, { type: "COMMAND_BATCH", agentId: unitId, nowMs, toolCalls: [mapped] }, this.catalogue);

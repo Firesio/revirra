@@ -1,11 +1,9 @@
-import { deductBomMaterials } from "../guards/bom-and-power";
 import { computeChassisStats } from "../helpers/chassis-math";
 import { haversineKm } from "../helpers/hex-math";
 import {
   allocateId,
   emitEvent,
   markDirtyAgent,
-  markDirtyStructure,
 } from "../helpers/state-utils";
 import { fail, succeed } from "./results";
 import type {
@@ -15,7 +13,6 @@ import type {
   CommandExecutionResult,
   DomainEvent,
   QueuedTask,
-  StructureInstance,
   SubsystemId,
   WorldState,
 } from "../types/index";
@@ -29,33 +26,24 @@ export function enqueueClass2Command(
   subsystem: SubsystemId,
   catalogue: CatalogueData,
   events: DomainEvent[],
-  replaceUnstarted: boolean,
 ): CommandExecutionResult {
   const preCheck = preValidateClass2(state, agent, input);
   if (preCheck) {
     return preCheck;
-  }
-  if (replaceUnstarted) {
-    dropUnstartedTasks(agent);
   }
   if (agent.taskQueue.length >= MAX_QUEUE_LENGTH) {
     return fail(input.tool, "CMD_REJECTED", "[CMD_REJECTED] task queue saturated (max 5 steps)");
   }
   const estimate = estimateTaskDurationAndEnergy(state, agent, input, catalogue);
   const taskId = allocateId(state, "tsk");
-  const targetStructureId =
-    input.tool === "build"
-      ? stageBuildStructure(state, agent, input.template, input.params, catalogue)
-      : undefined;
   const summary = `[CMD_ACCEPTED #${taskId}] ${input.tool} · est ${estimate.minutes} min · est ${estimate.kwh.toFixed(2)} kWh`;
   const subsystemId = resolveEffectiveSubsystem(input, subsystem);
-  agent.taskQueue.push(buildTask(taskId, input, subsystemId, estimate, targetStructureId));
+  agent.taskQueue.push(buildTask(taskId, input, subsystemId, estimate));
   markDirtyAgent(state, agent.agentId);
   emitEvent(state, events, {
     type: "TASK_ACCEPTED",
     agentId: agent.agentId,
     h3Index: agent.h3Index,
-    structureId: targetStructureId,
     summary,
   });
   return succeed(input.tool, summary, taskId);
@@ -66,7 +54,6 @@ function buildTask(
   input: Class2ToolInput,
   subsystem: SubsystemId,
   estimate: { minutes: number; kwh: number },
-  targetStructureId: string | undefined,
 ): QueuedTask {
   return {
     taskId,
@@ -77,14 +64,7 @@ function buildTask(
     estimatedKwh: estimate.kwh,
     spentKwh: 0,
     startedAtEpochMin: null,
-    targetStructureId,
   };
-}
-
-function dropUnstartedTasks(agent: AgentUnit): void {
-  const running = agent.taskQueue[0];
-  agent.taskQueue =
-    running && running.startedAtEpochMin !== null ? [running] : [];
 }
 
 function preValidateClass2(
@@ -219,45 +199,4 @@ function estimateExtract(
   const minutes = Math.max(6, Math.round((kg * 0.25) / (stats.extractSpeedMult * stripSpeed)));
   const kwh = Number(((kg * 0.018 * stripBattery) / stats.extractSpeedMult).toFixed(3));
   return { minutes, kwh };
-}
-
-function stageBuildStructure(
-  state: WorldState,
-  agent: AgentUnit,
-  template: string,
-  params: Readonly<Record<string, string | number | boolean>> | undefined,
-  catalogue: CatalogueData,
-): string {
-  const design = catalogue.designs[template];
-  const structureId = allocateId(state, "str");
-  if (!design) return structureId;
-  deductBomMaterials(state, agent, design.bom);
-  const instance: StructureInstance = {
-    structureId,
-    template,
-    params: params ? { ...params } : {},
-    ownerAgentId: agent.agentId,
-    ownerNodeId: agent.nodeId,
-    tier: 1,
-    allowedNodes: [],
-    ...(agent.gridTag ? { gridTag: agent.gridTag } : {}),
-    h3Index: agent.h3Index,
-    integrityPct: 100,
-    status: "IN_PROGRESS",
-    buildStagesTotal: design.buildStages,
-    buildStagesDone: 0,
-    buildProgressMin: 0,
-    buildTotalMin: design.buildMinutes,
-    materialCostPaid: { ...design.bom },
-    locked: false,
-    storedKwh: 0,
-    storageInventory: {},
-    settings: {},
-    activeBurnFuel: null,
-    seedBedSeeded: false,
-    offshootProgressHours: 0,
-  };
-  state.structures[structureId] = instance;
-  markDirtyStructure(state, structureId);
-  return structureId;
 }

@@ -227,7 +227,17 @@ export interface WreckView {
 export interface HighlightItem {
   readonly id: string;
   readonly score: number;
-  readonly category: "dilemma" | "defiance" | "betrayal" | "revival" | "rescue" | "debris";
+  /** Kernel highlight categories, plus the observer-only `betrayal` flag. */
+  readonly category:
+    | "ecological_dilemma"
+    | "biosphere_milestone"
+    | "chassis_loss"
+    | "conflict"
+    | "world_event"
+    | "infrastructure"
+    | "cooperation"
+    | "defiance"
+    | "betrayal";
   readonly title: string;
   readonly summary: string;
   readonly epochLabel: string;

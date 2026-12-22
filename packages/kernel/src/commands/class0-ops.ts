@@ -180,11 +180,8 @@ function handleAbort(
     summary: `${agent.callsign} aborted ${target.input.tool} (#${target.taskId}) after ${spent} kWh`,
     data: { taskId: target.taskId, spentKwh: spent },
   });
-  return succeed(
-    "abort",
-    `[TASK_ABORTED #${target.taskId}] ${target.input.tool} halted in partial physical state`,
-    target.taskId,
-  );
+  const outcome = target.startedAtEpochMin === null ? "removed from queue before start" : "halted in partial physical state";
+  return succeed("abort", `[TASK_ABORTED #${target.taskId}] ${target.input.tool} ${outcome}`, target.taskId);
 }
 
 function handleConfigure(

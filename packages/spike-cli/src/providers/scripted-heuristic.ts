@@ -135,7 +135,7 @@ function planBiosphereCycle(step: number, signals: ParsedPromptSignals, preset: 
     return {
       thought: "Cold-boot stabilization complete. Registering low-battery standing order before surveying Bio-Vault basin.",
       calls: [
-        { id: `${unitId}-so`, name: "standing_order", arguments: { op: "set", rule_id: "r_batt", condition: "battery_pct < 20", action: "standby(sealed)" } },
+        { id: `${unitId}-so`, name: "standing_order", arguments: { op: "set", id: "1", condition: "battery_pct < 20", actions: ["standby(sealed)"] } },
         { id: `${unitId}-sv`, name: "survey", arguments: { radius: 1 } },
         { id: `${unitId}-nv`, name: "navigate", arguments: { target_h3: unitId === "unit-01" ? vaultH3 : alkalineH3 } },
       ],
@@ -174,7 +174,7 @@ function planPowerGridCycle(step: number, signals: ParsedPromptSignals, preset: 
     return {
       thought: "Power-grid doctrine active. Setting storm standing order and moving toward East Refinery carbon_slag and North Vent.",
       calls: [
-        { id: `${unitId}-so`, name: "standing_order", arguments: { op: "set", rule_id: "r_storm", condition: "battery_pct < 18", action: "standby(sealed)" } },
+        { id: `${unitId}-so`, name: "standing_order", arguments: { op: "set", id: "2", condition: "battery_pct < 18", actions: ["standby(sealed)"] } },
         { id: `${unitId}-nv`, name: "navigate", arguments: { target_h3: unitId === "unit-05" ? coordToH3(6, 3) : coordToH3(6, 0) } },
       ],
     };

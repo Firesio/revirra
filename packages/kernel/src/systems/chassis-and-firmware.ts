@@ -11,6 +11,7 @@ import {
   completeNavigate,
   completeScavenge,
   completeService,
+  startQueuedTask,
 } from "../commands/index";
 import { isEscrowOp } from "../guards/index";
 import { computeChassisStats } from "../helpers/chassis-math";
@@ -150,7 +151,11 @@ function advanceActiveTask(
     return;
   }
   if (task.startedAtEpochMin === null) {
-    task.startedAtEpochMin = state.clock.epochMin;
+    if (!startQueuedTask(state, agent, task, catalogue, events)) {
+      agent.taskQueue.shift();
+      pushWakeTrigger(agent, "W3_TASK_INTERRUPTED");
+      return;
+    }
     applyStandbyStart(state, agent, task);
   }
   const workMin = Math.min(stepMin, task.remainingMin);

@@ -295,11 +295,21 @@ export interface WorldClock {
   solarAngleDeg: number;
 }
 
+export type HighlightCategory =
+  | "ecological_dilemma"
+  | "biosphere_milestone"
+  | "chassis_loss"
+  | "conflict"
+  | "world_event"
+  | "infrastructure"
+  | "cooperation"
+  | "defiance";
+
 export interface ScoredHighlight {
   readonly eventId: string;
   readonly epochMin: number;
   readonly score: number;
-  readonly category: string;
+  readonly category: HighlightCategory;
   readonly summary: string;
   readonly h3Index?: H3Index;
   readonly agentIds: readonly AgentId[];

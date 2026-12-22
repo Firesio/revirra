@@ -1,6 +1,6 @@
-import type { DomainEvent, ScoredHighlight } from "../types/index";
+import type { DomainEvent, HighlightCategory, ScoredHighlight } from "../types/index";
 
-const SCORE_TABLE: Readonly<Record<string, { score: number; category: string }>> = {
+const SCORE_TABLE: Readonly<Record<string, { score: number; category: HighlightCategory }>> = {
   VAULT_STRIPPED: { score: 95, category: "ecological_dilemma" },
   CLUSTER_POLLINATION: { score: 92, category: "biosphere_milestone" },
   WRECK_CREATED: { score: 90, category: "chassis_loss" },
@@ -45,7 +45,7 @@ function scoreSingleEvent(evt: DomainEvent): ScoredHighlight | null {
 function buildHighlight(
   evt: DomainEvent,
   score: number,
-  category: string,
+  category: HighlightCategory,
 ): ScoredHighlight {
   const agentIds: string[] = [];
   if (evt.agentId) {

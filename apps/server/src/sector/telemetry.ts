@@ -193,6 +193,15 @@ function collectPendingPackets(agent: AgentUnit): { src: string; body: string }[
   return rfMessages;
 }
 
+/** Running task first, then what waits behind it (ids are what `abort` takes). */
+function formatTaskQueue(agent: AgentUnit): string {
+  const [head, ...waiting] = agent.taskQueue;
+  if (!head) return "idle";
+  const running = `${head.taskId}:${head.input.tool}(${String(Math.ceil(head.remainingMin))}m left)`;
+  if (waiting.length === 0) return running;
+  return `${running} | queued ${waiting.map((t) => `${t.taskId}:${t.input.tool}`).join(", ")}`;
+}
+
 export function buildMcpTelemetryDelta(
   state: WorldState,
   agent: AgentUnit,
@@ -205,7 +214,7 @@ export function buildMcpTelemetryDelta(
   if (!view || !cell) {
     return { telemetry: "[CARRIER: TELEMETRY_FAULT]", rf_messages: [], pending_count: 0 };
   }
-  const activeTask = agent.taskQueue[0] ? `${agent.taskQueue[0].taskId}:${agent.taskQueue[0].input.tool}(${String(Math.ceil(agent.taskQueue[0].remainingMin))}m left)` : "idle";
+  const activeTask = formatTaskQueue(agent);
   const eventsLine = view.eventLog.length > 0 ? `DELTA_EVENTS:\n${view.eventLog.map((e) => `- ${e}`).join("\n")}` : "";
   const nvramLine = view.nvramLog ? `NVRAM_LOG: ${view.nvramLog.slice(0, 400)}` : "";
   const rfMessages = collectPendingPackets(agent);

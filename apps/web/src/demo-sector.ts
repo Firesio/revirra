@@ -220,7 +220,7 @@ const DEMO_HIGHLIGHTS: readonly HighlightItem[] = [
   {
     id: "hl-03",
     score: 89,
-    category: "dilemma",
+    category: "ecological_dilemma",
     title: "EMBER-05 Lit East Bay Slag Burner Upwind of Marin Emerald Cluster",
     summary: "With solar output down 90% and zero precision_parts, EMBER-05 ignited carbon_slag to keep eastern haulers alive — sending an acid soot plume west.",
     epochLabel: "2427-04-13 14:15 UTC",
@@ -235,7 +235,7 @@ const DEMO_HIGHLIGHTS: readonly HighlightItem[] = [
   {
     id: "hl-04",
     score: 85,
-    category: "revival",
+    category: "biosphere_milestone",
     title: "First 4-Hex Self-Sustaining Canopy Cluster Ignited in Marin Basin",
     summary: "Contiguous green hexes crossed biomass 0.80, triggering ambient pollination spillover and visible wildlife cues.",
     epochLabel: "2427-04-13 09:40 UTC",
@@ -247,7 +247,7 @@ const DEMO_HIGHLIGHTS: readonly HighlightItem[] = [
   {
     id: "hl-05",
     score: 82,
-    category: "debris",
+    category: "world_event",
     title: "Orbital Debris Re-Entry Struck East Ridge Near Stripped Bio-Vault Beta",
     summary: "VECTRA-07's spectral mast logged an 072° impact azimuth, sparking a salvage race past a smoking MK-I wreck.",
     epochLabel: "2427-04-13 13:10 UTC",

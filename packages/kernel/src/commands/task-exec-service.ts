@@ -1,4 +1,4 @@
-import { deductBomMaterials } from "../guards/bom-and-power";
+import { checkBomShortfall, deductBomMaterials } from "../guards/bom-and-power";
 import { computeChassisStats } from "../helpers/chassis-math";
 import {
   STRUCTURE_UPGRADE_BOMS,
@@ -18,6 +18,7 @@ import type {
   CatalogueData,
   DomainEvent,
   GiveInput,
+  MaterialRecord,
   ServiceInput,
   WorldState,
 } from "../types/index";
@@ -63,6 +64,28 @@ export function completeService(
   }
 }
 
+/** Materials can leave the cell while a task runs; report it instead of fitting for free. */
+function reportLostBom(
+  state: WorldState,
+  agent: AgentUnit,
+  bom: MaterialRecord,
+  what: string,
+  events: DomainEvent[],
+): boolean {
+  const fault = checkBomShortfall(state, agent, bom);
+  if (fault === null) {
+    return false;
+  }
+  emitEvent(state, events, {
+    type: "TASK_INTERRUPTED",
+    agentId: agent.agentId,
+    h3Index: agent.h3Index,
+    summary: `${agent.callsign} ${what} abandoned: ${fault.message}`,
+    data: { code: fault.code },
+  });
+  return true;
+}
+
 function executeUpgrade(
   state: WorldState,
   agent: AgentUnit,
@@ -75,6 +98,9 @@ function executeUpgrade(
   }
   const nextTier: 2 | 3 = s.tier === 1 ? 2 : 3;
   const bom = STRUCTURE_UPGRADE_BOMS[nextTier];
+  if (reportLostBom(state, agent, bom, `refit of ${s.structureId}`, events)) {
+    return;
+  }
   deductBomMaterials(state, agent, bom);
   s.tier = nextTier;
   mergeMaterialRecords(s.materialCostPaid, bom);
@@ -227,7 +253,11 @@ function executeRetrofit(
   if (slot !== 0 && slot !== 1) {
     return;
   }
-  deductBomMaterials(state, agent, catalogue.retrofits[input.module].bom);
+  const moduleBom = catalogue.retrofits[input.module].bom;
+  if (reportLostBom(state, agent, moduleBom, `retrofit ${input.module}`, events)) {
+    return;
+  }
+  deductBomMaterials(state, agent, moduleBom);
   agent.auxRetrofits[slot] = input.module;
   syncChassisCaps(agent, catalogue);
   markDirtyAgent(state, agent.agentId);

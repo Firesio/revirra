@@ -69,7 +69,7 @@ export function TopBar(props: TopBarProps): ReactElement {
           <div style={{ position: "relative" }}>
             <button type="button" className={dirOpen ? "btn btn-active" : "btn"} onClick={() => setDirOpen((v) => !v)}>⚡ Events</button>
             {dirOpen ? (
-              <div className="popover-panel" style={{ position: "absolute", top: 42, right: 0 }}>
+              <div className="popover-panel director-popover">
                 <div className="muted" style={{ marginBottom: 6, fontWeight: 600 }}>Live World Director</div>
                 <div className="chip-row">
                   <button type="button" className="btn" onClick={() => fire("advance_15m")}>+15m</button>

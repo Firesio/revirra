@@ -24,6 +24,8 @@ import { enqueueClass2Command } from "./class2-enqueue";
 export * from "./class0-ops";
 export * from "./class1-sensors-rf";
 export * from "./class2-enqueue";
+export * from "./task-start";
+export * from "./standing-rule";
 export * from "./task-exec-core";
 export * from "./task-exec-build";
 export * from "./task-exec-service";
@@ -53,7 +55,6 @@ export function executeCommandBatch(
   bc: CommandBatchContext,
 ): CommandExecutionResult[] {
   const results: CommandExecutionResult[] = [];
-  let replacedUnstarted = false;
   for (const command of toolCalls) {
     const meta = getToolMeta(command.tool);
     const fault = runGuardPipeline(
@@ -64,11 +65,7 @@ export function executeCommandBatch(
       results.push(recordRejection(state, agent, command, fault, bc.events));
       continue;
     }
-    const res = dispatchValidatedCommand(state, agent, command, bc, !replacedUnstarted);
-    if (meta.executionClass === 2 && res.ok) {
-      replacedUnstarted = true;
-    }
-    results.push(res);
+    results.push(dispatchValidatedCommand(state, agent, command, bc));
   }
   return results;
 }
@@ -95,7 +92,6 @@ function dispatchValidatedCommand(
   agent: AgentUnit,
   command: ToolCallInput,
   bc: CommandBatchContext,
-  replaceUnstarted: boolean,
 ): CommandExecutionResult {
   if (isClass0(command)) {
     return executeClass0Command(state, agent, command, bc.events);
@@ -104,5 +100,5 @@ function dispatchValidatedCommand(
     return executeClass1Command(state, agent, command, bc.catalogue, bc.nowMs, bc.events, bc.ports);
   }
   const subsystem = getToolMeta(command.tool).subsystem ?? "manipulator";
-  return enqueueClass2Command(state, agent, command, subsystem, bc.catalogue, bc.events, replaceUnstarted);
+  return enqueueClass2Command(state, agent, command, subsystem, bc.catalogue, bc.events);
 }

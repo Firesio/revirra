@@ -90,6 +90,30 @@ export function collectHexRing(
   return Array.from(visited);
 }
 
+/** Shortest run of single-hop cells from `from` to `to` over drivable ground; empty when unreachable. */
+export function findHexPath(state: WorldState, from: H3Index, to: H3Index): H3Index[] {
+  const cameFrom = new Map<H3Index, H3Index>([[from, from]]);
+  const frontier: H3Index[] = [from];
+  for (let i = 0; i < frontier.length && !cameFrom.has(to); i += 1) {
+    const current = frontier[i];
+    for (const nb of current ? (state.cells[current]?.neighbors ?? []) : []) {
+      const cell = state.cells[nb];
+      if (current && cell && (!cell.isWater || cell.fordableRuin) && !cameFrom.has(nb)) {
+        cameFrom.set(nb, current);
+        frontier.push(nb);
+      }
+    }
+  }
+  const path: H3Index[] = [];
+  for (let step = to; step !== from; ) {
+    const previous = cameFrom.get(step);
+    if (previous === undefined) return [];
+    path.unshift(step);
+    step = previous;
+  }
+  return path;
+}
+
 export function findDownhillNeighbors(
   state: WorldState,
   cell: HexCell,

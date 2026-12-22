@@ -275,7 +275,7 @@ export function stepCameraFly(fly: CameraFlyTarget, nowMs: number): { readonly c
 function scoreAutoDirectorCandidates(sector: SectorBootstrap, highlights: readonly HighlightItem[]): AutoDirectorTarget[] {
   const candidates: AutoDirectorTarget[] = [];
   for (const item of highlights) {
-    const stormBoost = sector.weather !== "clear" && item.category === "dilemma" ? 12 : 0;
+    const stormBoost = sector.weather !== "clear" && (item.category === "ecological_dilemma" || item.category === "world_event") ? 12 : 0;
     const vaultBoost = item.title.toLowerCase().includes("bio-vault") ? 8 : 0;
     candidates.push({ h3Index: item.h3Index, unitId: item.unitId, reason: item.title, priority: item.score + stormBoost + vaultBoost });
   }

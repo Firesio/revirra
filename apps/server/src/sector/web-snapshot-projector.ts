@@ -334,8 +334,7 @@ export function buildWebHighlights(state: WorldState, log: ObserverLog): JsonRec
     }
   }
   for (const h of state.recentHighlights.slice(-10)) {
-    const cat = h.category === "dilemma" || h.category === "defiance" || h.category === "betrayal" || h.category === "revival" || h.category === "rescue" || h.category === "debris" ? h.category : "dilemma";
-    items.push({ id: h.eventId, score: h.score, category: cat, title: cat.toUpperCase(), summary: h.summary, epochLabel: epochLabel(h.epochMin), h3Index: h.h3Index ?? state.landingCorridorH3 });
+    items.push({ id: h.eventId, score: h.score, category: h.category, title: h.category.replace(/_/g, " ").toUpperCase(), summary: h.summary, epochLabel: epochLabel(h.epochMin), h3Index: h.h3Index ?? state.landingCorridorH3 });
   }
   return { sectorId: state.sectorId, updatedAt: epochMinToIso(state.clock.epochMin), items: items.slice(0, 20) };
 }

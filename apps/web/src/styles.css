@@ -82,6 +82,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 
 .cam-controls { position: fixed; right: 12px; bottom: 14px; z-index: 18; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .cam-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+.director-popover { position: absolute; top: 42px; right: 0; }
 .cam-mode-btn { height: 34px; padding: 0 9px; font-size: 11px; font-weight: 700; }
 .popover-panel { width: 228px; background: var(--panel-solid); border: 1px solid var(--accent-line); border-radius: 10px; padding: 10px; box-shadow: var(--shadow); }
 
@@ -133,17 +134,26 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 @media (max-width: 1080px) {
   .colonist-bar { top: auto; bottom: 10px; max-width: calc(100vw - 16px); overflow-x: auto; }
   .colonist-hover-card { display: none; }
+  /* The roster dock moves to the bottom edge here, so map controls sit above it. */
+  .cam-controls { bottom: 118px; }
 }
 
 @media (max-width: 900px) {
   .hud-corner-left { max-width: calc(100vw - 24px); }
   .whisper-box { display: none; }
-  .cam-controls { bottom: 118px; right: 10px; }
-  .hud-corner-right { top: auto; bottom: 118px; right: 64px; }
+  /* Bottom up: roster dock, action row, then the map controls as a column on the right edge. */
+  .hud-corner-right { top: auto; bottom: 118px; right: 10px; }
+  .hud-corner-right .director-popover { top: auto; bottom: 46px; }
+  .cam-controls { bottom: 172px; right: 10px; flex-direction: row; align-items: flex-end; }
+  .cam-strip { display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, auto); }
   .btn, .crumb-btn, .tab-btn { min-height: 40px; }
   .btn-icon { width: 40px; height: 40px; }
   .cam-mode-btn { height: 40px; }
   .cam-mode-btn span { display: none; }
   .drawer-left, .inspector-right { top: auto; left: 8px; right: 8px; bottom: 82px; width: auto; max-height: 52vh; border-radius: 14px; }
   .mobile-sheet-open .hud-corner-right, .mobile-sheet-open .cam-controls { display: none; }
+}
+
+@media (max-width: 900px) and (max-height: 700px) {
+  .cam-strip { grid-template-rows: repeat(4, auto); }
 }

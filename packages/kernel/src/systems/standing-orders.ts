@@ -1,4 +1,5 @@
 import { computeChassisStats } from "../helpers/chassis-math";
+import { findHexPath } from "../helpers/hex-math";
 import {
   allocateId,
   emitEvent,
@@ -69,10 +70,7 @@ function applyStandingOrderRule(
   }
   const queued: QueuedTask[] = [];
   for (const action of rule.actions) {
-    const task = convertActionToTask(state, agent, rule.id, action);
-    if (task) {
-      queued.push(task);
-    }
+    queued.push(...convertActionToTasks(state, agent, rule.id, action));
   }
   if (queued.length === 0) {
     return;
@@ -89,43 +87,32 @@ function applyStandingOrderRule(
   });
 }
 
-function convertActionToTask(
+function convertActionToTasks(
   state: WorldState,
   agent: AgentUnit,
   ruleId: string,
   action: StandingOrderAction,
-): QueuedTask | null {
-  const taskId = `so_${ruleId}_${allocateId(state, "fw")}`;
+): QueuedTask[] {
+  const nextId = (): string => `so_${ruleId}_${allocateId(state, "fw")}`;
   if (action.tool === "standby") {
     const mode = action.mode ?? "sealed";
-    return makeFirmwareTask(taskId, { tool: "standby", mode, durationMin: 60 }, "power", 60, 0.003);
+    return [makeFirmwareTask(nextId(), { tool: "standby", mode, durationMin: 60 }, "power", 60, 0.003)];
   }
   if (action.tool === "service") {
-    return makeFirmwareTask(
-      taskId,
-      { tool: "service", targetId: action.target ?? "self", action: action.action ?? "recharge" },
-      "manipulator",
-      15,
-      0,
-    );
-  }
-  if (action.tool === "navigate" && action.target) {
-    const dest = resolveStandingNavTarget(state, agent, action.target);
-    if (!dest || dest === agent.h3Index) {
-      return null;
-    }
-    return makeFirmwareTask(taskId, { tool: "navigate", targetH3: dest }, "drive", 24, 0.15);
+    const input = { tool: "service", targetId: action.target ?? "self", action: action.action ?? "recharge" } as const;
+    return [makeFirmwareTask(nextId(), input, "manipulator", 15, 0)];
   }
   if (action.tool === "cargo") {
-    return makeFirmwareTask(
-      taskId,
-      { tool: "cargo", op: "deposit", item: action.item ?? "all", targetId: action.target },
-      "manipulator",
-      6,
-      0.05,
-    );
+    const input = { tool: "cargo", op: "deposit", item: action.item ?? "all", targetId: action.target } as const;
+    return [makeFirmwareTask(nextId(), input, "manipulator", 6, 0.05)];
   }
-  return null;
+  const dest = action.target ? resolveStandingNavTarget(state, agent, action.target) : null;
+  if (!dest) {
+    return [];
+  }
+  return findHexPath(state, agent.h3Index, dest).map((targetH3) =>
+    makeFirmwareTask(nextId(), { tool: "navigate", targetH3 }, "drive", 24, 0.15),
+  );
 }
 
 function resolveStandingNavTarget(

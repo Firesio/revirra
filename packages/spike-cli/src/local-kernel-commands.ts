@@ -1,5 +1,5 @@
 import { findStructureSpec, type StructureBomSpec } from "./engineering-specs.ts";
-import { readNumber, readString } from "./guards.ts";
+import { readNumber, readString, readStringList } from "./guards.ts";
 import {
   addInventory,
   asMaterial,
@@ -150,14 +150,14 @@ function handleBuild(
 }
 
 function handleStandingOrder(unit: SpikeUnitState, call: ToolCallRequest): ToolCallResult {
-  const ruleId = readString(call.arguments, "rule_id") ?? "r1";
+  const ruleId = readString(call.arguments, "id") ?? "1";
   const op = readString(call.arguments, "op") ?? "set";
   unit.standingOrders = unit.standingOrders.filter((r) => r.id !== ruleId);
   if (op === "set") {
     unit.standingOrders.push({
       id: ruleId,
       condition: readString(call.arguments, "condition") ?? "battery_pct < 20",
-      action: readString(call.arguments, "action") ?? "standby(sealed)",
+      action: readStringList(call.arguments, "actions").join("; ") || "standby(sealed)",
     });
   }
   return makeToolResult(call, true, "CMD_DONE", `Firmware rule ${ruleId} ${op}.`);

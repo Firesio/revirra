@@ -10,6 +10,14 @@ export function readString(
   return typeof value === "string" ? value : undefined;
 }
 
+export function readStringList(
+  obj: Readonly<Record<string, unknown>>,
+  key: string,
+): string[] {
+  const value = obj[key];
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
 export function readNumber(
   obj: Readonly<Record<string, unknown>>,
   key: string,

@@ -563,7 +563,7 @@
       ],
       "execution_class": 0,
       "subsystem": "core",
-      "description": "Register, remove, or list up to 5 deterministic chassis firmware rules executed locally when uplink is offline.",
+      "description": "Set, remove, or list up to 5 chassis firmware rules. Firmware checks them locally every cycle and runs the actions when a condition holds, replacing queued work.",
       "parameters": {
         "type": "object",
         "required": [
@@ -585,14 +585,14 @@
           },
           "condition": {
             "type": "string",
-            "description": "Firmware trigger expression (e.g. 'battery_pct < 20', 'weather == acid_dust_front', 'uplink_lost == true')."
+            "description": "Required for set. One of: 'battery_pct < N', 'cargo_pct >= N', 'hull_pct < N', 'weather == acid_dust_front' (or another weather event), 'uplink_lost == true'."
           },
           "actions": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Ordered local firmware actions executed when condition triggers."
+            "description": "Required for set. Run in order, each one of: 'navigate(<h3 cell | structure id | nearest_shelter>)', 'service(self, recharge)', 'service(self, repair)', 'standby(sealed)', 'standby(normal)', 'cargo(deposit, <material | all>)'."
           }
         },
         "additionalProperties": false

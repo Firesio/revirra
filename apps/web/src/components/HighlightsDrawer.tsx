@@ -13,12 +13,15 @@ export interface HighlightsDrawerProps {
 }
 
 const CATEGORY_LABEL: Readonly<Record<HighlightItem["category"], string>> = {
-  dilemma: "Dilemma",
+  ecological_dilemma: "Dilemma",
+  biosphere_milestone: "Biosphere",
+  chassis_loss: "Chassis Lost",
+  conflict: "Conflict",
+  world_event: "World Event",
+  infrastructure: "Construction",
+  cooperation: "Cooperation",
   defiance: "Refusal",
   betrayal: "Say vs Think",
-  revival: "Biosphere",
-  rescue: "Rescue",
-  debris: "Debris",
 };
 
 const CHARTER_AXES = [

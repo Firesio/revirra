@@ -24,7 +24,9 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
    terrain/water fords, subsystem availability, ACL (`allow_nodes`), BOM.
      ├─ invalid  → [CMD_REJECTED] or [BOM_SHORTFALL] hardware diagnostic returned immediately
      └─ valid    → [CMD_ACCEPTED #id] with physical ETA and estimated power draw
-3. The agent is not blocked. Commands enter the chassis task queue (macro plan up to ~5 steps).
+3. The agent is not blocked. Commands enter the chassis task queue (up to 5 steps) behind whatever
+   is already there; only `abort` or a firing standing order removes them. When a queued step
+   starts, the Kernel checks it again and only then consumes `build` materials.
 4. Every sub-tick (15 real seconds = 3 in-world minutes, 0 LLM calls) the Kernel advances
    active tasks, deducts/adds power, moves plumes downwind, computes microclimate bonuses,
    fires perimeter intrusion alerts, and rolls seeded wear/faults.
@@ -104,6 +106,8 @@ when weather == "acid_dust_front"  → navigate(nearest_shelter); standby("seale
 when cargo_pct >= 95               → navigate(depot_01); cargo("deposit", "all")
 when uplink_lost == true           → navigate(nearest_shelter); standby("sealed")
 ```
+
+These are the only accepted forms (plus `hull_pct < N`, `service(self, "repair")`, `standby("normal")`); anything else is rejected, not guessed. Firmware `navigate` takes an H3 cell, a structure id or `nearest_shelter` and drives there one adjacent cell at a time.
 
 After a ~10-minute anti-exploit grace window on disconnect, firmware sets `uplink_lost = true`, executes retreat/shelter orders into **`Sealed Standby`** (`0.003 kW` draw), broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]`, and buffers incoming RF packets until the next MCP command.
 

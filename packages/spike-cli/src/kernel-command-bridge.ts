@@ -5,12 +5,11 @@ import {
   type DirectiveAckStatus,
   type EngageVerb,
   type MaterialId,
-  type StandingOrderRule,
   type ToolCallInput,
-  type WeatherEventKind,
+  parseStandingRule,
   type WorldState,
 } from "@revirra/kernel";
-import { isRecord, readBoolean, readNumber, readString } from "./guards.ts";
+import { isRecord, readBoolean, readNumber, readString, readStringList } from "./guards.ts";
 import type { ToolCallRequest } from "./types.ts";
 
 function findMaterial(raw: string | undefined): MaterialId | undefined {
@@ -28,26 +27,13 @@ function findEngageVerb(raw: string | undefined): EngageVerb {
   return "salvage";
 }
 
-function parseStandingRule(args: Readonly<Record<string, unknown>>): StandingOrderRule {
-  const id = readString(args, "rule_id") ?? "r1";
-  const condStr = (readString(args, "condition") ?? "battery_pct < 20").toLowerCase();
-  const actionStr = (readString(args, "action") ?? "standby(sealed)").toLowerCase();
-  const numMatch = /(\d+)/.exec(condStr);
-  const threshold = numMatch?.[1] !== undefined ? Number(numMatch[1]) : 20;
-  let condition: StandingOrderRule["condition"] = "battery_below";
-  let weatherKind: WeatherEventKind | undefined;
-  if (condStr.includes("weather") || condStr.includes("acid_dust_front")) {
-    condition = "weather_is";
-    weatherKind = "acid_dust_front";
-  } else if (condStr.includes("cargo")) {
-    condition = "cargo_pct_gte";
-  } else if (condStr.includes("uplink")) {
-    condition = "uplink_lost";
+function translateStandingOrder(a: Readonly<Record<string, unknown>>): ToolCallInput | null {
+  const id = readString(a, "id") ?? "1";
+  if (readString(a, "op") === "remove") {
+    return { tool: "standing_order", op: "remove", ruleId: id };
   }
-  const actions: StandingOrderRule["actions"] = actionStr.includes("recharge")
-    ? [{ tool: "service", target: "self", action: "recharge" }]
-    : [{ tool: "standby", mode: actionStr.includes("normal") ? "normal" : "sealed" }];
-  return { id, condition, threshold, weatherKind, actions };
+  const parsed = parseStandingRule(id, readString(a, "condition") ?? "", readStringList(a, "actions"));
+  return parsed.ok ? { tool: "standing_order", op: "set", rule: parsed.rule } : null;
 }
 
 function parseSettings(raw: unknown): Record<string, string | number | boolean> {
@@ -71,14 +57,7 @@ function translateMetaOrSensorCall(call: ToolCallRequest): ToolCallInput | null 
     };
   }
   if (call.name === "standing_order") {
-    const rawOp = readString(a, "op");
-    const op = rawOp === "remove" || rawOp === "clear" ? rawOp : "set";
-    return {
-      tool: "standing_order",
-      op,
-      rule: op === "set" ? parseStandingRule(a) : undefined,
-      ruleId: readString(a, "rule_id"),
-    };
+    return translateStandingOrder(a);
   }
   if (call.name === "ack_directive") {
     return {

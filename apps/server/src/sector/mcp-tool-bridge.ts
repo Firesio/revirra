@@ -11,15 +11,13 @@ import {
   type EngageVerb,
   type MaterialId,
   type RetrofitId,
-  type StandingOrderAction,
-  type StandingOrderRule,
   type StructureSettingValue,
   type ToolCallInput,
-  type WeatherEventKind,
   type WorldState,
 } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
 import { isRecord, readNumber, readString, readStringArray } from "../util.ts";
+import { standingOrderCall } from "./standing-order-tool.ts";
 
 function stripH3Prefix(raw: string | undefined): string | undefined {
   return raw ? raw.replace(/^h3:/i, "").trim() : undefined;
@@ -82,61 +80,12 @@ function parseSettings(raw: unknown): Record<string, StructureSettingValue> {
   return out;
 }
 
-function parseStandingActions(args: JsonRecord): StandingOrderAction[] {
-  const rawList = readStringArray(args, "actions");
-  const single = readString(args, "action");
-  const texts = rawList && rawList.length > 0 ? rawList : [single ?? "standby(sealed)"];
-  return texts.map((entry): StandingOrderAction => {
-    const low = entry.toLowerCase();
-    if (low.includes("recharge")) {
-      return { tool: "service", target: "self", action: "recharge" };
-    }
-    if (low.includes("repair")) {
-      return { tool: "service", target: "self", action: "repair" };
-    }
-    return { tool: "standby", mode: low.includes("normal") ? "normal" : "sealed" };
-  });
-}
-
-function parseStandingRule(args: JsonRecord): StandingOrderRule {
-  const id = readString(args, "id") ?? readString(args, "rule_id") ?? "1";
-  const condStr = (readString(args, "condition") ?? "battery_pct < 20").toLowerCase();
-  const numMatch = /(\d+)/.exec(condStr);
-  const threshold = numMatch?.[1] !== undefined ? Number(numMatch[1]) : 20;
-  let condition: StandingOrderRule["condition"] = "battery_below";
-  let weatherKind: WeatherEventKind | undefined;
-  if (condStr.includes("weather") || condStr.includes("acid_dust_front")) {
-    condition = "weather_is";
-    weatherKind = "acid_dust_front";
-  } else if (condStr.includes("cargo")) {
-    condition = "cargo_pct_gte";
-  } else if (condStr.includes("uplink")) {
-    condition = "uplink_lost";
-  } else if (condStr.includes("hull")) {
-    condition = "hull_below";
-  }
-  return { id, condition, threshold, weatherKind, actions: parseStandingActions(args) };
-}
-
 function mapControlTool(name: string, a: JsonRecord): ToolCallInput | null {
   if (name === "nvram_log") {
     const rawOp = readString(a, "op") ?? readString(a, "mode") ?? "append";
     const mode = rawOp === "replace" || rawOp === "clear" ? "replace" : "append";
     const content = rawOp === "clear" ? "" : (readString(a, "content") ?? "");
     return { tool: "nvram_log", mode, content };
-  }
-  if (name === "standing_order") {
-    const rawOp = readString(a, "op");
-    if (rawOp === "list") {
-      return null;
-    }
-    const op = rawOp === "remove" || rawOp === "clear" ? rawOp : "set";
-    return {
-      tool: "standing_order",
-      op,
-      rule: op === "set" ? parseStandingRule(a) : undefined,
-      ruleId: readString(a, "id") ?? readString(a, "rule_id"),
-    };
   }
   if (name === "ack_directive") {
     const status = findAckStatus(readString(a, "status"));
@@ -294,7 +243,10 @@ export function translateMcpToolCall(
   args: JsonRecord,
   state: WorldState,
   unit: AgentUnit,
-): ToolCallInput | null {
+): ToolCallInput | { readonly reply: string } | null {
+  if (name === "standing_order") {
+    return standingOrderCall(args, unit.standingOrders);
+  }
   return (
     mapControlTool(name, args) ??
     mapSensorRadioTool(name, args, unit) ??
