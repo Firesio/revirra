@@ -1,6 +1,7 @@
 import { useEffect, useRef, type PointerEvent, type ReactElement } from "react";
 import { panCameraByScreenDelta, resolveViewTier, zoomCameraByWheel } from "../camera.js";
 import { wrapCanvas2D } from "../canvas-port.js";
+import { type HoverTarget, pickHoverTarget } from "../hover-pick.js";
 import { pickPlanetSectorAtScreen } from "../renderer-earth.js";
 import { type CameraState, cullVisibleHexes, pickHexAtScreen, pickUnitAtScreen } from "../renderer-geometry.js";
 import { renderDioramaFrame } from "../renderer-scene.js";
@@ -15,14 +16,20 @@ export interface DioramaCanvasProps {
   readonly onClickPlanetSector: (sector: PlanetSeedhead) => void; readonly onZoomToCell: (cell: MapHexCell) => void;
 }
 
-function paintCanvas(canvas: HTMLCanvasElement, props: DioramaCanvasProps, hover: { hex: string | null; sector: string | null }, timeMs: number): void {
+function paintCanvas(canvas: HTMLCanvasElement, props: DioramaCanvasProps, hover: HoverTarget | null, timeMs: number): void {
   const dpr = Math.min(1.5, window.devicePixelRatio || 1);
   const w = canvas.clientWidth; const h = canvas.clientHeight;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  renderDioramaFrame(wrapCanvas2D(ctx), props.state, props.camera, w, h, { selectedUnitId: props.selectedUnitId, selectedHexH3: props.selectedHexH3, hoveredHexH3: hover.hex, hoveredSectorId: hover.sector, planetOverview: props.planetOverview, showBubbles: props.showBubbles, reducedMotion: props.reducedMotion, timeMs, orbitalPingH3: props.orbitalPingH3 });
+  renderDioramaFrame(wrapCanvas2D(ctx), props.state, props.camera, w, h, {
+    selectedUnitId: props.selectedUnitId, selectedHexH3: props.selectedHexH3,
+    hoveredHexH3: hover?.kind === "hex" ? hover.h3Index : null,
+    hoveredSectorId: hover?.kind === "sector" ? hover.sectorId : null,
+    hoverTarget: hover, planetOverview: props.planetOverview, showBubbles: props.showBubbles,
+    reducedMotion: props.reducedMotion, timeMs, orbitalPingH3: props.orbitalPingH3,
+  });
 }
 
 function handleTap(canvas: HTMLCanvasElement, props: DioramaCanvasProps, clientX: number, clientY: number): void {
@@ -43,14 +50,15 @@ function handleTap(canvas: HTMLCanvasElement, props: DioramaCanvasProps, clientX
   else props.onSelectHex(cell);
 }
 
-function updateHoverState(canvas: HTMLCanvasElement, p: DioramaCanvasProps, clientX: number, clientY: number): { hex: string | null; sector: string | null } {
+function updateHoverState(canvas: HTMLCanvasElement, p: DioramaCanvasProps, clientX: number, clientY: number): HoverTarget | null {
   const rect = canvas.getBoundingClientRect();
   const sx = clientX - rect.left; const sy = clientY - rect.top;
   if (resolveViewTier(p.camera.zoom) === "earth") {
-    return { hex: null, sector: pickPlanetSectorAtScreen(p.planetOverview, rect.width, rect.height, sx, sy)?.id ?? null };
+    const sector = pickPlanetSectorAtScreen(p.planetOverview, rect.width, rect.height, sx, sy);
+    return sector ? { kind: "sector", sectorId: sector.id } : null;
   }
   const visible = cullVisibleHexes(p.state.cells, p.camera, rect.width, rect.height, 240);
-  return { hex: pickHexAtScreen(visible, p.camera, sx, sy)?.h3Index ?? null, sector: null };
+  return pickHoverTarget(p.state, visible, p.camera, rect.width, rect.height, sx, sy);
 }
 
 function handlePinch(canvas: HTMLCanvasElement, p: DioramaCanvasProps, pointers: Map<number, { x: number; y: number }>, pinchRef: React.MutableRefObject<number | null>): void {
@@ -100,10 +108,17 @@ function useWheelAndGestureZoom(
   }, [canvasRef, propsRef, lastActiveRef]);
 }
 
+function applyHoverCursor(el: HTMLCanvasElement, props: DioramaCanvasProps, x: number, y: number): HoverTarget | null {
+  const next = updateHoverState(el, props, x, y);
+  const interactive = next !== null && next.kind !== "hex";
+  el.style.cursor = interactive ? "pointer" : "grab";
+  return next;
+}
+
 export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const propsRef = useRef(props); propsRef.current = props;
-  const hoverRef = useRef<{ hex: string | null; sector: string | null }>({ hex: null, sector: null });
+  const hoverRef = useRef<HoverTarget | null>(null);
   const dragRef = useRef({ active: false, x: 0, y: 0, moved: false });
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<number | null>(null);
@@ -111,8 +126,7 @@ export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
   useEffect(() => {
     let rafId = 0; let lastDraw = 0;
     const draw = (t: number): void => {
-      const idle = t - lastActiveRef.current > 450;
-      if (!idle || t - lastDraw >= 36) {
+      if (t - lastActiveRef.current <= 450 || t - lastDraw >= 36) {
         lastDraw = t;
         if (canvasRef.current) paintCanvas(canvasRef.current, propsRef.current, hoverRef.current, t);
       }
@@ -126,7 +140,7 @@ export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
   const onMove = (e: PointerEvent<HTMLCanvasElement>): void => {
     if (pointersRef.current.has(e.pointerId)) pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointersRef.current.size === 2 && canvasRef.current) { lastActiveRef.current = performance.now(); handlePinch(canvasRef.current, propsRef.current, pointersRef.current, pinchRef); return; }
-    if (!dragRef.current.active) { if (canvasRef.current) hoverRef.current = updateHoverState(canvasRef.current, propsRef.current, e.clientX, e.clientY); return; }
+    if (!dragRef.current.active) { if (canvasRef.current) { hoverRef.current = applyHoverCursor(canvasRef.current, propsRef.current, e.clientX, e.clientY); lastActiveRef.current = performance.now(); } return; }
     lastActiveRef.current = performance.now();
     const dx = e.clientX - dragRef.current.x; const dy = e.clientY - dragRef.current.y;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;

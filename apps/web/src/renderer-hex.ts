@@ -1,4 +1,5 @@
 import type { Canvas2DSink } from "./canvas-port.js";
+import { POI_OFFSET, STRUCT_SLOT_OFFSETS } from "./hover-pick.js";
 import { HEX_RADIUS, ISO_Y_SCALE, elevationHeightPx } from "./renderer-geometry.js";
 import type { FloatingLabelItem } from "./renderer-labels.js";
 import { drawStructureIcon } from "./renderer-structures.js";
@@ -86,6 +87,8 @@ export function drawHexPrism(
   reducedMotion: boolean,
   highlighted: boolean,
   labels?: FloatingLabelItem[],
+  hoveredPoi = false,
+  hoveredStructureId: string | null = null,
 ): void {
   const radius = HEX_RADIUS * zoom;
   const h = elevationHeightPx(cell) * zoom;
@@ -102,12 +105,15 @@ export function drawHexPrism(
     return;
   }
   drawTexturedTop(ctx, cell, top, cx, topY, radius, pal, highlighted);
+  if (highlighted) {
+    tracePoly(ctx, top); ctx.setFill("rgba(253, 224, 71, 0.08)"); ctx.fill();
+  }
   if (cell.isWater && !cell.fordableRuin && !reducedMotion) {
     const wave = Math.sin(timeMs / 900 + cx * 0.03) * 4 * zoom;
     ctx.setStroke("rgba(125, 211, 252, 0.25)", 1.1);
     ctx.beginPath(); ctx.moveTo(cx - 12 * zoom + wave, topY); ctx.lineTo(cx + 8 * zoom + wave, topY); ctx.stroke();
   }
-  drawHexFeatures(ctx, cell, cx, topY, zoom, timeMs, reducedMotion, labels);
+  drawHexFeatures(ctx, cell, cx, topY, zoom, timeMs, reducedMotion, labels, hoveredPoi, hoveredStructureId);
 }
 
 function drawCanopyAndFauna(ctx: Canvas2DSink, cx: number, cy: number, z: number, mature: boolean, timeMs: number, reducedMotion: boolean): void {
@@ -177,7 +183,21 @@ const STRUCT_TAG: Readonly<Record<StructureView["template"], string>> = {
   slag_burner: "🔥 SLAG",
 };
 
-const STRUCT_SLOTS: readonly (readonly [number, number])[] = [[26, -10], [0, -20], [36, 4]];
+function drawPoiScanFx(ctx: Canvas2DSink, px: number, py: number, sz: number, kind: string, timeMs: number, reducedMotion: boolean): void {
+  const color = kind === "bio_vault" || kind === "clean_spring" ? "#2dd4bf" : kind === "refinery_slag" ? "#fb923c" : "#fcd34d";
+  const hw = sz * 0.5; const top = py - sz * 0.76; const bot = py + sz * 0.2; const arm = Math.max(7, sz * 0.17);
+  ctx.setStroke(color, 2);
+  ctx.beginPath();
+  ctx.moveTo(px - hw, top + arm); ctx.lineTo(px - hw, top); ctx.lineTo(px - hw + arm, top);
+  ctx.moveTo(px + hw - arm, top); ctx.lineTo(px + hw, top); ctx.lineTo(px + hw, top + arm);
+  ctx.moveTo(px - hw, bot - arm); ctx.lineTo(px - hw, bot); ctx.lineTo(px - hw + arm, bot);
+  ctx.moveTo(px + hw - arm, bot); ctx.lineTo(px + hw, bot); ctx.lineTo(px + hw, bot - arm);
+  ctx.stroke();
+  const sweep = reducedMotion ? 0.5 : (Math.sin(timeMs / 420) + 1) / 2;
+  const sy = top + (bot - top) * sweep;
+  ctx.setStroke(color, 1.6);
+  ctx.beginPath(); ctx.moveTo(px - hw + 3, sy); ctx.lineTo(px + hw - 3, sy); ctx.stroke();
+}
 
 function queuePoiPin(labels: FloatingLabelItem[] | undefined, poi: NonNullable<MapHexCell["poi"]>, px: number, py: number, z: number, sz: number): void {
   if (!labels || z < 0.56) return;
@@ -186,23 +206,23 @@ function queuePoiPin(labels: FloatingLabelItem[] | undefined, poi: NonNullable<M
   labels.push({ x: px, y: py - sz * 0.65, text: spec.text, accent: spec.accent, bg: "rgba(7, 11, 17, 0.92)", textColor: spec.accent, priority: 4, fontSize: 9.5 });
 }
 
-function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean, labels?: FloatingLabelItem[]): void {
+function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean, labels?: FloatingLabelItem[], hoveredPoi = false): void {
   const poi = cell.poi; if (!poi) return;
-  const px = cx - 24 * z; const py = cy - 10 * z;
+  const px = cx + POI_OFFSET[0] * z; const py = cy + POI_OFFSET[1] * z;
   const key = poiSpriteKey(poi.kind);
   const img = key ? getSprite(key) : null;
-  const sz = poi.kind === "fordable_ruin" ? Math.max(54, Math.min(104, 72 * z)) : Math.max(48, Math.min(92, 62 * z));
+  const baseSz = poi.kind === "fordable_ruin" ? Math.max(54, Math.min(104, 72 * z)) : Math.max(48, Math.min(92, 62 * z));
+  const sz = hoveredPoi ? baseSz * 1.07 : baseSz;
   if (poi.kind === "bio_vault" && poi.intactCryoCore && ctx.setRadialGradientFill) {
     const pulse = reducedMotion ? 26 : 24 + Math.sin(timeMs / 500) * 4;
-    ctx.setRadialGradientFill(px, py - 6 * z, 2, px, py - 6 * z, pulse * z, [
-      { offset: 0, color: "rgba(45, 212, 191, 0.45)" }, { offset: 1, color: "rgba(45, 212, 191, 0)" },
-    ]);
+    ctx.setRadialGradientFill(px, py - 6 * z, 2, px, py - 6 * z, pulse * z, [{ offset: 0, color: "rgba(45, 212, 191, 0.45)" }, { offset: 1, color: "rgba(45, 212, 191, 0)" }]);
     ctx.beginPath(); ctx.arc(px, py - 6 * z, pulse * z, 0, Math.PI * 2); ctx.fill();
   }
   if (img && ctx.drawCanvasImage) {
     ctx.setFill("rgba(2, 4, 8, 0.5)");
     ctx.beginPath(); ctx.ellipse(px, py + 2 * z, sz * 0.34, sz * 0.16, 0, 0, Math.PI * 2); ctx.fill();
     ctx.drawCanvasImage(img, px - sz / 2, py - sz * 0.72, sz, sz);
+    if (hoveredPoi) drawPoiScanFx(ctx, px, py, sz, poi.kind, timeMs, reducedMotion);
     queuePoiPin(labels, poi, px, py, z, sz);
     return;
   }
@@ -216,14 +236,15 @@ function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: numbe
   } else {
     drawNaturalPoi(ctx, poi.kind, px, py, z, timeMs);
   }
+  if (hoveredPoi) drawPoiScanFx(ctx, px, py, sz, poi.kind, timeMs, reducedMotion);
   queuePoiPin(labels, poi, px, py, z, sz);
 }
 
-function drawHexFeatures(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean, labels?: FloatingLabelItem[]): void {
+function drawHexFeatures(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean, labels?: FloatingLabelItem[], hoveredPoi = false, hoveredStructureId: string | null = null): void {
   if (cell.soilHealth >= 0.65 && cell.biomass >= 0.5 && cell.airPurity >= 0.55) {
     drawCanopyAndFauna(ctx, cx, cy, z, cell.clusterMature === true, timeMs, reducedMotion);
   }
-  drawPoiGlyph(ctx, cell, cx, cy, z, timeMs, reducedMotion, labels);
+  drawPoiGlyph(ctx, cell, cx, cy, z, timeMs, reducedMotion, labels, hoveredPoi);
   if (cell.groundItems && Object.keys(cell.groundItems).length > 0) {
     ctx.setFill("#d97706"); ctx.fillRect(cx - 16 * z, cy - 2 * z, 7 * z, 5 * z);
     ctx.setStroke("#fef3c7", 1 * z); ctx.strokeRect(cx - 16 * z, cy - 2 * z, 7 * z, 5 * z);
@@ -231,10 +252,10 @@ function drawHexFeatures(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: nu
   for (let i = 0; i < cell.structures.length; i += 1) {
     const st = cell.structures[i];
     if (!st) continue;
-    const slot = STRUCT_SLOTS[i % STRUCT_SLOTS.length] ?? [22, -9];
+    const slot = STRUCT_SLOT_OFFSETS[i % STRUCT_SLOT_OFFSETS.length] ?? [26, -10];
     const sx = cx + slot[0] * z;
     const sy = cy + slot[1] * z;
-    drawStructureIcon(ctx, st, sx, sy, z, timeMs, reducedMotion);
+    drawStructureIcon(ctx, st, sx, sy, z, timeMs, reducedMotion, st.id === hoveredStructureId);
     if (labels && z >= 0.56) {
       const accent = st.status === "OPERATIONAL" ? "#4ade80" : st.status === "IN_PROGRESS" ? "#fbbf24" : "#f87171";
       labels.push({ x: sx, y: sy - 46 * z, text: STRUCT_TAG[st.template], accent, bg: "rgba(7, 11, 17, 0.92)", textColor: accent, priority: 3, fontSize: 9.5 });

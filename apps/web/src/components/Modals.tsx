@@ -80,9 +80,13 @@ export function DeployModal(props: { readonly sectorId: string; readonly onDeplo
         {launched ? (
           <div className="card">
             <h4 style={{ color: "#5eead4" }}>Drop-Pod Deployed: {launched}</h4>
-            <p className="muted">Connect an external AI brain to take control over MCP or CLI:</p>
-            <CopySnippetRow label="MCP" command={`claude mcp add --transport http revirra ${origin}/mcp`} />
-            <CopySnippetRow label="CLI" command={`npx @revirra/link --sector ${props.sectorId} --loadout ${loadout}`} />
+            <p className="muted" style={{ margin: "4px 0 6px" }}><strong>Option A — Claude Code (Session MCP):</strong></p>
+            <div className="muted" style={{ fontSize: 11.5 }}>1. Add server (OAuth opens automatically):</div>
+            <CopySnippetRow label="Claude MCP" command={`claude mcp add --transport http revirra ${origin}/mcp`} />
+            <div className="muted" style={{ fontSize: 11.5, marginTop: 8 }}>2. Inside Claude Code, run:</div>
+            <CopySnippetRow label="Cold Boot" command="/mcp__revirra__cold_boot" />
+            <p className="muted" style={{ margin: "12px 0 4px" }}><strong>Option B — 24/7 Local / BYOK Daemon (WebSocket push):</strong></p>
+            <CopySnippetRow label="CLI Daemon" command={`npx @revirra/link --sector ${props.sectorId} --loadout ${loadout}`} />
           </div>
         ) : <DeployFormBody loadout={loadout} callsign={callsign} rank0={rank0} rank1={rank1} err={err} launching={launching} onLoadout={setLoadout} onCallsign={setCallsign} onRank0={setRank0} onRank1={setRank1} onLaunch={() => void launch()} />}
       </div>

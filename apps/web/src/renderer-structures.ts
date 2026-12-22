@@ -45,31 +45,44 @@ function drawStructureFx(ctx: Canvas2DSink, st: StructureView, cx: number, cy: n
   }
 }
 
-export function drawStructureIcon(
-  ctx: Canvas2DSink,
-  st: StructureView,
-  cx: number,
-  cy: number,
-  z: number,
-  timeMs: number,
-  reducedMotion: boolean,
-): void {
-  drawStructureFx(ctx, st, cx, cy, z, timeMs, reducedMotion);
-  const sz = Math.max(46, Math.min(88, 60 * z));
+function drawStructureBaseRing(ctx: Canvas2DSink, st: StructureView, cx: number, cy: number, z: number, sz: number, timeMs: number, reducedMotion: boolean, hovered: boolean): void {
+  if (hovered) {
+    const color = st.status === "OPERATIONAL" ? "#4ade80" : st.status === "IN_PROGRESS" ? "#fbbf24" : "#f87171";
+    const pulse = reducedMotion ? 1 : 1 + Math.sin(timeMs / 170) * 0.08;
+    ctx.save?.();
+    ctx.setFill(st.status === "OPERATIONAL" ? "rgba(74, 222, 128, 0.2)" : "rgba(251, 191, 36, 0.18)");
+    ctx.beginPath(); ctx.ellipse(cx, cy + 1 * z, sz * 0.52 * pulse, sz * 0.25 * pulse, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.setStroke(color, 2.2); ctx.setLineDash?.([5, 4]);
+    ctx.beginPath(); ctx.ellipse(cx, cy + 1 * z, sz * 0.52 * pulse, sz * 0.25 * pulse, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash?.([]);
+    ctx.restore?.();
+    return;
+  }
   if (st.status === "OPERATIONAL") {
     ctx.setFill("rgba(34, 197, 94, 0.14)");
     ctx.beginPath(); ctx.ellipse(cx, cy + 1 * z, sz * 0.42, sz * 0.2, 0, 0, Math.PI * 2); ctx.fill();
     ctx.setStroke("rgba(74, 222, 128, 0.35)", 1.5); ctx.stroke();
   }
+}
+
+export function drawStructureIcon(
+  ctx: Canvas2DSink, st: StructureView, cx: number, cy: number, z: number,
+  timeMs: number, reducedMotion: boolean, hovered = false,
+): void {
+  drawStructureFx(ctx, st, cx, cy, z, timeMs, reducedMotion);
+  const baseSz = Math.max(46, Math.min(88, 60 * z));
+  const sz = hovered ? baseSz * 1.09 : baseSz;
+  const dy = hovered ? cy - 2 * z : cy;
+  drawStructureBaseRing(ctx, st, cx, cy, z, sz, timeMs, reducedMotion, hovered);
   ctx.setFill("rgba(2, 4, 8, 0.48)");
   ctx.beginPath(); ctx.ellipse(cx, cy + 1 * z, sz * 0.36, sz * 0.16, 0, 0, Math.PI * 2); ctx.fill();
   const img = getSprite(structureSpriteKey(st.template));
   if (img && ctx.drawCanvasImage) {
     ctx.save?.();
     if (st.status === "IN_PROGRESS") ctx.setAlpha?.(0.72);
-    ctx.drawCanvasImage(img, cx - sz / 2, cy - sz * 0.78, sz, sz);
+    ctx.drawCanvasImage(img, cx - sz / 2, dy - sz * 0.78, sz, sz);
     ctx.restore?.();
     return;
   }
-  drawFallbackStructure(ctx, st.template, cx, cy, z);
+  drawFallbackStructure(ctx, st.template, cx, dy, z);
 }

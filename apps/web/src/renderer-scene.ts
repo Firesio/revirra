@@ -1,6 +1,6 @@
 import type { Canvas2DSink } from "./canvas-port.js";
 import { tierAlphas } from "./camera.js";
-import { formatLandmark } from "./display-format.js";
+import { drawHoverTooltip, type HoverTarget } from "./hover-pick.js";
 import { updateAndDrawFloatingPopups } from "./renderer-action-fx.js";
 import { renderEarthLayer } from "./renderer-earth.js";
 import { drawTacticalFogPass } from "./renderer-fog.js";
@@ -18,6 +18,7 @@ export interface RenderDioramaOptions {
   readonly selectedHexH3?: string | null;
   readonly hoveredHexH3?: string | null;
   readonly hoveredSectorId?: string | null;
+  readonly hoverTarget?: HoverTarget | null;
   readonly planetOverview: PlanetOverview;
   readonly showBubbles: boolean;
   readonly reducedMotion: boolean;
@@ -61,25 +62,21 @@ function drawBackdrop(ctx: Canvas2DSink, width: number, height: number): void {
 function drawTacticalTier(ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number, opts: RenderDioramaOptions): number {
   const visible = cullVisibleHexes(state.cells, camera, width, height, 240);
   const labels: FloatingLabelItem[] = [];
+  const ht = opts.hoverTarget ?? null;
+  const hovStructId = ht?.kind === "structure" ? ht.structureId : null;
+  const hovUnitId = ht?.kind === "unit" ? ht.unitId : null;
   for (const item of visible) {
-    const highlighted = item.cell.h3Index === opts.selectedHexH3 || item.cell.h3Index === opts.hoveredHexH3;
-    drawHexPrism(ctx, item.cell, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion, highlighted, labels);
+    const highlighted = item.cell.h3Index === opts.selectedHexH3 || (ht ? ht.kind === "hex" && ht.h3Index === item.cell.h3Index : item.cell.h3Index === opts.hoveredHexH3);
+    const hovPoi = ht?.kind === "poi" && ht.h3Index === item.cell.h3Index;
+    drawHexPrism(ctx, item.cell, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion, highlighted, labels, hovPoi, hovStructId);
     if (opts.orbitalPingH3 === item.cell.h3Index) drawOrbitalPingReticle(ctx, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion);
   }
   drawTacticalFogPass(ctx, visible, state.cells, camera.zoom, opts.timeMs, opts.reducedMotion);
   for (const wreck of state.wrecks) drawWreckHusk(ctx, wreck, camera, width, height, opts.timeMs, opts.reducedMotion);
-  drawUnitsLayer(ctx, state, camera, width, height, opts.selectedUnitId, opts.showBubbles, opts.timeMs, opts.reducedMotion, labels);
+  drawUnitsLayer(ctx, state, camera, width, height, opts.selectedUnitId, opts.showBubbles, opts.timeMs, opts.reducedMotion, labels, hovUnitId);
   drawResolvedLabels(ctx, labels, width, height);
   updateAndDrawFloatingPopups(ctx, state, camera, width, height, opts.timeMs, opts.reducedMotion);
-  const hc = opts.hoveredHexH3 ? visible.find((v) => v.cell.h3Index === opts.hoveredHexH3) : undefined;
-  if (hc && hc.cell.explored) {
-    const label = `${formatLandmark(hc.cell)} · ${String(hc.cell.elevationM)}m`;
-    ctx.setFont("bold 11px ui-sans-serif, system-ui, sans-serif");
-    const tw = ctx.measureTextWidth(label);
-    ctx.setFill("rgba(7, 10, 15, 0.92)");
-    ctx.beginPath(); ctx.roundRect(hc.cx - tw / 2 - 7, hc.cy - 44 * camera.zoom, tw + 14, 19, 5); ctx.fill();
-    ctx.setFill("#e2e8f0"); ctx.fillText(label, hc.cx - tw / 2, hc.cy - 44 * camera.zoom + 13);
-  }
+  drawHoverTooltip(ctx, ht, state, visible, camera, width, height);
   return visible.length;
 }
 

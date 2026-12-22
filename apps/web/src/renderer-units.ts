@@ -17,8 +17,21 @@ function visorColor(visor: VisorState): string {
   return "#2dd4bf";
 }
 
-function drawMechBody(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z: number, sz: number, selected: boolean, isNight: boolean, timeMs: number, reducedMotion: boolean): void {
-  if (isNight) drawWarmNightGlow(ctx, x, y - 6 * z, sz * 0.65, "rgba(45, 212, 191, 0.18)");
+function drawTargetingBrackets(ctx: Canvas2DSink, x: number, y: number, sz: number, color: string): void {
+  const hw = sz * 0.54; const top = y - sz * 0.84; const bot = y + sz * 0.14; const arm = Math.max(6, sz * 0.16);
+  ctx.setStroke(color, 2);
+  ctx.beginPath();
+  ctx.moveTo(x - hw, top + arm); ctx.lineTo(x - hw, top); ctx.lineTo(x - hw + arm, top);
+  ctx.moveTo(x + hw - arm, top); ctx.lineTo(x + hw, top); ctx.lineTo(x + hw, top + arm);
+  ctx.moveTo(x - hw, bot - arm); ctx.lineTo(x - hw, bot); ctx.lineTo(x - hw + arm, bot);
+  ctx.moveTo(x + hw - arm, bot); ctx.lineTo(x + hw, bot); ctx.lineTo(x + hw, bot - arm);
+  ctx.stroke();
+}
+
+function drawMechBody(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z: number, sz: number, selected: boolean, hovered: boolean, isNight: boolean, timeMs: number, reducedMotion: boolean): void {
+  const drawSz = hovered ? sz * 1.1 : sz;
+  const dy = hovered ? y - 3 * z : y;
+  if (isNight || hovered) drawWarmNightGlow(ctx, x, dy - 6 * z, drawSz * 0.72, hovered ? "rgba(94, 234, 212, 0.3)" : "rgba(45, 212, 191, 0.18)");
   if (selected) {
     ctx.setStroke("#fde047", 2.4);
     ctx.beginPath(); ctx.ellipse(x, y + 3 * z, sz * 0.42, sz * 0.2, 0, 0, Math.PI * 2); ctx.stroke();
@@ -27,16 +40,18 @@ function drawMechBody(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z
   ctx.beginPath(); ctx.ellipse(x, y + 4 * z, sz * 0.34, sz * 0.16, 0, 0, Math.PI * 2); ctx.fill();
   const sprite = getSprite(unitSpriteKey(unit.loadout));
   if (sprite && ctx.drawCanvasImage) {
-    ctx.drawCanvasImage(sprite, x - sz / 2, y - sz * 0.78, sz, sz);
+    ctx.drawCanvasImage(sprite, x - drawSz / 2, dy - drawSz * 0.78, drawSz, drawSz);
+    if (hovered) drawTargetingBrackets(ctx, x, dy, drawSz, unit.belief?.status === "AWAKENED" ? "#f87171" : "#5eead4");
     if (unit.activeTask !== "idle" && !reducedMotion && Math.floor(timeMs / 130) % 2 === 0) {
       ctx.setFill(unit.loadout === "BUILDER" ? "#7dd3fc" : "#fde047");
-      ctx.beginPath(); ctx.arc(x + sz * 0.2, y - sz * 0.28, 2.8 * z, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + drawSz * 0.2, dy - drawSz * 0.28, 2.8 * z, 0, Math.PI * 2); ctx.fill();
     }
     return;
   }
   ctx.setFill(unit.accentColor);
-  ctx.beginPath(); ctx.roundRect(x - 10 * z, y - 15 * z, 20 * z, 14 * z, 4 * z); ctx.fill();
-  ctx.setFill(visorColor(unit.visor)); ctx.fillRect(x - 6 * z, y - 11.5 * z, 12 * z, 4 * z);
+  ctx.beginPath(); ctx.roundRect(x - 10 * z, dy - 15 * z, 20 * z, 14 * z, 4 * z); ctx.fill();
+  ctx.setFill(visorColor(unit.visor)); ctx.fillRect(x - 6 * z, dy - 11.5 * z, 12 * z, 4 * z);
+  if (hovered) drawTargetingBrackets(ctx, x, dy, drawSz, "#5eead4");
 }
 
 function queueUnitLabels(unit: UnitView, emblem: UnitStatusEmblem | null, x: number, y: number, z: number, sz: number, selected: boolean, labels: FloatingLabelItem[]): void {
@@ -65,13 +80,13 @@ function queueUnitLabels(unit: UnitView, emblem: UnitStatusEmblem | null, x: num
 
 export function drawUnitsLayer(
   ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number,
-  selectedUnitId: string | null, _showBubbles: boolean, timeMs: number, reducedMotion: boolean, labels?: FloatingLabelItem[],
+  selectedUnitId: string | null, _showBubbles: boolean, timeMs: number, reducedMotion: boolean, labels?: FloatingLabelItem[], hoveredUnitId?: string | null,
 ): void {
   const isNight = state.dayPhase < 0.25 || state.dayPhase > 0.82;
   const z = camera.zoom;
   const sz = Math.max(38, Math.min(68, 48 * z));
   const badgeR = Math.max(8.5, Math.min(11.5, 9.5 * z));
-  const ordered = [...state.units].sort((a, b) => (a.unitId === selectedUnitId ? 1 : b.unitId === selectedUnitId ? -1 : 0));
+  const ordered = [...state.units].sort((a, b) => (a.unitId === hoveredUnitId || a.unitId === selectedUnitId ? 1 : b.unitId === hoveredUnitId || b.unitId === selectedUnitId ? -1 : 0));
   for (const unit of ordered) {
     const wPos = computeActiveUnitWorldPos(unit, state, timeMs, reducedMotion);
     const s = worldToScreen(wPos.x, wPos.y, camera, width, height);
@@ -79,14 +94,15 @@ export function drawUnitsLayer(
     const ux = s.x + off.x; const uy = s.y - 10 * z + off.y;
     const bob = reducedMotion || unit.activeTask === "idle" ? 0 : Math.sin(timeMs / 240 + unit.q) * 1.4 * z;
     const isSel = unit.unitId === selectedUnitId;
+    const isHov = unit.unitId === hoveredUnitId;
     const emblem = resolveUnitStatusEmblem(unit);
     drawUnitActionFx(ctx, unit, state, camera, ux, uy, width, height, timeMs, reducedMotion);
-    drawMechBody(ctx, unit, ux, uy + bob, z, sz, isSel, isNight, timeMs, reducedMotion);
+    drawMechBody(ctx, unit, ux, uy + bob, z, sz, isSel, isHov, isNight, timeMs, reducedMotion);
     const ratio = Math.max(0, Math.min(1, unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)));
     const bw = Math.max(22, sz * 0.56);
     ctx.setFill("rgba(2, 4, 8, 0.9)"); ctx.fillRect(ux - bw / 2, uy + 4.5 * z, bw, 3);
     ctx.setFill(ratio > 0.35 ? "#2dd4bf" : ratio > 0.18 ? "#f59e0b" : "#ef4444"); ctx.fillRect(ux - bw / 2, uy + 4.5 * z, bw * ratio, 3);
-    if (labels) queueUnitLabels(unit, emblem, ux, uy, z, sz, isSel, labels);
+    if (labels) queueUnitLabels(unit, emblem, ux, uy, z, sz, isSel || isHov, labels);
     if (emblem) drawOverheadStatusEmblem(ctx, emblem, ux, uy - sz * 0.78 + bob * 0.4, badgeR, timeMs, reducedMotion);
   }
 }
