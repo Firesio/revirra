@@ -45,9 +45,10 @@ function extractBindingNames(config: Record<string, unknown>): Record<string, st
   };
 }
 
-test("wrangler.jsonc declares identical bindings at top level and env.production, with no AI or Queue binding", () => {
+test("wrangler.jsonc declares identical bindings at top level and env.production, with no Queue binding and AI in production only", () => {
   const raw = readFileSync(path.join(SERVER_ROOT, "wrangler.jsonc"), "utf8");
-  const parsed: unknown = JSON.parse(raw);
+  // JSONC: the config explains itself in whole-line comments.
+  const parsed: unknown = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
   expect(isRecord(parsed)).toBe(true);
   if (!isRecord(parsed)) {
     return;
@@ -55,13 +56,14 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
   const envBlock = isRecord(parsed["env"]) ? parsed["env"] : {};
   const prod = isRecord(envBlock["production"]) ? envBlock["production"] : {};
 
-  expect(extractBindingNames(parsed)).toEqual(extractBindingNames(prod));
+  // The one exception: an AI binding is remote-only and would make local dev demand a login.
+  expect(extractBindingNames(prod)).toEqual({ ...extractBindingNames(parsed), ai: ["AI"] });
   expect(extractBindingNames(parsed)).toEqual({
     d1: ["DB"],
     r2: ["WORLD_BUCKET"],
     durable: ["WORLD_DO"],
     queueProducers: [],
-    ratelimits: ["AUTH_LIMITER", "SPONSOR_LIMITER"],
+    ratelimits: ["AI_LIMITER", "AUTH_LIMITER", "SPONSOR_LIMITER"],
     unsafe: [],
     ai: [""],
     version: ["CF_VERSION_METADATA"],
@@ -80,6 +82,7 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
     expect(block["assets"], "pages are static: only the API reaches the Worker first").toEqual(parsed["assets"]);
     expect(block["cache"], "caching the default entrypoint would cache private replies").toBeUndefined();
     expect(block["limits"]).toBeUndefined();
+    expect(block["vars"]).toMatchObject({ AI_ENABLED: "false" });
   }
 });
 

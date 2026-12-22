@@ -44,6 +44,12 @@ importers:
       '@revirra/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      agents:
+        specifier: ^0.37.1
+        version: 0.37.1(@ai-sdk/provider@4.0.43)(@babel/core@8.1.9)(@babel/runtime@7.29.20)(@modelcontextprotocol/client@2.4.0)(ai@7.1.16(zod@4.6.7))(react@19.3.1)(rolldown@1.5.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(zod@4.6.7)
+      ai:
+        specifier: ^7.1.16
+        version: 7.1.16(zod@4.6.7)
       h3-js:
         specifier: 4.5.0
         version: 4.5.0
@@ -3750,11 +3756,11 @@ snapshots:
       eventsource-parser: 3.1.1
       jose: 6.3.1
       pkce-challenge: 5.0.2
-      zod: 4.6.6
+      zod: 4.6.7
 
   '@modelcontextprotocol/core@2.4.0':
     dependencies:
-      zod: 4.6.6
+      zod: 4.6.7
 
   '@napi-rs/wasm-runtime@1.2.7(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)':
     dependencies:
@@ -4298,7 +4304,7 @@ snapshots:
   '@vercel/cli-config@0.6.1':
     dependencies:
       xdg-app-paths: 5.1.0
-      zod: 4.6.6
+      zod: 4.6.7
 
   '@vercel/cli-exec@2.0.2':
     dependencies:

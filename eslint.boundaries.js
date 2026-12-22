@@ -10,6 +10,7 @@ const ELEMENT_DESCRIPTORS = [
   // The first match wins: the game is listed before the rest of `app`.
   { type: "game", pattern: "apps/web/app/game", partialMatch: false },
   { type: "routes", pattern: "apps/web/app", partialMatch: false },
+  { type: "server-ai", pattern: "apps/web/server/ai", partialMatch: false },
   { type: "server", pattern: "apps/web/server", partialMatch: false },
   { type: "workers", pattern: "apps/web/workers", partialMatch: false },
   { type: "game-test", pattern: "apps/web/test/game", partialMatch: false },
@@ -18,6 +19,8 @@ const ELEMENT_DESCRIPTORS = [
 ];
 
 const FILE_DESCRIPTORS = [
+  // The world and the MCP surface never reach a model (decisions D-32).
+  { pattern: ["apps/web/server/world/**", "apps/web/server/mcp/**"], category: "ai-free" },
   {
     pattern: [
       "eslint.config.js",
@@ -100,10 +103,24 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "server" } },
     allow: [
-      { to: { element: { types: ["server", "kernel-src", "catalogue-src"] } } },
+      { to: { element: { types: ["server", "server-ai", "kernel-src", "catalogue-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: REACT } } }],
+  },
+  {
+    from: { element: { type: "server-ai" } },
+    allow: [
+      { to: { element: { types: ["server-ai"] } } },
+      { to: { module: { origin: ["core", "external"] } } },
+    ],
+    disallow: [{ to: { module: { source: REACT } } }],
+  },
+  // After the server's own policy: the last match wins.
+  {
+    from: { file: { categories: "ai-free" } },
+    disallow: [{ to: { element: { type: "server-ai" } } }],
+    message: "The world and MCP never call a model (decisions D-32): {{ dependency.source }} is off limits here.",
   },
   {
     from: { element: { type: "workers" } },
@@ -125,7 +142,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "server-test" } },
     allow: [
-      { to: { element: { types: ["server", "server-test", "kernel-src", "catalogue-src"] } } },
+      { to: { element: { types: ["server", "server-ai", "server-test", "kernel-src", "catalogue-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: REACT } } }],

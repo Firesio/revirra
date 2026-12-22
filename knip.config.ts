@@ -4,7 +4,8 @@ import type { KnipConfig } from "knip";
 const config: KnipConfig = {
   workspaces: {
     ".": { entry: ["tools/**/*.test.ts"] },
-    "apps/web": {},
+    // The AI base is unused on purpose until a first feature exists (decisions D-32).
+    "apps/web": { entry: ["server/ai/index.ts"] },
   },
 };
 
