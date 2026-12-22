@@ -50,6 +50,9 @@ export function completeDismantle(
   if (!s || !cell || s.ownerAgentId !== agent.agentId) {
     return;
   }
+  for (const offer of s.escrowOffers ?? []) {
+    addMaterial(cell.groundItems, offer.offerItem, offer.offerQty);
+  }
   for (const mat of ALL_MATERIALS) {
     const paid = s.materialCostPaid[mat] ?? 0;
     if (paid > 0) {

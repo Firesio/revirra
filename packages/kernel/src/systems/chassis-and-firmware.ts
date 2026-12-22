@@ -5,12 +5,14 @@ import {
   completeCargo,
   completeDismantle,
   completeEngage,
+  completeEscrow,
   completeExtract,
   completeGive,
   completeNavigate,
   completeScavenge,
   completeService,
 } from "../commands/index";
+import { isEscrowOp } from "../guards/index";
 import { computeChassisStats } from "../helpers/chassis-math";
 import {
   allocateId,
@@ -24,6 +26,7 @@ import {
 import { nextChance } from "../prng";
 import type {
   AgentUnit,
+  CargoInput,
   CatalogueData,
   DomainEvent,
   H3Index,
@@ -244,7 +247,7 @@ function dispatchTaskCompletion(
       completeScavenge(state, agent, events);
       return;
     case "cargo":
-      completeCargo(state, agent, input);
+      completeCargoOrEscrow(state, agent, input, events);
       return;
     case "dismantle":
       completeDismantle(state, agent, input.structureId, events);
@@ -263,6 +266,19 @@ function dispatchTaskCompletion(
       return;
     case "build":
       return;
+  }
+}
+
+function completeCargoOrEscrow(
+  state: WorldState,
+  agent: AgentUnit,
+  input: CargoInput,
+  events: DomainEvent[],
+): void {
+  if (isEscrowOp(input.op)) {
+    completeEscrow(state, agent, input, events);
+  } else {
+    completeCargo(state, agent, input);
   }
 }
 

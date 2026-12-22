@@ -95,6 +95,7 @@ export interface TransmitInput {
   readonly scope: "local" | "regional" | "node" | "orbital_beacon";
   readonly channel?: string;
   readonly urgent?: boolean;
+  readonly shareH3?: readonly string[];
 }
 
 export interface ListenInput {
@@ -129,12 +130,18 @@ export interface ScavengeInput {
   readonly ruinId?: string;
 }
 
+export type EscrowCargoOp = "escrow_offer" | "escrow_accept" | "escrow_cancel";
+
 export interface CargoInput {
   readonly tool: "cargo";
-  readonly op: "pickup" | "drop" | "deposit" | "withdraw";
+  readonly op: "pickup" | "drop" | "deposit" | "withdraw" | EscrowCargoOp;
   readonly item: MaterialId | "all";
   readonly qty?: number;
   readonly targetId?: string;
+  readonly requestItem?: MaterialId;
+  readonly requestQty?: number;
+  readonly offerId?: string;
+  readonly targetNodeId?: string;
 }
 
 export interface BuildInput {

@@ -17,6 +17,7 @@ import type {
   TransmitInput,
   WorldState,
 } from "../types/index";
+import { buildRfEventData, resolveSharedH3, sharedH3Field } from "./rf-share";
 
 import {
   handleNodeBackplaneTransmit,
@@ -56,19 +57,21 @@ function handleVhfTransmit(
   markDirtyAgent(state, agent.agentId);
   const rangeKm = computeEffectiveRfRangeKm(state, agent, vhfScope, stats.rfRangeKm, catalogue);
   const cleanMsg = sanitizeUntrustedText(input.message, 280);
+  const sharedH3 = resolveSharedH3(state, input.shareH3);
   const deliveredTo = deliverRfToPeers(state, agent, {
     scope: vhfScope,
     channel,
     message: cleanMsg,
     rangeKm,
     nowMs,
+    sharedH3,
   });
   emitEvent(state, events, {
     type: "RF_TRANSMITTED",
     agentId: agent.agentId,
     h3Index: agent.h3Index,
     summary: `${agent.callsign} TX [${channel}]: ${cleanMsg}`,
-    data: { scope: vhfScope, channel, message: cleanMsg, recipients: deliveredTo.length },
+    data: buildRfEventData({ scope: vhfScope, channel, message: cleanMsg, recipientIds: deliveredTo, sharedH3 }),
   });
   return {
     tool: "transmit",
@@ -140,6 +143,7 @@ interface RfBroadcast {
   readonly message: string;
   readonly rangeKm: number;
   readonly nowMs: number;
+  readonly sharedH3: readonly string[];
 }
 
 function peerListensOn(peer: AgentUnit, channel: string): boolean {
@@ -180,6 +184,7 @@ function buildPacket(
     bearingDeg: Math.round(bearing),
     signalStrength: Number(Math.max(0.1, 1 - distKm / Math.max(bc.rangeKm, 0.1)).toFixed(2)),
     addressed: isAddressedTo(peer, bc),
+    ...sharedH3Field(bc.sharedH3),
   };
 }
 
