@@ -8,7 +8,7 @@ export interface LiveTickerProps {
 }
 
 export function LiveTicker(props: LiveTickerProps): ReactElement {
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
   if (props.items.length === 0) return <></>;
   if (collapsed) {
     return (

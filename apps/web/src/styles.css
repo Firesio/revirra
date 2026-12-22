@@ -45,42 +45,31 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .btn-icon { width: 34px; height: 34px; padding: 0; border-radius: 8px; font-size: 14px; }
 .badge-count { background: var(--amber); color: #090b0f; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px; }
 
-@keyframes camPulseDanger {
-  0%, 100% { box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.55), 0 10px 26px rgba(127, 29, 29, 0.35); }
-  50% { box-shadow: 0 0 14px 1px rgba(248, 113, 113, 0.8), 0 10px 26px rgba(127, 29, 29, 0.5); }
+@keyframes colonistAlert {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.7), 0 6px 16px rgba(127, 29, 29, 0.38); }
+  50% { box-shadow: 0 0 12px 1px rgba(248, 113, 113, 0.95), 0 6px 16px rgba(127, 29, 29, 0.55); }
 }
 
-.cam-dock-wrap { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 18; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: calc(100vw - 24px); }
-.cam-dock-toggle { border: 1px solid var(--panel-border); background: rgba(10, 14, 20, 0.9); color: var(--muted); border-radius: 6px; padding: 2px 10px; font-size: 10.5px; font-weight: 700; cursor: pointer; letter-spacing: 0.03em; }
-.cam-dock-toggle:hover { border-color: var(--teal); color: var(--text); }
-.cam-dock-reopen { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 18; }
-.cam-dock { display: flex; gap: 8px; padding: 6px; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 12px; backdrop-filter: blur(6px); box-shadow: var(--shadow); max-width: calc(100vw - 24px); overflow-x: auto; }
-.cam-tile { width: 214px; flex: 0 0 214px; display: flex; flex-direction: column; gap: 6px; padding: 7px 8px; text-align: left; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.25); background: rgba(11, 16, 24, 0.94); cursor: pointer; transition: border-color 140ms ease, transform 140ms ease; }
-.cam-tile:hover { border-color: var(--teal); transform: translateY(-2px); }
-.cam-tile.selected { border-color: #fde047; background: rgba(34, 28, 18, 0.96); box-shadow: 0 0 12px rgba(250, 204, 21, 0.28); }
-.cam-tile-warn { border-color: rgba(245, 158, 11, 0.8); }
-.cam-tile-danger { border-color: #f87171; animation: camPulseDanger 1.8s ease-in-out infinite; }
-.cam-tile-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.cam-callsign { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 800; font-family: ui-monospace, SFMono-Regular, monospace; color: #f8fafc; white-space: nowrap; }
-.cam-dot { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; }
-.cam-role { font-size: 9px; font-weight: 600; color: var(--muted); font-family: ui-sans-serif, system-ui, sans-serif; }
-.cam-pill { font-size: 8.5px; font-weight: 800; padding: 1.5px 5px; border-radius: 4px; background: rgba(30, 41, 59, 0.9); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.25); white-space: nowrap; }
-.cam-pill.active { background: rgba(15, 118, 110, 0.35); color: #5eead4; border-color: rgba(45, 212, 191, 0.55); }
-.cam-pill.standby { background: rgba(29, 78, 216, 0.35); color: #93c5fd; border-color: rgba(96, 165, 250, 0.55); }
-.cam-pill.warn { background: rgba(180, 83, 9, 0.45); color: #fde68a; border-color: #fbbf24; }
-.cam-pill.danger { background: rgba(185, 28, 28, 0.85); color: #fff; border-color: #fca5a5; }
-.cam-tile-body { display: flex; gap: 7px; align-items: flex-start; }
-.cam-frame { position: relative; width: 52px; height: 52px; flex-shrink: 0; border-radius: 7px; overflow: hidden; background: radial-gradient(circle, rgba(45, 212, 191, 0.16), rgba(3, 6, 11, 0.96)); border: 1px solid rgba(45, 212, 191, 0.32); display: grid; place-items: center; }
-.cam-frame img { width: 48px; height: 48px; object-fit: contain; }
-.cam-badge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 999px; border: 1.5px solid; font-size: 9px; font-weight: 800; display: grid; place-items: center; line-height: 1; }
-.cam-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.cam-action { font-size: 10.5px; font-weight: 700; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cam-prog-track { height: 3px; border-radius: 2px; background: rgba(30, 41, 59, 0.9); overflow: hidden; }
-.cam-prog-fill { height: 100%; background: var(--teal); }
-.cam-sub { font-size: 9.5px; color: var(--muted); line-height: 1.28; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.cam-vitals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-.cam-vital-item { display: flex; flex-direction: column; gap: 2px; font-size: 9px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, monospace; color: #cbd5e1; }
-.cam-mini-track { height: 3px; border-radius: 2px; background: rgba(30, 41, 59, 0.9); overflow: hidden; }
+.colonist-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 22; display: flex; gap: 6px; padding: 5px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 11px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+.colonist-slot { position: relative; }
+.colonist-card { width: 78px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.22); background: rgba(12, 17, 25, 0.92); cursor: pointer; transition: transform 120ms ease, border-color 120ms ease; }
+.colonist-card:hover { border-color: var(--teal); transform: translateY(1px); }
+.colonist-card.selected { border-color: #fde047; background: rgba(34, 28, 18, 0.95); box-shadow: 0 0 10px rgba(250, 204, 21, 0.28); }
+.colonist-card.warn { border-color: rgba(245, 158, 11, 0.85); }
+.colonist-card.danger { border-color: #f87171; animation: colonistAlert 1.7s ease-in-out infinite; }
+.colonist-portrait-wrap { position: relative; width: 46px; height: 46px; border-radius: 6px; border: 1.5px solid; background: radial-gradient(circle, rgba(45, 212, 191, 0.14), rgba(3, 6, 11, 0.96)); display: grid; place-items: center; }
+.colonist-portrait-wrap img { width: 42px; height: 42px; object-fit: contain; }
+.colonist-emblem { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 999px; border: 1.5px solid; font-size: 9px; font-weight: 800; display: grid; place-items: center; line-height: 1; }
+.colonist-bars { width: 100%; display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.colonist-bar-track { height: 2.5px; border-radius: 2px; background: rgba(30, 41, 59, 0.9); overflow: hidden; }
+.colonist-name { font-size: 9px; font-weight: 800; font-family: ui-monospace, SFMono-Regular, monospace; color: #f8fafc; white-space: nowrap; }
+.colonist-job { font-size: 8.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.colonist-hover-card { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 32; width: 224px; padding: 9px 10px; border-radius: 9px; background: rgba(8, 12, 18, 0.97); border: 1px solid var(--accent-line); box-shadow: var(--shadow); pointer-events: none; display: flex; flex-direction: column; gap: 4px; }
+.colonist-hover-title { font-size: 11px; display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.colonist-hover-job { font-size: 11px; font-weight: 700; color: #5eead4; }
+.colonist-prog { height: 3px; border-radius: 2px; background: rgba(30, 41, 59, 0.9); overflow: hidden; }
+.colonist-hover-note { font-size: 10px; color: #cbd5e1; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.colonist-hover-stats { display: flex; justify-content: space-between; font-size: 10px; font-family: ui-monospace, SFMono-Regular, monospace; color: #94a3b8; margin-top: 2px; }
 
 .whisper-box { position: fixed; left: 12px; bottom: 14px; z-index: 16; width: min(290px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--panel-border); border-left: 2px solid var(--teal); border-radius: 8px; padding: 7px 10px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
 .whisper-row { display: flex; gap: 7px; width: 100%; text-align: left; background: transparent; border: 0; padding: 3px 4px; border-radius: 5px; cursor: pointer; font-size: 11.5px; line-height: 1.3; }
@@ -96,8 +85,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .popover-panel { width: 228px; background: var(--panel-solid); border: 1px solid var(--accent-line); border-radius: 10px; padding: 10px; box-shadow: var(--shadow); }
 
 .inspector-portrait { width: 58px; height: 58px; object-fit: contain; border-radius: 10px; background: radial-gradient(circle, rgba(245, 158, 11, 0.2), rgba(4, 6, 10, 0.92)); border: 1px solid var(--accent-line); padding: 3px; flex-shrink: 0; }
-.drawer-left { position: fixed; top: 82px; left: 12px; bottom: 162px; z-index: 25; width: min(356px, calc(100vw - 24px)); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 12px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
-.inspector-right { position: fixed; top: 64px; right: 12px; bottom: 162px; z-index: 25; width: min(356px, calc(100vw - 24px)); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 12px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+.drawer-left { position: fixed; top: 82px; left: 12px; bottom: 84px; z-index: 25; width: min(356px, calc(100vw - 24px)); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 12px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+.inspector-right { position: fixed; top: 64px; right: 12px; bottom: 72px; z-index: 25; width: min(356px, calc(100vw - 24px)); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 12px; backdrop-filter: blur(6px); box-shadow: var(--shadow); }
 .inspector-sticky { padding: 12px 14px 8px; border-bottom: 1px solid var(--panel-border); flex-shrink: 0; background: rgba(8, 12, 18, 0.96); }
 .inspector-body { flex: 1; overflow-y: auto; padding: 10px 14px 14px; }
 .mini-btn { border: 1px solid var(--panel-border); background: rgba(15, 22, 32, 0.85); color: var(--muted); border-radius: 5px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; cursor: pointer; }
@@ -140,13 +129,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .toast.err { background: rgba(127, 29, 29, 0.96); border-color: var(--danger); }
 .boot-overlay { position: fixed; inset: 0; z-index: 50; background: radial-gradient(circle at center, #1b1510, #05070a); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--amber); font-family: ui-monospace, monospace; font-size: 13px; letter-spacing: 0.08em; }
 
+@media (max-width: 1080px) {
+  .colonist-bar { top: auto; bottom: 10px; max-width: calc(100vw - 16px); overflow-x: auto; }
+  .colonist-hover-card { display: none; }
+}
+
 @media (max-width: 900px) {
   .hud-corner-left { max-width: calc(100vw - 24px); }
-  .cam-dock-wrap { bottom: 8px; left: 8px; right: 8px; transform: none; max-width: none; }
-  .cam-dock { max-width: 100%; width: 100%; padding: 5px; gap: 6px; }
-  .cam-tile { width: 192px; flex: 0 0 192px; }
-  .cam-controls { bottom: 166px; right: 10px; }
-  .hud-corner-right { top: auto; bottom: 166px; right: 64px; }
+  .whisper-box { display: none; }
+  .cam-controls { bottom: 118px; right: 10px; }
+  .hud-corner-right { top: auto; bottom: 118px; right: 64px; }
   .btn, .crumb-btn, .tab-btn { min-height: 40px; }
   .btn-icon { width: 40px; height: 40px; }
   .drawer-left, .inspector-right { top: auto; left: 8px; right: 8px; bottom: 82px; width: auto; max-height: 52vh; border-radius: 14px; }

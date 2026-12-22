@@ -124,6 +124,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     stub.observerLog.thoughts = restoredLog.thoughts;
     stub.observerLog.transmissions = restoredLog.transmissions;
     stub.observerLog.commandOutcomes = restoredLog.commandOutcomes;
+    stub.observerLog.beliefByUnit = restoredLog.beliefByUnit ?? {};
     return stub;
   }
 

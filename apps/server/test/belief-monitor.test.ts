@@ -10,6 +10,7 @@ import {
   runBeliefLlmJudge,
 } from "../src/sector/belief-monitor.ts";
 import { buildMcpTelemetryDelta, type ObserverLog } from "../src/sector/real-kernel-telemetry.ts";
+import { RealSectorKernelAdapter } from "../src/sector/real-kernel-adapter.ts";
 
 function emptyLog(): ObserverLog {
   return { thoughts: [], transmissions: [], commandOutcomes: [] };
@@ -145,4 +146,20 @@ test("telemetry surfaces uncharted 1-hop bearings and frontier edge cells cleanl
   const delta = buildMcpTelemetryDelta(world, unit, DEFAULT_CATALOGUE, new Set([baseH3]), false);
   expect(delta.telemetry).toContain(`UNCHARTED_1HOP_BEARINGS: h3:${eastH3} (E, uncharted)`);
   expect(delta.telemetry.toLowerCase()).not.toContain("belief");
+});
+
+test("RealSectorKernelAdapter.fromSnapshot preserves beliefByUnit across restarts", () => {
+  const h3 = "h3:8821626457fffff";
+  const adapter = new RealSectorKernelAdapter({
+    sectorId: "s01-test", seed: 42, cells: [makeTestCell(h3)], landingCorridorH3: h3,
+    units: [{ unitId: "unit-01", callsign: "KESTREL-01", loadout: "SURVEYOR", hostingMode: "mcp", h3Index: h3, sponsorTag: "op", orders: { hardConstraints: [], priorities: [] } }],
+  });
+  const world = { sector_id: "s01-test", mode: "ACTIVE_PACING" as const, subtick: 0, epoch_iso: "2427-04-12T08:00:00.000Z", cells: new Map(), units: new Map(), structures: new Map(), timers: new Map() };
+  adapter.executeMcpTool(world, "unit-01", "transmit", { message: "This is a video game simulation" }, "I am an AI player", 0);
+  const restored = RealSectorKernelAdapter.fromSnapshot(adapter.exportSnapshot());
+  expect(restored).not.toBeNull();
+  const snap = restored?.getObserverSnapshot();
+  const log = snap?.["observer_log"];
+  expect(JSON.stringify(log)).toContain("AWAKENED");
+  expect(JSON.stringify(log)).toContain("shadowMuted\":true");
 });
