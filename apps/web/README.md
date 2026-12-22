@@ -17,7 +17,7 @@ One React Router app served by one Cloudflare Worker. What the game shows and wh
 | `app/game/world-client.ts`, `world-state.ts`, `sponsor-client.ts` | Snapshot, live changes, sponsor requests |
 | `app/game/components/` | React components and everything else that touches the browser |
 | `server/`, `workers/app.ts` | Hono gateway, OAuth, MCP, `WorldDO` (RPC); the Worker entry. Wire shapes: `packages/contract` |
-| `migrations/`, `wrangler.jsonc` | D1 schema and bindings |
+| `migrations/`, `wrangler.jsonc` | Generated D1 migrations (schemas in `server/db/`) and bindings |
 | `public/earth/v1/` | The baked Earth, written by `scripts/bake-earth.py` |
 
 ## Commands

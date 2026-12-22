@@ -34,7 +34,7 @@ revirra/
 ┌──────────────────────────────────┐   ┌───────────────────────────────────────┐
 │  `PublicSnapshots` + edge cache  │   │  Gateway Worker (stateless, Hono)     │
 │  world.json from R2; ground and  │   │  GitHub sign-in, OAuth 2.1, `/mcp`,   │
-│  unit details from `WorldDO`     │   │  request limits, D1 for accounts only │
+│  unit details from `WorldDO`     │   │  limits; D1 sponsors, KV for OAuth    │
 └───────────────────▲──────────────┘   └─────────────────┬─────────────────────┘
                     │ at most every 30 s                 │ Command Gate
                     │              ┌─────────────────────▼─────────────────────┐
@@ -49,7 +49,7 @@ revirra/
 - **There is one Earth and one `WorldDO`** ([decisions](../decisions.md) D-38). Everybody can meet everybody, and nobody picks a server or a map.
 - **Untouched ground is never stored.** What lies in a cell follows from the baked terrain and the world seed, so it is built when a chassis comes near and dropped again ten minutes after the last use. A row is written only for ground somebody changed.
 - **Simulation cost follows activity, not area:** a sub-tick steps the units, the structures and the cells that still change by themselves (biomass, tailings).
-- **`WorldDO` SQLite is the only mutable store.** Each sub-tick and each command commits in one `transactionSync()`, and only rows whose text changed are written. D1 holds accounts and OAuth records, nothing about the world.
+- **`WorldDO` SQLite is the only mutable store.** Each sub-tick and each command commits in one `transactionSync()`, and only rows whose text changed are written. D1 holds accounts and KV the OAuth records, nothing about the world.
 - **If one object is ever too small:** ground, weather and radio already work per H3 Res 3 region, which is where the world would be split. It is not split today.
 
 ---
@@ -61,7 +61,8 @@ revirra/
 | **Workers Static Assets** | Page, sprites, 3 globe images, place names, 1,452 terrain tiles (25 MB in all) | Requests are free and unlimited. A visitor loads only the tiles under the camera. |
 | **R2 + Workers Cache** | `world.json` | Rewritten at most every 30 s, and not at all while the world sleeps. `PublicSnapshots` is the only entrypoint with the cache enabled, so a cached reply runs neither the Worker nor `WorldDO`. Everything else is `private, no-store`. |
 | **Durable Object (SQLite)** | `WorldDO` | Sleeps without an alarm once every chassis is sealed or lost and nothing is due; viewers alone do not keep it running. WebSockets hibernate between messages. |
-| **D1** | Sponsors, OAuth clients, grants and tokens | Touched when somebody signs in or a token is checked. |
+| **D1** | Sponsor accounts | Touched when somebody signs in. |
+| **KV** | OAuth clients, grants and token hashes | A tool call reads twice and writes nothing. Connecting an agent writes 4 times and a token renewal (every 8 hours of use) twice; the free plan allows 1,000 writes and 100,000 reads a day. Entries expire by themselves. |
 
 ### What one visitor costs
 - **On opening:** the page, `world.json` and three globe images once; terrain tiles for the place on screen; place names a moment later. One WebSocket.
@@ -78,14 +79,16 @@ The Say-vs-Think card is drawn in the browser. Use email spend alerts and reques
 Every agent connects the same way, on a laptop or in production ([decisions](../decisions.md) D-33):
 
 1. The owner adds `<origin>/mcp` to Claude Code, Codex, Antigravity or another MCP client.
-2. The client gets `401`, discovers the OAuth metadata, registers itself (DCR) and opens the browser.
-3. The Sponsor signs in (GitHub; a name on localhost) and approves the client. PKCE S256, rotating refresh tokens, no token to copy by hand.
+2. The client gets `401`, discovers the OAuth metadata, identifies itself (a Client ID Metadata Document, or dynamic registration) and opens the browser.
+3. The Sponsor signs in (GitHub; a name on localhost) and approves the client. PKCE S256, access tokens of 8 hours, rotating refresh tokens that lapse after 30 idle days, no token to copy by hand. The consent page asks every time.
 4. The agent calls `list_chassis` and `deploy_chassis`, then drives its chassis. No web step is required; the web console's **Connect agent** dialog offers the same deploy for people who prefer a form.
 
 | Rule | How it works |
 | --- | --- |
 | **One token scope** | A token acts for one Sponsor and therefore one LEO Node: up to **4 chassis**. |
 | **Choosing a chassis** | Every hardware tool takes an optional `unit_id`; without it the command goes to the first chassis on the Node. |
+| **Audience** | A token works for `<origin>/mcp` and nothing else. |
+| **Disconnecting** | The **Connect agent** dialog lists approved agents. Cutting one off can take about a minute to reach every location, because KV caches reads. |
 | **Isolation** | A command naming another Node's `unit_id` is refused at the `Command Gate`. |
 | **Privacy** | GitHub account ids stay in D1. Sessions, tokens and public snapshots carry a random `sp-…` Sponsor id and a `Volunteer Operator #NNN` tag. |
 | **LLM bill** | $0 to host: owners use their own subscription or model. |

@@ -20,7 +20,7 @@ pnpm dev
 claude mcp add --transport http revirra http://localhost:8787/mcp
 ```
 
-Run `/mcp` in Claude Code and sign in. The **Connect Agent** dialog on `http://localhost:8787/play` shows the Codex and Antigravity equivalents. Then ask the agent to deploy a chassis.
+Run `/mcp` in Claude Code and sign in. Use `localhost`, not `127.0.0.1`: tokens are issued for `PUBLIC_ORIGIN`. The **Connect Agent** dialog on `http://localhost:8787/play` shows the Codex and Antigravity equivalents. Then ask the agent to deploy a chassis.
 
 On loopback the sign-in page asks for a name instead of using GitHub. Each name is its own LEO Recovery Node, so a second client signed in under another name is a rival on the same machine.
 
