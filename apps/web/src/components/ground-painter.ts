@@ -2,7 +2,7 @@
 
 import type { GroundSample } from "@revirra/kernel";
 import { makeView, type View } from "../camera.js";
-import { wrapCanvas2D } from "../canvas-port.js";
+import { canvasSink } from "./canvas-sink.js";
 import { loadGlobe, TileStore } from "./earth-assets.js";
 import { EarthGl, type EarthScene } from "./gl-earth.js";
 import { buildHeights, buildSurface, slotOf, type TilePos, tileKey, wantedTiles } from "../earth/tile-atlas.js";
@@ -95,7 +95,7 @@ export class GroundPainter {
     if (view.camera.distKm > CHART_DIST_KM || (!isChartStale(this.chart, view.camera) && this.chartGround === ground)) return;
     this.chart = { centre: { lat: view.camera.lat, lon: view.camera.lon }, halfKm: chartHalfKm(view.camera.distKm) };
     this.chartGround = ground;
-    paintChart(wrapCanvas2D(this.chartCtx), this.chart, ground);
+    paintChart(canvasSink(this.chartCtx), this.chart, ground);
     this.gl.setChart(this.chartCtx.canvas);
   }
 

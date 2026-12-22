@@ -18,7 +18,7 @@ export interface UnitStatus {
 
 const TASKS: Readonly<Record<string, { readonly label: string; readonly icon: IconName }>> = {
   navigate: { label: "Moving", icon: "arrow" },
-  lift: { label: "Preparing launch", icon: "arrow" },
+  lift: { label: "Preparing launch", icon: "rocket" },
   extract: { label: "Mining", icon: "pick" },
   scavenge: { label: "Scavenging", icon: "search" },
   build: { label: "Building", icon: "hammer" },
@@ -44,7 +44,7 @@ export function taskTool(unit: UnitView): string {
 }
 
 export function resolveUnitStatus(unit: UnitView): UnitStatus {
-  if (unit.transit) return { ...WORK, label: "In flight", icon: "arrow" };
+  if (unit.transit) return { ...WORK, label: "In flight", icon: "rocket" };
   if (unit.visor === "blackout") return { ...ALERT, label: "Shut down", icon: "close" };
   if (unit.visor === "low-power" || unit.batteryKwh / Math.max(1, unit.batteryMaxKwh) < 0.25) return { ...WARN, label: "Low power", icon: "bolt" };
   const tool = taskTool(unit);

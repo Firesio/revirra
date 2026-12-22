@@ -51,6 +51,9 @@ importers:
       '@revirra/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      lucide:
+        specifier: 1.92.0
+        version: 1.92.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1433,6 +1436,9 @@ packages:
   locate-path@6.0.0:
     resolution: {integrity: sha512-iPZK6eYjbxRu3uB4/WZ3EsEIMJFMqAoopl3R+zuq0UjcAm/MO6KCweDgPfP3elTztoKP3KtnVHxTn2NHBSDVUw==}
     engines: {node: '>=10'}
+
+  lucide@1.92.0:
+    resolution: {integrity: sha512-lrFI7fHp0kN2wwk2OUDIwNtXPT66m0skFX1f6HIfof6VoiVFad+Hg7cjykkZxg9NSx9kSdn9ekK9WxORXWJ9bA==}
 
   magic-string@1.5.1:
     resolution: {integrity: sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==}
@@ -2968,6 +2974,8 @@ snapshots:
   locate-path@6.0.0:
     dependencies:
       p-locate: 5.0.0
+
+  lucide@1.92.0: {}
 
   magic-string@1.5.1:
     dependencies:

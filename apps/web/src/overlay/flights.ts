@@ -38,7 +38,7 @@ export function drawFlights(frame: Frame, view: View, scene: MapScene, tags: Tag
     if (!p.visible) continue;
     glow(frame.ctx, p.x, p.y, 16, "251, 146, 60", 0.75);
     frame.ctx.setFill("#fff7ed"); frame.ctx.beginPath(); frame.ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2); frame.ctx.fill();
-    tags.push({ x: p.x, y: p.y + 9, altY: p.y - 9, text: `${unit.callsign} · in flight`, accent: "#fb923c", icon: "arrow", priority: 70 });
+    tags.push({ x: p.x, y: p.y + 9, altY: p.y - 9, text: `${unit.callsign} · in flight`, accent: "#fb923c", icon: "rocket", priority: 70 });
   }
   drawSupply(frame, view, scene, minute, tags);
 }

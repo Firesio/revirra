@@ -5,7 +5,7 @@
 
 import type { GroundSample } from "@revirra/kernel";
 import { type Camera, clampCamera, makeView, panByPixels, type ScreenPoint, unproject, type View } from "../camera.js";
-import { type Canvas2DSink, wrapCanvas2D } from "../canvas-port.js";
+import type { Canvas2DSink } from "../canvas-port.js";
 import { weatherOver } from "../fronts.js";
 import { clamp, type LatLon } from "../geo.js";
 import type { InputMode } from "../input.js";
@@ -14,6 +14,7 @@ import { TOUCHDOWN_MS, type Touchdown } from "../overlay/flights.js";
 import { drawOverlay, pickHit } from "../overlay/overlay.js";
 import type { HitArea, MapHit } from "../overlay/units.js";
 import type { MapScene } from "../scene.js";
+import { canvasSink } from "./canvas-sink.js";
 import { CameraRig } from "./camera-rig.js";
 import { GroundPainter } from "./ground-painter.js";
 import { MapInput } from "./map-input.js";
@@ -59,7 +60,7 @@ export class MapEngine {
   constructor(groundCanvas: HTMLCanvasElement, topCanvas: HTMLCanvasElement, scene: MapScene, events: MapEvents) {
     const ctx = topCanvas.getContext("2d");
     if (!ctx) throw new Error("Canvas is missing");
-    this.scene = scene; this.events = events; this.topCanvas = topCanvas; this.topCtx = ctx; this.top = wrapCanvas2D(ctx);
+    this.scene = scene; this.events = events; this.topCanvas = topCanvas; this.topCtx = ctx; this.top = canvasSink(ctx);
     this.ground = new GroundPainter(groundCanvas, () => { this.ground.invalidate(); this.wake(); });
     this.input = new MapInput(topCanvas, {
       rig: this.rig, mode: () => this.mode, reducedMotion: () => this.scene.reducedMotion,

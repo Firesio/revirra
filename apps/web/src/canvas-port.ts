@@ -38,6 +38,8 @@ export interface Canvas2DSink {
   roundRect(x: number, y: number, w: number, h: number, radii: number): void;
   fill(): void;
   stroke(): void;
+  /** Strokes an SVG path with round ends, in the current scale. */
+  strokePath(path: string): void;
   fillText(text: string, x: number, y: number): void;
   measureTextWidth(text: string): number;
 }
@@ -101,7 +103,7 @@ function wrapStyleHelpers(ctx: Canvas2DRawContext) {
   };
 }
 
-export function wrapCanvas2D(ctx: Canvas2DRawContext): Canvas2DSink {
+export function wrapCanvas2D(ctx: Canvas2DRawContext, strokePath: (path: string) => void): Canvas2DSink {
   return {
     ...wrapStyleHelpers(ctx),
     save: () => { ctx.save(); },
@@ -123,6 +125,7 @@ export function wrapCanvas2D(ctx: Canvas2DRawContext): Canvas2DSink {
     roundRect: (x, y, w, h, rad) => ctx.roundRect(x, y, w, h, rad),
     fill: () => ctx.fill(),
     stroke: () => ctx.stroke(),
+    strokePath,
     fillText: (text, x, y) => ctx.fillText(text, x, y),
     measureTextWidth: (text) => ctx.measureText(text).width,
   };
