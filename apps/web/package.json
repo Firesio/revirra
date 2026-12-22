@@ -16,6 +16,8 @@
   "dependencies": {
     "@revirra/catalogue": "workspace:*",
     "@revirra/kernel": "workspace:*",
+    "agents": "^0.37.1",
+    "ai": "^7.1.16",
     "h3-js": "4.5.0",
     "lucide": "1.92.0",
     "react": "^19.3.1",

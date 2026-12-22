@@ -16,6 +16,10 @@ const PROBE_FILES = [
     content: "export const serverProbe = 1;\n",
   },
   {
+    rel: "apps/web/server/ai/__boundary_probe__/entry.ts",
+    content: "export const aiProbe = 1;\n",
+  },
+  {
     rel: "apps/web/app/game/__boundary_probe__/entry.ts",
     content: "export const webProbe = 1;\n",
   },
@@ -165,6 +169,26 @@ test("blocks cross-runtime leakage between the server and the game", async () =>
     const messages = await lintVirtual(file, `import * as target from "${specifier}";\nexport const ref = target;\n`);
     expect(messages.map((m) => m.ruleId), file).toContain("boundaries/dependencies");
   }
+});
+
+test("keeps the AI base out of the world, MCP, the kernel and the pages", async () => {
+  const blocked = [
+    ["apps/web/server/world/__boundary_probe__/bad-ai.ts", "../../ai/__boundary_probe__/entry"],
+    ["apps/web/server/mcp/__boundary_probe__/bad-ai.ts", "../../ai/__boundary_probe__/entry"],
+    ["apps/web/app/routes/__boundary_probe__/bad-ai.ts", "../../../server/ai/__boundary_probe__/entry"],
+    ["apps/web/app/game/__boundary_probe__/bad-ai.ts", "../../../server/ai/__boundary_probe__/entry"],
+    ["packages/kernel/src/__boundary_probe__/bad-ai.ts", "../../../../apps/web/server/ai/__boundary_probe__/entry"],
+  ] as const;
+
+  for (const [file, specifier] of blocked) {
+    const messages = await lintVirtual(file, `import * as target from "${specifier}";\nexport const ref = target;\n`);
+    expect(messages.map((m) => m.ruleId), file).toContain("boundaries/dependencies");
+  }
+  const elsewhere = await lintVirtual(
+    "apps/web/server/__boundary_probe__/good-ai.ts",
+    'import { aiProbe } from "../ai/__boundary_probe__/entry";\nexport const x = aiProbe;\n',
+  );
+  expect(elsewhere).toEqual([]);
 });
 
 test("flags files outside declared architecture via boundaries/no-unknown-files", async () => {

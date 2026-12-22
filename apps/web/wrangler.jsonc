@@ -29,7 +29,8 @@
   },
   "vars": {
     "PUBLIC_ORIGIN": "http://localhost:8787",
-    "ALLOWED_ORIGINS": "http://localhost:8787"
+    "ALLOWED_ORIGINS": "http://localhost:8787",
+    "AI_ENABLED": "false"
   },
   "d1_databases": [
     {
@@ -80,6 +81,14 @@
         "limit": 120,
         "period": 60
       }
+    },
+    {
+      "name": "AI_LIMITER",
+      "namespace_id": "1003",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
     }
   ],
   "env": {
@@ -110,7 +119,13 @@
       },
       "vars": {
         "PUBLIC_ORIGIN": "https://revirra.org",
-        "ALLOWED_ORIGINS": "https://revirra.org"
+        "ALLOWED_ORIGINS": "https://revirra.org",
+        "AI_ENABLED": "false"
+      },
+      // Production only, the one exception to "both levels": an AI binding is remote-only, so at
+      // top level `pnpm dev` and the tests would demand a Cloudflare login. `env.AI` is optional.
+      "ai": {
+        "binding": "AI"
       },
       "d1_databases": [
         {
@@ -148,6 +163,14 @@
           "namespace_id": "2002",
           "simple": {
             "limit": 120,
+            "period": 60
+          }
+        },
+        {
+          "name": "AI_LIMITER",
+          "namespace_id": "2003",
+          "simple": {
+            "limit": 20,
             "period": 60
           }
         }
