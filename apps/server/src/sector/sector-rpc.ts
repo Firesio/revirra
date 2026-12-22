@@ -9,6 +9,7 @@ import { armNextAlarm } from "./alarm-mux.ts";
 import { runBeliefLlmJudge } from "./belief-monitor.ts";
 import { buildSandboxResetAdapter } from "./dev-sandbox.ts";
 import { buildAdapterFromDevInit } from "./dev-init.ts";
+import { parseDevPacingMode } from "./dev-pacing.ts";
 import { saveKernelSnapshot } from "./kernel-snapshot.ts";
 import type { SectorKernelPort, SectorStepOutput, SectorUnitRecord, SectorWorldSnapshot } from "./kernel-port.ts";
 import { RealSectorKernelAdapter } from "./real-kernel-adapter.ts";
@@ -54,7 +55,7 @@ async function applyFreshAdapter(host: SectorRpcHost, sectorId: string, adapter:
   step.dirty_cells = cells.map((c) => c.h3_index);
   flushDirtyWorld(host.storage, host.world, step);
   saveKernelSnapshot(host.storage, adapter);
-  await armNextAlarm(host.storage, host.world.mode, host.nowMs, host.world.timers.values());
+  await armNextAlarm(host.storage, host.world.mode, host.nowMs, host.world.timers.values(), adapter.getAlarmIntervalMs());
   const snaps = adapter.buildWebSnapshots();
   await publishWebSnapshots(host.env.WORLD_BUCKET, host.world.sector_id, snaps);
   host.broadcastDiff?.(snaps.bootstrap, 0);
@@ -76,7 +77,7 @@ async function handleRpcDevInit(request: Request, host: SectorRpcHost): Promise<
     hosting_mode: a.controlMode === "link_cli" ? "link" : a.controlMode,
     h3_index: a.h3Index,
   }));
-  return jsonResponse({ ok: true, sector_id: built.sectorId, units: meta.length > 0 ? meta : units.map((u) => ({ unit_id: u.unit_id, callsign: u.callsign })) });
+  return jsonResponse({ ok: true, sector_id: built.sectorId, pacing: built.adapter.getDevPacing(), units: meta.length > 0 ? meta : units.map((u) => ({ unit_id: u.unit_id, callsign: u.callsign })) });
 }
 
 async function handleRpcDevSandbox(request: Request, host: SectorRpcHost): Promise<Response> {
@@ -96,6 +97,7 @@ async function handleRpcDevSandbox(request: Request, host: SectorRpcHost): Promi
       agentsPerPlayer: readNumber(body, "agents_per_player") ?? 2,
       hostingMode,
       seed: readNumber(body, "seed"),
+      pacing: parseDevPacingMode(readString(body, "pacing")),
     },
   );
   await applyFreshAdapter(host, host.world.sector_id, built.adapter);
@@ -104,6 +106,7 @@ async function handleRpcDevSandbox(request: Request, host: SectorRpcHost): Promi
     sector_id: host.world.sector_id,
     players: built.players,
     agents_per_player: built.agentsPerPlayer,
+    pacing: built.adapter.getDevPacing(),
     units: built.unitsMeta,
   });
 }
@@ -122,7 +125,7 @@ async function syncSnapshots(host: SectorRpcHost, highlights: readonly unknown[]
 async function wakeIfSleeping(host: SectorRpcHost): Promise<void> {
   if (host.world.mode === "IDLE_SLEEP") {
     host.world.mode = "ACTIVE_PACING";
-    await armNextAlarm(host.storage, host.world.mode, host.nowMs, host.world.timers.values());
+    await armNextAlarm(host.storage, host.world.mode, host.nowMs, host.world.timers.values(), host.kernel.getAlarmIntervalMs?.());
   }
 }
 
@@ -187,7 +190,13 @@ async function handleRpcDevEvent(request: Request, host: SectorRpcHost): Promise
   saveKernelSnapshot(host.storage, host.kernel);
   if (step.spectator_diff) host.broadcastDiff?.(step.spectator_diff, host.world.subtick);
   await syncSnapshots(host, step.highlights);
-  if (readString(parsed, "kind") === "deploy" && step.dirty_units[0]) {
+  const eventKind = readString(parsed, "kind");
+  if (eventKind === "set_pacing") {
+    const alarmIntervalMs = host.kernel.getAlarmIntervalMs?.() ?? null;
+    await armNextAlarm(host.storage, host.world.mode, host.nowMs, host.world.timers.values(), alarmIntervalMs ?? undefined);
+    return jsonResponse({ ok: true, subtick: host.world.subtick, pacing: host.kernel.getDevPacing?.() ?? null, alarm_interval_ms: alarmIntervalMs });
+  }
+  if (eventKind === "deploy" && step.dirty_units[0]) {
     const unitId = step.dirty_units[0];
     const agent = host.kernel instanceof RealSectorKernelAdapter ? host.kernel.state.agents[unitId] : undefined;
     return jsonResponse({ ok: true, subtick: host.world.subtick, unit_id: unitId, callsign: agent?.callsign ?? unitId, node_id: agent?.nodeId ?? "" });
@@ -223,7 +232,8 @@ export async function routeSectorExtendedRpc(request: Request, url: URL, host: S
   if (request.method === "POST" && url.pathname === "/rpc/dev-advance") return handleRpcDevAdvance(request, host);
   if (request.method === "POST" && url.pathname === "/rpc/dev-event") return handleRpcDevEvent(request, host);
   if (request.method === "GET" && url.pathname === "/rpc/dev-inspect") {
-    return jsonResponse(host.kernel.getObserverSnapshot?.() ?? { sector_id: host.world.sector_id, subtick: host.world.subtick });
+    const snap = host.kernel.getObserverSnapshot?.() ?? { sector_id: host.world.sector_id, subtick: host.world.subtick };
+    return jsonResponse({ ...snap, devPacing: host.kernel.getDevPacing?.() ?? null, alarmIntervalMs: host.kernel.getAlarmIntervalMs?.() ?? null });
   }
   if (request.method === "GET" && url.pathname === "/rpc/planet") {
     return jsonResponse(host.kernel.buildPlanetSnapshot?.() ?? { epochIso: host.world.epoch_iso, dayNumber: 1, biospherePct: 0, globalAvgPh: 3.3, globalAvgAirPurity: 0.44, totalLiveUnits: host.world.units.size, totalStructuresOnline: host.world.structures.size, seedheads: [] });

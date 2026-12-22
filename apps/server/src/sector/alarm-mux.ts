@@ -9,6 +9,7 @@ export function computeNextAlarmMs(
   mode: SectorMode,
   nowMs: number,
   timers: Iterable<SectorTimerRecord>,
+  intervalMs: number = SUBTICK_INTERVAL_MS,
 ): number | null {
   if (mode === "UNINITIALIZED" || mode === "SEALED") {
     return null;
@@ -22,7 +23,7 @@ export function computeNextAlarmMs(
   if (mode === "IDLE_SLEEP") {
     return earliestTimer;
   }
-  const nextSubtick = nowMs + SUBTICK_INTERVAL_MS;
+  const nextSubtick = nowMs + Math.max(250, intervalMs);
   return earliestTimer !== null ? Math.min(nextSubtick, earliestTimer) : nextSubtick;
 }
 
@@ -31,8 +32,9 @@ export async function armNextAlarm(
   mode: SectorMode,
   nowMs: number,
   timers: Iterable<SectorTimerRecord>,
+  intervalMs: number = SUBTICK_INTERVAL_MS,
 ): Promise<number | null> {
-  const next = computeNextAlarmMs(mode, nowMs, timers);
+  const next = computeNextAlarmMs(mode, nowMs, timers, intervalMs);
   if (next === null) {
     await storage.deleteAlarm();
     return null;
@@ -47,6 +49,7 @@ export async function ensureAlarmWatchdog(
   mode: SectorMode,
   nowMs: number,
   timers: Iterable<SectorTimerRecord>,
+  intervalMs: number = SUBTICK_INTERVAL_MS,
 ): Promise<boolean> {
   if (mode !== "ACTIVE_PACING") {
     return false;
@@ -55,6 +58,6 @@ export async function ensureAlarmWatchdog(
   if (current !== null) {
     return false;
   }
-  await armNextAlarm(storage, mode, nowMs, timers);
+  await armNextAlarm(storage, mode, nowMs, timers, intervalMs);
   return true;
 }

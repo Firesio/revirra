@@ -83,7 +83,7 @@ export class SectorDO {
     }
     flushDirtyWorld(this.ctx.storage, world, this.emptyStep(dirtyUnits));
     saveKernelSnapshot(this.ctx.storage, this.kernel);
-    await armNextAlarm(this.ctx.storage, world.mode, this.now(), world.timers.values());
+    await armNextAlarm(this.ctx.storage, world.mode, this.now(), world.timers.values(), this.kernel.getAlarmIntervalMs?.());
     if (this.kernel.buildWebSnapshots) {
       await publishWebSnapshots(this.env.WORLD_BUCKET, world.sector_id, this.kernel.buildWebSnapshots());
     } else {
@@ -108,7 +108,7 @@ export class SectorDO {
       saveKernelSnapshot(this.ctx.storage, this.kernel);
       await this.dispatchSideEffects(world, step, nowMs);
     } finally {
-      await armNextAlarm(this.ctx.storage, world.mode, nowMs, world.timers.values());
+      await armNextAlarm(this.ctx.storage, world.mode, nowMs, world.timers.values(), this.kernel.getAlarmIntervalMs?.());
     }
   }
 
@@ -121,7 +121,7 @@ export class SectorDO {
   }): Promise<TurnSubmitResult> {
     const world = await this.ensureHydrated();
     const nowMs = this.now();
-    await ensureAlarmWatchdog(this.ctx.storage, world.mode, nowMs, world.timers.values());
+    await ensureAlarmWatchdog(this.ctx.storage, world.mode, nowMs, world.timers.values(), this.kernel.getAlarmIntervalMs?.());
     const unit = world.units.get(input.unit_id);
     if (!unit || unit.wake_nonce !== input.wake_nonce) {
       return { accepted: false, reason: "stale_or_unknown_wake_nonce" };
@@ -155,9 +155,9 @@ export class SectorDO {
     if (world.mode === "IDLE_SLEEP") {
       world.mode = "ACTIVE_PACING";
       flushDirtyWorld(this.ctx.storage, world, this.emptyStep([]));
-      await armNextAlarm(this.ctx.storage, world.mode, nowMs, world.timers.values());
+      await armNextAlarm(this.ctx.storage, world.mode, nowMs, world.timers.values(), this.kernel.getAlarmIntervalMs?.());
     } else {
-      await ensureAlarmWatchdog(this.ctx.storage, world.mode, nowMs, world.timers.values());
+      await ensureAlarmWatchdog(this.ctx.storage, world.mode, nowMs, world.timers.values(), this.kernel.getAlarmIntervalMs?.());
     }
     if (role === "agent" && unitId) {
       acceptAgentSocket(this.ctx, ws, unitId, world.subtick, welcome ?? { systemPrompt: "", tools: [] });
@@ -207,13 +207,13 @@ export class SectorDO {
     const step = this.emptyStep([]);
     step.upserted_timers.push(timer);
     flushDirtyWorld(this.ctx.storage, world, step);
-    await armNextAlarm(this.ctx.storage, world.mode, nowMs, world.timers.values());
+    await armNextAlarm(this.ctx.storage, world.mode, nowMs, world.timers.values(), this.kernel.getAlarmIntervalMs?.());
   }
 
   async fetch(request: Request): Promise<Response> {
     const world = await this.ensureHydrated();
     const nowMs = this.now();
-    await ensureAlarmWatchdog(this.ctx.storage, world.mode, nowMs, world.timers.values());
+    await ensureAlarmWatchdog(this.ctx.storage, world.mode, nowMs, world.timers.values(), this.kernel.getAlarmIntervalMs?.());
     const url = new URL(request.url);
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
       const role = url.pathname === "/ws/agent" ? "agent" : "spectator";

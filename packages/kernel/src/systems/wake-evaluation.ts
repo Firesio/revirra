@@ -30,7 +30,7 @@ export function runWakeEvaluationSystem(
   for (const agent of Object.values(state.agents)) {
     expireStaleWakeLock(state, agent, nowMs);
     evaluateBufferedRfTriggers(agent, nowMs);
-    evaluateIdleRewake(agent, nowMs);
+    evaluateIdleRewake(state, agent, nowMs);
     const decision = evaluateAgentWake(state, agent, nowMs, events);
     if (!decision) {
       continue;
@@ -81,7 +81,7 @@ function evaluateBufferedRfTriggers(agent: AgentUnit, nowMs: number): void {
   }
 }
 
-function evaluateIdleRewake(agent: AgentUnit, nowMs: number): void {
+function evaluateIdleRewake(state: WorldState, agent: AgentUnit, nowMs: number): void {
   if (
     agent.controlMode === "mcp" ||
     agent.lifecycleState !== "ACTIVE" ||
@@ -92,7 +92,8 @@ function evaluateIdleRewake(agent: AgentUnit, nowMs: number): void {
   ) {
     return;
   }
-  if (agent.lastWakeMs > 0 && nowMs - agent.lastWakeMs >= IDLE_REWAKE_MS) {
+  const idleRewakeMs = state.pacingOverrides?.idleRewakeMs ?? IDLE_REWAKE_MS;
+  if (agent.lastWakeMs > 0 && nowMs - agent.lastWakeMs >= idleRewakeMs) {
     pushWakeTrigger(agent, "W2_QUEUE_EMPTY");
   }
 }
@@ -125,8 +126,9 @@ function evaluateAgentWake(
   if (agent.wakeLock.nonce !== null && agent.wakeLock.inFlightUntilMs > nowMs) {
     return null;
   }
-  // Gate 4: 25s real-time coalescing
-  if (agent.lastWakeMs > 0 && nowMs - agent.lastWakeMs < WAKE_COALESCE_MS) {
+  // Gate 4: real-time coalescing (overridable via localhost dev pacing)
+  const coalesceMs = state.pacingOverrides?.wakeCoalesceMs ?? WAKE_COALESCE_MS;
+  if (agent.lastWakeMs > 0 && nowMs - agent.lastWakeMs < coalesceMs) {
     return null;
   }
   // Gate 5: Daily Orbital Uplink Quota (reserve -> settle)

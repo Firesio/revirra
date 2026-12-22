@@ -23,13 +23,14 @@ const TRUST_PROFILES = [
 const LOADOUTS = ["SURVEYOR", "EXTRACTOR", "HAULER", "BUILDER"];
 
 function parseArgs(argv) {
-  const out = { players: 3, agents: 2, mode: "house", origin: "http://localhost:8787", sector: "s01-sf-bay", outPath: "" };
+  const out = { players: 3, agents: 2, mode: "house", pacing: "fast", origin: "http://localhost:8787", sector: "s01-sf-bay", outPath: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
     const next = argv[i + 1];
     if (key === "--players" && next) { out.players = Math.max(1, Math.min(6, Number.parseInt(next, 10) || 3)); i += 1; }
     else if (key === "--agents" && next) { out.agents = Math.max(1, Math.min(4, Number.parseInt(next, 10) || 2)); i += 1; }
     else if (key === "--mode" && (next === "house" || next === "mcp" || next === "link")) { out.mode = next; i += 1; }
+    else if (key === "--pacing" && (next === "live" || next === "fast" || next === "realtime")) { out.pacing = next; i += 1; }
     else if (key === "--origin" && next) { out.origin = next.replace(/\/$/, ""); i += 1; }
     else if (key === "--sector" && next) { out.sector = next; i += 1; }
     else if (key === "--out" && next) { out.outPath = next; i += 1; }
@@ -132,7 +133,7 @@ async function main() {
   const res = await fetch(`${opts.origin}/api/dev/sector/init`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ sector_id: opts.sector, seed: 2427, landing_corridor_h3: landingH3, cells, units }),
+    body: JSON.stringify({ sector_id: opts.sector, seed: 2427, landing_corridor_h3: landingH3, pacing: opts.pacing, cells, units }),
   });
   const text = await res.text();
   if (!res.ok) {
@@ -141,9 +142,10 @@ async function main() {
   }
   const manifest = JSON.parse(text);
   if (opts.outPath) writeFileSync(opts.outPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
-  console.log(`\nRevirra Dev Sandbox Ready — ${opts.sector} (${opts.players} players x ${opts.agents} agents, mode=${opts.mode})`);
+  console.log(`\nRevirra Dev Sandbox Ready — ${opts.sector} (${opts.players} players x ${opts.agents} agents, mode=${opts.mode}, pacing=${opts.pacing})`);
   console.log(`MCP endpoint: ${manifest.mcp_url}`);
-  console.log(`Sponsor API : ${manifest.sponsor_api_base} (use header X-Dev-Sponsor: <sponsor_id>)\n`);
+  console.log(`Sponsor API : ${manifest.sponsor_api_base} (use header X-Dev-Sponsor: <sponsor_id>)`);
+  console.log(`Switch pace : curl -sX POST ${opts.origin}/api/dev/sector/pacing -H 'content-type: application/json' -d '{"mode":"live"}'\n`);
   for (const player of manifest.players || []) {
     console.log(`Player [${player.sponsor_id}] — ${player.sponsor_tag}`);
     console.log(`  Unified MCP token: ${player.node_token}`);

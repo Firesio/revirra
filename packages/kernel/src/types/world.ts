@@ -317,6 +317,11 @@ export interface DomainEvent {
   readonly data?: Readonly<Record<string, string | number | boolean | readonly string[]>>;
 }
 
+export interface WorldPacingOverrides {
+  readonly wakeCoalesceMs?: number;
+  readonly idleRewakeMs?: number;
+}
+
 export interface WorldState {
   readonly sectorId: string;
   readonly seed: number;
@@ -338,6 +343,7 @@ export interface WorldState {
   awardedMilestones?: Record<string, string[]>;
   perimeterAlertThrottle?: Record<string, number>;
   nodeBeaconCooldownEpochMin?: Record<string, number>;
+  pacingOverrides?: WorldPacingOverrides;
 }
 
 export type KernelEnvelope =

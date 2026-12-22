@@ -8,6 +8,7 @@ import { BASE_MATERIALS } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
 import { isRecord, readNumber, readString, readStringArray } from "../util.ts";
 import { decodeBakedCell, wireCellNeighbors } from "./chunk-loader.ts";
+import { parseDevPacingMode } from "./dev-pacing.ts";
 import { RealSectorKernelAdapter, type RealKernelUnitConfig } from "./real-kernel-adapter.ts";
 
 function parseLoadout(raw: string | undefined): LoadoutId {
@@ -54,6 +55,7 @@ function decodeUnitConfig(raw: JsonRecord): RealKernelUnitConfig | null {
     hostingMode,
     h3Index,
     sponsorTag: readString(raw, "sponsor_tag") ?? "operator-dev",
+    nodeId: readString(raw, "node_id"),
     orders,
     inventory: parseMaterialRecord(raw["inventory"]),
     batteryKwh: readNumber(raw, "battery_kwh"),
@@ -107,6 +109,7 @@ export function buildAdapterFromDevInit(payload: JsonRecord): { sectorId: string
     units,
     windDirectionDeg: readNumber(payload, "wind_direction_deg"),
     windSpeedMs: readNumber(payload, "wind_speed_ms"),
+    devPacingMode: parseDevPacingMode(readString(payload, "pacing")),
   });
   return { sectorId, adapter };
 }

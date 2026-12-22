@@ -76,7 +76,8 @@ async function handleDevInit(request: Request, env: Env, oauth: OAuthServer): Pr
   if (!res.ok) return res;
   const body = parseJson(await res.text());
   const manifest = await buildIssuedManifest(isRecord(body) ? body["units"] : [], oauth);
-  return jsonResponse({ ok: true, sector_id: sectorId, mcp_url: `${env.PUBLIC_ORIGIN}/mcp`, sponsor_api_base: `${env.PUBLIC_ORIGIN}/api/sponsor`, units: manifest.units, players: manifest.players });
+  const pacing = isRecord(body) ? (readString(body, "pacing") ?? null) : null;
+  return jsonResponse({ ok: true, sector_id: sectorId, pacing, mcp_url: `${env.PUBLIC_ORIGIN}/mcp`, sponsor_api_base: `${env.PUBLIC_ORIGIN}/api/sponsor`, units: manifest.units, players: manifest.players });
 }
 
 async function handleDevSandbox(request: Request, env: Env, oauth: OAuthServer, defaultSector: string): Promise<Response> {
@@ -89,7 +90,8 @@ async function handleDevSandbox(request: Request, env: Env, oauth: OAuthServer, 
   if (!res.ok) return res;
   const body = parseJson(await res.text());
   const manifest = await buildIssuedManifest(isRecord(body) ? body["units"] : [], oauth);
-  return jsonResponse({ ok: true, sector_id: sectorId, mcp_url: `${env.PUBLIC_ORIGIN}/mcp`, sponsor_api_base: `${env.PUBLIC_ORIGIN}/api/sponsor`, units: manifest.units, players: manifest.players });
+  const pacing = isRecord(body) ? (readString(body, "pacing") ?? null) : null;
+  return jsonResponse({ ok: true, sector_id: sectorId, pacing, mcp_url: `${env.PUBLIC_ORIGIN}/mcp`, sponsor_api_base: `${env.PUBLIC_ORIGIN}/api/sponsor`, units: manifest.units, players: manifest.players });
 }
 
 async function handleDevSandboxSpawn(request: Request, env: Env, oauth: OAuthServer, sectorId: string): Promise<Response> {
@@ -115,6 +117,13 @@ export async function handleDevSectorRoute(request: Request, url: URL, env: Env,
   if (url.pathname === "/api/dev/sector/init" && request.method === "POST") return handleDevInit(request, env, oauth);
   if (url.pathname === "/api/dev/sector/sandbox" && request.method === "POST") return handleDevSandbox(request, env, oauth, sectorId);
   if (url.pathname === "/api/dev/sector/sandbox/spawn" && request.method === "POST") return handleDevSandboxSpawn(request, env, oauth, sectorId);
+  if (url.pathname === "/api/dev/sector/pacing" && request.method === "POST") {
+    const parsed = parseJson(await request.text());
+    const mode = isRecord(parsed) ? readString(parsed, "mode") : undefined;
+    return env.SECTOR_DO.getByName(sectorId).fetch(
+      new Request("https://sector.internal/rpc/dev-event", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "set_pacing", mode }) }),
+    );
+  }
   if (url.pathname === "/api/dev/sector/advance" && request.method === "POST") return env.SECTOR_DO.getByName(sectorId).fetch(new Request("https://sector.internal/rpc/dev-advance", { method: "POST", headers: { "content-type": "application/json" }, body: await request.text() }));
   if (url.pathname === "/api/dev/sector/event" && request.method === "POST") return env.SECTOR_DO.getByName(sectorId).fetch(new Request("https://sector.internal/rpc/dev-event", { method: "POST", headers: { "content-type": "application/json" }, body: await request.text() }));
   if (url.pathname === "/api/dev/sector/inspect" && request.method === "GET") return env.SECTOR_DO.getByName(sectorId).fetch(new Request("https://sector.internal/rpc/dev-inspect"));

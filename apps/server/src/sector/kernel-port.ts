@@ -120,6 +120,8 @@ export interface SectorKernelPort {
   getObserverSnapshot?(): JsonRecord;
   buildWebSnapshots?(): { bootstrap: JsonRecord; highlights: JsonRecord; chronicle: JsonRecord };
   buildPlanetSnapshot?(): JsonRecord;
+  getAlarmIntervalMs?(): number;
+  getDevPacing?(): string | null;
 }
 
 /** Lightweight default kernel adapter used in unit tests and before `@revirra/kernel` is wired. */

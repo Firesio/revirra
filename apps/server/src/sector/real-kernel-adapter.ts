@@ -40,6 +40,8 @@ import {
   type ObserverLog,
 } from "./real-kernel-telemetry.ts";
 import { applySetHostingMode, recordTurnThoughtsAndBelief, spawnSponsorUnit } from "./dev-actions.ts";
+import { SUBTICK_INTERVAL_MS } from "./alarm-mux.ts";
+import { applyPacingToWorldState, getDevPacingProfile, parseDevPacingMode, stepRealtimeMcpTask, type DevPacingMode } from "./dev-pacing.ts";
 import { applyBeliefJudgeVerdict, applyBeliefSignalAndShadowMute, collectPendingBeliefJudge, type BeliefJudgeJob, type BeliefJudgeResult } from "./belief-monitor.ts";
 import { hydrateLegacyV3State, parseDiscoveredMap, parseObserverLog, parseSnapshotEnvelope } from "./kernel-snapshot.ts";
 import { getUnitDiscoveredSet, mergeNodeDiscovered, syncAllNodesFog } from "./node-fog.ts";
@@ -63,6 +65,7 @@ export interface RealKernelAdapterConfig {
   startRealTimeMs?: number;
   windDirectionDeg?: number;
   windSpeedMs?: number;
+  devPacingMode?: DevPacingMode | null;
 }
 
 export class RealSectorKernelAdapter implements SectorKernelPort {
@@ -70,6 +73,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
   private readonly discoveredByUnit = new Map<string, Set<string>>();
   private readonly observerLog: ObserverLog = { thoughts: [], transmissions: [], commandOutcomes: [] };
   private kernelState: WorldState;
+  private devPacingMode: DevPacingMode | null = null;
 
   constructor(config: RealKernelAdapterConfig) {
     this.catalogue = config.catalogue ?? DEFAULT_CATALOGUE;
@@ -84,21 +88,19 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       landingCorridorH3: config.landingCorridorH3,
       agents,
     });
-    for (const agent of agents) {
-      this.seedUnitFog(agent);
-    }
+    this.setDevPacing(config.devPacingMode ?? null);
+    for (const agent of agents) this.seedUnitFog(agent);
   }
 
-  get state(): WorldState {
-    return this.kernelState;
-  }
+  get state(): WorldState { return this.kernelState; }
+  setDevPacing(mode: DevPacingMode | null): void { this.devPacingMode = mode; applyPacingToWorldState(this.kernelState, mode); }
+  getDevPacing(): DevPacingMode | null { return this.devPacingMode; }
+  getAlarmIntervalMs(): number { return getDevPacingProfile(this.devPacingMode)?.alarmMs ?? SUBTICK_INTERVAL_MS; }
 
   exportSnapshot(): string {
     const discovered: Record<string, string[]> = {};
-    for (const [unitId, set] of this.discoveredByUnit.entries()) {
-      discovered[unitId] = Array.from(set);
-    }
-    return JSON.stringify({ kernelState: this.kernelState, discovered, observerLog: this.observerLog });
+    for (const [unitId, set] of this.discoveredByUnit.entries()) discovered[unitId] = Array.from(set);
+    return JSON.stringify({ kernelState: this.kernelState, discovered, observerLog: this.observerLog, devPacingMode: this.devPacingMode });
   }
 
   static fromSnapshot(rawJson: string, catalogue: CatalogueData = DEFAULT_CATALOGUE): RealSectorKernelAdapter | null {
@@ -129,6 +131,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     stub.observerLog.transmissions = restoredLog.transmissions;
     stub.observerLog.commandOutcomes = restoredLog.commandOutcomes;
     stub.observerLog.beliefByUnit = restoredLog.beliefByUnit ?? {};
+    stub.setDevPacing(parseDevPacingMode(env["devPacingMode"]));
     return stub;
   }
 
@@ -150,10 +153,9 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
   }
 
   stepSubtick(world: SectorWorldSnapshot, nowMs: number): SectorStepOutput {
-    const res = stepKernel(this.kernelState, { type: "SUBTICK", nowMs, deltaRealSec: 15 }, this.catalogue);
-    for (const agent of Object.values(res.state.agents)) {
-      this.recordDiscovered(agent.agentId, [agent.h3Index]);
-    }
+    const deltaRealSec = getDevPacingProfile(this.devPacingMode)?.deltaRealSec ?? 15;
+    const res = stepKernel(this.kernelState, { type: "SUBTICK", nowMs, deltaRealSec }, this.catalogue);
+    for (const agent of Object.values(res.state.agents)) this.recordDiscovered(agent.agentId, [agent.h3Index]);
     return this.syncAndProject(world, res);
   }
 
@@ -204,9 +206,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     }
     if (diagNote) {
       this.observerLog.thoughts.push({ subtick: this.kernelState.clock.subtickCount, epochMin: this.kernelState.clock.epochMin, unitId, callsign: agent.callsign, tool: toolName, diagNote });
-      if (this.observerLog.thoughts.length > MAX_OBSERVER_THOUGHTS) {
-        this.observerLog.thoughts.splice(0, this.observerLog.thoughts.length - MAX_OBSERVER_THOUGHTS);
-      }
+      if (this.observerLog.thoughts.length > MAX_OBSERVER_THOUGHTS) this.observerLog.thoughts.splice(0, this.observerLog.thoughts.length - MAX_OBSERVER_THOUGHTS);
     }
     const mapped = translateMcpToolCall(toolName, args, this.kernelState, agent);
     if (!mapped) {
@@ -215,15 +215,19 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     }
     const res = stepKernel(this.kernelState, { type: "COMMAND_BATCH", agentId: unitId, nowMs, toolCalls: [mapped] }, this.catalogue);
     this.updateBeliefAndShadowMute(unitId, toolName, args, diagNote, res);
-    const step = this.syncAndProject(world, res);
+    let step = this.syncAndProject(world, res);
     this.recordCommandSideEffects(unitId, res);
     const outcome = res.commandResults[0];
+    const profile = outcome?.ok ? getDevPacingProfile(this.devPacingMode) : null;
+    const stepped = profile?.autoStepOnMcp ? stepRealtimeMcpTask(this.kernelState, unitId, this.catalogue, nowMs, profile) : null;
+    if (stepped) {
+      for (const a of Object.values(stepped.state.agents)) this.recordDiscovered(a.agentId, [a.h3Index]);
+      this.recordCommandSideEffects(unitId, stepped);
+      step = this.syncAndProject(world, stepped);
+    }
     const faultMsg = outcome?.fault?.message ?? "rejected";
-    const resultText = outcome?.ok
-      ? (outcome.summary ?? `[CMD_ACCEPTED] ${toolName}`)
-      : faultMsg.startsWith("[") ? faultMsg : `[${outcome?.fault?.code ?? "CMD_REJECTED"}] ${faultMsg}`;
-    const delta = this.readMcpTelemetry(unitId, true);
-    return { result: resultText, delta, step };
+    const resultText = outcome?.ok ? (outcome.summary ?? `[CMD_ACCEPTED] ${toolName}`) : faultMsg.startsWith("[") ? faultMsg : `[${outcome?.fault?.code ?? "CMD_REJECTED"}] ${faultMsg}`;
+    return { result: resultText, delta: this.readMcpTelemetry(unitId, true), step };
   }
 
   readMcpTelemetry(unitId: string, drain = true): McpTelemetryDelta {
@@ -271,6 +275,12 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
   triggerDevEvent(world: SectorWorldSnapshot, event: JsonRecord, nowMs: number): SectorStepOutput {
     const kind = readString(event, "kind");
     if (kind === "reset_quota") return this.syncAndProject(world, stepKernel(this.kernelState, { type: "UTC_ROLLOVER", nowMs }, this.catalogue));
+    if (kind === "set_pacing") {
+      const mode = parseDevPacingMode(readString(event, "mode"));
+      if (!mode) return { ...this.emptyOutput(), error: "invalid_pacing_mode", status: 400 };
+      this.setDevPacing(mode);
+      return { ...this.emptyOutput(), spectator_diff: buildWebSubtickDiff(this.kernelState, this.observerLog, this.discoveredUnion()) };
+    }
     if (kind === "set_hosting_mode") {
       const dirty_units = applySetHostingMode(this.kernelState, world, event);
       return { ...this.emptyOutput(), dirty_units, spectator_diff: buildWebSubtickDiff(this.kernelState, this.observerLog, this.discoveredUnion()) };

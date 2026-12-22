@@ -6,6 +6,7 @@
 import type { HexCell, LoadoutId } from "@revirra/kernel";
 import { sanitizeNodeId } from "@revirra/kernel";
 import type { RealKernelUnitConfig } from "./real-kernel-mappers.ts";
+import type { DevPacingMode } from "./dev-pacing.ts";
 import { RealSectorKernelAdapter } from "./real-kernel-adapter.ts";
 
 interface SandboxTrustProfile {
@@ -85,6 +86,7 @@ export interface SandboxResetOptions {
   readonly agentsPerPlayer: number;
   readonly hostingMode: "house" | "mcp" | "link";
   readonly seed?: number;
+  readonly pacing?: DevPacingMode | null;
 }
 
 export interface SandboxUnitMeta {
@@ -156,6 +158,7 @@ export function buildSandboxResetAdapter(
     landingCorridorH3: landingH3,
     units: unitConfigs,
     startRealTimeMs: Date.now(),
+    devPacingMode: opts.pacing ?? null,
   });
   return { adapter, players, agentsPerPlayer, unitsMeta };
 }
