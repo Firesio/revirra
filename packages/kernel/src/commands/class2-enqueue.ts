@@ -180,9 +180,9 @@ function estimateNavigate(
   const to = state.cells[targetH3];
   const distKm = from && to ? Math.max(0.8, haversineKm(from.lat, from.lon, to.lat, to.lon)) : 0.8;
   const slope = from && to ? Math.max(0, (to.elevationM - from.elevationM) / 100) : 0;
-  const speedKmPerMin = (stats.driveSpeedMs * 60) / 1000;
-  const minutes = Math.max(6, Math.round((distKm / Math.max(speedKmPerMin, 0.01)) * (1 + slope * 0.25)));
-  const kwh = Number(((minutes / 60) * stats.drivePowerKw * (1 + slope * 0.35)).toFixed(3));
+  const speedKmPerMin = (stats.driveSpeedMs * 3 * 60) / 1000;
+  const minutes = Math.min(36, Math.max(6, Math.round((distKm / Math.max(speedKmPerMin, 0.01)) * (1 + slope * 0.25))));
+  const kwh = Number(Math.max(0.25, distKm * 0.14 * (1 + slope * 0.35)).toFixed(3));
   return { minutes, kwh };
 }
 
@@ -193,11 +193,9 @@ function estimateExtract(
 ): { minutes: number; kwh: number } {
   const stripSpeed = mode === "strip" ? 2.0 : 1.0;
   const stripBattery = mode === "strip" ? 0.7 : 1.0;
-  const minutes = Math.max(
-    6,
-    Math.round((Math.max(1, targetKg) * 1.8) / (stats.extractSpeedMult * stripSpeed)),
-  );
-  const kwh = Number(((minutes / 60) * 1.1 * stripBattery).toFixed(3));
+  const kg = Math.max(1, targetKg);
+  const minutes = Math.max(6, Math.round((kg * 0.45) / (stats.extractSpeedMult * stripSpeed)));
+  const kwh = Number(((kg * 0.022 * stripBattery) / stats.extractSpeedMult).toFixed(3));
   return { minutes, kwh };
 }
 

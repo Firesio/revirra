@@ -22,7 +22,8 @@ export const HEX_RADIUS = 38;
 export const ISO_Y_SCALE = 0.58;
 
 export function axialToWorld(q: number, r: number): ScreenPoint {
-  const x = HEX_RADIUS * Math.sqrt(3) * (q + (r % 2) * 0.5);
+  const parity = ((r % 2) + 2) % 2;
+  const x = HEX_RADIUS * Math.sqrt(3) * (q + parity * 0.5);
   const y = HEX_RADIUS * 1.5 * r * ISO_Y_SCALE;
   return { x, y };
 }
@@ -90,6 +91,32 @@ export function cullVisibleHexes(
   return visible;
 }
 
+export function computeUnitSlotOffset(
+  unit: UnitView,
+  allUnits: readonly UnitView[],
+  zoom: number,
+): ScreenPoint {
+  const peers = allUnits
+    .filter((u) => u.h3Index === unit.h3Index)
+    .sort((a, b) => a.unitId.localeCompare(b.unitId));
+  const count = peers.length;
+  if (count <= 1) {
+    return { x: 0, y: 0 };
+  }
+  const idx = Math.max(0, peers.findIndex((u) => u.unitId === unit.unitId));
+  if (count === 2) {
+    const slot = idx === 0 ? [-15, 4] : [15, -4];
+    return { x: (slot[0] ?? 0) * zoom, y: (slot[1] ?? 0) * zoom };
+  }
+  if (count === 3) {
+    const slots = [[-16, 5], [16, 5], [0, -10]];
+    const slot = slots[idx] ?? [0, 0];
+    return { x: (slot[0] ?? 0) * zoom, y: (slot[1] ?? 0) * zoom };
+  }
+  const angle = (idx * Math.PI * 2) / count - Math.PI / 2;
+  return { x: Math.cos(angle) * 17 * zoom, y: Math.sin(angle) * 17 * 0.62 * zoom };
+}
+
 export function pickUnitAtScreen(
   units: readonly UnitView[],
   camera: CameraState,
@@ -98,17 +125,21 @@ export function pickUnitAtScreen(
   sx: number,
   sy: number,
 ): UnitView | null {
-  const hitRadius = Math.max(18, 24 * camera.zoom);
+  const hitRadius = Math.max(16, 20 * camera.zoom);
+  let best: UnitView | null = null;
+  let bestD2 = hitRadius * hitRadius;
   for (const unit of units) {
-    const world = axialToWorld(unit.q, unit.r);
-    const screen = worldToScreen(world.x, world.y - 16, camera, width, height);
-    const dx = screen.x - sx;
-    const dy = screen.y - sy;
-    if (dx * dx + dy * dy <= hitRadius * hitRadius) {
-      return unit;
+    const base = getUnitScreenPoint(unit, camera, width, height);
+    const off = computeUnitSlotOffset(unit, units, camera.zoom);
+    const dx = base.x + off.x - sx;
+    const dy = base.y - 16 * camera.zoom + off.y - sy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= bestD2) {
+      bestD2 = d2;
+      best = unit;
     }
   }
-  return null;
+  return best;
 }
 
 export function pickHexAtScreen(
@@ -140,6 +171,25 @@ export function getUnitScreenPoint(
 ): ScreenPoint {
   const world = axialToWorld(unit.q, unit.r);
   return worldToScreen(world.x, world.y, camera, width, height);
+}
+
+export function cameraForSectorCenter(cells: readonly MapHexCell[], zoom = 1.05): CameraState {
+  if (cells.length === 0) {
+    const fallback = axialToWorld(2, 4);
+    return { x: fallback.x, y: fallback.y, zoom };
+  }
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const cell of cells) {
+    const pt = axialToWorld(cell.q, cell.r);
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+  return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom };
 }
 
 export function cameraForHex(state: SectorBootstrap, h3Index: string, currentZoom: number): CameraState | null {

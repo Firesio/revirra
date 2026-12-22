@@ -34,18 +34,49 @@ function epochLabel(epochMin: number): string {
   return `T+${(epochMin / 60).toFixed(1)}h`;
 }
 
+function decodeDisplayText(text: string): string {
+  return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+
+function clusterCoords(values: readonly number[], tolerance: number, descending: boolean): number[] {
+  const sorted = Array.from(new Set(values)).sort((a, b) => (descending ? b - a : a - b));
+  const centers: number[] = [];
+  for (const val of sorted) {
+    const last = centers.at(-1);
+    if (last === undefined || Math.abs(val - last) > tolerance) {
+      centers.push(val);
+    }
+  }
+  return centers;
+}
+
+function nearestIndex(value: number, centers: readonly number[]): number {
+  let bestIdx = 0;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < centers.length; i += 1) {
+    const c = centers[i];
+    if (c === undefined) continue;
+    const d = Math.abs(value - c);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
 function assignAxialCoords(cells: readonly HexCell[]): Map<string, { q: number; r: number }> {
   const map = new Map<string, { q: number; r: number }>();
   if (cells.length === 0) {
     return map;
   }
-  const avgLat = cells.reduce((s, c) => s + c.lat, 0) / cells.length;
-  const avgLon = cells.reduce((s, c) => s + c.lon, 0) / cells.length;
+  const latCenters = clusterCoords(cells.map((c) => c.lat), 0.006, true);
+  const lonCenters = clusterCoords(cells.map((c) => c.lon), 0.015, false);
   const used = new Set<string>();
   const sorted = [...cells].sort((a, b) => a.h3Index.localeCompare(b.h3Index));
   for (const c of sorted) {
-    let q = Math.round((c.lon - avgLon) / 0.018);
-    let r = Math.round((avgLat - c.lat) / 0.014);
+    let q = nearestIndex(c.lon, lonCenters);
+    let r = nearestIndex(c.lat, latCenters);
     let attempt = 0;
     while (used.has(`${String(q)},${String(r)}`) && attempt < 40) {
       attempt += 1;
@@ -69,8 +100,24 @@ function projectStructure(s: StructureInstance): JsonRecord {
   return { id: s.structureId, template: s.template, ownerUnitId: s.ownerAgentId, status: s.status, locked: s.locked };
 }
 
+function nonZeroGroundItems(c: HexCell): Record<string, number> | null {
+  const entries = Object.entries(c.groundItems).filter(([, v]) => typeof v === "number" && v > 0);
+  if (entries.length === 0) return null;
+  const out: Record<string, number> = {};
+  for (const [k, v] of entries) {
+    if (typeof v === "number") out[k] = Math.round(v);
+  }
+  return out;
+}
+
 function projectCell(c: HexCell, axial: { q: number; r: number }, structures: readonly StructureInstance[]): JsonRecord {
   const here = structures.filter((s) => s.h3Index === c.h3Index).map(projectStructure);
+  const ground = nonZeroGroundItems(c);
+  const depositTags = Object.entries(c.resources)
+    .filter(([, v]) => typeof v === "number" && v > 0)
+    .sort(([, a], [, b]) => (typeof b === "number" ? b : 0) - (typeof a === "number" ? a : 0))
+    .slice(0, 3)
+    .map(([k]) => k);
   const out: JsonRecord = {
     h3Index: c.h3Index,
     q: axial.q,
@@ -87,6 +134,8 @@ function projectCell(c: HexCell, axial: { q: number; r: number }, structures: re
     biomass: Number(c.revivalMetrics.biomass.toFixed(2)),
     airPurity: Number(c.revivalMetrics.airPurity.toFixed(2)),
     structures: here,
+    ...(ground ? { groundItems: ground } : {}),
+    ...(depositTags.length > 0 ? { depositTags } : {}),
   };
   if (c.poi) {
     out["poi"] = {
@@ -121,7 +170,7 @@ function buildUnitTimeline(a: AgentUnit, log: ObserverLog): JsonRecord[] {
       epochLabel: epochLabel(th.epochMin),
       subtick: th.subtick,
       thought: th.diagNote,
-      ...(matchTx ? { radio: matchTx.message, radioChannel: matchTx.channel } : {}),
+      ...(matchTx ? { radio: decodeDisplayText(matchTx.message), radioChannel: matchTx.channel } : {}),
       locationLabel: a.h3Index.slice(-6),
     });
   }
@@ -142,7 +191,7 @@ function projectUnitMeta(a: AgentUnit, log: ObserverLog): JsonRecord {
     timeline: buildUnitTimeline(a, log),
     directives: a.directives.map((d) => ({ id: d.directiveId, sentAt: epochLabel(d.sentAtEpochMin), text: d.text, status: d.acknowledged?.status ?? "PENDING", reason: d.acknowledged?.reason ?? "" })),
     ...(latestThought ? { latestThought } : {}),
-    ...(latestTx ? { latestRadio: latestTx.message, latestRadioChannel: latestTx.channel } : {}),
+    ...(latestTx ? { latestRadio: decodeDisplayText(latestTx.message), latestRadioChannel: latestTx.channel } : {}),
   };
 }
 
@@ -185,7 +234,7 @@ function buildTickerItems(state: WorldState, log: ObserverLog): JsonRecord[] {
   const recentTx = log.transmissions.slice(-8).map((t, i) => ({
     id: `tx-${String(t.subtick)}-${String(i)}`,
     epochLabel: epochLabel(t.epochMin),
-    text: `${t.fromCallsign}: ${t.message.slice(0, 96)}`,
+    text: `${t.fromCallsign}: ${decodeDisplayText(t.message).slice(0, 96)}`,
     h3Index: state.agents[t.fromUnitId]?.h3Index ?? state.landingCorridorH3,
     severity: t.message.toLowerCase().includes("alert") || t.message.toLowerCase().includes("storm") || t.message.toLowerCase().includes("warn") ? "warn" : "info",
   }));
@@ -244,7 +293,7 @@ export function buildWebHighlights(state: WorldState, log: ObserverLog): JsonRec
           score: 92,
           category: "defiance",
           title: `${a.callsign} · ${d.acknowledged.status} ${d.directiveId}`,
-          summary: d.acknowledged.reason,
+          summary: decodeDisplayText(d.acknowledged.reason),
           epochLabel: epochLabel(d.acknowledged.epochMin),
           h3Index: a.h3Index,
           unitId: a.agentId,
@@ -275,16 +324,29 @@ export function buildWebChronicle(state: WorldState, log: ObserverLog): JsonReco
 }
 
 export function buildWebSubtickDiff(state: WorldState, log: ObserverLog): JsonRecord {
+  const structures = Object.values(state.structures);
   const coords = assignAxialCoords(Object.values(state.cells));
-  const unitPatches = Object.values(state.agents).map((a) => ({
-    unitId: a.agentId,
-    h3Index: a.h3Index,
-    ...(coords.get(a.h3Index) ?? { q: 0, r: 0 }),
-    batteryKwh: Number(a.chassis.batteryKwh.toFixed(2)),
-    hullPct: Number(a.chassis.hullPct.toFixed(1)),
-    visor: unitVisor(a),
-    activeTask: a.taskQueue[0] ? `${a.taskQueue[0].input.tool} (${String(Math.ceil(a.taskQueue[0].remainingMin))}m)` : "idle",
-  }));
+  const unitPatches = Object.values(state.agents).map((a) => {
+    const latestThought = log.thoughts.filter((t) => t.unitId === a.agentId).at(-1)?.diagNote;
+    const latestTx = log.transmissions.filter((t) => t.fromUnitId === a.agentId).at(-1);
+    const cargoKg = Math.round(Object.values(a.inventory).reduce((s, v) => s + (typeof v === "number" ? v : 0), 0));
+    return {
+      unitId: a.agentId,
+      h3Index: a.h3Index,
+      ...(coords.get(a.h3Index) ?? { q: 0, r: 0 }),
+      batteryKwh: Number(a.chassis.batteryKwh.toFixed(2)),
+      hullPct: Number(a.chassis.hullPct.toFixed(1)),
+      cargoKg,
+      inventory: a.inventory,
+      visor: unitVisor(a),
+      activeTask: a.taskQueue[0] ? `${a.taskQueue[0].input.tool} (${String(Math.ceil(a.taskQueue[0].remainingMin))}m)` : "idle",
+      ...(latestThought ? { latestThought } : {}),
+      ...(latestTx ? { latestRadio: decodeDisplayText(latestTx.message), latestRadioChannel: latestTx.channel } : {}),
+    };
+  });
+  const cellPatches = Object.values(state.cells)
+    .filter((c) => c.poi !== null || c.isGreenHex || nonZeroGroundItems(c) !== null || structures.some((s) => s.h3Index === c.h3Index))
+    .map((c) => projectCell(c, coords.get(c.h3Index) ?? { q: 0, r: 0 }, structures));
   return {
     type: "SUBTICK_DIFF",
     subtick: state.clock.subtickCount,
@@ -293,6 +355,7 @@ export function buildWebSubtickDiff(state: WorldState, log: ObserverLog): JsonRe
     weather: currentWeather(state),
     windDeg: Math.round(state.clock.windDirectionDeg),
     windSpeedMs: Number(state.clock.windSpeedMs.toFixed(1)),
+    cellPatches,
     unitPatches,
     newTicker: buildTickerItems(state, log).slice(0, 3),
   };

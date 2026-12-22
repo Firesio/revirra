@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createDemoBootstrap } from "../src/demo-sector.js";
-import { axialToWorld, cullVisibleHexes, elevationHeightPx, pickUnitAtScreen } from "../src/renderer-geometry.js";
+import { axialToWorld, computeUnitSlotOffset, cullVisibleHexes, elevationHeightPx, pickUnitAtScreen } from "../src/renderer-geometry.js";
 import { drawShareCardOnContext, wrapCardLines, type ShareCardDrawSink } from "../src/share-card.js";
 
 it("culls large sector grids to viewport bounds (<= 150 hexes) and supports unit picking", () => {
@@ -65,4 +65,23 @@ it("renders Say-vs-Think Share Card with aliased private frequencies and Revirra
   expect(combined).toContain("[PRIVATE CH-α]");
   expect(combined).not.toContain("freq-739");
   expect(wrapCardLines("one two three four five six seven eight nine ten", 14).length).toBeGreaterThan(2);
+});
+
+it("separates co-located units into distinct clickable slots", () => {
+  const base = createDemoBootstrap().units[0];
+  expect(base).toBeDefined();
+  if (base === undefined) return;
+  const u1 = { ...base, unitId: "u-a", h3Index: "h3-shared", q: 2, r: 2 };
+  const u2 = { ...base, unitId: "u-b", h3Index: "h3-shared", q: 2, r: 2 };
+  const u3 = { ...base, unitId: "u-c", h3Index: "h3-shared", q: 2, r: 2 };
+  const group = [u1, u2, u3];
+  const cam = { x: axialToWorld(2, 2).x, y: axialToWorld(2, 2).y, zoom: 1.0 };
+  const offsets = group.map((u) => computeUnitSlotOffset(u, group, 1.0));
+  expect(new Set(offsets.map((o) => `${String(o.x)},${String(o.y)}`)).size).toBe(3);
+  for (let i = 0; i < group.length; i += 1) {
+    const off = offsets[i];
+    if (off === undefined) continue;
+    const picked = pickUnitAtScreen(group, cam, 800, 600, 400 + off.x, 300 - 16 + off.y);
+    expect(picked?.unitId).toBe(group[i]?.unitId);
+  }
 });

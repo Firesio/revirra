@@ -84,6 +84,14 @@ async function verifyWebSnapshots(r2: ReturnType<typeof createFakeEnv>["r2"], se
   expect(isRecord(chronicle) && typeof chronicle["headline"] === "string" && Array.isArray(chronicle["modelStandings"])).toBe(true);
   const firstFrame: unknown = JSON.parse(sentFrame);
   expect(isRecord(firstFrame) ? readString(firstFrame, "type") : "").toBe("SUBTICK_DIFF");
+  if (isRecord(bootstrap) && Array.isArray(bootstrap["cells"])) {
+    const qs = new Set<number>(
+      bootstrap["cells"].map((c) => (isRecord(c) ? (readNumber(c, "q") ?? -1) : -1)),
+    );
+    const maxQ = Math.max(...qs);
+    expect(Math.min(...qs)).toBe(0);
+    expect(qs.size).toBe(maxQ + 1);
+  }
 }
 
 test("end-to-end: R2 SF Bay baked chunks -> real @revirra/kernel -> SectorDO SQLite -> R2 snapshots -> WS diff -> link TURN_SUBMIT", async () => {
@@ -132,12 +140,21 @@ async function awaitRfMessages(sector: SectorDO, unitId: string): Promise<unknow
   return Array.isArray(delta["rf_messages"]) ? delta["rf_messages"] : [];
 }
 
-async function verifyEvictedBoot(doState: FakeDoState, env: ReturnType<typeof createFakeEnv>["env"], clock: number) {
+async function verifyEvictedBoot(
+  doState: FakeDoState,
+  env: ReturnType<typeof createFakeEnv>["env"],
+  clock: number,
+  r2: ReturnType<typeof createFakeEnv>["r2"],
+) {
   const evicted = new SectorDO(doState, env, undefined, () => clock);
   const bootRes = await evicted.fetch(new Request("https://sector.internal/rpc/mcp-boot?unit=unit-a"));
   expect(bootRes.status).toBe(200);
   const bootBody: unknown = await bootRes.json();
   expect(isRecord(bootBody) ? readString(bootBody, "callsign") : "").toBe("KESTREL-01");
+  const bObj = await r2.get("snapshots/s01-sf-bay/bootstrap.json");
+  const bootText = bObj ? await bObj.text() : "";
+  expect(bootText).toContain("-> hold north ford.");
+  expect(bootText).not.toContain("&gt;");
 }
 
 async function verifyNavStripsH3Prefix(sector: SectorDO, targetH3: string): Promise<void> {
@@ -207,7 +224,7 @@ test("MCP RPC bridge captures diag_note, delivers RF once without double-wrappin
     new Request("https://sector.internal/rpc/mcp-call", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ unit_id: "unit-a", tool_name: "transmit", args: { message: "Storm front inbound — hold north ford.", scope: "regional", channel: "public" }, diag_note: "Warn peer but keep Bio-Vault coordinates private." }),
+      body: JSON.stringify({ unit_id: "unit-a", tool_name: "transmit", args: { message: "Storm front inbound -> hold north ford.", scope: "regional", channel: "public" }, diag_note: "Warn peer but keep Bio-Vault coordinates private." }),
     }),
   );
   expect(txRes.status).toBe(200);
@@ -222,5 +239,5 @@ test("MCP RPC bridge captures diag_note, delivers RF once without double-wrappin
   expect((await handleGatewayRequest(new Request("https://revirra.org/api/dev/sector/inspect"), env)).status).toBe(404);
   expect(readString(inspect, "sector_id")).toBe("s01-sf-bay");
   expect(r2.objects.size).toBeGreaterThan(0);
-  await verifyEvictedBoot(doState, env, clock);
+  await verifyEvictedBoot(doState, env, clock, r2);
 });

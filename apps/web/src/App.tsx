@@ -13,7 +13,7 @@ import { TopBar } from "./components/TopBar.js";
 import { UnitInspector } from "./components/UnitInspector.js";
 import { SpectatorDiffStream, applySubtickDiff, fetchSectorSnapshots } from "./data-client.js";
 import { createDemoBootstrap, createDemoChronicle, createDemoHighlights } from "./demo-sector.js";
-import { axialToWorld, type CameraState } from "./renderer-geometry.js";
+import { axialToWorld, cameraForSectorCenter, type CameraState } from "./renderer-geometry.js";
 import { exportShareCardPng } from "./share-card-export.js";
 import { dispatchKeyboardShortcut } from "./shortcuts.js";
 import type {
@@ -249,6 +249,16 @@ function makePingPayload(cell: MapHexCell): { coord: string; tickerItem: SectorB
   };
 }
 
+function useAutoCenter(usedDemoFallback: boolean, cells: SectorBootstrap["cells"], setCameraDirect: (next: CameraState) => void): void {
+  const centeredRef = useRef(false);
+  useEffect(() => {
+    if (!usedDemoFallback && !centeredRef.current && cells.length > 0) {
+      centeredRef.current = true;
+      setCameraDirect(cameraForSectorCenter(cells, 1.05));
+    }
+  }, [usedDemoFallback, cells, setCameraDirect]);
+}
+
 export function App(): ReactElement {
   const { sector, setSector, highlights, chronicle, usedDemoFallback, streamStatus } = useSectorLiveData();
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>("unit-01");
@@ -260,6 +270,7 @@ export function App(): ReactElement {
   const [pingState, setPingState] = useState<{ h3: string | null; preview: string | null }>({ h3: null, preview: null });
   const [shareCardUrl, setShareCardUrl] = useState<string | null>(null);
   const { camera, setCameraDirect, flyToHex } = useSmoothCamera(sector, reducedMotion);
+  useAutoCenter(usedDemoFallback, sector.cells, setCameraDirect);
 
   const jumpToHex = useCallback((h3: string, uid?: string): void => {
     flyToHex(h3);
@@ -270,7 +281,7 @@ export function App(): ReactElement {
     onToggleAutoDirector: () => setAutoDirector((v) => !v),
     onToggleHighlights: () => setShowHighlights((v) => !v),
     onEscapeDismiss: () => { setOrbitalPingArmed(false); setModal("none"); setShareCardUrl(null); setSelectedUnitId(null); },
-    onResetCamera: () => setCameraDirect(initialCamera()),
+    onResetCamera: () => setCameraDirect(cameraForSectorCenter(sector.cells, 1.05)),
   });
   const handlePingHex = (cell: MapHexCell): void => {
     const { coord, tickerItem } = makePingPayload(cell);

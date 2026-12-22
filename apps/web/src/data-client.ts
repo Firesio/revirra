@@ -154,10 +154,16 @@ export function applySubtickDiff(state: SectorBootstrap, diff: SubtickDiff): Sec
   const revivedGreenHexes = cells.filter(
     (c) => c.soilHealth >= 0.65 && c.biomass >= 0.5 && c.airPurity >= 0.55,
   ).length;
-  const ticker =
+  const merged =
     diff.newTicker !== undefined && diff.newTicker.length > 0
-      ? [...diff.newTicker, ...state.ticker].slice(0, 12)
+      ? [...diff.newTicker, ...state.ticker]
       : state.ticker;
+  const seenIds = new Set<string>();
+  const ticker = merged.filter((item) => {
+    if (seenIds.has(item.id)) return false;
+    seenIds.add(item.id);
+    return true;
+  }).slice(0, 12);
   return {
     ...state,
     subtick: diff.subtick,

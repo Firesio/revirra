@@ -1,6 +1,7 @@
 import type { Canvas2DSink } from "./canvas-port.js";
 import { HEX_RADIUS, ISO_Y_SCALE, elevationHeightPx } from "./renderer-geometry.js";
-import type { MapHexCell, StructureView } from "./types.js";
+import { drawStructureIcon } from "./renderer-structures.js";
+import type { MapHexCell } from "./types.js";
 
 interface HexPalette {
   readonly top: string;
@@ -23,6 +24,8 @@ export function hexPalette(cell: MapHexCell): HexPalette {
     return { top: "#6c737d", left: "#474d56", right: "#575e68", stroke: "#94a3b8" };
   }
   if (cell.biome === "west_alkaline_ridge") return { top: "#c7b89c", left: "#8f8167", right: "#ab9b7e", stroke: "#e2d6be" };
+  if (cell.elevationM >= 55) return { top: "#c18e5e", left: "#855d3a", right: "#9f7249", stroke: "#e0b58a" };
+  if (cell.elevationM <= 26) return { top: "#9e724d", left: "#69492f", right: "#7e583b", stroke: "#bd916a" };
   return { top: "#b58559", left: "#7c5737", right: "#946944", stroke: "#d4a87e" };
 }
 
@@ -131,21 +134,37 @@ function drawCanopyAndFauna(
 }
 
 function drawBioVaultPoi(ctx: Canvas2DSink, intact: boolean, cx: number, cy: number, zoom: number, timeMs: number): void {
-  ctx.setFill(intact ? "#14b8a6" : "#64748b");
+  ctx.setFill(intact ? "#0d9488" : "#64748b");
   ctx.beginPath();
-  ctx.arc(cx, cy, 9 * zoom, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 8 * zoom, 0, Math.PI * 2);
   ctx.fill();
-  ctx.setStroke(intact ? "#99f6e4" : "#f97316", 2 * zoom);
+  ctx.setStroke(intact ? "#99f6e4" : "#f97316", 1.8 * zoom);
   ctx.stroke();
+  ctx.setFill(intact ? "#ccfbf1" : "#fed7aa");
+  ctx.beginPath();
+  ctx.arc(cx - 2 * zoom, cy - 2 * zoom, 2.2 * zoom, 0, Math.PI * 2);
+  ctx.fill();
   if (!intact && Math.floor(timeMs / 250) % 2 === 0) {
     ctx.setFill("#fb923c");
     ctx.fillRect(cx + 4 * zoom, cy - 8 * zoom, 3 * zoom, 3 * zoom);
   }
 }
 
+function drawTechRuinPoi(ctx: Canvas2DSink, cx: number, cy: number, zoom: number): void {
+  ctx.setFill("#475569");
+  ctx.fillRect(cx - 6 * zoom, cy - 12 * zoom, 7 * zoom, 13 * zoom);
+  ctx.setFill("#334155");
+  ctx.fillRect(cx + 1 * zoom, cy - 7 * zoom, 5 * zoom, 8 * zoom);
+  ctx.setFill("#fbbf24");
+  ctx.fillRect(cx - 4 * zoom, cy - 9 * zoom, 2 * zoom, 2 * zoom);
+  ctx.fillRect(cx - 4 * zoom, cy - 5 * zoom, 2 * zoom, 2 * zoom);
+}
+
 function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, zoom: number, timeMs: number): void {
   const poi = cell.poi;
   if (poi === undefined) return;
+  const px = cx - 11 * zoom;
+  const py = cy + 2 * zoom;
   if (poi.kind === "fordable_ruin") {
     ctx.setFill("#94a3b8");
     ctx.fillRect(cx - 12 * zoom, cy - 3 * zoom, 24 * zoom, 5 * zoom);
@@ -153,76 +172,51 @@ function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: numbe
     ctx.fillRect(cx - 9 * zoom, cy + 2 * zoom, 4 * zoom, 5 * zoom);
     ctx.fillRect(cx + 5 * zoom, cy + 2 * zoom, 4 * zoom, 5 * zoom);
   } else if (poi.kind === "bio_vault") {
-    drawBioVaultPoi(ctx, poi.intactCryoCore === true, cx, cy, zoom, timeMs);
+    drawBioVaultPoi(ctx, poi.intactCryoCore === true, px, py, zoom, timeMs);
+  } else if (poi.kind === "tech_ruin") {
+    drawTechRuinPoi(ctx, px, py, zoom);
   } else if (poi.kind === "geothermal_vent") {
     ctx.setFill("rgba(241, 245, 249, 0.72)");
     ctx.beginPath();
-    ctx.arc(cx, cy - 10 * zoom, 7 * zoom, 0, Math.PI * 2);
+    ctx.arc(px, py - 8 * zoom, 6 * zoom, 0, Math.PI * 2);
     ctx.fill();
   } else if (poi.kind === "debris_crater") {
-    ctx.setStroke("#f59e0b", 1.6 * zoom);
+    ctx.setFill("rgba(30, 41, 59, 0.55)");
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 10 * zoom, 5 * zoom, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py, 9 * zoom, 4.5 * zoom, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.setStroke("#f59e0b", 1.5 * zoom);
     ctx.stroke();
+    ctx.setFill("#fbbf24");
+    ctx.fillRect(px - 2 * zoom, py - 1.5 * zoom, 3 * zoom, 2 * zoom);
   }
 }
 
-function drawSlagBurner(ctx: Canvas2DSink, cx: number, cy: number, zoom: number, timeMs: number, reducedMotion: boolean): void {
-  ctx.setFill("#334155");
-  ctx.fillRect(cx - 7 * zoom, cy - 14 * zoom, 14 * zoom, 14 * zoom);
-  ctx.setFill("#f97316");
-  ctx.fillRect(cx - 4 * zoom, cy - 6 * zoom, 8 * zoom, 4 * zoom);
-  const drift = reducedMotion ? 0 : ((timeMs / 900) % 1) * 18 * zoom;
-  ctx.setFill("rgba(30, 41, 59, 0.58)");
-  ctx.beginPath();
-  ctx.arc(cx - 10 * zoom - drift, cy - 20 * zoom, 9 * zoom, 0, Math.PI * 2);
-  ctx.arc(cx - 24 * zoom - drift, cy - 24 * zoom, 11 * zoom, 0, Math.PI * 2);
-  ctx.fill();
+function drawGroundCache(ctx: Canvas2DSink, cx: number, cy: number, zoom: number): void {
+  const gx = cx - 10 * zoom;
+  const gy = cy - 7 * zoom;
+  ctx.setFill("#d97706");
+  ctx.fillRect(gx - 4 * zoom, gy - 3 * zoom, 6 * zoom, 5 * zoom);
+  ctx.setStroke("#fef3c7", 1 * zoom);
+  ctx.strokeRect(gx - 4 * zoom, gy - 3 * zoom, 6 * zoom, 5 * zoom);
+  ctx.setFill("#92400e");
+  ctx.fillRect(gx + 1 * zoom, gy - 1 * zoom, 4.5 * zoom, 4 * zoom);
 }
 
-function drawWindTurbine(ctx: Canvas2DSink, cx: number, cy: number, zoom: number, timeMs: number, reducedMotion: boolean): void {
-  ctx.setStroke("#e2e8f0", 2 * zoom);
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx, cy - 18 * zoom);
-  ctx.stroke();
-  const angle = reducedMotion ? 0.5 : timeMs / 450;
-  for (let i = 0; i < 3; i += 1) {
-    const a = angle + (i * Math.PI * 2) / 3;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 18 * zoom);
-    ctx.lineTo(cx + Math.cos(a) * 9 * zoom, cy - 18 * zoom + Math.sin(a) * 9 * zoom);
-    ctx.stroke();
+function drawDepositSpecks(ctx: Canvas2DSink, tags: readonly string[] | undefined, cx: number, cy: number, zoom: number): void {
+  if (!tags || tags.length === 0) return;
+  if (tags.includes("carbon_slag")) {
+    ctx.setFill("rgba(30, 41, 59, 0.7)");
+    ctx.fillRect(cx + 8 * zoom, cy + 4 * zoom, 3 * zoom, 2 * zoom);
+    ctx.fillRect(cx + 12 * zoom, cy + 2 * zoom, 2.5 * zoom, 2.5 * zoom);
   }
-}
-
-function drawStructureIcon(
-  ctx: Canvas2DSink,
-  st: StructureView,
-  cx: number,
-  cy: number,
-  zoom: number,
-  timeMs: number,
-  reducedMotion: boolean,
-): void {
-  if (st.template === "slag_burner") {
-    drawSlagBurner(ctx, cx, cy, zoom, timeMs, reducedMotion);
-  } else if (st.template === "wind_turbine") {
-    drawWindTurbine(ctx, cx, cy, zoom, timeMs, reducedMotion);
-  } else if (st.template === "radio_relay") {
-    ctx.setStroke("#38bdf8", 1.6 * zoom);
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx, cy - 17 * zoom);
-    ctx.stroke();
-    const pulse = reducedMotion ? 8 : 6 + ((timeMs / 80) % 10);
-    ctx.setStroke("rgba(56, 189, 248, 0.45)", 1.4 * zoom);
-    ctx.beginPath();
-    ctx.arc(cx, cy - 17 * zoom, pulse * zoom, 0, Math.PI * 2);
-    ctx.stroke();
-  } else {
-    ctx.setFill("#cbd5e1");
-    ctx.fillRect(cx - 6 * zoom, cy - 9 * zoom, 12 * zoom, 9 * zoom);
+  if (tags.includes("copper")) {
+    ctx.setFill("rgba(234, 88, 12, 0.75)");
+    ctx.fillRect(cx - 5 * zoom, cy + 7 * zoom, 2.5 * zoom, 2 * zoom);
+  }
+  if (tags.includes("scrap_steel")) {
+    ctx.setFill("rgba(148, 163, 184, 0.75)");
+    ctx.fillRect(cx + 4 * zoom, cy + 7 * zoom, 3 * zoom, 2 * zoom);
   }
 }
 
@@ -238,8 +232,12 @@ function drawHexFeatures(
   if (cell.soilHealth >= 0.65 && cell.biomass >= 0.5 && cell.airPurity >= 0.55) {
     drawCanopyAndFauna(ctx, cx, cy, zoom, cell.clusterMature === true, timeMs, reducedMotion);
   }
+  drawDepositSpecks(ctx, cell.depositTags, cx, cy, zoom);
   drawPoiGlyph(ctx, cell, cx, cy, zoom, timeMs);
+  if (cell.groundItems && Object.keys(cell.groundItems).length > 0) {
+    drawGroundCache(ctx, cx, cy, zoom);
+  }
   for (const st of cell.structures) {
-    drawStructureIcon(ctx, st, cx + 6 * zoom, cy - 2 * zoom, zoom, timeMs, reducedMotion);
+    drawStructureIcon(ctx, st, cx + 12 * zoom, cy - 6 * zoom, zoom, timeMs, reducedMotion);
   }
 }

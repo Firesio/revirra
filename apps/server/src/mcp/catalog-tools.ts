@@ -170,7 +170,7 @@ const FAB_AND_LIFECYCLE_TOOLS: readonly McpToolDefinition[] = [
     description: "Recharge or repair self, co-located peer, or structure; 'retrofit' mounts or removes an AUX module at shelter_repair_bay.",
     inputSchema: toolSchema(
       {
-        target: { type: "string", minLength: 1 },
+        target: { type: "string", minLength: 1, description: "Co-located structure ID (e.g. str_00010), NOT your own callsign." },
         action: { type: "string", enum: ["recharge", "repair", "retrofit"] },
         module: { type: "string" },
         retrofit_op: { type: "string", enum: ["install", "remove"] },

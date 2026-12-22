@@ -1,6 +1,7 @@
 import type { Canvas2DSink } from "./canvas-port.js";
 import {
   type CameraState,
+  computeUnitSlotOffset,
   cullVisibleHexes,
   getUnitScreenPoint,
 } from "./renderer-geometry.js";
@@ -88,21 +89,63 @@ function drawUnitChassis(
   }
 }
 
+function fitTextToWidth(ctx: Canvas2DSink, text: string, maxWidth: number): string {
+  if (ctx.measureTextWidth(text) <= maxWidth) {
+    return text;
+  }
+  let out = text;
+  while (out.length > 1 && ctx.measureTextWidth(`${out}…`) > maxWidth) {
+    out = out.slice(0, -1);
+  }
+  return `${out}…`;
+}
+
 function drawBubble(ctx: Canvas2DSink, x: number, y: number, text: string, kind: "radio" | "thought"): void {
-  const clipped = text.length > 52 ? `${text.slice(0, 51)}…` : text;
   ctx.setFont("11px ui-sans-serif, system-ui, sans-serif");
-  const w = Math.min(240, ctx.measureTextWidth(clipped) + 26);
-  const h = 24;
+  const prefix = kind === "radio" ? "💬 " : "💭 ";
+  const display = fitTextToWidth(ctx, `${prefix}${text}`, 222);
+  const w = Math.min(244, ctx.measureTextWidth(display) + 18);
+  const h = 23;
   const bx = x - w / 2;
   const by = y - h;
-  ctx.setFill(kind === "radio" ? "rgba(248, 250, 252, 0.95)" : "rgba(46, 26, 71, 0.9)");
+  ctx.setFill(kind === "radio" ? "rgba(248, 250, 252, 0.96)" : "rgba(46, 26, 71, 0.94)");
   ctx.setStroke(kind === "radio" ? "#38bdf8" : "#a78bfa", 1.2);
   ctx.beginPath();
   ctx.roundRect(bx, by, w, h, kind === "thought" ? 11 : 6);
   ctx.fill();
   ctx.stroke();
   ctx.setFill(kind === "radio" ? "#0f172a" : "#ede9fe");
-  ctx.fillText(`${kind === "radio" ? "💬" : "💭"} ${clipped}`, bx + 7, by + 15);
+  ctx.fillText(display, bx + 9, by + 15);
+}
+
+function drawBatteryAndLabel(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z: number): void {
+  const ratio = Math.max(0, Math.min(1, unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)));
+  const bw = 24 * z;
+  const bx = x - bw / 2;
+  const by = y + 3 * z;
+  ctx.setFill("rgba(15, 23, 42, 0.85)");
+  ctx.fillRect(bx, by, bw, 3.2 * z);
+  ctx.setFill(ratio > 0.35 ? "#22c55e" : ratio > 0.18 ? "#f59e0b" : "#ef4444");
+  ctx.fillRect(bx, by, bw * ratio, 3.2 * z);
+  ctx.setFont("bold 9.5px ui-monospace, SFMono-Regular, monospace");
+  const tw = ctx.measureTextWidth(unit.callsign);
+  ctx.setFill("rgba(15, 23, 42, 0.78)");
+  ctx.beginPath();
+  ctx.roundRect(x - tw / 2 - 4, by + 5 * z, tw + 8, 13, 3);
+  ctx.fill();
+  ctx.setFill("#f8fafc");
+  ctx.fillText(unit.callsign, x - tw / 2, by + 5 * z + 10);
+  if (unit.activeTask !== "idle") {
+    const taskTxt = unit.activeTask.split(" ")[0] ?? unit.activeTask;
+    ctx.setFont("9px ui-monospace, SFMono-Regular, monospace");
+    const aw = ctx.measureTextWidth(taskTxt);
+    ctx.setFill("rgba(167, 139, 250, 0.92)");
+    ctx.beginPath();
+    ctx.roundRect(x - aw / 2 - 3, y - 27 * z, aw + 6, 11, 3);
+    ctx.fill();
+    ctx.setFill("#0f172a");
+    ctx.fillText(taskTxt, x - aw / 2, y - 27 * z + 8.5);
+  }
 }
 
 function drawWreckHusk(
@@ -177,18 +220,26 @@ function drawUnitsLayer(
   height: number,
   opts: RenderDioramaOptions,
 ): void {
-  for (const unit of state.units) {
-    const pt = getUnitScreenPoint(unit, camera, width, height);
-    const uy = pt.y - 16 * camera.zoom;
-    drawUnitChassis(ctx, unit, pt.x, uy, camera.zoom, unit.unitId === opts.selectedUnitId, opts.timeMs, opts.reducedMotion);
-    ctx.setFont("bold 10px ui-monospace, SFMono-Regular, monospace");
-    ctx.setFill("#f8fafc");
-    ctx.fillText(unit.callsign, pt.x - 28, uy + 14 * camera.zoom);
-    if (opts.showBubbles && unit.latestThought !== undefined) {
-      drawBubble(ctx, pt.x, uy - 24 * camera.zoom, unit.latestThought, "thought");
+  const bubbleUnitId = opts.selectedUnitId ?? state.units.find((u) => u.latestRadio !== undefined)?.unitId ?? null;
+  const ordered = [...state.units].sort((a, b) => (a.unitId === opts.selectedUnitId ? 1 : b.unitId === opts.selectedUnitId ? -1 : 0));
+  for (const unit of ordered) {
+    const base = getUnitScreenPoint(unit, camera, width, height);
+    const off = computeUnitSlotOffset(unit, state.units, camera.zoom);
+    const ux = base.x + off.x;
+    const uy = base.y - 16 * camera.zoom + off.y;
+    drawUnitChassis(ctx, unit, ux, uy, camera.zoom, unit.unitId === opts.selectedUnitId, opts.timeMs, opts.reducedMotion);
+    drawBatteryAndLabel(ctx, unit, ux, uy, camera.zoom);
+    const showFull = opts.showBubbles && unit.unitId === bubbleUnitId;
+    if (showFull && unit.latestThought !== undefined) {
+      drawBubble(ctx, ux, uy - 29 * camera.zoom, unit.latestThought, "thought");
     }
-    if (opts.showBubbles && unit.latestRadio !== undefined) {
-      drawBubble(ctx, pt.x, uy - 52 * camera.zoom, unit.latestRadio, "radio");
+    if (showFull && unit.latestRadio !== undefined) {
+      drawBubble(ctx, ux, uy - 57 * camera.zoom, unit.latestRadio, "radio");
+    } else if (!showFull && opts.showBubbles && (unit.latestRadio !== undefined || unit.latestThought !== undefined)) {
+      ctx.setFill(unit.latestRadio !== undefined ? "#38bdf8" : "#a78bfa");
+      ctx.beginPath();
+      ctx.arc(ux + 11 * camera.zoom, uy - 17 * camera.zoom, 3.2, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 }

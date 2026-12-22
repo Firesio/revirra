@@ -77,6 +77,8 @@ export interface MapHexCell {
   readonly clusterMature?: boolean;
   readonly poi?: HexPoi;
   readonly structures: readonly StructureView[];
+  readonly groundItems?: Readonly<Record<string, number>>;
+  readonly depositTags?: readonly string[];
 }
 
 export interface ThoughtRadioEntry {

@@ -52,6 +52,16 @@ it("applies monotonic SUBTICK_DIFF patches, ignores stale subticks, and aliases 
   const u1 = next.units.find((u) => u.unitId === "unit-01");
   expect(u1?.latestRadio).toBe("Meet on [PRIVATE CH-α].");
   expect(u1?.latestRadioChannel).toBe("[PRIVATE CH-α]");
+
+  const dupTicker = applySubtickDiff(next, {
+    type: "SUBTICK_DIFF",
+    subtick: next.subtick + 1,
+    newTicker: [
+      { id: "tx-dup", epochLabel: "T+1h", text: "Ping 1", h3Index: targetCell.h3Index, severity: "info" },
+      { id: "tx-dup", epochLabel: "T+1h", text: "Ping 1", h3Index: targetCell.h3Index, severity: "info" },
+    ],
+  });
+  expect(dupTicker.ticker.filter((t) => t.id === "tx-dup")).toHaveLength(1);
 });
 
 function makeStreamHarness(): {
