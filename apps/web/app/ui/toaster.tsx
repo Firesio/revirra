@@ -1,18 +1,21 @@
-/** Short answers to what the viewer did. Read out by screen readers as they arrive. */
+/** Short answers to what the viewer did. The toast library is loaded with the first of them. */
 
-import type { ReactElement } from "react";
-import { toast, Toaster as Sonner } from "sonner";
+import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
+import { queue } from "./toast-queue.ts";
 
-const TOAST_MS = 4500;
-const TOAST = "!left-0 !right-0 mx-auto !w-fit max-w-full rounded-lg border px-3.5 py-2 text-f13 font-bold shadow-hud";
-
-export function Toaster(): ReactElement {
-  return (
-    <Sonner position="top-center" offset={{ top: 76 }} mobileOffset={{ top: 76 }} duration={TOAST_MS}
-      toastOptions={{ unstyled: true, classNames: { default: `${TOAST} border-teal bg-[rgba(12,74,70,0.96)]`, error: `${TOAST} border-danger bg-[rgba(127,29,29,0.96)]` } }} />
-  );
-}
+const Host = lazy(() => import("./toast-host.tsx").then((m) => ({ default: m.ToastHost })));
 
 export function say(text: string, isError = false): void {
-  if (isError) toast.error(text, { id: text, icon: null }); else toast(text, { id: text });
+  queue.waiting.push({ text, isError });
+  if (queue.drain) queue.drain(); else queue.wake?.();
+}
+
+export function Toaster(): ReactElement | null {
+  const [wanted, setWanted] = useState(false);
+  useEffect(() => {
+    queue.wake = (): void => { setWanted(true); };
+    if (queue.waiting.length > 0) setWanted(true);
+    return () => { queue.wake = null; };
+  }, []);
+  return wanted ? <Suspense fallback={null}><Host /></Suspense> : null;
 }
