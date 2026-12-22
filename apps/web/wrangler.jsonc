@@ -5,7 +5,10 @@
   "compatibility_date": "2026-11-13",
   // `global_fetch_strictly_public`: client metadata documents are fetched from addresses strangers
   // choose, so `fetch` must only ever reach the public internet.
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // `enable_request_signal`: a caller that hangs up aborts `request.signal`, so a waiting
+  // `await_telemetry` ends at once. The default only from compatibility date 2026-11-17.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"],
+  "upload_source_maps": true,
   "observability": {
     "enabled": true,
     "traces": {
@@ -105,6 +108,8 @@
   "env": {
     "production": {
       "name": "revirra-prod",
+      "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"],
+      "upload_source_maps": true,
       "observability": {
         "enabled": true,
         "traces": {

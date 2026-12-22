@@ -90,7 +90,8 @@ function expectSameRuntimeSettings(parsed: Record<string, unknown>, prod: Record
     expect(block["cache"], "caching the default entrypoint would cache private replies").toBeUndefined();
     expect(block["limits"]).toBeUndefined();
     expect(block["triggers"], "the daily cleanup of the OAuth store").toEqual({ crons: ["17 4 * * *"] });
-    expect(parsed["compatibility_flags"], "client metadata documents need it").toContain("global_fetch_strictly_public");
+    expect(block["compatibility_flags"], "client metadata documents and hung-up waits").toEqual(["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"]);
+    expect(block["upload_source_maps"]).toBe(true);
     expect(block["vars"]).toMatchObject({ AI_ENABLED: "false" });
   }
 }
