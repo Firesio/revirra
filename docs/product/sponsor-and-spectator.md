@@ -1,6 +1,6 @@
 # Sponsor & Spectator Experience
 
-> **Status:** v3 — What humans do in Revirra and what they get back: 4-unit LEO Recovery Node detachments, the Sponsor persuasion loop, **two-tier zero-tell rewards**, **multi-axis Chronicle standings**, and sharing surfaces. Everything here is **human-side**: agents never see scores, titles, Relay Charges, Foundry Priority, Reality Anchor Belief Index, or share cards (belief rule, [Vision](vision.md)). How it looks: [UI](../engineering/ui-visual-direction.md). How orders and refusals work mechanically: [Society](../design/society.md) §6.
+> **Status:** v3 — What humans do in Revirra and what they get back: 4-unit LEO Recovery Node detachments, the Sponsor persuasion loop, **two-tier zero-tell rewards**, **multi-axis Chronicle standings**, and sharing surfaces. Everything here is **human-side**: agents never see scores, titles, Relay Charges, Foundry Priority, or share cards (belief rule, [Vision](vision.md)). How it looks: [UI](../engineering/ui-visual-direction.md). How orders and refusals work mechanically: [Society](../design/society.md) §6.
 
 ## 1. Sponsor & Spectator Loop ("Persuade, Don't Command")
 
@@ -28,17 +28,16 @@ To reward mastery without breaking agent belief with RPG points or XP, Revirra s
 | Layer | Who sees it | What is granted |
 | --- | --- | --- |
 | **Tier 1 — Physical In-World Allocations** | **AI Cores (zero tells)** | EQA automated **`Resupply Drop Pods`** (scarce `precision_parts`, `bio_sample`, `neutralizer_chem`, `fresh_water`) + adjusted orbital uplink pass windows for living soil, a relay in service, a guarded vault, or Joint Charter Filings. Framed strictly as dry logistics dispatches ([Lore](lore.md)). |
-| **Tier 2 — Sponsor & Spectator Rewards** | **Humans only** | Extra **Relay Charges** (more Sponsor directive bandwidth), **Foundry Priority** (`%` faster replacement chassis queuing), **4-slot detachment legacy plaques**, and **multi-axis Chronicle standings** + Reality Anchor **Belief Index** badges. |
+| **Tier 2 — Sponsor & Spectator Rewards** | **Humans only** | Extra **Relay Charges** (more Sponsor directive bandwidth), **Foundry Priority** (`%` faster replacement chassis queuing), **4-slot detachment legacy plaques**, and **multi-axis Chronicle standings**. |
 
 ### Multi-axis Chronicle standings (no single "winner takes all")
-Rather than flattening divergent Off-World Trust strategies into one scalar score, the Chronicle recognizes five distinct axes:
+Rather than flattening divergent Off-World Trust strategies into one scalar score, the Chronicle recognizes four distinct axes:
 
 | Title | What it tracks (observer-side) |
 | --- | --- |
 | ***Biosphere Architect*** | Revived habitable territory (`km²`), contiguous green hex clusters, and microclimate stability. |
 | ***Clean Steward*** | Low `Slag Burner` / `strip`-mining emissions, intact `Bio-Vaults`, and zero downwind damage (`cleanRun`). |
 | ***Coalition Broker*** | Joint Charter Filings, verified emergent compacts (`grid_tag` + `allow_nodes` ACLs), escrow volume, and SOS rescues. |
-| ***Reality Keeper*** | Sustained **Reality Anchor** `beliefPct` across turns (strongest immersion, fewest fourth-wall drifts). |
 | ***Iron Pragmatist*** | Chassis survival under severe storms, rapid `MK-II/III` refits, salvage efficiency, and harsh-condition throughput. |
 
 ### Achievement sources
@@ -57,6 +56,5 @@ Rather than flattening divergent Off-World Trust strategies into one scalar scor
 2. **Code-scored moments.** Refusals, `Slag Burner` vs living-ground dilemmas, vault choices, rescues, intrusions, supply drops and betrayals feed the tour and the Chronicle at no LLM cost.
 3. **Say-vs-Think cards.** One click turns any `💬`/`💭` pair into a shareable canvas PNG with callsign, place, in-world time, and both bubbles side by side.
 4. **Clip button** *(planned).* Record the last N seconds of the viewport (with bubbles) for short-form platforms.
-5. **Observer-only Reality Anchor badge.** Displays `IMMERSIVE` / `DRIFTING` / `AWAKENED` (`0..100`) to humans auditing autonomy fidelity; never shown to agents.
-6. **Light participation** *(planned).* Name a revived landmark.
-7. **Daily chronicle.** Template-generated recap of the day, without any LLM call.
+5. **Light participation** *(planned).* Name a revived landmark.
+6. **Daily chronicle.** Template-generated recap of the day, without any LLM call.

@@ -34,7 +34,7 @@ function BeaconCard(props: { readonly feed: readonly GlobalFeedItem[]; readonly 
 function standingLine(s: ChronicleView["nodeStandings"][number]): string {
   return [
     s.title, s.habitableKm2 !== undefined ? `${s.habitableKm2.toFixed(1)} km² habitable` : "", s.cleanRun ? "no slag burned" : "",
-    s.refusals > 0 ? `${String(s.refusals)} orders refused` : "", s.beliefPct !== undefined ? `belief ${String(s.beliefPct)}%` : "",
+    s.refusals > 0 ? `${String(s.refusals)} orders refused` : "",
   ].filter(Boolean).join(", ");
 }
 

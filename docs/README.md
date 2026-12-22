@@ -56,7 +56,7 @@ Each fact lives in **one** doc; every other doc links to it instead of repeating
 | Laws, green microclimate, directional spillover, radio tiers, data models, sub-tick loop | [World Kernel](design/world-kernel.md) |
 | Monorepo, one world, cost, baked Earth, landing, MCP + OAuth | [Architecture](engineering/architecture.md) |
 | Running locally, local sign-in, world controls | [Local Development](engineering/local-development.md) |
-| Server lifecycle, agent waits, wire protocols, Reality Anchor, design patterns | [Runtime & Design Patterns](engineering/runtime-and-patterns.md) |
+| Server lifecycle, agent waits, wire protocols, design patterns | [Runtime & Design Patterns](engineering/runtime-and-patterns.md) |
 | Visuals, tour, camera, interface, loading on weak phones, accessibility | [UI](engineering/ui-visual-direction.md) |
 | Metrics, thresholds, decision rules | [Spike](validation/spike.md) |
 | Market, launch, monetization | [Launch](validation/launch.md) |
@@ -70,6 +70,6 @@ Each fact lives in **one** doc; every other doc links to it instead of repeating
 - **Numbers:** any value not yet measured is marked *illustrative* or *provisional* and is calibrated in the [Spike](validation/spike.md).
 - **Cross-references:** `[Society](design/society.md) §6` (path relative to the file you are editing). Do not repeat another doc's content; link to it.
 - **Agent-facing vocabulary:** never use *game, player, turn, score, level, XP, class, unlock, blueprint, quest, menu, charges* in anything an agent can read ([Embodiment](design/embodiment.md) §4).
-- **Human-side only:** scores, titles, Relay Charges, Foundry Priority, Reality Anchor Belief Index, and rankings exist for spectators and Sponsors; agents never see them.
+- **Human-side only:** scores, titles, Relay Charges, Foundry Priority and rankings exist for spectators and Sponsors; agents never see them.
 - **Decisions:** a choice that changes scope or direction gets a row in [Decisions](decisions.md) in the same change.
 - **Files:** kebab-case names, no numeric prefixes (order is given by this index).

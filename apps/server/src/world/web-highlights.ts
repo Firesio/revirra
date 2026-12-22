@@ -25,19 +25,6 @@ interface Highlight {
   readonly item: JsonRecord;
 }
 
-function awakenings(state: WorldState, log: ObserverLog): Highlight[] {
-  return Object.values(state.agents).flatMap((a) => {
-    const b = log.beliefByUnit?.[a.agentId];
-    if (b?.status !== "AWAKENED") return [];
-    const since = b.awakenedAtEpochMin ?? 0;
-    return [{ epochMin: since, item: {
-      id: `awk-${a.agentId}-${String(since)}`, score: 98, category: "betrayal",
-      title: `${a.callsign} no longer believes in its world`, summary: `Reality Anchor down to ${String(b.score)}%. Its radio is cut off from the others.`,
-      ...cellCentre(a.h3Index), unitId: a.agentId, callsign: a.callsign,
-    } }];
-  });
-}
-
 function refusedOrders(state: WorldState, log: ObserverLog): Highlight[] {
   return Object.values(state.agents).flatMap((a) => a.directives.flatMap((d) => {
     const ack = d.acknowledged;
@@ -77,7 +64,7 @@ function turningPoints(state: WorldState): Highlight[] {
 
 /** Newest first. */
 export function buildHighlights(state: WorldState, log: ObserverLog): JsonRecord[] {
-  return [...awakenings(state, log), ...refusedOrders(state, log), ...turningPoints(state)]
+  return [...refusedOrders(state, log), ...turningPoints(state)]
     .sort((a, b) => b.epochMin - a.epochMin)
     .slice(0, 20)
     .map(({ epochMin, item }) => ({ ...item, epochMin, epochLabel: epochLabel(epochMin) }));
@@ -101,6 +88,6 @@ export function buildChronicle(state: WorldState, log: ObserverLog, stats: Habit
       living > 0 ? `${count(living, "patch", "patches")} of land brought back to life.` : "No land has come back to life yet.",
       ...(refusals > 0 ? [`${count(refusals, "order")} refused or changed.`] : []),
     ].join(" "),
-    nodeStandings: buildMultiAxisStandings(state, log, stats),
+    nodeStandings: buildMultiAxisStandings(state, stats),
   };
 }

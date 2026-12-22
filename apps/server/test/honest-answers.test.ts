@@ -8,7 +8,7 @@ import { cellCentre, cellsWithin } from "../src/world/earth-grid.ts";
 import { buildHighlights } from "../src/world/web-highlights.ts";
 import { dayNumber, epochLabel } from "../src/world/viewer-text.ts";
 import type { WorldKernel } from "../src/world/world-kernel.ts";
-import { FAR_H3, HOME_H3, START_MS, bootWorld, makeKernel, post } from "./world-fixtures.ts";
+import { FAR_H3, HOME_H3, RING2_H3, START_MS, bootWorld, deploy, emptyKernel, makeKernel, post } from "./world-fixtures.ts";
 
 const run = (kernel: WorldKernel, tool: string, args: Record<string, unknown> = {}) => kernel.executeTool("unit-01", tool, args, undefined, START_MS);
 
@@ -87,4 +87,10 @@ test("days turn at midnight and a repeated story is told once", () => {
   const smoke = (n: number) => ({ eventId: `p${String(n)}`, epochMin: n, score: 68, category: "ecological_dilemma" as const, summary: `Acidic exhaust plume from str_${String(n)} drifted downwind`, agentIds: [] });
   state.recentHighlights = [smoke(1), smoke(2), smoke(3)];
   expect(buildHighlights(state, { thoughts: [], transmissions: [], commandOutcomes: [] })).toMatchObject([{ id: "p3", summary: "It has happened 3 times lately." }]);
+});
+
+test("telemetry points at the uncharted neighbour cells with a bearing", () => {
+  const kernel = emptyKernel();
+  const unitId = deploy(kernel, "op", { loadout: "SURVEYOR" }, RING2_H3);
+  expect(kernel.readTelemetry(unitId).telemetry).toMatch(/UNCHARTED: h3:87[0-9a-f]{13} \([NESW]{1,3}\)/);
 });

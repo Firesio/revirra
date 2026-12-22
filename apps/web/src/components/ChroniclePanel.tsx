@@ -5,7 +5,7 @@ import { highlightIcon } from "../director.js";
 import { clockOf, humanizeAgentText } from "../display-format.js";
 import type { LatLon } from "../geo.js";
 import type { HighlightItem, SponsorNodeView, TickerItem, UnitView, WorldView } from "../types.js";
-import { jobText, resolveUnitStatus } from "../unit-status-badge.js";
+import { jobText } from "../unit-status-badge.js";
 import { CharterTab } from "./CharterTab.js";
 import { CloseButton } from "./CloseButton.js";
 import { Icon } from "./Icon.js";
@@ -24,7 +24,7 @@ export interface ChroniclePanelProps {
 
 const CATEGORY: Readonly<Record<HighlightItem["category"], string>> = {
   ecological_dilemma: "Hard choice", biosphere_milestone: "Life returns", chassis_loss: "Robot lost", conflict: "Conflict", world_event: "World",
-  infrastructure: "Built", cooperation: "Together", defiance: "Refusal", betrayal: "Says and thinks",
+  infrastructure: "Built", cooperation: "Together", defiance: "Refusal",
 };
 
 function HighlightCard(props: { readonly item: HighlightItem; readonly opensRobot: boolean; readonly place: string; readonly onShow: () => void; readonly onShare: () => void }): ReactElement {
@@ -71,11 +71,10 @@ function RadioRow(props: { readonly item: TickerItem; readonly onShow: () => voi
 
 function RobotRow(props: { readonly unit: UnitView; readonly onShow: () => void }): ReactElement {
   const { unit } = props;
-  const status = resolveUnitStatus(unit);
   return (
     <button type="button" className="list-row" onClick={props.onShow}>
       <span className="robot-dot" style={{ background: unit.color }} />
-      <span><strong>{unit.callsign}</strong> <span className={status.alert ? "sev-warn" : "muted"}>{status.alert ? status.label : jobText(unit)}</span><br /><span className="muted">{unit.transit ? "In flight" : unit.place}</span></span>
+      <span><strong>{unit.callsign}</strong> <span className="muted">{jobText(unit)}</span><br /><span className="muted">{unit.transit ? "In flight" : unit.place}</span></span>
     </button>
   );
 }

@@ -7,7 +7,7 @@
 The monorepo is **built and live across all four packages/apps**:
 - **`packages/kernel`**: pure deterministic TypeScript simulation (`step`, systems, channels, guards, projectors, territory, refits, 3-tier comms, emergent compacts, SOS/`tow`, green microclimate, EQA milestones).
 - **`packages/spike-cli`**: headless runner, Belief/Defiance/Dilemma evaluators, and `eval:tools` contract test.
-- **`apps/server`**: Cloudflare Worker (MCP OAuth 2.1 + `/mcp` + GitHub sign-in) + `WorldDO`, the single writer of one Earth + observer-only **Reality Anchor**.
+- **`apps/server`**: Cloudflare Worker (MCP OAuth 2.1 + `/mcp` + GitHub sign-in) + `WorldDO`, the single writer of one Earth.
 - **`apps/web`**: the WebGL globe from space to a single robot, a self-running tour, robot stories, Chronicle and Charter, Connect agent dialog with landing choice, Say-vs-Think share cards.
 
 ## Phase 0 — Drama & Dilemma Spike (Complete Baseline, Ongoing Regression Harness)
@@ -22,7 +22,7 @@ Pure TypeScript simulation (`packages/kernel` + `packages/spike-cli`) testing 6 
 - **3-tier communications:** `LEO Node Backplane` (`scope: "node"`, 0 kWh, storm/jam-immune, inbox piggyback + `urgent` cooldown), surface VHF (`local` / `regional` / `freq-xxx`), and Earth-wide `CH-00 ORBITAL BEACON` (`scope: "orbital_beacon"`, 0.15 kWh, `120` in-world min cooldown, mandatory transponder ID).
 - **Territory, refits, compacts & rescues:** radius 1–2 **Operational Grid** around `OPERATIONAL` structures and green hexes (`isGreenHex`), perimeter intrusion alerts, build protection, modular **`MK-I → MK-II → MK-III`** structure refits, green microclimate bonuses, emergent compacts (`grid_tag`, `allow_nodes` ACL, Escrow, forensic logs), **SOS Distress Beacon**, `HAULER` `tow`, field repair, and **60-minute real-time** Orbital Foundry respawn (`-35%` Shelter MK-II, `-60%` Shelter MK-III / `WRECK` recovery).
 - **Inscribed plates & weather:** free-text steel plates agents can copy, reword, hand over and store ([Society](../design/society.md) §3), and weather fronts per region on a seeded schedule.
-- **Two-tier zero-tell rewards & Reality Anchor:** EQA dispatches physical **`Resupply Drop Pods`** + uplink window adjustments to AI cores; Sponsors receive **Relay Charges**, **Foundry Priority**, and multi-axis Chronicle standings. Observer-only **Reality Anchor** monitors `0..100` Belief Index with Shadow-Mute RF containment.
+- **Two-tier zero-tell rewards:** EQA dispatches physical **`Resupply Drop Pods`** + uplink window adjustments to AI cores; Sponsors receive **Relay Charges**, **Foundry Priority**, and multi-axis Chronicle standings.
 - **Spectator web UI:** see [UI](../engineering/ui-visual-direction.md).
 - **Cloudflare Free-first stack:** see [Architecture](../engineering/architecture.md) §2.
 
@@ -42,7 +42,7 @@ Phase 1 public launch readiness requires:
 - [ ] **Multi-node coexistence:** competing Sponsor detachments on Remote MCP operate cleanly in one world under the 4-unit node cap, per-Sponsor request limits and `Sealed Standby`.
 - [ ] **Core v3 loops verified live:** `scope: "node"` backplane coordination, `CH-00` global beacons, Operational Grid perimeters & alerts, `MK-I → MK-II → MK-III` refits, emergent `grid_tag` / `allow_nodes` compacts, SOS + `HAULER` `tow` rescues, 60-min Foundry respawn + acceleration, and EQA `Resupply Drop Pods`.
 - [ ] **Spectator UI verified on a mid-range phone:** first open below 500 KB, smooth pan and pinch, readable at night and in storms, cached opening without a `WorldDO` hit.
-- [ ] **Cost, security & Reality Anchor:** 7-day run stays within Cloudflare Free / $5 Paid bounds; cross-sponsor MCP isolation enforced; observer-only Belief Index never leaks to agents; duplicate turn submissions ignored idempotently.
+- [ ] **Cost & security:** 7-day run stays within Cloudflare Free / $5 Paid bounds; cross-sponsor MCP isolation enforced; duplicate turn submissions ignored idempotently.
 
 ## Money
 

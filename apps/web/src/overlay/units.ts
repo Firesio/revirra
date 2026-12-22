@@ -101,19 +101,18 @@ function drawBody(frame: Frame, unit: UnitView, pose: Pose): void {
     ctx.setFill(VISOR_COLOR[unit.visor]); ctx.fillRect(x - 6 * z, y - 11.5 * z, 12 * z, 4 * z);
   }
   drawUnitVariantLayers(ctx, looks, x, y, z, size, frame.timeMs, frame.still);
-  if (pose.hovered) drawBrackets(ctx, pose, unit.belief.status === "AWAKENED" ? "#f87171" : "#5eead4");
+  if (pose.hovered) drawBrackets(ctx, pose, "#5eead4");
 }
 
-/** Name and job when selected, name and trouble on an alert, the bare name while few are in view. */
+/** Name and job when selected, the bare name while few are in view. */
 function tagFor(unit: UnitView, status: UnitStatus, x: number, y: number, altY: number, selected: boolean, roomForNames: boolean): Tag[] {
   if (selected) {
     const progress = taskProgressRatio(unit);
     return [{
-      x, y, altY, text: `${unit.callsign} · ${status.alert ? status.label : jobText(unit)}`, accent: status.quiet ? unit.color : status.border,
+      x, y, altY, text: `${unit.callsign} · ${jobText(unit)}`, accent: status.quiet ? unit.color : status.border,
       priority: 100, ...(status.quiet ? {} : { icon: status.icon }), ...(progress === undefined ? {} : { progress }),
     }];
   }
-  if (status.alert) return [{ x, y, altY, text: `${unit.callsign} · ${status.label}`, accent: status.border, priority: 90 }];
   return roomForNames ? [{ x, y, altY, text: unit.callsign, accent: unit.color, priority: 40 }] : [];
 }
 
@@ -204,14 +203,12 @@ export function gatherPins(placed: readonly Placed[]): Placed[][] {
 
 function drawPin(frame: Frame, group: readonly Placed[], focus: UnitFocus, layer: UnitsLayer): void {
   const { ctx } = frame;
-  const lead = group.find((p) => p.unit.unitId === focus.selectedId) ?? group.find((p) => resolveUnitStatus(p.unit).alert) ?? group[0];
+  const lead = group.find((p) => p.unit.unitId === focus.selectedId) ?? group[0];
   if (!lead) return;
   const { x, y, unit } = lead;
-  const status = resolveUnitStatus(unit);
   const selected = unit.unitId === focus.selectedId;
   const r = group.length > 1 ? 11 : selected ? 8 : 6.5;
-  glow(ctx, x, y, r * 3.2, status.alert ? "248, 113, 113" : "94, 234, 212", 0.42);
-  if (status.alert && !frame.still) { ctx.setStroke(status.border, 1.6); ctx.beginPath(); ctx.arc(x, y, r + 3 + ((frame.timeMs / 60) % 12), 0, Math.PI * 2); ctx.stroke(); }
+  glow(ctx, x, y, r * 3.2, "94, 234, 212", 0.42);
   ctx.setFill(unit.color); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   ctx.setStroke(selected ? "#fde047" : "rgba(248, 250, 252, 0.95)", selected ? 2.6 : 1.6); ctx.stroke();
   if (group.length > 1) {
@@ -221,8 +218,8 @@ function drawPin(frame: Frame, group: readonly Placed[], focus: UnitFocus, layer
   frame.taken.push({ x: x - r - 2, y: y - r - 2, w: r * 2 + 4, h: r * 2 + 4 });
   layer.anchors.set(unit.unitId, { x, topY: y - r });
   layer.hits.push({ x, y, r: Math.max(20, r + 8), hit: group.length > 1 ? { kind: "cluster", unitIds: group.map((p) => p.unit.unitId) } : { kind: "unit", unitId: unit.unitId } });
-  const text = group.length > 1 && !selected ? `${String(group.length)} robots` : `${unit.callsign}${status.alert ? ` · ${status.label}` : ""}`;
-  layer.tags.push({ x, y: y + r + 6, altY: y - r - 6, text, accent: status.alert ? status.border : unit.color, priority: selected ? 100 : status.alert ? 90 : 50 });
+  const text = group.length > 1 && !selected ? `${String(group.length)} robots` : unit.callsign;
+  layer.tags.push({ x, y: y + r + 6, altY: y - r - 6, text, accent: unit.color, priority: selected ? 100 : 50 });
 }
 
 export function drawUnitsFar(frame: Frame, view: View, scene: MapScene, focus: UnitFocus, layer: UnitsLayer): void {

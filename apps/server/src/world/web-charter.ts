@@ -108,30 +108,18 @@ function countRefusals(units: readonly AgentUnit[]): number {
   return count;
 }
 
-function avgBeliefPct(units: readonly AgentUnit[], log: ObserverLog): number {
-  if (units.length === 0) return 100;
-  let sum = 0;
-  for (const u of units) {
-    sum += log.beliefByUnit?.[u.agentId]?.score ?? 100;
-  }
-  return Math.round(sum / units.length);
-}
-
 function pickStandingTitle(input: {
   habitableKm2: number;
   hasCompact: boolean;
   cleanRun: boolean;
-  beliefPct: number;
-  refusals: number;
 }): string {
   if (input.habitableKm2 >= 2 * CELL_AREA_KM2) return "Biosphere Architect";
   if (input.hasCompact) return "Coalition Broker";
   if (input.cleanRun && input.habitableKm2 > 0) return "Clean Steward";
-  if (input.beliefPct >= 90 && input.refusals > 0) return "Reality Keeper";
   return "Iron Pragmatist";
 }
 
-export function buildMultiAxisStandings(state: WorldState, log: ObserverLog, stats: HabitableStats): JsonRecord[] {
+export function buildMultiAxisStandings(state: WorldState, stats: HabitableStats): JsonRecord[] {
   const byNode = new Map<string, AgentUnit[]>();
   for (const a of Object.values(state.agents)) {
     const list = byNode.get(a.nodeId) ?? [];
@@ -146,15 +134,13 @@ export function buildMultiAxisStandings(state: WorldState, log: ObserverLog, sta
     const hasSlag = Object.values(state.structures).some((s) => s.ownerNodeId === nodeId && s.template === "slag_burner");
     const cleanRun = !hasSlag && units.every((u) => u.lifecycleState !== "DESTROYED");
     const hasCompact = units.some((u) => Boolean(u.gridTag) && (stats.byGridTag[u.gridTag ?? ""]?.nodeIds.length ?? 0) >= 2);
-    const beliefPct = avgBeliefPct(units, log);
     const nodeLabel = units[0]?.sponsorOperatorTag ?? nodeId;
     rows.push({
       nodeLabel,
       refusals,
-      title: pickStandingTitle({ habitableKm2, hasCompact, cleanRun, beliefPct, refusals }),
+      title: pickStandingTitle({ habitableKm2, hasCompact, cleanRun }),
       habitableKm2,
       cleanRun,
-      beliefPct,
     });
   }
   return rows.sort((a, b) => Number(b["habitableKm2"]) - Number(a["habitableKm2"]));

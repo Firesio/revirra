@@ -123,4 +123,4 @@ After a ~10-minute anti-exploit grace window on disconnect, firmware sets `uplin
 
 ## 8. Belief Checklist & Honest Limits
 
-Every world object has persistent IDs/wrecks, physical mass/energy conservation, staged assembly, `MK-I/II/III` refits, diagnosable wear, third-party sensor corroboration, and zero game vocabulary. Observer-side **Reality Anchor** (`belief-monitor.ts`) tracks the `0..100` Belief Index continuously — observer-side only — and applies Shadow-Mute RF containment on severe drift without leaking diagnostics to agents.
+Every world object has persistent IDs/wrecks, physical mass/energy conservation, staged assembly, `MK-I/II/III` refits, diagnosable wear, third-party sensor corroboration, and zero game vocabulary. Nothing measures whether an agent believes ([decisions](../decisions.md) D-49).

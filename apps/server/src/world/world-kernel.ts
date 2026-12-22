@@ -18,7 +18,6 @@ import type { JsonRecord } from "../cf-types.ts";
 import type { McpTelemetryDelta } from "../mcp/types.ts";
 import { readString } from "../util.ts";
 import { SUBTICK_INTERVAL_MS } from "./alarm-mux.ts";
-import { applyBeliefSignalAndShadowMute } from "./belief-monitor.ts";
 import { buildNodeOverview, prepareChassis, summarizeChassis, type DeployError } from "./chassis.ts";
 import { getDevPacingProfile, parseDevPacingMode, stepRealtimeMcpTask, type DevPacingMode } from "./dev-pacing.ts";
 import { translateMcpToolCall } from "./mcp-tool-bridge.ts";
@@ -174,7 +173,6 @@ export class WorldKernel {
     const mapped = translateMcpToolCall(toolName, args, this.kernelState, agent);
     if ("reply" in mapped) return { result: mapped.reply, delta: this.readTelemetry(unitId) };
     const res = stepKernel(this.kernelState, { type: "COMMAND_BATCH", agentId: unitId, nowMs, toolCalls: [mapped] }, this.catalogue);
-    this.updateBeliefAndShadowMute(unitId, toolName, args, diagNote, res);
     this.absorb(res);
     this.recordCommandSideEffects(unitId, res, describeAction(mapped, this.kernelState, this.charts.union()) ?? "");
     if (res.commandResults[0]?.ok) this.stepRealtime(unitId, nowMs);
@@ -230,12 +228,6 @@ export class WorldKernel {
   }
 
   observerSnapshot(): JsonRecord { return buildObserverSnapshot(this.kernelState, this.observerLog); }
-
-  private updateBeliefAndShadowMute(unitId: string, toolName: string, args: JsonRecord, diagNote: string | undefined, res: StepResult): void {
-    const written = ["message", "content", "reason", "text"].map((key) => readString(args, key) ?? "");
-    const text = [diagNote ?? "", ...written].filter((s) => s.length > 0).join(" | ");
-    applyBeliefSignalAndShadowMute(this.observerLog, res.state.agents, unitId, { tool: toolName, text, ok: res.commandResults[0]?.ok !== false, epochMin: res.state.clock.epochMin });
-  }
 
   private recordCommandSideEffects(unitId: string, res: StepResult, action: string): void {
     recordOutcomes(this.observerLog, unitId, res, action);

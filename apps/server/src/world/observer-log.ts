@@ -2,7 +2,6 @@
 
 import type { AgentUnit, StepResult } from "@revirra/kernel";
 import { isRecord, readNumber, readString } from "../util.ts";
-import { parseBeliefMap, type UnitBeliefState } from "./belief-monitor.ts";
 
 const MAX_THOUGHTS = 120;
 const MAX_TRANSMISSIONS = 120;
@@ -43,7 +42,6 @@ export interface ObserverLog {
   thoughts: ObserverThought[];
   transmissions: ObserverTransmission[];
   commandOutcomes: ObserverCommandOutcome[];
-  beliefByUnit?: Record<string, UnitBeliefState>;
 }
 
 function pushCapped<T>(list: T[], item: T, max: number): void {
@@ -105,6 +103,5 @@ export function parseObserverLog(raw: unknown): ObserverLog {
     commandOutcomes: records(source["commandOutcomes"]).map((r) => ({
       subtick: num(r, "subtick"), epochMin: num(r, "epochMin"), unitId: str(r, "unitId"), tool: str(r, "tool"), ok: r["ok"] === true, summary: str(r, "summary"), action: str(r, "action"),
     })),
-    beliefByUnit: parseBeliefMap(source["beliefByUnit"]),
   };
 }

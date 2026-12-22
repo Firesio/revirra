@@ -46,12 +46,9 @@ function inStormOnLowPower(unit: UnitView): boolean {
 /** The most telling thing about a robot at this minute. */
 export function momentOf(unit: UnitView, epochMin: number): Moment {
   const { transit, taskProgress: task } = unit;
-  // A lasting state. The moment it happened is a story of its own, with its own weight.
-  if (unit.belief.status === "AWAKENED") return { tension: 66, text: "no longer believes in its world" };
   if (transit) return transit.landsAtEpochMin - epochMin < 9 ? { tension: 88, text: "is about to land" } : { tension: 62, text: "is in flight" };
   if (inStormOnLowPower(unit)) return { tension: 84, text: "is caught in a storm with little power left" };
   if (unit.visor === "blackout") return { tension: 60, text: "has gone dark" };
-  if (unit.belief.status === "DRIFTING") return { tension: 72, text: "is starting to doubt what it sees" };
   const speaking = isSpeaking(unit, epochMin) ? 36 : 0;
   if (task) return { tension: (TASK_TENSION[task.tool] ?? 20) + speaking, text: DOING[task.tool] ?? "is at work" };
   return { tension: 8 + speaking, text: speaking > 0 ? "is on the radio" : "is standing by" };
@@ -77,7 +74,7 @@ function unitStory(unit: UnitView, epochMin: number): Story {
 
 const CATEGORY_ICON: Readonly<Record<HighlightItem["category"], IconName>> = {
   ecological_dilemma: "flask", biosphere_milestone: "leaf", chassis_loss: "close", conflict: "alert", world_event: "wind",
-  infrastructure: "hammer", cooperation: "box", defiance: "question", betrayal: "thought",
+  infrastructure: "hammer", cooperation: "box", defiance: "question",
 };
 
 export function highlightIcon(category: HighlightItem["category"]): IconName {

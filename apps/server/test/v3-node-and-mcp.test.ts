@@ -66,7 +66,6 @@ test("chassis of one node share their charts and other nodes learn nothing", () 
   expect(uncharted("unit-02")).toMatch(/^beyond h3:/);
   adapter.briefing("unit-03");
   expect(uncharted("unit-03")).toContain("h3:");
-  expect(adapter.readTelemetry("unit-02").telemetry).not.toMatch(/belief|shadowMuted/i);
 
   const { doState } = bootWorld(adapter);
   expect(savedKernel(doState).viewer().charted).toEqual(adapter.viewer().charted);

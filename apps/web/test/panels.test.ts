@@ -1,8 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { whatIsMissing } from "../src/draft.js";
-import { fleetToShow } from "../src/fleet.js";
 import { edgesOf } from "../src/overlay/outlines.js";
-import { cell, unit } from "./samples.js";
+import { cell } from "./samples.js";
 
 const DRAFT = { loadout: "BUILDER", callsign: "", rule: "Come home by dusk.", mission: "Grow something." } as const;
 
@@ -12,13 +11,6 @@ describe("what the panels decide", () => {
     expect(whatIsMissing(DRAFT, "Lima")).toContain("Choose a place");
     expect(whatIsMissing({ ...DRAFT, mission: "  " }, "")).toContain("mission");
     expect(whatIsMissing({ ...DRAFT, rule: "" }, "")).toContain("rule");
-  });
-
-  test("the bar holds one's own robots and those in doubt, not everybody", () => {
-    const doubting = unit("u3", { belief: { score: 40, status: "DRIFTING", shadowMuted: false, flags: [] } });
-    const groups = fleetToShow([unit("u1"), unit("u2"), doubting], ["u1"]);
-    expect(groups.map((g) => [g.title, g.units.map((u) => u.unitId)])).toEqual([["Yours", ["u1"]], ["In doubt", ["u3"]]]);
-    expect(fleetToShow([unit("u2")], [])).toEqual([]);
   });
 
   test("neighbouring cells share their corners, so the lines close", () => {

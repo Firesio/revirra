@@ -9,8 +9,8 @@ const speaking = { latestRadio: "I need shelter.", latestRadioAtMin: 598, latest
 const flight = { from: { lat: 35, lon: 139 }, to: { lat: -33, lon: -70 }, launchedAtEpochMin: 590, landsAtEpochMin: 640 };
 
 describe("what the tour shows", () => {
-  test("a robot losing its grip comes before talk, talk before routine and old news", () => {
-    const lost = unit("lost", { belief: { score: 20, status: "AWAKENED", shadowMuted: true, flags: [] } });
+  test("a robot in danger comes before talk, talk before routine and old news", () => {
+    const lost = unit("lost", { weather: "acid_dust_front", batteryKwh: 2 });
     const now = world({ units: [unit("idle"), unit("talks", speaking), lost], highlights: [highlight("old", { epochMin: -1000 })] });
     const seen: string[] = [];
     for (let i = 0; i < 4; i += 1) seen.push(pickStory(now, seen, [])?.key ?? "");
@@ -55,9 +55,9 @@ describe("robots on the map", () => {
     expect(wrapToWidth("one two three four five", 9, 2, (t) => t.length)).toHaveLength(2);
   });
 
-  test("a healthy idle robot is quiet, a flight and a belief alarm are not", () => {
+  test("a healthy idle robot is quiet, a flight and a failing battery are not", () => {
     expect(resolveUnitStatus(unit("a")).quiet).toBe(true);
     expect(resolveUnitStatus(unit("a", { transit: flight })).label).toBe("In flight");
-    expect(resolveUnitStatus(unit("a", { belief: { score: 10, status: "AWAKENED", shadowMuted: true, flags: [] } })).alert).toBe(true);
+    expect(resolveUnitStatus(unit("a", { batteryKwh: 1 }))).toMatchObject({ label: "Low power", quiet: false });
   });
 });

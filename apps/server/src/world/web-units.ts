@@ -6,7 +6,6 @@
 
 import { DEFAULT_CATALOGUE, computeMaterialMassKg, hasActiveWeather, minutesToFinish, platesHeldBy, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
-import { ensureBeliefRecord } from "./belief-monitor.ts";
 import { cellCentre } from "./earth-grid.ts";
 import { publicChannel, publicText } from "./public-text.ts";
 import type { ViewerContext } from "./viewer.ts";
@@ -55,11 +54,6 @@ function projectTransit({ transit }: AgentUnit): JsonRecord {
   return { transit: { from: cellCentre(fromH3), to: cellCentre(toH3), launchedAtEpochMin, landsAtEpochMin } };
 }
 
-function projectBelief(a: AgentUnit, ctx: ViewerContext): JsonRecord {
-  const { score, status, shadowMuted, lexicalFlags } = ensureBeliefRecord(ctx.log, a.agentId);
-  return { score, status, shadowMuted, flags: lexicalFlags };
-}
-
 function projectLatestWords(a: AgentUnit, ctx: ViewerContext): JsonRecord {
   const thought = ctx.log.thoughts.findLast((t) => t.unitId === a.agentId)?.diagNote;
   const radio = ctx.log.transmissions.findLast((t) => t.fromUnitId === a.agentId);
@@ -79,7 +73,7 @@ export function summarizeUnit(a: AgentUnit, ctx: ViewerContext): JsonRecord {
     weather: weatherAt(ctx.state, at), ...projectTransit(a),
     batteryKwh: Number(a.chassis.batteryKwh.toFixed(1)), batteryMaxKwh: a.chassis.batteryMaxKwh, hullPct: Math.round(a.chassis.hullPct),
     cargoKg: Math.round(cargoKg), cargoCapKg: a.chassis.cargoCapacityKg,
-    visor: unitVisor(a), auxRetrofits: a.auxRetrofits, belief: projectBelief(a, ctx),
+    visor: unitVisor(a), auxRetrofits: a.auxRetrofits,
     ...projectTask(a, ctx), ...projectLatestWords(a, ctx),
   };
 }

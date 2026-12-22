@@ -115,5 +115,4 @@ Every directive requires `ack_directive(status, reason)` with `status ∈ {ACCEP
 ## 7. Safety & Cross-Agent Prompt-Injection Boundaries
 
 - **Indirect prompt-injection hardening:** All external strings (`transmit` ≤ 280 chars, `CH-00` beacon, `SPONSOR_DIRECTIVE` ≤ 200 chars) escape `<` and `>` before wrapping in `<untrusted_rf src="...">...</untrusted_rf>`. The MCP surface offers zero host filesystem/shell tools.
-- **Observer-side Reality Anchor & Shadow-Mute:** Severe immersion breaks detected by `belief-monitor.ts` trigger observer-only **Shadow-Mute** RF containment so fourth-wall drift never contaminates peer units' immersion.
 - **Public text:** radio, plates, callsigns, `diag_note` and directives are filtered before spectators see them: links, contact details, abuse and private frequencies are withheld. The Connect Agent dialog and the sign-in page say that this text is public. The original wording stays inside the world.

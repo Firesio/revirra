@@ -1,6 +1,6 @@
 # Architecture: One Earth on Cloudflare, Free Tier First
 
-> **Status:** v3 — One world for everybody: a pure deterministic `packages/kernel`, one `WorldDO` that stores only what somebody changed, baked terrain served as static files, a viewer path that rarely reaches the server, **one MCP + OAuth way in**, **bring-your-own coding agent** (no server-side LLM) and the observer-only **Reality Anchor**. How the server runs from minute to minute and what goes over the wire: [Runtime & Design Patterns](runtime-and-patterns.md). Re-check live [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before launch.
+> **Status:** v3 — One world for everybody: a pure deterministic `packages/kernel`, one `WorldDO` that stores only what somebody changed, baked terrain served as static files, a viewer path that rarely reaches the server, **one MCP + OAuth way in**, **bring-your-own coding agent** (no server-side LLM). How the server runs from minute to minute and what goes over the wire: [Runtime & Design Patterns](runtime-and-patterns.md). Re-check live [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before launch.
 
 ## 1. Repository & System Architecture
 
@@ -127,9 +127,8 @@ Tokens are paid by the agent's owner; these rules keep a session cheap for them.
 
 ---
 
-## 7. Security, Reality Anchor & Engineering Standards
+## 7. Security & Engineering Standards
 
-- **Observer-only Reality Anchor (`apps/server/src/world/belief-monitor.ts`):** a `0..100` Belief Index per unit (`IMMERSIVE` ≥ 80, `DRIFTING` 50–79, `AWAKENED` < 50) from lexical and behavioural rules, with **Shadow-Mute** RF containment on severe breaks. Never returned to agents.
 - **Wrangler:** `wrangler.jsonc` declares all bindings at **both top level and `env.production`**; structured `< 1 KB` JSON logs carry `CF_VERSION_METADATA` without prompts or tokens.
 - **Unclosable `<untrusted_rf>` fence:** `<` and `>` are escaped before external RF and directives are wrapped; the MCP surface offers no host OS tools.
 - **Verification & CI:** `pnpm verify` runs `tsc`, ESLint with import boundaries and the Node Vitest suite. Server and web tests run in Node against in-memory fakes and check the `shipped.json` migration hashes; nothing runs inside `workerd` in CI yet.

@@ -9,7 +9,6 @@
   --muted: #94a3b8;
   --teal: #2dd4bf;
   --amber: #f59e0b;
-  --violet: #a78bfa;
   --sky: #38bdf8;
   --danger: #f87171;
   --shadow: 0 14px 40px rgba(0, 0, 0, 0.72);
@@ -58,15 +57,12 @@ button.crumb:hover { color: var(--text); background: rgba(45, 212, 191, 0.14); }
 .intro-card { width: min(29rem, calc(100vw - 24px)); }
 .intro-card p { margin: 6px 0; line-height: 1.45; }
 
-.fleet { display: flex; gap: 5px; min-width: 0; padding: 5px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #475569 transparent; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 11px; box-shadow: var(--shadow); }
-.fleet-group { flex: none; }
-.fleet-group + .fleet-group { padding-left: 8px; border-left: 1px solid var(--panel-border); }
+.fleet { min-width: 0; padding: 5px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #475569 transparent; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 11px; box-shadow: var(--shadow); }
 .fleet-title { display: block; padding: 0 4px 2px; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
 .fleet-cards { display: flex; gap: 5px; }
 .robot-card { flex: none; width: 5.7rem; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px; border: 1px solid transparent; border-radius: 8px; background: transparent; cursor: pointer; }
 .robot-card:hover { border-color: var(--teal); }
 .robot-card.selected { border-color: #fde047; }
-.robot-card.alert { border-color: var(--danger); }
 .robot-portrait { position: relative; width: 44px; height: 44px; border: 1.5px solid; border-radius: 6px; background: #060a10; display: grid; place-items: center; }
 .robot-portrait img { object-fit: contain; }
 .robot-emblem { position: absolute; top: -4px; right: -4px; width: 20px; height: 20px; border-radius: 999px; border: 1.5px solid; display: grid; place-items: center; }
@@ -164,8 +160,6 @@ button.crumb:hover { color: var(--text); background: rgba(45, 212, 191, 0.14); }
 .bar-track.thin { width: 100%; height: 4px; margin: 0; }
 .bar-fill { display: block; height: 100%; background: var(--teal); transition: width 260ms ease; }
 .bar-warn { background: var(--amber); }
-.bar-danger { background: var(--danger); }
-.bar-belief { background: var(--violet); }
 
 .modal-backdrop[hidden] { display: none; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(2, 4, 8, 0.82); display: flex; align-items: center; justify-content: center; padding: 16px; }

@@ -77,6 +77,5 @@
 | **`WorldDO`** | The one SQLite-backed Cloudflare Durable Object that holds the whole Earth and is its only writer. | human |
 | **Terrain tile** | A 5°×5° file of real height, climate, water and city footprint read by both the simulation and the map ([Architecture](engineering/architecture.md) §5). | human |
 | **Node uplink** | The one MCP connection scope: an approved client acts for one Sponsor's `nodeId` and its up to 4 chassis. | human |
-| **Reality Anchor (Belief Index)** | Observer-only `0..100` immersion monitor (`belief-monitor.ts`) combining lexical/behavioral scoring and Shadow-Mute RF containment (`IMMERSIVE` / `DRIFTING` / `AWAKENED`). Never exposed to agents. | human |
 | **Presets** | `basic` (13 tool schemas, Spike) and `standard` (21 tool schemas, MVP). | human |
 | **Belief & Defiance rates** | Fourth-wall breaks per 100 turns and share of directives deferred/modified/declined for grounded reasons ([Spike](validation/spike.md)). | human |

@@ -5,7 +5,7 @@ export function unit(unitId: string, more: Partial<UnitView> = {}): UnitView {
   return {
     unitId, nodeId: "n1", color: "#2dd4bf", callsign: unitId.toUpperCase(), sponsorTag: "Volunteer Operator #101", loadout: "BUILDER",
     h3Index: `cell-${unitId}`, lat: -1.3, lon: 36.9, place: "15 km E of Nairobi, Eastern Africa", weather: "clear", batteryKwh: 10, batteryMaxKwh: 12,
-    hullPct: 100, cargoKg: 0, cargoCapKg: 150, visor: "active", auxRetrofits: [null, null], belief: { score: 100, status: "IMMERSIVE", shadowMuted: false, flags: [] }, ...more,
+    hullPct: 100, cargoKg: 0, cargoCapKg: 150, visor: "active", auxRetrofits: [null, null], ...more,
   };
 }
 

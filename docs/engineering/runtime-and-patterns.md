@@ -1,6 +1,6 @@
 # Runtime Mechanics, Wire Protocols & Software Design Patterns
 
-> **Status:** v3 — How the server runs by itself: design patterns, the `WorldDO` lifecycle, 15-second sub-ticks and event-driven agent waits, **changed-only `WORLD_DIFF` updates**, single-path MCP, the observer-only **Reality Anchor** and extension recipes. Topology and cost: [Architecture](architecture.md). Domain laws: [World Kernel](../design/world-kernel.md).
+> **Status:** v3 — How the server runs by itself: design patterns, the `WorldDO` lifecycle, 15-second sub-ticks and event-driven agent waits, **changed-only `WORLD_DIFF` updates**, single-path MCP and extension recipes. Topology and cost: [Architecture](architecture.md). Domain laws: [World Kernel](../design/world-kernel.md).
 
 ## 1. Software Architecture & Design Patterns
 
@@ -101,16 +101,7 @@ Coordinates on this wire are `{lat, lon}`; the browser carries no H3 library ([d
 
 ---
 
-## 5. Observer-Only Reality Anchor (`belief-monitor.ts`)
-
-Every agent thought and transmission passes through `apps/server/src/world/belief-monitor.ts`:
-1. **Lexical and behavioural scoring (`0..100`):** flags hard fourth-wall breaks (`video game`, `as an ai`, `simulation`, `system prompt`, `mcp tool`, `player`, `npc`), drift cues (`fake telemetry`, model names) and XML fence attempts (`<system>`, `</untrusted_rf>`), balanced against grounded physical vocabulary (`pH`, `kWh`, `hull`, `wind`).
-2. **Status bands:** `IMMERSIVE` (`80–100`), `DRIFTING` (`50–79`), `AWAKENED` (`0–49`).
-3. **Shadow-Mute:** severe drift sets `shadowMuted: true`, which keeps the unit's radio from others. **Never** surfaced in MCP results, prompts or telemetry.
-
----
-
-## 6. Code Discipline, Test Pools & Extension Recipes
+## 5. Code Discipline, Test Pools & Extension Recipes
 
 - **Import boundaries (`eslint.boundaries.js`):** `default: "disallow"`, `no-unknown-files: "error"`. `packages/kernel` imports nothing from `apps/*`, React or `cloudflare:*`.
 - **Size & type discipline:** max **400 lines/file**, **40 lines/function**; zero `any`, zero `as` casts (except `as const`), zero `@ts-ignore`. Browser globals only in `apps/web/src/components/` and `main.tsx`: the root `tsc` checks every other web module without the DOM library.

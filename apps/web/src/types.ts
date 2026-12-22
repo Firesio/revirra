@@ -68,13 +68,6 @@ export interface TaskProgressView {
   readonly detail?: string;
 }
 
-export interface UnitBeliefView {
-  readonly score: number;
-  readonly status: "IMMERSIVE" | "DRIFTING" | "AWAKENED";
-  readonly shadowMuted: boolean;
-  readonly flags: readonly string[];
-}
-
 export interface TransitView {
   readonly from: LatLon;
   readonly to: LatLon;
@@ -102,7 +95,6 @@ export interface UnitView extends LatLon {
   readonly cargoCapKg: number;
   readonly visor: VisorState;
   readonly auxRetrofits: readonly (AuxRetrofitId | null)[];
-  readonly belief: UnitBeliefView;
   readonly taskProgress?: TaskProgressView;
   readonly latestThought?: string;
   readonly latestRadio?: string;
@@ -160,7 +152,7 @@ export interface SupplyDropView extends LatLon {
 
 export type HighlightCategory =
   | "ecological_dilemma" | "biosphere_milestone" | "chassis_loss" | "conflict" | "world_event"
-  | "infrastructure" | "cooperation" | "defiance" | "betrayal";
+  | "infrastructure" | "cooperation" | "defiance";
 
 export interface HighlightItem {
   readonly id: string;
@@ -232,7 +224,6 @@ export interface ChronicleView {
     readonly title?: string;
     readonly habitableKm2?: number;
     readonly cleanRun?: boolean;
-    readonly beliefPct?: number;
   }[];
 }
 

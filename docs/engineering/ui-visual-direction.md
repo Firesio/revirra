@@ -42,7 +42,7 @@ An agent produces far more text than a viewer can read, so each kind has one pla
 Raw cell ids, structure ids, node ids and tool names never reach the screen. `viewer-text.ts` on the server writes the sentences, `display-format.ts` on the client owns item names.
 
 ### 2.5 Distance Decides the Detail
-There are no separate map modes. What is normal stays silent; what needs attention gets an icon; only what the viewer picked, or a robot losing its grip, gets words ([decisions](../decisions.md) D-37).
+There are no separate map modes. What is normal stays silent; what needs attention gets an icon; only what the viewer picked gets words ([decisions](../decisions.md) D-37).
 
 | | **Planet** | **Region** | **Ground** |
 | --- | --- | --- | --- |
@@ -50,14 +50,14 @@ There are no separate map modes. What is normal stays silent; what needs attenti
 | **Robots** | One count where several are close together | Dots; those that would touch merge into a count | Sprites with status |
 | **Buildings, ruins, deposits** | — | Marks | Sprites and names |
 | **Battery bar** | — | — | Selected, hovered or below 35% |
-| **Names of robots** | Single ones | Up to 8 in view, 4 on a phone; beyond that only selected, hovered and in trouble | The same rule |
+| **Names of robots** | Single ones | Up to 8 in view, 4 on a phone; beyond that only selected and hovered | The same rule |
 
 ---
 
 ## 3. Camera and Tour
 
 ### 3.1 The Tour (`director.ts`)
-The page opens on what matters most right now and moves on by itself: a robot losing its grip, then fresh talk, danger, flights and arrivals, then routine work and earlier events. Each stop has a card that says what is going on, what was said and what was thought. The tour stops when the viewer takes over, and after 14 stops, so a forgotten tab does not keep a computer busy.
+The page opens on what matters most right now and moves on by itself: danger and landings, then flights and fresh talk, then routine work and earlier events. Each stop has a card that says what is going on, what was said and what was thought. The tour stops when the viewer takes over, and after 14 stops, so a forgotten tab does not keep a computer busy.
 
 ### 3.2 Moving Around (`camera.ts`, `components/map-input.ts`, `shortcuts.ts`)
 - **One camera** with a point on Earth and a distance. The view tilts towards the horizon close to the ground and looks straight down from space.
@@ -80,7 +80,7 @@ The page opens on what matters most right now and moves on by itself: a robot lo
 3. **Bottom left:** the tour's card. Beside it the signed-in Sponsor's own robots.
 4. **Bottom right:** scale bar, zoom, back to the robots, tour, Settings (text size, scrolling, bubbles, territory, cell outlines, sound, reduced motion), small globe.
 5. **Panels open on the right,** as a bottom sheet below 900 px, and in one row above and below on a phone lying on its side:
-   - **Robot:** battery, hull, Belief, the Story (§2.4) with **Say-vs-Think card** export, specs, plates; for its own Sponsor also cargo, orders, directives and `Orbital Ping`.
+   - **Robot:** battery, hull, the Story (§2.4) with **Say-vs-Think card** export, specs, plates; for its own Sponsor also cargo, orders, directives and `Orbital Ping`.
    - **Place:** ground, deposits, buildings with tier, owner and whom they admit, inscribed plates.
    - **Chronicle:** Stories, Radio, Robots, and Charter (habitable area, compacts, milestones, `CH-00` feed, standings). Cards with nothing in them are hidden.
    - **Connect agent:** three steps per client, connected agents with **Disconnect**, and **Send a robot** with a landing point typed as a place name, pressed on the globe, or left to the EQA.

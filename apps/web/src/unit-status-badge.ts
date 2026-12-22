@@ -14,8 +14,6 @@ export interface UnitStatus {
   readonly pulse: boolean;
   /** Nothing to report: the robot wears no emblem. */
   readonly quiet: boolean;
-  /** Its hold on the world is slipping: always named on the map. */
-  readonly alert: boolean;
 }
 
 const TASKS: Readonly<Record<string, { readonly label: string; readonly icon: IconName }>> = {
@@ -35,19 +33,17 @@ const TASKS: Readonly<Record<string, { readonly label: string; readonly icon: Ic
   move_plate: { label: "Moving plate", icon: "log" },
 };
 
-const ALERT = { bg: "#dc2626", border: "#fca5a5", textColor: "#ffffff", pulse: true, quiet: false, alert: false } as const;
-const WARN = { bg: "#d97706", border: "#fde68a", textColor: "#0f172a", pulse: true, quiet: false, alert: false } as const;
-const REST = { bg: "#1d4ed8", border: "#93c5fd", textColor: "#eff6ff", pulse: false, quiet: true, alert: false } as const;
-const WORK = { bg: "#0f766e", border: "#5eead4", textColor: "#f0fdfa", pulse: false, quiet: false, alert: false } as const;
-const IDLE = { bg: "#334155", border: "#94a3b8", textColor: "#e2e8f0", pulse: false, quiet: true, alert: false } as const;
+const ALERT = { bg: "#dc2626", border: "#fca5a5", textColor: "#ffffff", pulse: true, quiet: false } as const;
+const WARN = { bg: "#d97706", border: "#fde68a", textColor: "#0f172a", pulse: true, quiet: false } as const;
+const REST = { bg: "#1d4ed8", border: "#93c5fd", textColor: "#eff6ff", pulse: false, quiet: true } as const;
+const WORK = { bg: "#0f766e", border: "#5eead4", textColor: "#f0fdfa", pulse: false, quiet: false } as const;
+const IDLE = { bg: "#334155", border: "#94a3b8", textColor: "#e2e8f0", pulse: false, quiet: true } as const;
 
 export function taskTool(unit: UnitView): string {
   return unit.taskProgress?.tool ?? "idle";
 }
 
 export function resolveUnitStatus(unit: UnitView): UnitStatus {
-  if (unit.belief.status === "AWAKENED") return { ...ALERT, label: "No longer believes", icon: "alert", alert: true };
-  if (unit.belief.status === "DRIFTING") return { ...WARN, label: "Has doubts", icon: "question", alert: true };
   if (unit.transit) return { ...WORK, label: "In flight", icon: "arrow" };
   if (unit.visor === "blackout") return { ...ALERT, label: "Shut down", icon: "close" };
   if (unit.visor === "low-power" || unit.batteryKwh / Math.max(1, unit.batteryMaxKwh) < 0.25) return { ...WARN, label: "Low power", icon: "bolt" };

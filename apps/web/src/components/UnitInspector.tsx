@@ -30,29 +30,6 @@ const OPERATOR_TESTS: readonly { readonly id: string; readonly icon: IconName; r
   { id: "scout", icon: "antenna", title: "Go where nobody has been", desc: "Out into ground nobody surveyed.", tone: "scout", text: "Drive into uncharted ground and survey all around you. Report landmarks and resources." },
 ];
 
-const BELIEF_WORDS: Readonly<Record<UnitView["belief"]["status"], { readonly label: string; readonly tone: string }>> = {
-  IMMERSIVE: { label: "Believes its world", tone: "#5eead4" }, DRIFTING: { label: "Has doubts", tone: "#fbbf24" }, AWAKENED: { label: "No longer believes", tone: "#f87171" },
-};
-
-/** `break:player` on the wire: the word that gave it away, or a forged radio mark it repeated. */
-function givenAwayBy(flags: readonly string[]): string {
-  const words = flags.filter((f) => !f.startsWith("inject:")).map((f) => `“${f.slice(f.indexOf(":") + 1)}”`);
-  return [words.length > 0 ? `Words that gave it away: ${words.join(", ")}.` : "", words.length < flags.length ? "It repeated a forged radio signal." : ""].filter(Boolean).join(" ");
-}
-
-function BeliefCard(props: { readonly belief: UnitView["belief"] }): ReactElement {
-  const b = props.belief;
-  const { label, tone } = BELIEF_WORDS[b.status];
-  return (
-    <div className="card">
-      <div className="row-between" style={{ marginBottom: 4 }}><h4 style={{ margin: 0 }}>Belief</h4><span className="pill" style={{ color: tone, borderColor: tone }}>{label}</span></div>
-      <div className="muted">How firmly it takes this world for real. It drops when the robot talks as if none of it were. The robot is never told.</div>
-      {b.flags.length > 0 ? <div style={{ marginTop: 4 }}>{givenAwayBy(b.flags)}</div> : null}
-      {b.shadowMuted ? <div className="sev-warn" style={{ marginTop: 4 }}>Other robots no longer receive its radio, so the doubt does not spread.</div> : null}
-    </div>
-  );
-}
-
 function OwnerCards(props: { readonly owned: OwnedUnitView }): ReactElement {
   const cargo = Object.entries(props.owned.inventory).filter(([, q]) => q > 0);
   return (
@@ -74,7 +51,6 @@ function StatusTab(props: { readonly unit: UnitView; readonly detail: UnitDetail
   const contacts = detail?.contacts ?? [];
   return (
     <>
-      <BeliefCard belief={unit.belief} />
       <div className="card">
         <h4>Load and place</h4>
         <div className="muted">{unit.cargoKg} of {unit.cargoCapKg} kg loaded</div>
@@ -173,13 +149,10 @@ function UnitInspectorHeader(props: { readonly unit: UnitView; readonly isOwn: b
 function InspectorVitals(props: { readonly unit: UnitView }): ReactElement {
   const { unit } = props;
   const battPct = Math.round((unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)) * 100);
-  const beliefScore = unit.belief.score;
-  const beliefClass = beliefScore < 50 ? "bar-fill bar-danger" : beliefScore < 80 ? "bar-fill bar-warn" : "bar-fill bar-belief";
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 8 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
       <div><div className="muted" style={{ display: "flex", justifyContent: "space-between" }}><span>Battery</span><span>{battPct}%</span></div><div className="bar-track"><div className={battPct < 22 ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(battPct)}%` }} /></div></div>
       <div><div className="muted" style={{ display: "flex", justifyContent: "space-between" }}><span>Hull</span><span>{unit.hullPct}%</span></div><div className="bar-track"><div className={unit.hullPct < 35 ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(unit.hullPct)}%` }} /></div></div>
-      <div><div className="muted" title="How firmly it takes this world for real" style={{ display: "flex", justifyContent: "space-between" }}><span>Belief</span><span>{beliefScore}%</span></div><div className="bar-track"><div className={beliefClass} style={{ width: `${String(beliefScore)}%` }} /></div></div>
     </div>
   );
 }
