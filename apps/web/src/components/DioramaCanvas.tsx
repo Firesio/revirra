@@ -3,7 +3,7 @@ import { panCameraByScreenDelta, resolveViewTier, zoomCameraByWheel } from "../c
 import { wrapCanvas2D } from "../canvas-port.js";
 import { type HoverTarget, pickHoverTarget } from "../hover-pick.js";
 import { pickPlanetSectorAtScreen } from "../renderer-earth.js";
-import { type CameraState, cullVisibleHexes, pickHexAtScreen, pickUnitAtScreen } from "../renderer-geometry.js";
+import { type CameraState, cullVisibleHexes, pickHexAtScreen } from "../renderer-geometry.js";
 import { renderDioramaFrame } from "../renderer-scene.js";
 import type { MapHexCell, PlanetOverview, PlanetSeedhead, SectorBootstrap, UnitView } from "../types.js";
 
@@ -12,7 +12,10 @@ export interface DioramaCanvasProps {
   readonly selectedUnitId: string | null; readonly selectedHexH3: string | null; readonly showBubbles: boolean;
   readonly reducedMotion: boolean; readonly orbitalPingArmed: boolean; readonly orbitalPingH3: string | null;
   readonly onCameraChange: (next: CameraState) => void; readonly onSelectUnit: (unit: UnitView | null) => void;
-  readonly onSelectHex: (cell: MapHexCell | null) => void; readonly onPickHexForPing: (cell: MapHexCell) => void;
+  readonly onSelectHex: (cell: MapHexCell | null) => void;
+  readonly onSelectStructure?: (cell: MapHexCell, structureId: string) => void;
+  readonly onSelectPoi?: (cell: MapHexCell) => void;
+  readonly onPickHexForPing: (cell: MapHexCell) => void;
   readonly onClickPlanetSector: (sector: PlanetSeedhead) => void; readonly onZoomToCell: (cell: MapHexCell) => void;
 }
 
@@ -44,9 +47,20 @@ function handleTap(canvas: HTMLCanvasElement, props: DioramaCanvasProps, clientX
   const visible = cullVisibleHexes(props.state.cells, props.camera, rect.width, rect.height, tier === "regional" ? 2000 : 240);
   const cell = pickHexAtScreen(visible, props.camera, sx, sy);
   if (props.orbitalPingArmed && cell) { props.onPickHexForPing(cell); return; }
-  const unit = pickUnitAtScreen(props.state.units, props.camera, rect.width, rect.height, sx, sy);
-  if (unit) props.onSelectUnit(unit);
-  else if (tier === "regional" && cell) props.onZoomToCell(cell);
+  const hit = pickHoverTarget(props.state, visible, props.camera, rect.width, rect.height, sx, sy);
+  if (hit?.kind === "unit") {
+    const unit = props.state.units.find((u) => u.unitId === hit.unitId) ?? null;
+    if (unit) { props.onSelectUnit(unit); return; }
+  }
+  if (hit?.kind === "structure" && props.onSelectStructure) {
+    const targetCell = props.state.cells.find((c) => c.h3Index === hit.h3Index);
+    if (targetCell) { props.onSelectStructure(targetCell, hit.structureId); return; }
+  }
+  if (hit?.kind === "poi" && props.onSelectPoi) {
+    const targetCell = props.state.cells.find((c) => c.h3Index === hit.h3Index);
+    if (targetCell) { props.onSelectPoi(targetCell); return; }
+  }
+  if (tier === "regional" && cell) props.onZoomToCell(cell);
   else props.onSelectHex(cell);
 }
 

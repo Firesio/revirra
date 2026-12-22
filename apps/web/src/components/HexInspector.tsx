@@ -1,17 +1,66 @@
 import type { ReactElement } from "react";
 import { formatBiome, formatCoords, formatLandmark, formatMaterial, formatPoi, formatStructure } from "../display-format.js";
-import type { MapHexCell } from "../types.js";
+import { resolveConstructionStage } from "../structure-stages.js";
+import type { MapHexCell, StructureView } from "../types.js";
+
+const STRUCT_DESC: Readonly<Record<StructureView["template"], string>> = {
+  solar_pad: "Generates clean daytime power for docked units.",
+  slag_burner: "High-output burner using carbon slag; emits downwind fallout.",
+  geothermal_tap: "Steady 24h power tapped from geothermal vents.",
+  wind_turbine: "24h wind-driven power turbine.",
+  battery_bank: "Stores surplus grid power for night & storms.",
+  radio_relay: "Extends regional RF communication horizon.",
+  soil_neutralizer: "Raises acidic soil pH toward habitable levels.",
+  seed_bed: "Cultivates bio-vault flora into revived green hexes.",
+  shelter_repair_bay: "Provides storm shelter and hull repair services.",
+  storage_depot: "Protected bulk storage for colony materials.",
+  sensor_mast: "Detects storm precursors earlier.",
+  water_condenser: "Harvests clean fresh water from atmospheric haze.",
+};
 
 function MetricBar(props: { readonly label: string; readonly value: number; readonly warnBelow?: number }): ReactElement {
   const pct = Math.round(Math.max(0, Math.min(1, props.value)) * 100);
   const warn = props.warnBelow !== undefined && props.value < props.warnBelow;
   return (
     <div style={{ marginTop: 6 }}>
-      <div className="muted" style={{ display: "flex", justifyContent: "space-between" }}>
-        <span>{props.label}</span>
-        <span>{pct}%</span>
-      </div>
+      <div className="muted" style={{ display: "flex", justifyContent: "space-between" }}><span>{props.label}</span><span>{pct}%</span></div>
       <div className="bar-track"><div className={warn ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(pct)}%` }} /></div>
+    </div>
+  );
+}
+
+function StructureFocusBody(props: { readonly st: StructureView; readonly onSwitchToHex?: () => void }): ReactElement {
+  const { st } = props;
+  const stage = resolveConstructionStage(st);
+  const progress = st.progressPct ?? stage;
+  const integrity = st.integrityPct ?? 100;
+  return (
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+        <h4 style={{ margin: 0 }}>Structure Telemetry</h4>
+        <span className={st.status === "OPERATIONAL" ? "pill pill-green" : "pill pill-warn"}>{st.status === "OPERATIONAL" ? "Online" : st.status === "IN_PROGRESS" ? `Stage ${String(stage)}%` : "Faulted"}</span>
+      </div>
+      <div className="muted" style={{ marginBottom: 6 }}>{STRUCT_DESC[st.template]}</div>
+      <MetricBar label="Construction Progress" value={progress / 100} warnBelow={1} />
+      <MetricBar label="Structural Integrity" value={integrity / 100} warnBelow={0.6} />
+      <div className="muted" style={{ marginTop: 8 }}>Owner unit: <strong className="mono">{st.ownerUnitId}</strong></div>
+      {props.onSwitchToHex ? <button type="button" className="mini-btn" style={{ marginTop: 8 }} onClick={props.onSwitchToHex}>View Terrain Tile</button> : null}
+    </div>
+  );
+}
+
+function PoiFocusBody(props: { readonly cell: MapHexCell; readonly onSwitchToHex?: () => void }): ReactElement | null {
+  const poi = props.cell.poi; if (!poi) return null;
+  const intact = poi.intactCryoCore !== false;
+  return (
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+        <h4 style={{ margin: 0 }}>Landmark Telemetry</h4>
+        <span className={poi.kind === "bio_vault" && !intact ? "pill pill-warn" : "pill pill-green"}>{poi.kind === "bio_vault" ? (intact ? "Cryo Intact" : "Stripped") : "Landmark"}</span>
+      </div>
+      <div className="muted">{poi.kind === "bio_vault" ? (intact ? `${String(poi.bioSamplesRemaining ?? 3)}/3 viable bio-samples preserved. Stripping the cryo-bus grants 4.5 kWh emergency power but kills remaining seeds.` : "Cryo-bus stripped; all seed samples lost.") : "Pre-exodus landmark site with surveyable resources and salvage."}</div>
+      {props.cell.depositTags && props.cell.depositTags.length > 0 ? <div className="chip-row" style={{ marginTop: 8 }}>{props.cell.depositTags.map((m) => <span key={m} className="pill">{formatMaterial(m)}</span>)}</div> : null}
+      {props.onSwitchToHex ? <button type="button" className="mini-btn" style={{ marginTop: 8 }} onClick={props.onSwitchToHex}>View Terrain Tile</button> : null}
     </div>
   );
 }
@@ -21,53 +70,38 @@ function ExploredDetails(props: { readonly cell: MapHexCell }): ReactElement {
   const groundEntries = cell.groundItems ? Object.entries(cell.groundItems) : [];
   return (
     <>
-      <div className="card">
-        <h4>Ecological Status</h4>
-        <MetricBar label="Soil Health" value={cell.soilHealth} warnBelow={0.35} />
-        <MetricBar label="Biomass Growth" value={cell.biomass} />
-        <MetricBar label="Air Purity" value={cell.airPurity} warnBelow={0.45} />
-      </div>
-      {cell.poi ? (
-        <div className="card">
-          <h4>Landmark: {formatPoi(cell.poi.kind)}</h4>
-          <div className="muted">{cell.poi.kind === "bio_vault" ? (cell.poi.intactCryoCore ? `Cryo-Core Intact · ${cell.poi.bioSamplesRemaining ?? 3} viable bio-samples` : "Cryo-Core Stripped · Samples Lost") : "Surveyable surface site"}</div>
-        </div>
-      ) : null}
-      {cell.structures.length > 0 ? (
-        <div className="card">
-          <h4>Built Structures</h4>
-          {cell.structures.map((s) => (
-            <div key={s.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginTop: 4 }}>
-              <span>{formatStructure(s.template)}</span>
-              <span className={s.status === "OPERATIONAL" ? "pill pill-green" : "pill pill-warn"}>{s.status === "OPERATIONAL" ? "Online" : s.status === "IN_PROGRESS" ? "Building" : "Faulted"}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      <div className="card"><h4>Ecological Status</h4><MetricBar label="Soil Health" value={cell.soilHealth} warnBelow={0.35} /><MetricBar label="Biomass Growth" value={cell.biomass} /><MetricBar label="Air Purity" value={cell.airPurity} warnBelow={0.45} /></div>
+      {cell.structures.length > 0 ? <div className="card"><h4>Built Structures</h4>{cell.structures.map((s) => <div key={s.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginTop: 4 }}><span>{formatStructure(s.template)}</span><span className={s.status === "OPERATIONAL" ? "pill pill-green" : "pill pill-warn"}>{s.status === "OPERATIONAL" ? "Online" : `${String(s.progressPct ?? 0)}%`}</span></div>)}</div> : null}
       {groundEntries.length > 0 ? <div className="card"><h4>Staged Ground Cache</h4><div className="chip-row">{groundEntries.map(([m, q]) => <span key={m} className="pill">{formatMaterial(m)}: {q} kg</span>)}</div></div> : null}
       {cell.depositTags && cell.depositTags.length > 0 ? <div className="card"><h4>Rich Surface Deposits</h4><div className="chip-row">{cell.depositTags.map((m) => <span key={m} className="pill">{formatMaterial(m)}</span>)}</div></div> : null}
     </>
   );
 }
 
-export function HexInspector(props: { readonly cell: MapHexCell; readonly onClose: () => void; readonly onPingSite: (cell: MapHexCell) => void }): ReactElement {
+export function HexInspector(props: {
+  readonly cell: MapHexCell;
+  readonly focusKind?: "hex" | "structure" | "poi";
+  readonly focusStructureId?: string | null;
+  readonly onSwitchToHex?: () => void;
+  readonly onClose: () => void;
+  readonly onPingSite: (cell: MapHexCell) => void;
+}): ReactElement {
   const { cell } = props;
-  const title = formatLandmark(cell);
-  const biome = formatBiome(cell.biome);
-  const subtitle = title === biome ? `Elevation ${cell.elevationM}m` : `${biome} · ${cell.elevationM}m`;
+  const focusedSt = props.focusKind === "structure" ? cell.structures.find((s) => s.id === props.focusStructureId) : undefined;
+  const focusedPoi = props.focusKind === "poi" && cell.poi ? cell.poi : undefined;
+  const title = focusedSt ? formatStructure(focusedSt.template) : focusedPoi ? formatPoi(focusedPoi.kind) : formatLandmark(cell);
+  const subtitle = focusedSt ? `Built at ${formatLandmark(cell)}` : focusedPoi ? `Landmark · ${formatBiome(cell.biome)}` : `${formatBiome(cell.biome)} · ${cell.elevationM}m`;
   return (
-    <aside className="inspector-right" aria-label="Site Inspector">
+    <aside className="inspector-right" aria-label={focusedSt ? "Structure Inspector" : focusedPoi ? "Landmark Inspector" : "Site Inspector"}>
       <div className="inspector-sticky">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-          <div>
-            <strong style={{ fontSize: 15 }}>{title}</strong>
-            <div className="muted" style={{ marginTop: 2 }}>{subtitle}</div>
-            <div className="mono muted" style={{ marginTop: 2 }}>{formatCoords(cell.lat, cell.lon)}</div>
-          </div>
+          <div><strong style={{ fontSize: 15 }}>{title}</strong><div className="muted" style={{ marginTop: 2 }}>{subtitle}</div><div className="mono muted" style={{ marginTop: 2 }}>{formatCoords(cell.lat, cell.lon)}</div></div>
           <button type="button" className="btn" onClick={props.onClose}>Close</button>
         </div>
       </div>
       <div className="inspector-body">
+        {focusedSt ? <StructureFocusBody st={focusedSt} onSwitchToHex={props.onSwitchToHex} /> : null}
+        {focusedPoi ? <PoiFocusBody cell={cell} onSwitchToHex={props.onSwitchToHex} /> : null}
         {cell.explored ? <ExploredDetails cell={cell} /> : <div className="card"><h4>Unexplored Sector</h4><p className="muted" style={{ margin: 0 }}>Hidden beneath aerosol haze. Ping this coordinate to direct a Surveyor to inspect it.</p></div>}
         <button type="button" className="btn btn-primary" style={{ width: "100%" }} onClick={() => props.onPingSite(cell)}>🛰 Ping This Site</button>
       </div>

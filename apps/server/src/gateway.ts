@@ -66,6 +66,19 @@ function fallbackBootContext(unitId: string): ColdBootContext {
   };
 }
 
+async function pollMcpAwait(stub: { fetch(req: Request): Promise<Response> }, unitId: string, maxWaitS: number): Promise<McpTelemetryDelta> {
+  const deadline = Date.now() + Math.max(1, Math.min(25, maxWaitS)) * 1000;
+  let last: McpTelemetryDelta = { telemetry: "[CARRIER: NOMINAL]", rf_messages: [], pending_count: 0 };
+  while (true) {
+    const res = await stub.fetch(new Request("https://sector.internal/rpc/mcp-await", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ unit_id: unitId }) }));
+    const body = parseJson(await res.text());
+    last = isRecord(body) ? decodeDelta(body["delta"]) : last;
+    const hasSignal = last.rf_messages.length > 0 || last.telemetry.includes("DELTA_EVENTS:") || last.telemetry.includes("task idle");
+    if (hasSignal || Date.now() + 1200 >= deadline) return last;
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+  }
+}
+
 function defaultMcpBridge(env: Env, sectorId: string): McpSectorBridge {
   const stub = env.SECTOR_DO.getByName(sectorId);
   return {
@@ -83,16 +96,8 @@ function defaultMcpBridge(env: Env, sectorId: string): McpSectorBridge {
       }
       return { result: readString(body, "result") ?? `[CMD_ACCEPTED] ${toolName}`, delta: decodeDelta(body["delta"]) };
     },
-    async awaitTelemetry(unitId) {
-      const res = await stub.fetch(
-        new Request("https://sector.internal/rpc/mcp-await", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ unit_id: unitId }),
-        }),
-      );
-      const body = parseJson(await res.text());
-      return isRecord(body) ? decodeDelta(body["delta"]) : { telemetry: "[CARRIER: NOMINAL]", rf_messages: [], pending_count: 0 };
+    async awaitTelemetry(unitId, maxWaitS) {
+      return pollMcpAwait(stub, unitId, maxWaitS);
     },
     async getColdBootContext(unitId): Promise<ColdBootContext> {
       const res = await stub.fetch(new Request(`https://sector.internal/rpc/mcp-boot?unit=${encodeURIComponent(unitId)}`));
@@ -127,43 +132,29 @@ async function handleCdnRoute(url: URL, env: Env): Promise<Response> {
   });
 }
 
-async function handleSponsorRoute(request: Request, url: URL, env: Env, deps: GatewayDeps): Promise<Response> {
-  if (request.method !== "POST") {
-    return jsonResponse({ error: "method_not_allowed" }, 405);
-  }
+async function handleSponsorRoute(request: Request, url: URL, env: Env, oauth: OAuthServer, deps: GatewayDeps): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405);
   const action = url.pathname.slice("/api/sponsor/".length);
-  if (action !== "deploy" && action !== "directive" && action !== "ping") {
-    return jsonResponse({ error: "not_found" }, 404);
-  }
+  if (action !== "deploy" && action !== "directive" && action !== "ping") return jsonResponse({ error: "not_found" }, 404);
   const sponsor = deps.verifySponsorSession
     ? await deps.verifySponsorSession(request)
-    : env.PUBLIC_ORIGIN.startsWith("http://localhost")
-      ? { sponsor_id: "local-operator" }
-      : null;
-  if (!sponsor) {
-    return jsonResponse({ error: "unauthorized" }, 401);
-  }
+    : env.PUBLIC_ORIGIN.startsWith("http://localhost") ? { sponsor_id: "local-operator" } : null;
+  if (!sponsor) return jsonResponse({ error: "unauthorized" }, 401);
   const parsed = parseJson(await request.text());
-  if (!isRecord(parsed)) {
-    return jsonResponse({ error: "invalid_json" }, 400);
-  }
+  if (!isRecord(parsed)) return jsonResponse({ error: "invalid_json" }, 400);
   if (action === "deploy" && deps.verifyTurnstile) {
-    const turnstileToken = readString(parsed, "turnstile_token") ?? "";
-    const ok = await deps.verifyTurnstile(turnstileToken, env);
-    if (!ok) {
-      return jsonResponse({ error: "turnstile_failed" }, 403);
-    }
+    const ok = await deps.verifyTurnstile(readString(parsed, "turnstile_token") ?? "", env);
+    if (!ok) return jsonResponse({ error: "turnstile_failed" }, 403);
   }
   const sectorId = readString(parsed, "sector_id") ?? env.DEFAULT_SECTOR_ID;
   const payload: JsonRecord = isRecord(parsed["payload"]) ? parsed["payload"] : parsed;
-  const stub = env.SECTOR_DO.getByName(sectorId);
-  return stub.fetch(
-    new Request("https://sector.internal/rpc/sponsor", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ kind: action, sponsor_id: sponsor.sponsor_id, payload }),
-    }),
-  );
+  const res = await env.SECTOR_DO.getByName(sectorId).fetch(new Request("https://sector.internal/rpc/sponsor", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: action, sponsor_id: sponsor.sponsor_id, payload }) }));
+  if (action !== "deploy" || !res.ok) return res;
+  const body = parseJson(await res.text());
+  const unitId = isRecord(body) ? readString(body, "unit_id") : undefined;
+  if (!isRecord(body) || !unitId) return jsonResponse(isRecord(body) ? body : { ok: true }, res.status);
+  const token = await oauth.issuePersonalAccessToken(sponsor.sponsor_id, unitId);
+  return jsonResponse({ ...body, token, mcp_url: `${env.PUBLIC_ORIGIN}/mcp`, ws_url: `${env.PUBLIC_ORIGIN.replace(/^http/, "ws")}/ws/agent?unit=${encodeURIComponent(unitId)}` });
 }
 
 async function handleWsRoute(request: Request, url: URL, env: Env, oauth: OAuthServer): Promise<Response> {
@@ -252,7 +243,7 @@ export async function handleGatewayRequest(request: Request, env: Env, deps: Gat
     return handleMcpRoute(request, url, env, oauth, deps);
   }
   if (url.pathname.startsWith("/api/sponsor/")) {
-    return handleSponsorRoute(request, url, env, deps);
+    return handleSponsorRoute(request, url, env, oauth, deps);
   }
   if (url.pathname === "/ws/spectator" || url.pathname === "/ws/agent") {
     return handleWsRoute(request, url, env, oauth);

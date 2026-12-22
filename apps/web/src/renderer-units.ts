@@ -7,6 +7,7 @@ import type { FloatingLabelItem } from "./renderer-labels.js";
 import { getSprite, unitSpriteKey } from "./sprite-atlas.js";
 import type { SectorBootstrap, UnitView, VisorState } from "./types.js";
 import { drawOverheadStatusEmblem, resolveUnitStatusEmblem, type UnitStatusEmblem } from "./unit-status-badge.js";
+import { drawUnitVariantLayers, resolveUnitVisualState } from "./unit-visual-variants.js";
 
 function visorColor(visor: VisorState): string {
   if (visor === "alert") return "#ef4444";
@@ -28,9 +29,10 @@ function drawTargetingBrackets(ctx: Canvas2DSink, x: number, y: number, sz: numb
   ctx.stroke();
 }
 
-function drawMechBody(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z: number, sz: number, selected: boolean, hovered: boolean, isNight: boolean, timeMs: number, reducedMotion: boolean): void {
+function drawMechBody(ctx: Canvas2DSink, unit: UnitView, cell: SectorBootstrap["cells"][number] | undefined, dayPhase: number, x: number, y: number, z: number, sz: number, selected: boolean, hovered: boolean, isNight: boolean, timeMs: number, reducedMotion: boolean): void {
   const drawSz = hovered ? sz * 1.1 : sz;
   const dy = hovered ? y - 3 * z : y;
+  const vs = resolveUnitVisualState(unit, cell, dayPhase);
   if (isNight || hovered) drawWarmNightGlow(ctx, x, dy - 6 * z, drawSz * 0.72, hovered ? "rgba(94, 234, 212, 0.3)" : "rgba(45, 212, 191, 0.18)");
   if (selected) {
     ctx.setStroke("#fde047", 2.4);
@@ -40,7 +42,11 @@ function drawMechBody(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z
   ctx.beginPath(); ctx.ellipse(x, y + 4 * z, sz * 0.34, sz * 0.16, 0, 0, Math.PI * 2); ctx.fill();
   const sprite = getSprite(unitSpriteKey(unit.loadout));
   if (sprite && ctx.drawCanvasImage) {
+    ctx.save?.();
+    if (vs.powerTier === "blackout") ctx.setAlpha?.(0.62);
     ctx.drawCanvasImage(sprite, x - drawSz / 2, dy - drawSz * 0.78, drawSz, drawSz);
+    ctx.restore?.();
+    drawUnitVariantLayers(ctx, vs, x, dy, z, drawSz, timeMs, reducedMotion);
     if (hovered) drawTargetingBrackets(ctx, x, dy, drawSz, unit.belief?.status === "AWAKENED" ? "#f87171" : "#5eead4");
     if (unit.activeTask !== "idle" && !reducedMotion && Math.floor(timeMs / 130) % 2 === 0) {
       ctx.setFill(unit.loadout === "BUILDER" ? "#7dd3fc" : "#fde047");
@@ -51,6 +57,7 @@ function drawMechBody(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z
   ctx.setFill(unit.accentColor);
   ctx.beginPath(); ctx.roundRect(x - 10 * z, dy - 15 * z, 20 * z, 14 * z, 4 * z); ctx.fill();
   ctx.setFill(visorColor(unit.visor)); ctx.fillRect(x - 6 * z, dy - 11.5 * z, 12 * z, 4 * z);
+  drawUnitVariantLayers(ctx, vs, x, dy, z, drawSz, timeMs, reducedMotion);
   if (hovered) drawTargetingBrackets(ctx, x, dy, drawSz, "#5eead4");
 }
 
@@ -97,7 +104,7 @@ export function drawUnitsLayer(
     const isHov = unit.unitId === hoveredUnitId;
     const emblem = resolveUnitStatusEmblem(unit);
     drawUnitActionFx(ctx, unit, state, camera, ux, uy, width, height, timeMs, reducedMotion);
-    drawMechBody(ctx, unit, ux, uy + bob, z, sz, isSel, isHov, isNight, timeMs, reducedMotion);
+    drawMechBody(ctx, unit, state.cells.find((c) => c.h3Index === unit.h3Index), state.dayPhase, ux, uy + bob, z, sz, isSel, isHov, isNight, timeMs, reducedMotion);
     const ratio = Math.max(0, Math.min(1, unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)));
     const bw = Math.max(22, sz * 0.56);
     ctx.setFill("rgba(2, 4, 8, 0.9)"); ctx.fillRect(ux - bw / 2, uy + 4.5 * z, bw, 3);

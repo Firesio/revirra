@@ -103,8 +103,30 @@ export function postSponsorPing(sectorId: string, targetH3: string, unitId: stri
   return postJson("/api/sponsor/ping", { sector_id: sectorId, payload: { unit_id: unitId, target_h3: targetH3, note } });
 }
 
-export function postSponsorDeploy(sectorId: string, payload: { loadout: string; rank0: string; rank1: string; callsign?: string }) {
-  return postJson("/api/sponsor/deploy", { sector_id: sectorId, payload });
+export interface DeployResponse {
+  readonly ok: boolean;
+  readonly status: number;
+  readonly unitId?: string;
+  readonly callsign?: string;
+  readonly token?: string;
+  readonly mcpUrl?: string;
+  readonly wsUrl?: string;
+}
+
+export async function postSponsorDeploy(
+  sectorId: string,
+  payload: { loadout: string; rank0: string; rank1: string; callsign?: string; hosting_mode?: "mcp" | "house" },
+): Promise<DeployResponse> {
+  const res = await postJson("/api/sponsor/deploy", { sector_id: sectorId, payload });
+  return {
+    ok: res.ok,
+    status: res.status,
+    ...(typeof res.data["unit_id"] === "string" ? { unitId: res.data["unit_id"] } : {}),
+    ...(typeof res.data["callsign"] === "string" ? { callsign: res.data["callsign"] } : {}),
+    ...(typeof res.data["token"] === "string" ? { token: res.data["token"] } : {}),
+    ...(typeof res.data["mcp_url"] === "string" ? { mcpUrl: res.data["mcp_url"] } : {}),
+    ...(typeof res.data["ws_url"] === "string" ? { wsUrl: res.data["ws_url"] } : {}),
+  };
 }
 
 export function postDevAdvance(count: number) {

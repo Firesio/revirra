@@ -7,6 +7,7 @@ import { drawTacticalFogPass } from "./renderer-fog.js";
 import { drawAtmosphereAndWeather } from "./renderer-fx.js";
 import { type CameraState, cullVisibleHexes, getUnitScreenPoint } from "./renderer-geometry.js";
 import { drawHexPrism } from "./renderer-hex.js";
+import { drawOuterHorizonFog, drawOuterHorizonHexes } from "./renderer-horizon.js";
 import { drawResolvedLabels, type FloatingLabelItem } from "./renderer-labels.js";
 import { renderRegionalLayer } from "./renderer-regional.js";
 import { drawUnitsLayer } from "./renderer-units.js";
@@ -65,6 +66,7 @@ function drawTacticalTier(ctx: Canvas2DSink, state: SectorBootstrap, camera: Cam
   const ht = opts.hoverTarget ?? null;
   const hovStructId = ht?.kind === "structure" ? ht.structureId : null;
   const hovUnitId = ht?.kind === "unit" ? ht.unitId : null;
+  drawOuterHorizonHexes(ctx, state.cells, camera, width, height, true);
   for (const item of visible) {
     const highlighted = item.cell.h3Index === opts.selectedHexH3 || (ht ? ht.kind === "hex" && ht.h3Index === item.cell.h3Index : item.cell.h3Index === opts.hoveredHexH3);
     const hovPoi = ht?.kind === "poi" && ht.h3Index === item.cell.h3Index;
@@ -72,6 +74,7 @@ function drawTacticalTier(ctx: Canvas2DSink, state: SectorBootstrap, camera: Cam
     if (opts.orbitalPingH3 === item.cell.h3Index) drawOrbitalPingReticle(ctx, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion);
   }
   drawTacticalFogPass(ctx, visible, state.cells, camera.zoom, opts.timeMs, opts.reducedMotion);
+  drawOuterHorizonFog(ctx, state.cells, camera, width, height, opts.timeMs, opts.reducedMotion, true);
   for (const wreck of state.wrecks) drawWreckHusk(ctx, wreck, camera, width, height, opts.timeMs, opts.reducedMotion);
   drawUnitsLayer(ctx, state, camera, width, height, opts.selectedUnitId, opts.showBubbles, opts.timeMs, opts.reducedMotion, labels, hovUnitId);
   drawResolvedLabels(ctx, labels, width, height);

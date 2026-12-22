@@ -40,14 +40,17 @@ export function spawnSponsorUnit(
   const unitId = `unit-${suffix}`;
   const rank0 = readString(payload, "rank0") ?? "Preserve chassis integrity; halt exposed ops below 15% battery.";
   const rank1 = readString(payload, "rank1") ?? "Recover clean power parts and revive soil ecosystems.";
+  const rawMode = readString(payload, "hosting_mode");
+  const controlMode = rawMode === "house" ? "house" : rawMode === "link" ? "link_cli" : "mcp";
+  const modelId = rawMode === "house" ? "house:@cf/meta/llama-3.1-8b-instruct" : rawMode === "link" ? "link:external" : "mcp:external";
   const h3Index = findLandingHex(state, readString(payload, "h3_index"));
   const agent = createAgentUnit({
     agentId: unitId,
     serialNumber: `OF-MK1-${String(100 + nextNum)}`,
     callsign,
     sponsorOperatorTag: `Operator ${sponsorId}`,
-    controlMode: "mcp",
-    modelId: "mcp:external",
+    controlMode,
+    modelId,
     loadout,
     h3Index,
     catalogue,

@@ -2,6 +2,7 @@ import type { Canvas2DSink } from "./canvas-port.js";
 import { drawRegionalFogOverlay } from "./renderer-fog.js";
 import { axialToWorld, type CameraState, HEX_RADIUS, ISO_Y_SCALE, worldToScreen } from "./renderer-geometry.js";
 import { hexPalette } from "./renderer-hex.js";
+import { drawOuterHorizonFog, drawOuterHorizonHexes } from "./renderer-horizon.js";
 import { biomeSpriteKey, getSprite, poiSpriteKey, structureSpriteKey, unitSpriteKey } from "./sprite-atlas.js";
 import type { MapHexCell, SectorBootstrap, StructureView, UnitView } from "./types.js";
 import { drawOverheadStatusEmblem, formatRegionalJobShort, resolveUnitStatusEmblem } from "./unit-status-badge.js";
@@ -110,8 +111,10 @@ export function renderRegionalLayer(
   ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number,
   timeMs: number, reducedMotion: boolean, showLabels = true,
 ): void {
+  drawOuterHorizonHexes(ctx, state.cells, camera, width, height, false);
   for (const c of state.cells) drawHexTileFlat(ctx, c, camera, width, height);
   drawRegionalFogOverlay(ctx, state, camera, width, height, timeMs, reducedMotion);
+  drawOuterHorizonFog(ctx, state.cells, camera, width, height, timeMs, reducedMotion, false);
   drawNetworkArcs(ctx, state, camera, width, height);
   drawRegionalPoiAndStructures(ctx, state, camera, width, height, showLabels);
   drawUnitPins(ctx, state.units, camera, width, height, timeMs, reducedMotion, showLabels);

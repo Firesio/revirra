@@ -6,6 +6,7 @@
 
 import type { ToolCall, TurnSubmit, WakePacket } from "@revirra/link/protocol";
 import type { DoStateLike, Env, HibernatableWebSocketLike, JsonRecord } from "../cf-types.ts";
+import { MCP_HARDWARE_TOOLS, MCP_INITIALIZE_INSTRUCTIONS } from "../mcp/catalog-tools.ts";
 import { ArchiveRepository } from "../db/repository.ts";
 import { isRecord, jsonResponse, parseJson, readNumber, readString } from "../util.ts";
 import { armNextAlarm, ensureAlarmWatchdog } from "./alarm-mux.ts";
@@ -257,10 +258,11 @@ export class SectorDO {
       return jsonResponse({ error: "invalid_action" }, 400);
     }
     const step = this.kernel.applySponsorAction(world, { kind, sponsor_id: sponsorId, payload, now_ms: nowMs });
-    flushDirtyWorld(this.ctx.storage, world, step);
-    saveKernelSnapshot(this.ctx.storage, this.kernel);
+    flushDirtyWorld(this.ctx.storage, world, step); saveKernelSnapshot(this.ctx.storage, this.kernel);
     await this.dispatchSideEffects(world, step, nowMs);
-    return jsonResponse({ ok: true, subtick: world.subtick });
+    const deployedId = kind === "deploy" ? step.dirty_units[0] : undefined;
+    const deployed = deployedId ? world.units.get(deployedId) : undefined;
+    return jsonResponse({ ok: true, subtick: world.subtick, ...(deployedId ? { unit_id: deployedId, callsign: deployed?.callsign } : {}) });
   }
 
   private settleExpiredWakeHolds(world: SectorWorldSnapshot, nowMs: number): void {
@@ -329,18 +331,8 @@ export class SectorDO {
       return;
     }
     if (wake.hosting_mode === "house") {
-      await this.env.WAKE_QUEUE.send({
-        sector_id: world.sector_id,
-        unit_id: wake.unit_id,
-        wake_nonce: wake.wake_nonce,
-        model: "@cf/ibm-granite/granite-4.0-h-micro",
-        system_prompt: "[REVIRRA PROJECT // ARCHIVE-27]",
-        telemetry: wake.telemetry,
-        rf_inbox: wake.rf_inbox,
-        tools: [],
-        max_tokens: 512,
-        estimated_tokens: wake.estimated_tokens,
-      });
+      const tools = MCP_HARDWARE_TOOLS.map((t) => ({ name: t.name, description: t.description, parameters: t.inputSchema }));
+      await this.env.WAKE_QUEUE.send({ sector_id: world.sector_id, unit_id: wake.unit_id, wake_nonce: wake.wake_nonce, model: "@cf/meta/llama-3.1-8b-instruct", system_prompt: MCP_INITIALIZE_INSTRUCTIONS, telemetry: wake.telemetry, rf_inbox: wake.rf_inbox, tools, max_tokens: 512, estimated_tokens: wake.estimated_tokens });
     }
   }
 

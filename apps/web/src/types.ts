@@ -101,6 +101,8 @@ export interface StructureView {
     | "water_condenser";
   readonly ownerUnitId: string;
   readonly status: "IN_PROGRESS" | "OPERATIONAL" | "FAULTED";
+  readonly progressPct?: number;
+  readonly integrityPct?: number;
   readonly locked?: boolean;
   readonly burnRate?: number;
 }

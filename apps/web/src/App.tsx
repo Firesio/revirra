@@ -183,6 +183,7 @@ function useAppActions(data: ReturnType<typeof useSectorData>, cam: ReturnType<t
 function useAppUiState() {
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [selectedHexH3, setSelectedHexH3] = useState<string | null>(null);
+  const [inspectFocus, setInspectFocus] = useState<{ kind: "hex" | "structure" | "poi"; structureId?: string }>({ kind: "hex" });
   const [showChronicle, setShowChronicle] = useState(false);
   const [autoDirector, setAutoDirector] = useState(false);
   const [sfxEnabled, setSfxEnabled] = useState(false);
@@ -192,7 +193,7 @@ function useAppUiState() {
   const [orbitalPingArmed, setOrbitalPingArmed] = useState(false);
   const [pingPreview, setPingPreview] = useState<{ h3: string | null; label: string | null }>({ h3: null, label: null });
   const [shareUrl, setShareUrl] = useState<string | null>(null);
-  return { selectedUnitId, setSelectedUnitId, selectedHexH3, setSelectedHexH3, showChronicle, setShowChronicle, autoDirector, setAutoDirector, sfxEnabled, setSfxEnabled, showBubbles, setShowBubbles, reducedMotion, setReducedMotion, modal, setModal, orbitalPingArmed, setOrbitalPingArmed, pingPreview, setPingPreview, shareUrl, setShareUrl };
+  return { selectedUnitId, setSelectedUnitId, selectedHexH3, setSelectedHexH3, inspectFocus, setInspectFocus, showChronicle, setShowChronicle, autoDirector, setAutoDirector, sfxEnabled, setSfxEnabled, showBubbles, setShowBubbles, reducedMotion, setReducedMotion, modal, setModal, orbitalPingArmed, setOrbitalPingArmed, pingPreview, setPingPreview, shareUrl, setShareUrl };
 }
 
 function computeMissionStats(sector: SectorBootstrap) {
@@ -220,18 +221,20 @@ export function App(): ReactElement {
   const selectedUnit = data.sector.units.find((u) => u.unitId === ui.selectedUnitId) ?? null;
   const selectedCell = data.sector.cells.find((c) => c.h3Index === ui.selectedHexH3) ?? null;
   const onPickUnit = (u: UnitView | null): void => { if (u) playSfx("select", ui.sfxEnabled); ui.setSelectedUnitId(u?.unitId ?? null); ui.setSelectedHexH3(null); if (u) cam.flyToHex(u.h3Index, 1.12); };
-  const onPickHex = (c: MapHexCell | null): void => { if (c) playSfx("select", ui.sfxEnabled); ui.setSelectedHexH3(c?.h3Index ?? null); ui.setSelectedUnitId(null); };
+  const onPickHex = (c: MapHexCell | null): void => { if (c) playSfx("select", ui.sfxEnabled); ui.setSelectedHexH3(c?.h3Index ?? null); ui.setSelectedUnitId(null); ui.setInspectFocus({ kind: "hex" }); };
+  const onPickStructure = (c: MapHexCell, id: string): void => { playSfx("select", ui.sfxEnabled); ui.setSelectedHexH3(c.h3Index); ui.setSelectedUnitId(null); ui.setInspectFocus({ kind: "structure", structureId: id }); };
+  const onPickPoi = (c: MapHexCell): void => { playSfx("select", ui.sfxEnabled); ui.setSelectedHexH3(c.h3Index); ui.setSelectedUnitId(null); ui.setInspectFocus({ kind: "poi" }); };
   const mission = computeMissionStats(data.sector);
   const mobileSheetOpen = ui.showChronicle || selectedUnit !== null || selectedCell !== null;
   return (
     <div className={mobileSheetOpen ? "app-shell mobile-sheet-open" : "app-shell"}>
       {data.loading ? <div className="boot-overlay"><span>ACQUIRING LEO UPLINK · SEEDHEAD #01</span></div> : null}
-      <DioramaCanvas state={data.sector} planetOverview={data.planet} camera={cam.camera} selectedUnitId={ui.selectedUnitId} selectedHexH3={ui.selectedHexH3} showBubbles={ui.showBubbles} reducedMotion={ui.reducedMotion} orbitalPingArmed={ui.orbitalPingArmed} orbitalPingH3={ui.pingPreview.h3} onCameraChange={cam.setCameraDirect} onSelectUnit={onPickUnit} onSelectHex={onPickHex} onPickHexForPing={(c) => { ui.setOrbitalPingArmed(false); void actions.handlePingHex(c, ui.setPingPreview); }} onClickPlanetSector={(s) => { if (s.status === "LIVE") actions.selectTier("regional"); else showToast(`${s.name} — ${s.status === "READY" ? "ready to launch" : "planned basin"}`); }} onZoomToCell={(c) => { playSfx("zoom", ui.sfxEnabled); cam.flyToHex(c.h3Index, 0.95); }} />
+      <DioramaCanvas state={data.sector} planetOverview={data.planet} camera={cam.camera} selectedUnitId={ui.selectedUnitId} selectedHexH3={ui.selectedHexH3} showBubbles={ui.showBubbles} reducedMotion={ui.reducedMotion} orbitalPingArmed={ui.orbitalPingArmed} orbitalPingH3={ui.pingPreview.h3} onCameraChange={cam.setCameraDirect} onSelectUnit={onPickUnit} onSelectHex={onPickHex} onSelectStructure={onPickStructure} onSelectPoi={onPickPoi} onPickHexForPing={(c) => { ui.setOrbitalPingArmed(false); void actions.handlePingHex(c, ui.setPingPreview); }} onClickPlanetSector={(s) => { if (s.status === "LIVE") actions.selectTier("regional"); else showToast(`${s.name} — ${s.status === "READY" ? "ready to launch" : "planned basin"}`); }} onZoomToCell={(c) => { playSfx("zoom", ui.sfxEnabled); cam.flyToHex(c.h3Index, 0.95); }} />
       <TopBar viewTier={viewTier} sectorTitle={data.sector.sectorTitle} epochIso={data.sector.epochIso} weather={data.sector.weather} dayPhase={data.sector.dayPhase} activeUnits={data.sector.units.length} revivedGreenHexes={data.sector.revivedGreenHexes} totalHexes={data.sector.cells.length} powerOnlineCount={mission.powerOnlineCount} vaultIntact={mission.vaultIntact} vaultSeeds={mission.vaultSeeds} fleetBeliefPct={mission.fleetBeliefPct} beliefAlert={mission.beliefAlert} highlightCount={data.highlights.items.length} streamStatus={data.streamStatus} usedDemoFallback={data.usedDemoFallback} showChronicle={ui.showChronicle} isLocalhost={isLocalhost} onSelectTier={actions.selectTier} onToggleChronicle={() => ui.setShowChronicle((v) => !v)} onOpenDeploy={() => ui.setModal("deploy")} onDirectorAction={(a) => void actions.handleDirector(a)} />
       {toast ? <div className={toast.err ? "toast err" : "toast"}>{toast.msg}</div> : null}
       {ui.showChronicle ? <HighlightsDrawer highlights={data.highlights} chronicle={data.chronicle} recap={data.sector.recap} onJumpToHex={jumpToHex} onExportCard={(item) => ui.setShareUrl(makeHighlightCard(data.sector, item))} onClose={() => ui.setShowChronicle(false)} /> : null}
       {selectedUnit ? <UnitInspector unit={selectedUnit} orbitalPingArmed={ui.orbitalPingArmed} orbitalPingPreview={ui.pingPreview.label} onClose={() => ui.setSelectedUnitId(null)} onArmOrbitalPing={() => ui.setOrbitalPingArmed((v) => !v)} onSendDirective={actions.handleSendDirective} onExportEntryCard={(u, e) => ui.setShareUrl(makeExportCard(data.sector, u, e))} /> : null}
-      {!selectedUnit && selectedCell ? <HexInspector cell={selectedCell} onClose={() => ui.setSelectedHexH3(null)} onPingSite={(c) => void actions.handlePingHex(c, ui.setPingPreview)} /> : null}
+      {!selectedUnit && selectedCell ? <HexInspector cell={selectedCell} focusKind={ui.inspectFocus.kind} focusStructureId={ui.inspectFocus.structureId} onSwitchToHex={() => ui.setInspectFocus({ kind: "hex" })} onClose={() => ui.setSelectedHexH3(null)} onPingSite={(c) => void actions.handlePingHex(c, ui.setPingPreview)} /> : null}
       <LiveTicker items={data.sector.ticker} onSelectHex={(h3) => jumpToHex(h3, data.sector.units.find((u) => u.h3Index === h3)?.unitId)} />
       <UnitRosterDock units={data.sector.units} cells={data.sector.cells} selectedUnitId={ui.selectedUnitId} onSelectUnit={onPickUnit} />
       <CameraControls autoDirector={ui.autoDirector} sfxEnabled={ui.sfxEnabled} reducedMotion={ui.reducedMotion} showBubbles={ui.showBubbles} onZoomIn={() => cam.setCameraDirect(zoomCameraByWheel(cam.camera, -220))} onZoomOut={() => cam.setCameraDirect(zoomCameraByWheel(cam.camera, 220))} onReset={() => actions.selectTier("regional")} onToggleAutoDirector={() => ui.setAutoDirector((v) => !v)} onToggleSfx={() => ui.setSfxEnabled((v) => !v)} onToggleReducedMotion={() => ui.setReducedMotion((v) => !v)} onToggleBubbles={() => ui.setShowBubbles((v) => !v)} />

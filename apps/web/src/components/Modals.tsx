@@ -28,20 +28,28 @@ function CopySnippetRow(props: { readonly label: string; readonly command: strin
 }
 
 function DeployFormBody(props: {
-  readonly loadout: LoadoutId; readonly callsign: string; readonly rank0: string; readonly rank1: string;
+  readonly loadout: LoadoutId; readonly hostingMode: "mcp" | "house"; readonly callsign: string; readonly rank0: string; readonly rank1: string;
   readonly err: string | null; readonly launching: boolean;
-  readonly onLoadout: (l: LoadoutId) => void; readonly onCallsign: (v: string) => void;
+  readonly onLoadout: (l: LoadoutId) => void; readonly onHostingMode: (m: "mcp" | "house") => void; readonly onCallsign: (v: string) => void;
   readonly onRank0: (v: string) => void; readonly onRank1: (v: string) => void; readonly onLaunch: () => void;
 }): ReactElement {
   return (
     <>
       <div className="card">
-        <h4>1. Chassis Role</h4>
+        <h4>1. AI Brain Mode</h4>
+        <div className="chip-row">
+          <button type="button" className={props.hostingMode === "mcp" ? "btn btn-active" : "btn"} onClick={() => props.onHostingMode("mcp")}>Claude Code / MCP</button>
+          <button type="button" className={props.hostingMode === "house" ? "btn btn-active" : "btn"} onClick={() => props.onHostingMode("house")}>Cloud AI (24/7)</button>
+        </div>
+        <p className="muted" style={{ margin: "6px 0 0" }}>{props.hostingMode === "house" ? "Runs autonomously on server Workers AI 24/7 — zero setup." : "Get a ready-to-paste Claude Code MCP command + PAT token."}</p>
+      </div>
+      <div className="card">
+        <h4>2. Chassis Role</h4>
         <div className="chip-row">{LOADOUTS.map((l) => <button key={l.id} type="button" className={props.loadout === l.id ? "btn btn-active" : "btn"} onClick={() => props.onLoadout(l.id)}>{l.label}</button>)}</div>
         <p className="muted" style={{ margin: "6px 0 0" }}>{LOADOUTS.find((l) => l.id === props.loadout)?.desc}</p>
       </div>
       <div className="card">
-        <h4>2. Callsign &amp; Core Directives</h4>
+        <h4>3. Callsign &amp; Core Directives</h4>
         <input className="input" style={{ marginBottom: 8 }} placeholder="Optional callsign (e.g. AURORA-05)" value={props.callsign} onChange={(e) => props.onCallsign(e.target.value)} />
         <label className="muted" htmlFor="deploy-r0">Safety Rule</label>
         <textarea id="deploy-r0" className="input" rows={2} value={props.rank0} onChange={(e) => props.onRank0(e.target.value)} />
@@ -54,20 +62,46 @@ function DeployFormBody(props: {
   );
 }
 
+interface LaunchedInfo {
+  readonly label: string; readonly mode: "mcp" | "house"; readonly token?: string; readonly mcpUrl: string;
+}
+
+function LaunchedPanel(props: { readonly info: LaunchedInfo; readonly origin: string; readonly sectorId: string; readonly loadout: LoadoutId }): ReactElement {
+  const { info } = props;
+  if (info.mode === "house") {
+    return <div className="card"><h4 style={{ color: "#5eead4" }}>Drop-Pod Deployed: {info.label}</h4><p className="muted" style={{ margin: "6px 0 0" }}>Autonomous Cloud AI (24/7) active — your bot will move, survey, and build automatically!</p></div>;
+  }
+  const mcpCmd = info.token ? `claude mcp add --transport http revirra ${info.mcpUrl} --header "Authorization: Bearer ${info.token}"` : `claude mcp add --transport http revirra ${info.mcpUrl}`;
+  const cliCmd = info.token ? `npx @revirra/link --url ${props.origin} --token ${info.token}` : `npx @revirra/link --sector ${props.sectorId} --loadout ${props.loadout}`;
+  return (
+    <div className="card">
+      <h4 style={{ color: "#5eead4" }}>Drop-Pod Deployed: {info.label}</h4>
+      <p className="muted" style={{ margin: "4px 0 6px" }}><strong>Option A — Claude Code (Session MCP):</strong></p>
+      <div className="muted" style={{ fontSize: 11.5 }}>1. Add server{info.token ? " with your issued unit token" : ""}:</div>
+      <CopySnippetRow label="Claude MCP" command={mcpCmd} />
+      <div className="muted" style={{ fontSize: 11.5, marginTop: 8 }}>2. Inside Claude Code, run:</div>
+      <CopySnippetRow label="Cold Boot" command="/mcp__revirra__cold_boot" />
+      <p className="muted" style={{ margin: "12px 0 4px" }}><strong>Option B — 24/7 Local / BYOK Daemon (WebSocket push):</strong></p>
+      <CopySnippetRow label="CLI Daemon" command={cliCmd} />
+    </div>
+  );
+}
+
 export function DeployModal(props: { readonly sectorId: string; readonly onDeployed: () => void; readonly onClose: () => void }): ReactElement {
   const [loadout, setLoadout] = useState<LoadoutId>("BUILDER");
+  const [hostingMode, setHostingMode] = useState<"mcp" | "house">("mcp");
   const [callsign, setCallsign] = useState("");
   const [rank0, setRank0] = useState("Preserve chassis above 15% battery outside shelter.");
   const [rank1, setRank1] = useState("Expand clean power and revive acid-scarred soil.");
   const [launching, setLaunching] = useState(false);
-  const [launched, setLaunched] = useState<string | null>(null);
+  const [launched, setLaunched] = useState<LaunchedInfo | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const origin = typeof window !== "undefined" ? window.location.origin : "https://revirra.org";
   const launch = async (): Promise<void> => {
     setLaunching(true); setErr(null);
-    const res = await postSponsorDeploy(props.sectorId, { loadout, rank0, rank1, callsign: callsign.trim() || undefined });
+    const res = await postSponsorDeploy(props.sectorId, { loadout, hosting_mode: hostingMode, rank0, rank1, callsign: callsign.trim() || undefined });
     setLaunching(false);
-    if (res.ok) { setLaunched(callsign.trim() || loadout); props.onDeployed(); }
+    if (res.ok) { setLaunched({ label: res.callsign ?? (callsign.trim() || loadout), mode: hostingMode, token: res.token, mcpUrl: res.mcpUrl ?? `${origin}/mcp` }); props.onDeployed(); }
     else setErr(res.status === 401 ? "Sign in required on production to launch units." : "Could not launch drop-pod.");
   };
   return (
@@ -77,18 +111,7 @@ export function DeployModal(props: { readonly sectorId: string; readonly onDeplo
           <h3 style={{ margin: 0 }}>Launch Drop-Pod ({props.sectorId})</h3>
           <button type="button" className="btn" onClick={props.onClose}>Close</button>
         </div>
-        {launched ? (
-          <div className="card">
-            <h4 style={{ color: "#5eead4" }}>Drop-Pod Deployed: {launched}</h4>
-            <p className="muted" style={{ margin: "4px 0 6px" }}><strong>Option A — Claude Code (Session MCP):</strong></p>
-            <div className="muted" style={{ fontSize: 11.5 }}>1. Add server (OAuth opens automatically):</div>
-            <CopySnippetRow label="Claude MCP" command={`claude mcp add --transport http revirra ${origin}/mcp`} />
-            <div className="muted" style={{ fontSize: 11.5, marginTop: 8 }}>2. Inside Claude Code, run:</div>
-            <CopySnippetRow label="Cold Boot" command="/mcp__revirra__cold_boot" />
-            <p className="muted" style={{ margin: "12px 0 4px" }}><strong>Option B — 24/7 Local / BYOK Daemon (WebSocket push):</strong></p>
-            <CopySnippetRow label="CLI Daemon" command={`npx @revirra/link --sector ${props.sectorId} --loadout ${loadout}`} />
-          </div>
-        ) : <DeployFormBody loadout={loadout} callsign={callsign} rank0={rank0} rank1={rank1} err={err} launching={launching} onLoadout={setLoadout} onCallsign={setCallsign} onRank0={setRank0} onRank1={setRank1} onLaunch={() => void launch()} />}
+        {launched ? <LaunchedPanel info={launched} origin={origin} sectorId={props.sectorId} loadout={loadout} /> : <DeployFormBody loadout={loadout} hostingMode={hostingMode} callsign={callsign} rank0={rank0} rank1={rank1} err={err} launching={launching} onLoadout={setLoadout} onHostingMode={setHostingMode} onCallsign={setCallsign} onRank0={setRank0} onRank1={setRank1} onLaunch={() => void launch()} />}
       </div>
     </div>
   );

@@ -81,15 +81,18 @@ function nonZeroGroundItems(c: HexCell): Record<string, number> | null {
   return out;
 }
 
+function projectStructure(s: StructureInstance): JsonRecord {
+  const progressPct = s.status === "OPERATIONAL" ? 100 : Math.min(99, Math.round((s.buildProgressMin / Math.max(1, s.buildTotalMin)) * 100));
+  return { id: s.structureId, template: s.template, ownerUnitId: s.ownerAgentId, status: s.status, locked: s.locked, progressPct, integrityPct: Math.round(s.integrityPct) };
+}
+
 function projectCell(
   c: HexCell,
   axial: { q: number; r: number },
   structures: readonly StructureInstance[],
   discovered?: ReadonlySet<string>,
 ): JsonRecord {
-  const here = structures
-    .filter((s) => s.h3Index === c.h3Index)
-    .map((s) => ({ id: s.structureId, template: s.template, ownerUnitId: s.ownerAgentId, status: s.status, locked: s.locked }));
+  const here = structures.filter((s) => s.h3Index === c.h3Index).map(projectStructure);
   const explored = discovered ? discovered.has(c.h3Index) || here.length > 0 : c.discoveredBy !== null || here.length > 0;
   const ground = nonZeroGroundItems(c);
   const depositTags = Object.entries(c.resources)

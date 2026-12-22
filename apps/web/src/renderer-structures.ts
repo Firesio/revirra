@@ -1,5 +1,6 @@
 import type { Canvas2DSink } from "./canvas-port.js";
 import { getSprite, structureSpriteKey } from "./sprite-atlas.js";
+import { drawStructureStageOverlay } from "./structure-stages.js";
 import type { StructureView } from "./types.js";
 
 function drawFallbackStructure(ctx: Canvas2DSink, template: StructureView["template"], cx: number, cy: number, z: number): void {
@@ -78,10 +79,7 @@ export function drawStructureIcon(
   ctx.beginPath(); ctx.ellipse(cx, cy + 1 * z, sz * 0.36, sz * 0.16, 0, 0, Math.PI * 2); ctx.fill();
   const img = getSprite(structureSpriteKey(st.template));
   if (img && ctx.drawCanvasImage) {
-    ctx.save?.();
-    if (st.status === "IN_PROGRESS") ctx.setAlpha?.(0.72);
-    ctx.drawCanvasImage(img, cx - sz / 2, dy - sz * 0.78, sz, sz);
-    ctx.restore?.();
+    drawStructureStageOverlay(ctx, st, img, cx, dy, z, sz, timeMs, reducedMotion);
     return;
   }
   drawFallbackStructure(ctx, st.template, cx, dy, z);
