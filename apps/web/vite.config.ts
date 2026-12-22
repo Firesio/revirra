@@ -25,8 +25,8 @@ export default defineConfig(({ command, isPreview }) => ({
   ],
   // Found at startup, not on the first request: a late find reloads the page, or the Worker with two copies of React Router.
   environments: {
-    client: { optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client", "react-router", "react-router/dom", "lucide", "h3-js"] } },
-    worker: { optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/server", "react-router", "lucide", "h3-js"] } },
+    client: { optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client", "react-router", "react-router/dom", "lucide", "h3-js", "@radix-ui/react-dialog", "@radix-ui/react-switch", "@radix-ui/react-tabs", "@radix-ui/react-toggle-group", "sonner"] } },
+    worker: { optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/server", "react-router", "lucide", "h3-js", "sonner"] } },
   },
   // The host the Worker names when it reads its own static assets.
   server: { allowedHosts: ["assets.internal"] },
