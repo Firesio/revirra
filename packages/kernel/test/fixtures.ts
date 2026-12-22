@@ -12,6 +12,8 @@ import {
   type WorldState,
 } from "../src/index";
 
+export const CATALOGUE = DEFAULT_CATALOGUE;
+
 export const H3_WEST = "8828308281fffff";
 export const H3_CENTER = "8828308283fffff";
 export const H3_EAST = "8828308285fffff";
