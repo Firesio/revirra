@@ -9,6 +9,7 @@ import {
   type LoadoutId,
   type MaterialRecord,
 } from "@revirra/kernel";
+import { DEFAULT_HOUSE_MODEL } from "../runner/ai-gateway.ts";
 import type { SectorCellRecord, SectorUnitRecord } from "./kernel-port.ts";
 
 export interface RealKernelUnitConfig {
@@ -70,7 +71,7 @@ export function createInitialAgent(u: RealKernelUnitConfig, idx: number, catalog
     callsign: u.callsign,
     sponsorOperatorTag: u.sponsorTag,
     controlMode: u.hostingMode === "link" ? "link_cli" : u.hostingMode,
-    modelId: "owner-model",
+    modelId: u.hostingMode === "house" ? `house:${DEFAULT_HOUSE_MODEL}` : u.hostingMode === "link" ? "link:external" : "mcp:external",
     loadout: u.loadout,
     h3Index: u.h3Index,
     orders: u.orders ?? {
@@ -84,6 +85,9 @@ export function createInitialAgent(u: RealKernelUnitConfig, idx: number, catalog
   }
   if (typeof u.batteryKwh === "number") {
     agent.chassis.batteryKwh = Math.max(0, Math.min(agent.chassis.batteryMaxKwh, u.batteryKwh));
+  }
+  if (u.hostingMode !== "mcp") {
+    agent.pendingWakeTriggers.push("W1_BOOT_OR_TOUCHDOWN");
   }
   return agent;
 }

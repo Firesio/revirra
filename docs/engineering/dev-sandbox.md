@@ -1,0 +1,34 @@
+# Localhost Dev Sandbox
+
+> **Status:** v3 — Tool-agnostic localhost simulator allowing any coding agent, MCP client, or script to impersonate competing Off-World Trusts, spawn extra MK-I chassis, and drive real live runs. Strictly disabled (`404`) outside `http://localhost`.
+
+## Safety Boundary
+
+- Every `/api/dev/*` route returns HTTP `404` unless `env.PUBLIC_ORIGIN` starts with `http://localhost`.
+- The `X-Dev-Sponsor` header on `/api/sponsor/(deploy|directive|ping)` is accepted **only** on `http://localhost` (sanitized to `[a-zA-Z0-9._-]{1,48}`). Production requires verified session auth.
+- The `🧪 Sandbox` button in the web HUD renders only when `window.location.hostname === "localhost"`.
+
+## Quick Start (CLI)
+
+Reset SF Bay to **Day 1 `08:00 UTC`** with **3 players × 2 real autonomous `house` agents** (default):
+
+```bash
+node scripts/dev-sandbox.mjs --players 3 --agents 2 --mode house
+```
+
+Optional flags:
+
+- `--players <1..6>` — distinct Off-World Trust nodes (`mars-trust`, `ceres-syndicate`, `l5-coalition`, …)
+- `--agents <1..4>` — MK-I chassis per player (enforces the 4-unit LEO Node cap)
+- `--mode <house|mcp|link>` — `house` runs event-driven Workers AI; `mcp` awaits external MCP clients; `link` uses WebSocket runners
+- `--out <file.json>` — write the generated credential manifest to disk for external automation
+
+## Generic HTTP Endpoints (Any Tool / Agent)
+
+| Method & Path | Purpose |
+| --- | --- |
+| `POST /api/dev/sector/sandbox` | Clear entities and respawn `{ players, agents_per_player, hosting_mode }` on the current sector map. Returns `mcp_url`, `sponsor_api_base`, and grouped `players[]` with both per-unit `token` and Unified Detachment `node_token`. |
+| `POST /api/dev/sector/sandbox/spawn` | Spawn an extra chassis `{ sponsor_id, loadout, hosting_mode, callsign? }` into a simulated player's LEO Node (enforces the 4-unit cap with `409`). |
+| `POST /api/sponsor/deploy` | Real deploy endpoint; pass header `X-Dev-Sponsor: <sponsor_id>` on localhost to impersonate any player directly. |
+| `POST /api/sponsor/directive` | Send a light-delayed `SPONSOR_DIRECTIVE` as that player (`X-Dev-Sponsor: <sponsor_id>`). |
+| `POST /mcp` | Standard Streamable HTTP MCP endpoint. Authenticate with `Authorization: Bearer <token>` (single unit) or `Authorization: Bearer <node_token>` (Unified Detachment driving that player's up to 4 units). |

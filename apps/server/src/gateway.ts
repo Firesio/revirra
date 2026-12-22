@@ -148,9 +148,11 @@ async function handleSponsorRoute(request: Request, url: URL, env: Env, oauth: O
   if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405);
   const action = url.pathname.slice("/api/sponsor/".length);
   if (action !== "deploy" && action !== "directive" && action !== "ping") return jsonResponse({ error: "not_found" }, 404);
+  const devSponsorHeader = request.headers.get("x-dev-sponsor")?.trim() ?? "";
+  const safeDevSponsor = /^[a-zA-Z0-9._-]{1,48}$/.test(devSponsorHeader) ? devSponsorHeader : "local-operator";
   const sponsor = deps.verifySponsorSession
     ? await deps.verifySponsorSession(request)
-    : env.PUBLIC_ORIGIN.startsWith("http://localhost") ? { sponsor_id: "local-operator" } : null;
+    : env.PUBLIC_ORIGIN.startsWith("http://localhost") ? { sponsor_id: safeDevSponsor } : null;
   if (!sponsor) return jsonResponse({ error: "unauthorized" }, 401);
   const parsed = parseJson(await request.text());
   if (!isRecord(parsed)) return jsonResponse({ error: "invalid_json" }, 400);

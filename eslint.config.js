@@ -77,6 +77,7 @@ export default [
       "**/coverage/**",
       "**/.wrangler/**",
       "docs/**",
+      "scripts/**",
     ],
   },
   js.configs.recommended,

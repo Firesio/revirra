@@ -22,6 +22,7 @@ docs/
 ├── engineering/                   HOW WE BUILD IT
 │   ├── architecture.md            monorepo, Cloudflare Free-first stack, Granite 4.0 routing, dual-mode MCP
 │   ├── runtime-and-patterns.md    autonomous server loop, tick↔wake engine, flat SUBTICK_DIFF WS, design patterns
+│   ├── dev-sandbox.md             localhost-only multi-player sandbox & tool-agnostic agent simulator
 │   └── ui-visual-direction.md     2.5D hex diorama, territory & MK-II/III visuals, camera UX, Charter HUD
 └── validation/                    HOW WE KNOW IT WORKS
     ├── spike.md                   Phase 0 drama spike, metrics, belief/defiance instrumentation
