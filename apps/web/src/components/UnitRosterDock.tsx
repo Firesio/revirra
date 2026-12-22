@@ -1,13 +1,7 @@
 import type { ReactElement } from "react";
 import { formatTaskShort } from "../display-format.js";
+import { unitPortraitUrl } from "../sprite-atlas.js";
 import type { UnitView } from "../types.js";
-
-const GLYPH: Readonly<Record<UnitView["modelShape"], string>> = {
-  circle: "●",
-  square: "■",
-  triangle: "▲",
-  diamond: "◆",
-};
 
 export function UnitRosterDock(props: {
   readonly units: readonly UnitView[];
@@ -26,7 +20,7 @@ export function UnitRosterDock(props: {
             className={selected ? "roster-chip selected" : "roster-chip"}
             onClick={() => props.onSelectUnit(u)}
           >
-            <span className="roster-glyph" style={{ background: u.accentColor }}>{GLYPH[u.modelShape]}</span>
+            <img className="roster-portrait" src={unitPortraitUrl(u.loadout)} alt={u.callsign} />
             <span className="roster-meta">
               <span className="roster-name">{u.callsign}</span>
               <span className="roster-sub" style={{ color: battPct < 20 ? "#fbbf24" : undefined }}>

@@ -17,6 +17,7 @@ import { fallbackPlanetOverview } from "./planet-data.js";
 import { axialToWorld, cameraForFleetOrCenter, type CameraState } from "./renderer-geometry.js";
 import { exportShareCardPng } from "./share-card-export.js";
 import { dispatchKeyboardShortcut } from "./shortcuts.js";
+import { preloadAllSprites } from "./sprite-atlas.js";
 import type { ChronicleSnapshot, HighlightItem, HighlightsSnapshot, MapHexCell, PlanetOverview, SectorBootstrap, ThoughtRadioEntry, UnitView, ViewTier } from "./types.js";
 
 function useSectorData() {
@@ -201,6 +202,7 @@ export function App(): ReactElement {
   const viewTier = useViewTierSync(cam.camera.zoom);
   const { toast, showToast } = useToast();
   const isLocalhost = typeof window !== "undefined" && window.location.hostname === "localhost";
+  useEffect(() => { preloadAllSprites(); }, []);
   useInitialCamera(data.loading, data.sector.units, data.sector.cells, cam.setCameraDirect);
   const actions = useAppActions(data, cam, ui.selectedUnitId, ui.sfxEnabled, showToast);
   const jumpToHex = useCallback((h3: string, uid?: string) => { cam.flyToHex(h3, 1.12); ui.setSelectedUnitId(uid ?? null); ui.setSelectedHexH3(uid ? null : h3); }, [cam, ui]);

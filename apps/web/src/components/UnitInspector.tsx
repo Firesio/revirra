@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { LOADOUT_LABEL, formatCoords, formatMaterial, formatRetrofit, formatTaskShort } from "../display-format.js";
+import { unitPortraitUrl } from "../sprite-atlas.js";
 import type { ThoughtRadioEntry, UnitView } from "../types.js";
 
 export interface UnitInspectorProps {
@@ -102,13 +103,12 @@ function CommandTab(props: {
   );
 }
 
-export function UnitInspector(props: UnitInspectorProps): ReactElement {
-  const [tab, setTab] = useState<"feed" | "status" | "command">("feed");
+function UnitInspectorHeader(props: { readonly unit: UnitView; readonly onClose: () => void }): ReactElement {
   const { unit } = props;
-  const battPct = Math.round((unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)) * 100);
   return (
-    <aside className="inspector-right" aria-label="Unit Inspector">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, marginBottom: 8 }}>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, marginBottom: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <img className="inspector-portrait" src={unitPortraitUrl(unit.loadout)} alt={unit.callsign} />
         <div>
           <strong style={{ fontSize: 15 }}>{unit.callsign}</strong>
           <div className="chip-row" style={{ marginTop: 4 }}>
@@ -117,8 +117,19 @@ export function UnitInspector(props: UnitInspectorProps): ReactElement {
           </div>
           <div className="mono muted" style={{ marginTop: 4 }}>{formatCoords(unit.lat, unit.lon)}</div>
         </div>
-        <button type="button" className="btn" onClick={props.onClose}>Close</button>
       </div>
+      <button type="button" className="btn" onClick={props.onClose}>Close</button>
+    </div>
+  );
+}
+
+export function UnitInspector(props: UnitInspectorProps): ReactElement {
+  const [tab, setTab] = useState<"feed" | "status" | "command">("feed");
+  const { unit } = props;
+  const battPct = Math.round((unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)) * 100);
+  return (
+    <aside className="inspector-right" aria-label="Unit Inspector">
+      <UnitInspectorHeader unit={unit} onClose={props.onClose} />
       <div className="card" style={{ padding: "8px 10px" }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <div>

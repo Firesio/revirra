@@ -17,6 +17,7 @@ export interface Canvas2DSink {
   setLineDash?(segments: readonly number[]): void;
   save?(): void;
   restore?(): void;
+  clip?(): void;
   drawCanvasImage?(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
   clearRect(x: number, y: number, w: number, h: number): void;
   fillRect(x: number, y: number, w: number, h: number): void;
@@ -43,6 +44,7 @@ export interface Canvas2DRawContext {
   setLineDash(segments: number[]): void;
   save(): void;
   restore(): void;
+  clip(): void;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradientLike;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradientLike;
   drawImage(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
@@ -81,6 +83,7 @@ export function wrapCanvas2D(ctx: Canvas2DRawContext): Canvas2DSink {
     setLineDash: (segments) => { ctx.setLineDash([...segments]); },
     save: () => { ctx.save(); },
     restore: () => { ctx.restore(); },
+    clip: () => { ctx.clip(); },
     drawCanvasImage: (source, dx, dy, dw, dh) => { ctx.drawImage(source, dx, dy, dw, dh); },
     clearRect: (x, y, w, h) => ctx.clearRect(x, y, w, h),
     fillRect: (x, y, w, h) => ctx.fillRect(x, y, w, h),
