@@ -1,4 +1,4 @@
-import type { MapHexCell, SectorBootstrap, UnitView, WreckView } from "./types.js";
+import type { MapHexCell, UnitView, WreckView } from "./types.js";
 
 export interface CameraState {
   x: number;
@@ -55,6 +55,8 @@ export function screenToWorld(
 }
 
 export function elevationHeightPx(cell: MapHexCell): number {
+  // Uncharted ground is drawn flat: its height is something a survey reveals.
+  if (!cell.explored) return 8;
   if (cell.isWater && !cell.fordableRuin) {
     return 4;
   }
@@ -108,35 +110,24 @@ export function cullVisibleHexes(
   return visible;
 }
 
-export function computeUnitSlotOffset(
-  unit: UnitView,
-  allUnits: readonly UnitView[],
-  zoom: number,
-): ScreenPoint {
-  const peers = allUnits
-    .filter((u) => u.h3Index === unit.h3Index)
-    .sort((a, b) => a.unitId.localeCompare(b.unitId));
+const UNIT_SLOTS: Readonly<Record<number, readonly (readonly [number, number])[]>> = {
+  2: [[-34, 12], [34, 12]],
+  3: [[-44, 8], [0, 26], [44, 8]],
+  4: [[-50, 0], [-20, 26], [20, 26], [50, 0]],
+};
+
+export function computeUnitSlotOffset(unit: UnitView, allUnits: readonly UnitView[], zoom: number): ScreenPoint {
+  const peers = allUnits.filter((u) => u.h3Index === unit.h3Index).sort((a, b) => a.unitId.localeCompare(b.unitId));
   const count = peers.length;
-  if (count <= 1) {
-    return { x: 0, y: 0 };
-  }
+  // Robots stop shrinking when zoomed out, so their spacing does too.
+  const k = Math.max(0.85, zoom);
+  // The front half of the hex is for robots, the back half for what is built there.
+  if (count <= 1) return { x: 0, y: 14 * k };
   const idx = Math.max(0, peers.findIndex((u) => u.unitId === unit.unitId));
-  if (count === 2) {
-    const slot = idx === 0 ? [-32, 14] : [32, 14];
-    return { x: (slot[0] ?? 0) * zoom, y: (slot[1] ?? 0) * zoom };
-  }
-  if (count === 3) {
-    const slots = [[-40, 12], [0, 24], [40, 12]];
-    const slot = slots[idx] ?? [0, 0];
-    return { x: (slot[0] ?? 0) * zoom, y: (slot[1] ?? 0) * zoom };
-  }
-  if (count === 4) {
-    const slots = [[-46, 4], [-18, 24], [18, 24], [46, 4]];
-    const slot = slots[idx] ?? [0, 0];
-    return { x: (slot[0] ?? 0) * zoom, y: (slot[1] ?? 0) * zoom };
-  }
+  const slot = UNIT_SLOTS[count]?.[idx];
+  if (slot) return { x: slot[0] * k, y: slot[1] * k };
   const angle = (idx * Math.PI * 2) / count - Math.PI / 2;
-  return { x: Math.cos(angle) * 42 * zoom, y: Math.sin(angle) * 22 * zoom + 12 * zoom };
+  return { x: Math.cos(angle) * 46 * k, y: (Math.sin(angle) * 22 + 12) * k };
 }
 
 export function pickUnitAtScreen(
@@ -147,7 +138,7 @@ export function pickUnitAtScreen(
   sx: number,
   sy: number,
 ): UnitView | null {
-  const hitRadius = Math.max(22, 26 * camera.zoom);
+  const hitRadius = Math.max(26, 30 * camera.zoom);
   let best: UnitView | null = null;
   let bestD2 = hitRadius * hitRadius;
   for (const unit of units) {
@@ -195,51 +186,45 @@ export function getUnitScreenPoint(
   return worldToScreen(world.x, world.y, camera, width, height);
 }
 
-export function cameraForSectorCenter(cells: readonly MapHexCell[], zoom = 1.05): CameraState {
-  if (cells.length === 0) {
-    const fallback = axialToWorld(2, 4);
-    return { x: fallback.x, y: fallback.y, zoom };
-  }
-  let minX = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  for (const cell of cells) {
-    const pt = axialToWorld(cell.q, cell.r);
-    if (pt.x < minX) minX = pt.x;
-    if (pt.x > maxX) maxX = pt.x;
-    if (pt.y < minY) minY = pt.y;
-    if (pt.y > maxY) maxY = pt.y;
-  }
-  return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom };
+/** The part of the screen the HUD leaves free, and how far the view may zoom. */
+export interface FitView {
+  readonly width: number;
+  readonly height: number;
+  readonly insetTop: number;
+  readonly insetBottom: number;
+  readonly insetX: number;
+  readonly minZoom: number;
+  readonly maxZoom: number;
 }
 
-export function cameraForFleetOrCenter(
-  units: readonly UnitView[],
-  cells: readonly MapHexCell[],
-  zoom: number,
-  blendWithSector = 0,
-): CameraState {
-  const sectorCenter = cameraForSectorCenter(cells, zoom);
-  if (units.length === 0) return sectorCenter;
-  let sumX = 0;
-  let sumY = 0;
-  for (const unit of units) {
-    const pt = axialToWorld(unit.q, unit.r);
-    sumX += pt.x;
-    sumY += pt.y;
-  }
-  const fx = sumX / units.length;
-  const fy = sumY / units.length;
-  const t = Math.max(0, Math.min(1, blendWithSector));
-  return { x: fx * (1 - t) + sectorCenter.x * t, y: fy * (1 - t) + sectorCenter.y * t, zoom };
+function boundsOf(points: readonly ScreenPoint[]): { readonly cx: number; readonly cy: number; readonly w: number; readonly h: number } {
+  const xs = points.map((p) => p.x); const ys = points.map((p) => p.y);
+  const minX = Math.min(...xs); const maxX = Math.max(...xs); const minY = Math.min(...ys); const maxY = Math.max(...ys);
+  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY };
 }
 
-export function cameraForHex(state: SectorBootstrap, h3Index: string, currentZoom: number): CameraState | null {
-  const cell = state.cells.find((c) => c.h3Index === h3Index);
-  if (cell === undefined) {
-    return null;
-  }
-  const world = axialToWorld(cell.q, cell.r);
-  return { x: world.x, y: world.y, zoom: Math.max(0.85, currentZoom) };
+type Frame = Omit<FitView, "minZoom" | "maxZoom">;
+
+function fitZoom(w: number, h: number, view: Frame): number {
+  return Math.min((view.width - view.insetX * 2) / (w + HEX_RADIUS * 3), (view.height - view.insetTop - view.insetBottom) / (h + HEX_RADIUS * 3));
+}
+
+/** The zoom at which these cells just fill the free part of the screen. */
+export function fitZoomFor(cells: readonly MapHexCell[], view: Frame): number {
+  if (cells.length === 0) return 0;
+  const b = boundsOf(cells.map((c) => axialToWorld(c.q, c.r)));
+  return fitZoom(b.w, b.h, view);
+}
+
+/** Frames the charted ground and the fleet as tightly as the view allows; the fleet wins when both do not fit. */
+export function cameraForCharted(units: readonly UnitView[], cells: readonly MapHexCell[], view: FitView): CameraState {
+  const fleet = units.map((u) => axialToWorld(u.q, u.r));
+  const charted = [...cells.filter((c) => c.explored).map((c) => axialToWorld(c.q, c.r)), ...fleet];
+  const everything = charted.length > 0 ? charted : cells.map((c) => axialToWorld(c.q, c.r));
+  if (everything.length === 0) return { ...axialToWorld(2, 4), zoom: view.minZoom };
+  const all = boundsOf(everything);
+  const fit = fitZoom(all.w, all.h, view);
+  const zoom = Math.max(view.minZoom, Math.min(view.maxZoom, fit));
+  const focus = fit < view.minZoom && fleet.length > 0 ? boundsOf(fleet) : all;
+  return { x: focus.cx, y: focus.cy - (view.insetTop - view.insetBottom) / 2 / zoom, zoom };
 }

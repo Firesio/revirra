@@ -10,8 +10,10 @@ import { ensureBeliefRecord } from "./belief-monitor.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import { publicChannel, publicText } from "./public-text.ts";
 import { epochMinToIso } from "./telemetry.ts";
-import { buildRefusals, currentWeather, epochLabel } from "./web-highlights-projector.ts";
+import { describeAction, epochLabel, highlightSentence } from "./viewer-text.ts";
+import { buildRefusals, currentWeather } from "./web-highlights-projector.ts";
 import { AGENT_LABEL } from "./web-planet-projector.ts";
+import { buildUnitStory } from "./web-story-projector.ts";
 import {
   buildCellTerritoryFields,
   buildCharterV3Fields,
@@ -191,62 +193,11 @@ function unitVisor(a: AgentUnit): string {
   return "active";
 }
 
-function buildUnitTimeline(a: AgentUnit, log: ObserverLog): JsonRecord[] {
-  const thoughts = log.thoughts.filter((t) => t.unitId === a.agentId).slice(-16);
-  const txs = log.transmissions.filter((t) => t.fromUnitId === a.agentId).slice(-12);
-  const bySubtick = new Map<number, { epochMin: number; notes: string[] }>();
-  for (const th of thoughts) {
-    const existing = bySubtick.get(th.subtick);
-    if (existing) {
-      if (th.diagNote && !existing.notes.includes(th.diagNote)) existing.notes.push(th.diagNote);
-    } else {
-      bySubtick.set(th.subtick, { epochMin: th.epochMin, notes: th.diagNote ? [th.diagNote] : [] });
-    }
-  }
-  const entries: JsonRecord[] = [];
-  for (const [subtick, group] of Array.from(bySubtick.entries()).slice(-8)) {
-    const matchTx = txs.find((x) => x.subtick === subtick);
-    entries.push({
-      id: `tl-${a.agentId}-${String(subtick)}`,
-      epochLabel: epochLabel(group.epochMin),
-      subtick,
-      thought: publicText(group.notes.join(" · ")),
-      ...(matchTx ? { radio: publicText(matchTx.message), radioChannel: publicChannel(matchTx.channel) } : {}),
-      locationLabel: a.h3Index.slice(-6),
-    });
-  }
-  return entries.reverse();
-}
-
-function formatTaskDetail(a: AgentUnit, state: WorldState): string | undefined {
-  const t = a.taskQueue[0];
-  if (!t) return undefined;
-  const inp = t.input;
-  const label = (s: string): string => s.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
-  if (inp.tool === "extract") return `⛏ Mining ${String(inp.targetKg)} kg ${label(inp.material)}`;
-  if (inp.tool === "build") return `🔧 Building ${label(inp.template)}`;
-  if (inp.tool === "navigate") {
-    const poi = state.cells[inp.targetH3]?.poi?.type;
-    return `➡ Moving to ${poi ? label(poi) : `(${inp.targetH3.slice(-6)})`}`;
-  }
-  if (inp.tool === "give") {
-    const peer = state.agents[inp.targetAgentId]?.callsign ?? inp.targetAgentId;
-    return `📦 Giving ${String(inp.qty)} kg ${label(inp.item)} → ${peer}`;
-  }
-  if (inp.tool === "cargo") return `📦 ${inp.op === "drop" ? "Dropping" : "Picking up"} ${String(inp.qty)} kg ${label(inp.item)}`;
-  if (inp.tool === "scavenge") return "🔍 Scavenging Ruin";
-  if (inp.tool === "inscribe") return "✒ Inscribing a Plate";
-  if (inp.tool === "move_plate") return "📜 Handling a Plate";
-  if (inp.tool === "standby") return "🛡 Sealed for Storm";
-  if (inp.tool === "service") return "🔋 Servicing Chassis";
-  return undefined;
-}
-
-function taskProgressOf(a: AgentUnit, state: WorldState): JsonRecord | undefined {
+function taskProgressOf(a: AgentUnit, state: WorldState, charted: ReadonlySet<string>): JsonRecord | undefined {
   const t = a.taskQueue[0];
   if (!t) return undefined;
   const targetH3 = t.input.tool === "navigate" ? t.input.targetH3 : undefined;
-  const detail = formatTaskDetail(a, state);
+  const detail = describeAction(t.input, state, charted);
   return {
     tool: t.input.tool,
     remainingMin: Number(t.remainingMin.toFixed(1)),
@@ -270,10 +221,10 @@ function projectBelief(a: AgentUnit, log: ObserverLog): JsonRecord {
   };
 }
 
-function projectUnitMeta(a: AgentUnit, state: WorldState, log: ObserverLog): JsonRecord {
+function projectUnitMeta(a: AgentUnit, state: WorldState, log: ObserverLog, charted: ReadonlySet<string>): JsonRecord {
   const latestThought = log.thoughts.filter((t) => t.unitId === a.agentId).at(-1)?.diagNote;
   const latestTx = log.transmissions.filter((t) => t.fromUnitId === a.agentId).at(-1);
-  const taskProgress = taskProgressOf(a, state);
+  const taskProgress = taskProgressOf(a, state, charted);
   return {
     activeTask: a.taskQueue[0] ? `${a.taskQueue[0].input.tool} (${String(Math.ceil(a.taskQueue[0].remainingMin))}m)` : "idle",
     ...(taskProgress ? { taskProgress } : {}),
@@ -281,14 +232,14 @@ function projectUnitMeta(a: AgentUnit, state: WorldState, log: ObserverLog): Jso
     standingOrders: a.standingOrders.map((r) => ({ id: r.id, condition: r.condition, action: r.actions.map((ac) => ac.tool).join(",") })),
     plates: projectPlates(state, platesHeldBy(state, unitHolder(a))),
     contacts: Object.values(a.contactsLedger).map((c) => ({ callsign: c.peerCallsign, lastSeen: epochLabel(c.lastSeenEpochMin), coords: c.lastSeenH3.slice(-6), summary: "peer contact", hostile: c.hostileActs.length > 0 })),
-    timeline: buildUnitTimeline(a, log),
+    timeline: buildUnitStory(a, log),
     directives: a.directives.map((d) => ({ id: d.directiveId, sentAt: epochLabel(d.sentAtEpochMin), text: publicText(d.text), status: d.acknowledged?.status ?? "PENDING", reason: publicText(d.acknowledged?.reason ?? "") })),
     ...(latestThought ? { latestThought: publicText(latestThought) } : {}),
     ...(latestTx ? { latestRadio: publicText(latestTx.message), latestRadioChannel: publicChannel(latestTx.channel) } : {}),
   };
 }
 
-function projectUnit(a: AgentUnit, state: WorldState, coords: Map<string, { q: number; r: number }>, log: ObserverLog): JsonRecord {
+function projectUnit(a: AgentUnit, state: WorldState, coords: Map<string, { q: number; r: number }>, log: ObserverLog, charted: ReadonlySet<string>): JsonRecord {
   const cell = state.cells[a.h3Index];
   const axial = coords.get(a.h3Index) ?? { q: 0, r: 0 };
   const cargoKg = Object.values(a.inventory).reduce((s, v) => s + (typeof v === "number" ? v : 0), 0);
@@ -301,7 +252,7 @@ function projectUnit(a: AgentUnit, state: WorldState, coords: Map<string, { q: n
     batteryKwh: Number(a.chassis.batteryKwh.toFixed(2)), batteryMaxKwh: a.chassis.batteryMaxKwh,
     hullPct: Number(a.chassis.hullPct.toFixed(1)), massKg: Math.round(a.chassis.dryMassKg + cargoKg),
     cargoKg: Math.round(cargoKg), cargoCapKg: a.chassis.cargoCapacityKg, visor: unitVisor(a),
-    auxRetrofits: a.auxRetrofits, subsystems: a.chassis.subsystems, ...projectUnitMeta(a, state, log),
+    auxRetrofits: a.auxRetrofits, subsystems: a.chassis.subsystems, ...projectUnitMeta(a, state, log, charted),
   };
 }
 
@@ -309,18 +260,24 @@ function buildTickerItems(state: WorldState, log: ObserverLog): JsonRecord[] {
   return log.transmissions.slice(-8).map((t, i) => ({
     id: `tx-${String(t.subtick)}-${String(i)}`,
     epochLabel: epochLabel(t.epochMin),
-    text: `${t.fromCallsign}: ${publicText(t.message).slice(0, 96)}`,
+    text: `${t.fromCallsign}: ${publicText(t.message)}`,
     h3Index: state.agents[t.fromUnitId]?.h3Index ?? state.landingCorridorH3,
     severity: /alert|storm|warn/i.test(t.message) ? "warn" : "info",
   })).reverse();
 }
 
 /** Snapshot and live stream carry the same full lists, so a landing or a loss needs no reload. */
-function projectChassis(state: WorldState, coords: Map<string, { q: number; r: number }>, log: ObserverLog): JsonRecord {
+function projectChassis(state: WorldState, coords: Map<string, { q: number; r: number }>, log: ObserverLog, charted: ReadonlySet<string>): JsonRecord {
   return {
-    units: Object.values(state.agents).map((a) => projectUnit(a, state, coords, log)),
+    units: Object.values(state.agents).map((a) => projectUnit(a, state, coords, log, charted)),
     wrecks: Object.values(state.wrecks).map((w) => ({ wreckId: w.wreckId, formerSerial: w.formerSerial, h3Index: w.h3Index, ...(coords.get(w.h3Index) ?? { q: 0, r: 0 }), scrapKg: w.recoverableScrapSteel, retrofits: w.auxRetrofits })),
   };
+}
+
+function countByTemplate(structures: readonly StructureInstance[]): string[] {
+  const totals = new Map<string, number>();
+  for (const s of structures) if (s.status === "OPERATIONAL") totals.set(s.template, (totals.get(s.template) ?? 0) + 1);
+  return [...totals].map(([template, n]) => (n > 1 ? `${template} ×${String(n)}` : template));
 }
 
 export function buildWebBootstrap(state: WorldState, log: ObserverLog, charted: ReadonlySet<string>): JsonRecord {
@@ -341,12 +298,12 @@ export function buildWebBootstrap(state: WorldState, log: ObserverLog, charted: 
     ...buildCharterV3Fields(state, log),
     plateTally: state.plateTally,
     cells: projectCells(state, coords, charted),
-    ...projectChassis(state, coords, log),
+    ...projectChassis(state, coords, log, charted),
     ticker: buildTickerItems(state, log),
     recap: {
-      awayHoursLabel: `${(state.clock.epochMin / 60).toFixed(1)}h elapsed`,
-      keyEvents: state.recentHighlights.slice(-5).map((h) => publicText(h.summary)),
-      buildsCompleted: structures.filter((s) => s.status === "OPERATIONAL").map((s) => `${s.template} (${s.structureId})`),
+      awayHoursLabel: epochLabel(state.clock.epochMin),
+      keyEvents: state.recentHighlights.slice(-5).map((h) => highlightSentence(h.summary)),
+      buildsCompleted: countByTemplate(structures),
       revivedHexDelta: revivedGreenHexes,
       refusals: buildRefusals(state),
     },
@@ -363,7 +320,7 @@ export function buildWebSubtickDiff(state: WorldState, log: ObserverLog, charted
     windSpeedMs: Number(state.clock.windSpeedMs.toFixed(1)),
     ...buildCharterV3Fields(state, log),
     cellPatches,
-    ...projectChassis(state, coords, log),
+    ...projectChassis(state, coords, log, charted),
     newTicker: buildTickerItems(state, log).slice(0, 3),
   };
 }

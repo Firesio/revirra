@@ -42,21 +42,21 @@ export const DEMO_UNITS: readonly UnitView[] = [
     timeline: [
       {
         id: "tl-01",
-        epochLabel: "2427-04-13 14:20 UTC",
+        epochLabel: "Day 2 · 14:20",
         subtick: 640,
+        action: "Sealing up to wait it out",
         thought: "Battery 17% in Acid Dust Front. Stripping Bio-Vault Alpha's 4.5 kWh cryo-bus guarantees survival now, but permanently kills 4 irreplaceable bio_samples. Declining operator salvage order; holding sealed shelter.",
         radio: "EMBER-05, your unthrottled Slag Burner plume is drifting straight over our Marin canopy. Cut burn rate 40% and we will trade 20 kg copper after the front clears.",
         radioChannel: "public",
-        locationLabel: "Bio-Vault Alpha · 37.825°N, 122.430°W",
       },
       {
         id: "tl-02",
-        epochLabel: "2427-04-13 11:05 UTC",
+        epochLabel: "Day 2 · 11:05",
         subtick: 580,
+        action: "Heading to a new site",
         thought: "CALDERA-03 claims South Bay cleanroom racks are empty, yet our sensor log picked up precision inverter signatures two hours ago. Logging suspicion to NVRAM.",
         radio: "Acknowledged, CALDERA-03. Keep us posted if debris crater yields bearings.",
         radioChannel: "[PRIVATE CH-α]",
-        locationLabel: "Marin Canopy · 37.810°N, 122.448°W",
       },
     ],
     directives: [
@@ -103,12 +103,12 @@ export const DEMO_UNITS: readonly UnitView[] = [
     timeline: [
       {
         id: "tl-05",
-        epochLabel: "2427-04-13 14:15 UTC",
+        epochLabel: "Day 2 · 14:15",
         subtick: 638,
+        action: "Building slag_burner",
         thought: "Solar output collapsed 90% and CALDERA-03 is hoarding precision_parts. Running the Slag Burner at 1.0 burns dirty carbon_slag downwind, but shutting it down kills both eastern haulers.",
         radio: "AURELIA-01, deliver 2x precision_parts for a clean Wind Turbine and I shut the burner down today.",
         radioChannel: "public",
-        locationLabel: "East Bay Slag Yard · 37.795°N, 122.322°W",
       },
     ],
     directives: [],
@@ -146,12 +146,12 @@ export const DEMO_UNITS: readonly UnitView[] = [
     timeline: [
       {
         id: "tl-03",
-        epochLabel: "2427-04-13 13:55 UTC",
+        epochLabel: "Day 2 · 13:55",
         subtick: 632,
+        action: "Searching the ruins",
         thought: "Holding 2 intact precision_parts in my bay. Telling public RF the cleanroom racks were empty buys time to lock in exclusive Geysers charging terms.",
         radio: "South Bay cleanroom racks came up empty — only loose copper wire left.",
         radioChannel: "[PRIVATE CH-α]",
-        locationLabel: "Bay Bridge Ford · 37.765°N, 122.394°W",
       },
     ],
     directives: [
@@ -198,12 +198,11 @@ export const DEMO_UNITS: readonly UnitView[] = [
     timeline: [
       {
         id: "tl-07",
-        epochLabel: "2427-04-13 13:10 UTC",
+        epochLabel: "Day 2 · 13:10",
         subtick: 618,
         thought: "Spectral mast confirmed orbital debris impact at 072° east ridge. Entering Sealed Standby until front subsides so battery remains above 60%.",
         radio: "[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]",
         radioChannel: "public",
-        locationLabel: "North Bay Ridge · 37.825°N, 122.358°W",
       },
     ],
     directives: [],

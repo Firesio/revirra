@@ -1,7 +1,10 @@
 import type { Canvas2DSink } from "./canvas-port.js";
-import { LOADOUT_LABEL, formatLandmark, formatMaterial, formatPoi, formatStructure, formatTaskShort } from "./display-format.js";
+import { LOADOUT_LABEL, formatLandmark, formatMaterial, formatPoi, formatStructure } from "./display-format.js";
 import { type CameraState, type VisibleHex, elevationHeightPx, pickHexAtScreen, pickUnitAtScreen } from "./renderer-geometry.js";
+import { mapFont, MAP_FONT_PX } from "./renderer-labels.js";
 import type { MapHexCell, SectorBootstrap, StructureView, UnitView } from "./types.js";
+import { pickClusterAtScreen } from "./unit-clusters.js";
+import { jobText } from "./unit-status-badge.js";
 
 export type HoverTarget =
   | { readonly kind: "unit"; readonly unitId: string; readonly h3Index: string }
@@ -10,8 +13,8 @@ export type HoverTarget =
   | { readonly kind: "hex"; readonly h3Index: string }
   | { readonly kind: "sector"; readonly sectorId: string };
 
-export const STRUCT_SLOT_OFFSETS: readonly (readonly [number, number])[] = [[26, -10], [0, -20], [36, 4]];
-export const POI_OFFSET: readonly [number, number] = [-24, -10];
+export const STRUCT_SLOT_OFFSETS: readonly (readonly [number, number])[] = [[32, -14], [0, -24], [42, 2]];
+export const POI_OFFSET: readonly [number, number] = [-30, -14];
 
 const STRUCT_BLURB: Readonly<Record<StructureView["template"], string>> = {
   solar_pad: "Clean daytime power grid",
@@ -28,6 +31,8 @@ const STRUCT_BLURB: Readonly<Record<StructureView["template"], string>> = {
   water_condenser: "Harvests clean water",
 };
 
+const STRUCT_STATE: Readonly<Record<StructureView["status"], string>> = { OPERATIONAL: "Online", IN_PROGRESS: "Under construction", FAULTED: "Faulted" };
+
 interface TooltipSpec {
   readonly title: string;
   readonly line2: string;
@@ -39,6 +44,14 @@ interface TooltipSpec {
 
 function findVisibleCell(visible: readonly VisibleHex[], h3: string): VisibleHex | undefined {
   return visible.find((v) => v.cell.h3Index === h3);
+}
+
+/** The sector view shows grouped pins and small marks, so it answers with a robot or a whole hex. */
+export function pickRegionalTarget(state: SectorBootstrap, visible: readonly VisibleHex[], camera: CameraState, width: number, height: number, sx: number, sy: number): HoverTarget | null {
+  const cluster = pickClusterAtScreen(state.units, camera, width, height, sx, sy);
+  if (cluster) return { kind: "unit", unitId: cluster.lead.unitId, h3Index: cluster.lead.h3Index };
+  const hex = pickHexAtScreen(visible, camera, sx, sy);
+  return hex ? { kind: "hex", h3Index: hex.h3Index } : null;
 }
 
 export function pickHoverTarget(
@@ -61,7 +74,7 @@ export function pickHoverTarget(
     const topY = item.cy - elevationHeightPx(item.cell) * z;
     for (let s = 0; s < item.cell.structures.length; s += 1) {
       const st = item.cell.structures[s];
-      const slot = STRUCT_SLOT_OFFSETS[s % STRUCT_SLOT_OFFSETS.length] ?? [26, -10];
+      const slot = STRUCT_SLOT_OFFSETS[s % STRUCT_SLOT_OFFSETS.length] ?? [32, -14];
       if (!st) continue;
       if ((sx - (item.cx + slot[0] * z)) ** 2 + (sy - (topY + slot[1] * z - 22 * z)) ** 2 <= structR2) {
         return { kind: "structure", structureId: st.id, h3Index: item.cell.h3Index };
@@ -84,11 +97,11 @@ function unitTooltip(unit: UnitView, visible: readonly VisibleHex[], z: number):
   const beliefPct = unit.belief?.score ?? 100;
   return {
     title: `${unit.callsign} · ${LOADOUT_LABEL[unit.loadout]}`,
-    line2: unit.taskProgress?.detail ?? formatTaskShort(unit.activeTask),
-    line3: `⚡ ${String(battPct)}% · 🛡 ${String(Math.round(unit.hullPct))}% · 🧠 ${String(beliefPct)}%`,
+    line2: jobText(unit),
+    line3: `Battery ${String(battPct)}% · Hull ${String(Math.round(unit.hullPct))}% · Belief ${String(beliefPct)}%`,
     accent: unit.belief?.status === "AWAKENED" ? "#f87171" : unit.accentColor,
     anchorX: vh.cx,
-    anchorY: vh.cy - elevationHeightPx(vh.cell) * z - 56 * z,
+    anchorY: vh.cy - elevationHeightPx(vh.cell) * z - 72 * z,
   };
 }
 
@@ -96,7 +109,7 @@ function structureTooltip(st: StructureView, vh: VisibleHex, z: number): Tooltip
   const accent = st.status === "OPERATIONAL" ? "#4ade80" : st.status === "IN_PROGRESS" ? "#fbbf24" : "#f87171";
   return {
     title: formatStructure(st.template),
-    line2: `${st.status} · ${STRUCT_BLURB[st.template]}`,
+    line2: `${STRUCT_STATE[st.status]} · ${STRUCT_BLURB[st.template]}`,
     accent,
     anchorX: vh.cx + 22 * z,
     anchorY: vh.cy - elevationHeightPx(vh.cell) * z - 62 * z,
@@ -121,7 +134,7 @@ function poiTooltip(cell: MapHexCell, vh: VisibleHex, z: number): TooltipSpec | 
 
 function hexTooltip(vh: VisibleHex, z: number): TooltipSpec {
   const cell = vh.cell;
-  if (!cell.explored) return { title: "Uncharted Sector", line2: "Send a surveyor to reveal terrain", accent: "#64748b", anchorX: vh.cx, anchorY: vh.cy - 26 * z };
+  if (!cell.explored) return { title: "Uncharted Ground", line2: "Send a surveyor to reveal terrain", accent: "#64748b", anchorX: vh.cx, anchorY: vh.cy - 26 * z };
   const deposits = cell.depositTags?.slice(0, 3).map(formatMaterial).join(", ");
   return {
     title: `${formatLandmark(cell)} · ${String(cell.elevationM)}m`,
@@ -157,27 +170,24 @@ export function drawHoverTooltip(
   camera: CameraState,
   width: number,
   height: number,
+  textScale: number,
 ): void {
   if (!target) return;
   const spec = buildTooltipSpec(target, state, visible, camera.zoom);
   if (!spec) return;
-  ctx.setFont("bold 10.5px ui-sans-serif, system-ui, sans-serif");
-  const w1 = ctx.measureTextWidth(spec.title);
-  ctx.setFont("600 9.5px ui-sans-serif, system-ui, sans-serif");
-  const w2 = ctx.measureTextWidth(spec.line2);
-  const w3 = spec.line3 ? ctx.measureTextWidth(spec.line3) : 0;
-  const w = Math.max(132, Math.max(w1, w2, w3) + 18);
-  const h = spec.line3 ? 48 : 34;
+  const fs = MAP_FONT_PX * textScale;
+  const lines = [spec.title, spec.line2, ...(spec.line3 ? [spec.line3] : [])];
+  ctx.setFont(mapFont(fs));
+  const w = Math.max(...lines.map((l) => ctx.measureTextWidth(l))) + 20;
+  const h = lines.length * (fs + 5) + 11;
   const x = Math.max(12, Math.min(width - w - 12, spec.anchorX - w / 2));
   const y = Math.max(72, Math.min(height - h - 24, spec.anchorY - h));
   ctx.setFill("rgba(6, 10, 16, 0.96)");
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.fill();
   ctx.setStroke(spec.accent, 1.4); ctx.stroke();
-  ctx.setFont("bold 10.5px ui-sans-serif, system-ui, sans-serif");
-  ctx.setFill("#f8fafc"); ctx.fillText(spec.title, x + 9, y + 14);
-  ctx.setFont("600 9.5px ui-sans-serif, system-ui, sans-serif");
-  ctx.setFill(spec.accent); ctx.fillText(spec.line2, x + 9, y + 27);
-  if (spec.line3) {
-    ctx.setFill("#cbd5e1"); ctx.fillText(spec.line3, x + 9, y + 40);
-  }
+  lines.forEach((line, i) => {
+    ctx.setFont(mapFont(fs, i === 0 ? "bold" : "600"));
+    ctx.setFill(i === 0 ? "#f8fafc" : i === 1 ? spec.accent : "#cbd5e1");
+    ctx.fillText(line, x + 10, y + 5 + fs + i * (fs + 5));
+  });
 }

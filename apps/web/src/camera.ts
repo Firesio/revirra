@@ -45,12 +45,6 @@ export function classifyWheelIntent(e: WheelIntentEvent, mode: InputMode): "pan"
   return "zoom";
 }
 
-export function cycleInputMode(mode: InputMode): InputMode {
-  if (mode === "auto") return "trackpad";
-  if (mode === "trackpad") return "mouse";
-  return "auto";
-}
-
 export function isDragDisplacement(
   startX: number,
   startY: number,
@@ -167,23 +161,15 @@ export function clampZoom(zoom: number): number {
   return Math.max(MIN_CAMERA_ZOOM, Math.min(MAX_CAMERA_ZOOM, zoom));
 }
 
-export function resolveViewTier(zoom: number, current?: ViewTier): ViewTier {
-  if (current === "earth") {
-    if (zoom >= 0.21) return zoom >= 0.65 ? "tactical" : "regional";
-    return "earth";
-  }
-  if (current === "tactical") {
-    if (zoom < 0.56) return zoom < 0.17 ? "earth" : "regional";
-    return "tactical";
-  }
-  if (zoom < 0.17) return "earth";
-  if (zoom >= 0.64) return "tactical";
-  return "regional";
+/** `split` is the zoom where sector and ground view meet (`view-scale.ts`). */
+export function resolveViewTier(zoom: number, split: number, current?: ViewTier): ViewTier {
+  if (zoom < (current === "earth" ? 0.21 : 0.17)) return "earth";
+  return zoom >= split * (current === "tactical" ? 0.9 : 1.03) ? "tactical" : "regional";
 }
 
-export function tierAlphas(zoom: number): { readonly earth: number; readonly regional: number; readonly tactical: number } {
+export function tierAlphas(zoom: number, split: number): { readonly earth: number; readonly regional: number; readonly tactical: number } {
   const earth = zoom <= 0.14 ? 1 : zoom >= 0.22 ? 0 : (0.22 - zoom) / 0.08;
-  const tactical = zoom >= 0.68 ? 1 : zoom <= 0.56 ? 0 : (zoom - 0.56) / 0.12;
+  const tactical = Math.max(0, Math.min(1, (zoom - split * 0.9) / (split * 0.2)));
   const regional = Math.max(0, Math.min(1, 1 - earth - tactical * 0.92));
   return { earth, regional, tactical };
 }
@@ -249,13 +235,16 @@ export function createFlyToTarget(
   nowMs: number,
   reducedMotion: boolean,
   minZoom = 1.05,
+  liftPx = 0,
+  shiftPx = 0,
 ): { readonly camera: CameraState; readonly fly: CameraFlyTarget | null } {
   const cell = state.cells.find((c) => c.h3Index === h3Index);
   if (cell === undefined) {
     return { camera, fly: null };
   }
   const dest = axialToWorld(cell.q, cell.r);
-  return createFlyToCamera(camera, { x: dest.x, y: dest.y, zoom: Math.max(minZoom, camera.zoom) }, nowMs, reducedMotion, 650);
+  const zoom = Math.max(minZoom, camera.zoom);
+  return createFlyToCamera(camera, { x: dest.x + shiftPx / zoom, y: dest.y + liftPx / zoom, zoom }, nowMs, reducedMotion, 650);
 }
 
 export function stepCameraFly(fly: CameraFlyTarget, nowMs: number): { readonly camera: CameraState; readonly done: boolean } {
@@ -272,20 +261,19 @@ export function stepCameraFly(fly: CameraFlyTarget, nowMs: number): { readonly c
   };
 }
 
+/** Only places a spectator can see: charted ground and robots. A shot of fog shows nothing and gives finds away. */
 function scoreAutoDirectorCandidates(sector: SectorBootstrap, highlights: readonly HighlightItem[]): AutoDirectorTarget[] {
+  const charted = new Set(sector.cells.filter((c) => c.explored).map((c) => c.h3Index));
   const candidates: AutoDirectorTarget[] = [];
   for (const item of highlights) {
+    if (!charted.has(item.h3Index)) continue;
     const stormBoost = sector.weather !== "clear" && (item.category === "ecological_dilemma" || item.category === "world_event") ? 12 : 0;
-    const vaultBoost = item.title.toLowerCase().includes("bio-vault") ? 8 : 0;
-    candidates.push({ h3Index: item.h3Index, unitId: item.unitId, reason: item.title, priority: item.score + stormBoost + vaultBoost });
+    candidates.push({ h3Index: item.h3Index, unitId: item.unitId, reason: item.title, priority: item.score + stormBoost });
   }
-  for (const cell of sector.cells) {
-    if (cell.poi?.kind === "bio_vault") {
-      candidates.push({ h3Index: cell.h3Index, reason: cell.poi.intactCryoCore === true ? `${cell.poi.label} (intact)` : `${cell.poi.label} (stripped)`, priority: cell.poi.intactCryoCore === true ? 74 : 84 });
-    }
+  for (const unit of sector.units) {
+    candidates.push({ h3Index: unit.h3Index, unitId: unit.unitId, reason: unit.callsign, priority: unit.activeTask === "idle" ? 40 : 72 });
   }
-  candidates.sort((a, b) => b.priority - a.priority);
-  return candidates;
+  return candidates.filter((c) => charted.has(c.h3Index)).sort((a, b) => b.priority - a.priority);
 }
 
 export function pickAutoDirectorTarget(

@@ -1,3 +1,4 @@
+import { isOpenWater, isRevivedCell } from "./cell-state.js";
 import type { LoadoutId, MapHexCell, StructureView } from "./types.js";
 
 export type SpriteKey =
@@ -155,8 +156,8 @@ export function structureSpriteKey(template: StructureView["template"]): SpriteK
 }
 
 export function biomeSpriteKey(cell: MapHexCell): SpriteKey {
-  if (cell.isWater && !cell.fordableRuin) return "hex-water";
-  if (cell.soilHealth >= 0.65 && cell.biomass >= 0.5 && cell.airPurity >= 0.55) return "hex-revived";
+  if (isOpenWater(cell)) return "hex-water";
+  if (isRevivedCell(cell)) return "hex-revived";
   if (cell.stripScar === true || cell.biome === "east_refinery_slag" || cell.biome === "petrochemical_slag") return "hex-slag";
   if (cell.fordableRuin || cell.biome === "coastal_urban_slag" || cell.biome === "south_cleanroom_ruin") return "hex-urban";
   if (cell.biome === "west_alkaline_ridge" || cell.biome === "alkaline_serpentine_ridge") return "hex-ridge";

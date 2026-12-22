@@ -161,10 +161,11 @@ export interface ThoughtRadioEntry {
   readonly id: string;
   readonly epochLabel: string;
   readonly subtick: number;
+  /** What it set out to do in that moment, already in viewer wording. */
+  readonly action?: string;
   readonly thought: string;
   readonly radio?: string;
   readonly radioChannel?: string;
-  readonly locationLabel: string;
 }
 
 export interface DirectiveRecord {

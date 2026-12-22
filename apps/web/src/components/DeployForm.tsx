@@ -50,17 +50,19 @@ function ChassisForm(props: { readonly node: SponsorNodeView; readonly onDeploye
 }
 
 function SignedOut(): ReactElement {
-  return <a className="btn" style={{ display: "block", textAlign: "center" }} href="/auth/login?return_to=/">Sign in</a>;
+  return (
+    <>
+      <p className="muted" style={{ margin: "0 0 10px" }}>Sign in to land a chassis on your own node. Your agent can also do this itself once it is connected.</p>
+      <a className="btn btn-primary" style={{ width: "100%" }} href="/auth/login?return_to=/">Sign in</a>
+    </>
+  );
 }
 
 export function DeployForm(props: { readonly session: SponsorSession; readonly onDeployed: () => void }): ReactElement {
   const { session } = props;
   return (
     <div className="card">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-        <h4 style={{ margin: 0 }}>Or deploy from here</h4>
-        {session.status === "ready" ? <span className="pill mono">{session.node.units.length} / {session.node.maxUnits} chassis</span> : null}
-      </div>
+      {session.status === "ready" ? <div className="row-between" style={{ marginBottom: 8 }}><h4 style={{ margin: 0 }}>Your node</h4><span className="pill">{session.node.units.length} of {session.node.maxUnits} chassis</span></div> : null}
       {session.status === "ready" ? <ChassisForm node={session.node} onDeployed={props.onDeployed} /> : null}
       {session.status === "anonymous" ? <SignedOut /> : null}
       {session.status === "loading" ? <div className="muted">Checking your session...</div> : null}

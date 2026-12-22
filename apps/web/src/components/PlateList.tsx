@@ -5,7 +5,7 @@ import type { PlateView } from "../types.js";
 
 function lineage(plate: PlateView): string {
   const origin = plate.copyOfMaker ? `after ${plate.copyOfMaker} · copy no. ${String(plate.generation)}` : "original";
-  return `${plate.maker} · ${plate.madeAt} · ${origin} · ${String(plate.conditionPct)}% legible${plate.structureId ? ` · in ${plate.structureId}` : ""}`;
+  return `${plate.maker} · ${plate.madeAt} · ${origin} · ${String(plate.conditionPct)}% legible${plate.structureId ? ` · kept in a structure` : ""}`;
 }
 
 export function PlateList(props: { readonly title: string; readonly plates: readonly PlateView[] | undefined }): ReactElement | null {
@@ -15,8 +15,8 @@ export function PlateList(props: { readonly title: string; readonly plates: read
       <h4>{props.title}</h4>
       {props.plates.map((plate) => (
         <div key={plate.id} style={{ marginTop: 6, paddingLeft: 7, borderLeft: "2px solid #94a3b8" }}>
-          <div style={{ fontSize: 12.5, overflowWrap: "anywhere" }}>“{plate.text}”</div>
-          <div className="muted mono" style={{ fontSize: 10.5 }}>{lineage(plate)}</div>
+          <div style={{ overflowWrap: "anywhere" }}>“{plate.text}”</div>
+          <div className="muted">{lineage(plate)}</div>
         </div>
       ))}
     </div>

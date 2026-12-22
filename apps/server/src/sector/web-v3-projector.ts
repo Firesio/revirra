@@ -13,6 +13,7 @@ import {
 import type { JsonRecord } from "../cf-types.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import { publicText } from "./public-text.ts";
+import { epochLabel } from "./viewer-text.ts";
 
 const H3_KM2 = 0.7373;
 
@@ -42,10 +43,6 @@ export function nodeTerritoryColor(nodeId: string): string {
     hash = (hash * 31 + nodeId.charCodeAt(i)) >>> 0;
   }
   return TERRITORY_PALETTE[hash % TERRITORY_PALETTE.length] ?? "#38bdf8";
-}
-
-function epochLabel(epochMin: number): string {
-  return `T+${(epochMin / 60).toFixed(1)}h`;
 }
 
 export function buildStructureV3Fields(s: StructureInstance): JsonRecord {

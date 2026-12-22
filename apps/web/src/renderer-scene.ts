@@ -1,15 +1,18 @@
 import type { Canvas2DSink } from "./canvas-port.js";
 import { tierAlphas } from "./camera.js";
 import { drawHoverTooltip, type HoverTarget } from "./hover-pick.js";
-import { updateAndDrawFloatingPopups } from "./renderer-action-fx.js";
+import { cellIndexOf } from "./cell-state.js";
+import { drawUnitBubbles, pickUnitBubbles } from "./renderer-bubbles.js";
 import { renderEarthLayer } from "./renderer-earth.js";
 import { drawTacticalFogPass } from "./renderer-fog.js";
 import { drawAtmosphereAndWeather } from "./renderer-fx.js";
-import { type CameraState, cullVisibleHexes, getUnitScreenPoint } from "./renderer-geometry.js";
-import { drawHexPrism } from "./renderer-hex.js";
+import { type CameraState, cullVisibleHexes, elevationHeightPx, getUnitScreenPoint, type VisibleHex } from "./renderer-geometry.js";
 import { drawOuterHorizonFog, drawOuterHorizonHexes } from "./renderer-horizon.js";
 import { drawResolvedLabels, type FloatingLabelItem } from "./renderer-labels.js";
+import { drawChangePopups } from "./renderer-popups.js";
 import { renderRegionalLayer } from "./renderer-regional.js";
+import { drawSites } from "./renderer-sites.js";
+import { drawHexGround, drawHexHighlight } from "./renderer-terrain.js";
 import { drawTerritoryOverlay } from "./renderer-territory.js";
 import { drawUnitsLayer } from "./renderer-units.js";
 import { getSprite } from "./sprite-atlas.js";
@@ -17,16 +20,18 @@ import type { PlanetOverview, SectorBootstrap, WreckView } from "./types.js";
 
 export interface RenderDioramaOptions {
   readonly selectedUnitId: string | null;
-  readonly selectedHexH3?: string | null;
-  readonly hoveredHexH3?: string | null;
-  readonly hoveredSectorId?: string | null;
-  readonly hoverTarget?: HoverTarget | null;
+  readonly selectedHexH3: string | null;
+  readonly hoverTarget: HoverTarget | null;
   readonly planetOverview: PlanetOverview;
   readonly showBubbles: boolean;
-  readonly showTerritory?: boolean;
+  readonly showTerritory: boolean;
   readonly reducedMotion: boolean;
   readonly timeMs: number;
-  readonly orbitalPingH3?: string | null;
+  readonly orbitalPingH3: string | null;
+  /** Multiplies all map text, from the viewer's text size setting. */
+  readonly textScale: number;
+  /** Zoom where the sector view hands over to the ground view (`view-scale.ts`). */
+  readonly split: number;
 }
 
 function drawWreckHusk(ctx: Canvas2DSink, wreck: WreckView, camera: CameraState, width: number, height: number, timeMs: number, reducedMotion: boolean): void {
@@ -62,27 +67,45 @@ function drawBackdrop(ctx: Canvas2DSink, width: number, height: number): void {
   ctx.fillRect(0, 0, width, height);
 }
 
+function drawGroundAndFog(ctx: Canvas2DSink, state: SectorBootstrap, visible: readonly VisibleHex[], camera: CameraState, width: number, height: number, opts: RenderDioramaOptions): void {
+  const index = cellIndexOf(state.cells);
+  drawOuterHorizonHexes(ctx, state.cells, camera, width, height, true);
+  for (const item of visible) drawHexGround(ctx, item.cell, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion, index);
+  drawTerritoryOverlay(ctx, state.cells, camera, width, height, { tactical: true, showTerritory: opts.showTerritory });
+  drawTacticalFogPass(ctx, visible, state.cells, camera.zoom, opts.timeMs, opts.reducedMotion);
+  drawOuterHorizonFog(ctx, state.cells, camera, width, height, opts.timeMs, opts.reducedMotion, true);
+}
+
+/** Runs after the fog, so nothing standing on charted ground is dimmed by it. */
+function drawCharted(ctx: Canvas2DSink, visible: readonly VisibleHex[], camera: CameraState, opts: RenderDioramaOptions, labels: FloatingLabelItem[]): void {
+  const ht = opts.hoverTarget;
+  for (const { cell, cx, cy } of visible) {
+    const selected = cell.h3Index === opts.selectedHexH3;
+    if (selected || (ht?.kind === "hex" && ht.h3Index === cell.h3Index)) drawHexHighlight(ctx, cell, cx, cy, camera.zoom);
+    if (cell.explored) {
+      drawSites(ctx, cell, cx, cy - elevationHeightPx(cell) * camera.zoom, {
+        zoom: camera.zoom, timeMs: opts.timeMs, reducedMotion: opts.reducedMotion, selected, labels,
+        hoveredPoi: ht?.kind === "poi" && ht.h3Index === cell.h3Index,
+        hoveredStructureId: ht?.kind === "structure" ? ht.structureId : null,
+      });
+    }
+    if (opts.orbitalPingH3 === cell.h3Index) drawOrbitalPingReticle(ctx, cx, cy, camera.zoom, opts.timeMs, opts.reducedMotion);
+  }
+}
+
 function drawTacticalTier(ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number, opts: RenderDioramaOptions): number {
   const visible = cullVisibleHexes(state.cells, camera, width, height, 900);
   const labels: FloatingLabelItem[] = [];
-  const ht = opts.hoverTarget ?? null;
-  const hovStructId = ht?.kind === "structure" ? ht.structureId : null;
-  const hovUnitId = ht?.kind === "unit" ? ht.unitId : null;
-  drawOuterHorizonHexes(ctx, state.cells, camera, width, height, true);
-  for (const item of visible) {
-    const highlighted = item.cell.h3Index === opts.selectedHexH3 || (ht ? ht.kind === "hex" && ht.h3Index === item.cell.h3Index : item.cell.h3Index === opts.hoveredHexH3);
-    const hovPoi = ht?.kind === "poi" && ht.h3Index === item.cell.h3Index;
-    drawHexPrism(ctx, item.cell, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion, highlighted, labels, hovPoi, hovStructId);
-    if (opts.orbitalPingH3 === item.cell.h3Index) drawOrbitalPingReticle(ctx, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion);
-  }
-  drawTerritoryOverlay(ctx, state.cells, camera, width, height, { tactical: true, showTerritory: opts.showTerritory !== false });
-  drawTacticalFogPass(ctx, visible, state.cells, camera.zoom, opts.timeMs, opts.reducedMotion);
-  drawOuterHorizonFog(ctx, state.cells, camera, width, height, opts.timeMs, opts.reducedMotion, true);
+  const hoveredUnitId = opts.hoverTarget?.kind === "unit" ? opts.hoverTarget.unitId : null;
+  drawGroundAndFog(ctx, state, visible, camera, width, height, opts);
+  drawCharted(ctx, visible, camera, opts, labels);
   for (const wreck of state.wrecks) drawWreckHusk(ctx, wreck, camera, width, height, opts.timeMs, opts.reducedMotion);
-  drawUnitsLayer(ctx, state, camera, width, height, opts.selectedUnitId, opts.showBubbles, opts.timeMs, opts.reducedMotion, labels, hovUnitId);
-  drawResolvedLabels(ctx, labels, width, height);
-  updateAndDrawFloatingPopups(ctx, state, camera, width, height, opts.timeMs, opts.reducedMotion);
-  drawHoverTooltip(ctx, ht, state, visible, camera, width, height);
+  const { anchors, bodies } = drawUnitsLayer(ctx, state, camera, width, height, { selectedUnitId: opts.selectedUnitId, hoveredUnitId, timeMs: opts.timeMs, reducedMotion: opts.reducedMotion, labels });
+  const bubbles = opts.showBubbles ? pickUnitBubbles(state.units.filter((u) => u.unitId !== hoveredUnitId), opts.selectedUnitId, state.subtick, width < 700 ? 1 : 3) : [];
+  const reserved = drawUnitBubbles(ctx, bubbles, anchors, width, opts.textScale);
+  drawResolvedLabels(ctx, labels, width, height, opts.textScale, [...reserved, ...bodies]);
+  drawChangePopups(ctx, state, camera, width, height, opts.timeMs, opts.reducedMotion, opts.textScale);
+  drawHoverTooltip(ctx, opts.hoverTarget, state, visible, camera, width, height, opts.textScale);
   return visible.length;
 }
 
@@ -96,11 +119,11 @@ export function renderDioramaFrame(
 ): number {
   ctx.clearRect(0, 0, width, height);
   drawBackdrop(ctx, width, height);
-  const alphas = tierAlphas(camera.zoom);
+  const alphas = tierAlphas(camera.zoom, opts.split);
   let visibleCount = 0;
   if (alphas.regional > 0.02) {
     ctx.save?.(); ctx.setAlpha?.(alphas.regional);
-    renderRegionalLayer(ctx, state, camera, width, height, opts.timeMs, opts.reducedMotion, alphas.tactical < 0.15, opts.showTerritory !== false);
+    renderRegionalLayer(ctx, state, camera, width, height, { ...opts, showLabels: alphas.tactical < 0.15 });
     ctx.restore?.();
   }
   if (alphas.tactical > 0.02) {
@@ -110,7 +133,7 @@ export function renderDioramaFrame(
   }
   if (alphas.earth > 0.02) {
     ctx.save?.(); ctx.setAlpha?.(alphas.earth);
-    renderEarthLayer(ctx, opts.planetOverview, width, height, opts.timeMs, opts.reducedMotion, opts.hoveredSectorId ?? null);
+    renderEarthLayer(ctx, opts.planetOverview, width, height, opts.timeMs, opts.reducedMotion, opts.hoverTarget?.kind === "sector" ? opts.hoverTarget.sectorId : null, opts.textScale);
     ctx.restore?.();
   }
   if (alphas.earth < 0.8) drawAtmosphereAndWeather(ctx, state, width, height, opts.timeMs, opts.reducedMotion);

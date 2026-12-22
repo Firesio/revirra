@@ -1,4 +1,5 @@
-import type { AuxRetrofitId, LoadoutId, MapHexCell, PoiKind, StructureView, WeatherKind } from "./types.js";
+import { isRevivedCell } from "./cell-state.js";
+import type { AuxRetrofitId, LoadoutId, MapHexCell, PoiKind, StructureView, UnitView, WeatherKind } from "./types.js";
 
 const BIOME_LABEL: Readonly<Record<string, string>> = {
   acid_bay_channel: "Acid Bay Channel",
@@ -61,21 +62,6 @@ const RETROFIT_LABEL: Readonly<Record<AuxRetrofitId, string>> = {
   cargo_rack_ext: "Cargo Rack",
 };
 
-const TASK_LABEL: Readonly<Record<string, string>> = {
-  idle: "Idle",
-  navigate: "Moving",
-  extract: "Mining",
-  scavenge: "Scavenging",
-  build: "Building",
-  service: "Servicing",
-  standby: "Sealed Standby",
-  cargo: "Stashing Cargo",
-  give: "Transferring",
-  dismantle: "Dismantling",
-  engage: "Engaging",
-  configure: "Configuring",
-};
-
 export const LOADOUT_LABEL: Readonly<Record<LoadoutId, string>> = {
   SURVEYOR: "Surveyor",
   EXTRACTOR: "Extractor",
@@ -103,26 +89,44 @@ export function formatRetrofit(id: AuxRetrofitId | null): string {
   return id ? RETROFIT_LABEL[id] : "Open Slot";
 }
 
-export function formatWeather(weather: WeatherKind, dayPhase?: number): string {
-  const prefix = dayPhase === undefined ? "" : dayPhase < 0.25 || dayPhase > 0.82 ? "Night · " : "Day · ";
-  if (weather === "acid_dust_front") return `${prefix}Acid Dust`;
-  if (weather === "acid_monsoon") return `${prefix}Acid Monsoon`;
-  if (weather === "thermal_inversion") return `${prefix}Thermal Haze`;
-  return `${prefix}Clear`;
+export type DayPart = "Night" | "Dawn" | "Day" | "Dusk";
+
+/** The sun is up from 06:00 to 18:00 (`0.25..0.75`), as in the kernel's solar angle. */
+export function dayPart(dayPhase: number): DayPart {
+  if (dayPhase < 0.21 || dayPhase >= 0.79) return "Night";
+  if (dayPhase < 0.29) return "Dawn";
+  return dayPhase < 0.71 ? "Day" : "Dusk";
 }
 
-export function formatTaskShort(activeTask: string): string {
-  const tool = (activeTask.split(/[\s(]/)[0] ?? "idle").trim();
-  return TASK_LABEL[tool] ?? tool.replace(/_/g, " ");
+export function isSunUp(dayPhase: number): boolean {
+  return dayPhase >= 0.25 && dayPhase < 0.75;
+}
+
+export function formatWeather(weather: WeatherKind): string {
+  if (weather === "acid_dust_front") return "Acid Dust";
+  if (weather === "acid_monsoon") return "Acid Monsoon";
+  if (weather === "thermal_inversion") return "Thermal Haze";
+  return "Clear";
 }
 
 export function formatLandmark(cell: MapHexCell | undefined): string {
   if (!cell) return "SF Bay Sector";
+  if (!cell.explored) return "Uncharted Ground";
   if (cell.poi) return formatPoi(cell.poi.kind);
   if (cell.fordableRuin) return "Bridge Ford";
   if (cell.isWater) return "Acid Bay Channel";
-  if (cell.soilHealth >= 0.65 && cell.biomass >= 0.5) return "Revived Grove";
+  if (isRevivedCell(cell)) return "Revived Grove";
   return formatBiome(cell.biome);
+}
+
+/** Who runs a node. The raw id is an account name, so it never reaches the screen. */
+export function formatNode(nodeId: string, units: readonly UnitView[]): string {
+  return units.find((u) => u.nodeId === nodeId)?.sponsorTag ?? "Another node";
+}
+
+/** The clock part of a "Day 2 14:20" label, for lists where the day is obvious. */
+export function clockOf(epochLabel: string): string {
+  return /\d{1,2}:\d{2}/.exec(epochLabel)?.[0] ?? epochLabel;
 }
 
 export function formatCoords(lat: number, lon: number): string {
@@ -158,6 +162,7 @@ const HUMAN_TERM_RULES: readonly (readonly [RegExp, string])[] = [
   [/\bSi:?(\d+)\b/g, "$1 kg Silicon"],
   [/\bagg:?(\d+)\b/gi, "$1 kg Aggregate"],
   [/\bH2O:?(\d+)\b/gi, "$1 L Water"],
+  [/(?<=[a-z])_(?=[a-z])/g, " "],
 ];
 
 export function humanizeAgentText(raw: string): string {

@@ -95,11 +95,11 @@ it("allows Orbital Ping hex targeting even into unexplored Fog of War cells", ()
 });
 
 it("resolves 3-tier zoom hysteresis, smooth crossfade alphas, and Earth beacon picking", () => {
-  expect(resolveViewTier(0.1)).toBe("earth");
-  expect(resolveViewTier(0.4)).toBe("regional");
-  expect(resolveViewTier(1.0)).toBe("tactical");
-  expect(tierAlphas(0.1).earth).toBe(1);
-  expect(tierAlphas(1.0).tactical).toBe(1);
+  expect(resolveViewTier(0.1, 0.62)).toBe("earth");
+  expect(resolveViewTier(0.4, 0.62)).toBe("regional");
+  expect(resolveViewTier(1.0, 0.62)).toBe("tactical");
+  expect(tierAlphas(0.1, 0.62).earth).toBe(1);
+  expect(tierAlphas(1.0, 0.62).tactical).toBe(1);
   const planet = fallbackPlanetOverview();
   const sfPt = equirectToScreen(-122.42, 37.77, 1200, 700);
   expect(pickPlanetSectorAtScreen(planet, 1200, 700, sfPt.x, sfPt.y)?.id).toBe("s01-sf-bay");

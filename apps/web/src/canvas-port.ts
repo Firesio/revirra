@@ -20,6 +20,9 @@ export interface Canvas2DSink {
   clip?(): void;
   translate?(x: number, y: number): void;
   scale?(x: number, y: number): void;
+  rotate?(radians: number): void;
+  /** Hard-edged when `blur` is 0, which traces a sprite's silhouette. */
+  setShadow?(color: string, blur: number, dx: number, dy: number): void;
   setPatternFill?(source: unknown): void;
   drawCanvasImage?(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
   clearRect(x: number, y: number, w: number, h: number): void;
@@ -44,12 +47,17 @@ export interface Canvas2DRawContext {
   lineWidth: number;
   font: string;
   globalAlpha: number;
+  shadowColor: string;
+  shadowBlur: number;
+  shadowOffsetX: number;
+  shadowOffsetY: number;
   setLineDash(segments: number[]): void;
   save(): void;
   restore(): void;
   clip(): void;
   translate(x: number, y: number): void;
   scale(x: number, y: number): void;
+  rotate(radians: number): void;
   createPattern(source: unknown, repetition: string): unknown;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradientLike;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradientLike;
@@ -101,6 +109,9 @@ function wrapStyleHelpers(ctx: Canvas2DRawContext) {
     setStroke: (color: string, width: number) => { ctx.strokeStyle = color; ctx.lineWidth = width; },
     setFont: (font: string) => { ctx.font = font; },
     setAlpha: (alpha: number) => { ctx.globalAlpha = Math.max(0, Math.min(1, alpha)); },
+    setShadow: (color: string, blur: number, dx: number, dy: number) => {
+      ctx.shadowColor = color; ctx.shadowBlur = blur; ctx.shadowOffsetX = dx; ctx.shadowOffsetY = dy;
+    },
     setLineDash: (segments: readonly number[]) => { ctx.setLineDash([...segments]); },
   };
 }
@@ -113,6 +124,7 @@ export function wrapCanvas2D(ctx: Canvas2DRawContext): Canvas2DSink {
     clip: () => { ctx.clip(); },
     translate: (x, y) => { ctx.translate(x, y); },
     scale: (x, y) => { ctx.scale(x, y); },
+    rotate: (radians) => { ctx.rotate(radians); },
     drawCanvasImage: (source, dx, dy, dw, dh) => { ctx.drawImage(source, dx, dy, dw, dh); },
     clearRect: (x, y, w, h) => ctx.clearRect(x, y, w, h),
     fillRect: (x, y, w, h) => ctx.fillRect(x, y, w, h),

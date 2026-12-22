@@ -3,7 +3,6 @@ import {
   clampCameraToBounds,
   classifyWheelIntent,
   computeSectorBounds,
-  cycleInputMode,
   isDragDisplacement,
   stepPanInertia,
   stepZoomDamp,
@@ -89,9 +88,6 @@ it("classifies trackpad swipe, pinch, and mouse wheel intents accurately", () =>
   expect(classifyWheelIntent({ deltaX: 0, deltaY: 100, ctrlKey: false, metaKey: false, deltaMode: 0 }, "auto")).toBe("zoom");
   expect(classifyWheelIntent({ deltaX: 0, deltaY: -120, ctrlKey: false, metaKey: false, deltaMode: 0 }, "auto")).toBe("zoom");
   expect(classifyWheelIntent({ deltaX: 0, deltaY: 3, ctrlKey: false, metaKey: false, deltaMode: 1 }, "auto")).toBe("zoom");
-  expect(cycleInputMode("auto")).toBe("trackpad");
-  expect(cycleInputMode("trackpad")).toBe("mouse");
-  expect(cycleInputMode("mouse")).toBe("auto");
 });
 
 it("measures click-vs-drag by total displacement, damps zoom, decays inertia, and clamps bounds", () => {

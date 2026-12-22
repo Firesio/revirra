@@ -17,7 +17,7 @@ export function ConnectedAgents(): ReactElement | null {
     <div className="card">
       <h4>Connected agents</h4>
       {agents.map((agent) => (
-        <div key={agent.connectionId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 6, fontSize: 12 }}>
+        <div key={agent.connectionId} className="row-between" style={{ marginTop: 6 }}>
           <span><strong>{agent.clientName}</strong> <span className="muted">since {new Date(agent.connectedAtMs).toLocaleDateString()}</span></span>
           <button type="button" className="mini-btn" onClick={() => void cutOff(agent.connectionId)}>Disconnect</button>
         </div>

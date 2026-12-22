@@ -1,4 +1,5 @@
 import type { Canvas2DSink } from "./canvas-port.js";
+import { dayPart } from "./display-format.js";
 import type { SectorBootstrap } from "./types.js";
 
 function drawAshMotes(ctx: Canvas2DSink, width: number, height: number, timeMs: number, count: number, color: string, speed: number): void {
@@ -29,9 +30,9 @@ export function drawAtmosphereAndWeather(
   timeMs: number,
   reducedMotion: boolean,
 ): void {
-  const isNight = state.dayPhase < 0.25 || state.dayPhase > 0.82;
-  if (isNight) {
-    ctx.setFill("rgba(18, 28, 52, 0.22)");
+  const part = dayPart(state.dayPhase);
+  if (part !== "Day") {
+    ctx.setFill(part === "Night" ? "rgba(18, 28, 52, 0.26)" : "rgba(120, 58, 40, 0.13)");
     ctx.fillRect(0, 0, width, height);
   }
   if (state.weather === "acid_dust_front") {

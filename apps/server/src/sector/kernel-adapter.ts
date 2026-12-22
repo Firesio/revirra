@@ -30,6 +30,7 @@ import { buildObserverSnapshot } from "./observer-snapshot.ts";
 import { mergeEffects, noEffects, type ChassisBriefing, type NodeOverview, type SectorEffects } from "./sector-types.ts";
 import { buildSponsorEnvelope, resolveOwnedUnit, type OwnedUnitResult } from "./sponsor-actions.ts";
 import { DeliveryMemo, buildRosterStatus, buildUnitOrdersText, deliverTelemetry, epochMinToIso } from "./telemetry.ts";
+import { describeAction } from "./viewer-text.ts";
 import { buildWebChronicle, buildWebHighlights } from "./web-highlights-projector.ts";
 import { buildPlanetOverview } from "./web-planet-projector.ts";
 import { CellPatchFeed, buildWebBootstrap, buildWebSubtickDiff } from "./web-snapshot-projector.ts";
@@ -194,7 +195,7 @@ export class SectorKernel {
     const res = stepKernel(this.kernelState, { type: "COMMAND_BATCH", agentId: unitId, nowMs, toolCalls: [mapped] }, this.catalogue);
     this.updateBeliefAndShadowMute(unitId, toolName, args, diagNote, res);
     let effects = this.absorb(res);
-    this.recordCommandSideEffects(unitId, res);
+    this.recordCommandSideEffects(unitId, res, describeAction(mapped, this.kernelState, this.fog.union()) ?? "");
     if (res.commandResults[0]?.ok) effects = this.stepRealtime(unitId, nowMs, effects);
     return { result: formatToolResult(toolName, res), delta: this.readTelemetry(unitId), effects };
   }
@@ -252,8 +253,8 @@ export class SectorKernel {
     applyBeliefSignalAndShadowMute(this.observerLog, res.state.agents, unitId, { tool: toolName, text, ok: res.commandResults[0]?.ok !== false, subtick: res.state.clock.subtickCount });
   }
 
-  private recordCommandSideEffects(unitId: string, res: StepResult): void {
-    recordOutcomes(this.observerLog, unitId, res);
+  private recordCommandSideEffects(unitId: string, res: StepResult, action: string): void {
+    recordOutcomes(this.observerLog, unitId, res, action);
     for (const outcome of res.commandResults) {
       if (outcome.tool === "survey" && outcome.ok) this.reveal(unitId, stringsOf(outcome.data?.["scannedH3"]));
     }

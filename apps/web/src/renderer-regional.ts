@@ -1,123 +1,143 @@
-import type { Canvas2DSink } from "./canvas-port.js";
-import { drawRegionalFogOverlay } from "./renderer-fog.js";
-import { axialToWorld, type CameraState, HEX_RADIUS, ISO_Y_SCALE, worldToScreen } from "./renderer-geometry.js";
-import { hexPalette } from "./renderer-hex.js";
-import { drawOuterHorizonFog, drawOuterHorizonHexes } from "./renderer-horizon.js";
-import { drawTerritoryOverlay } from "./renderer-territory.js";
-import { biomeSpriteKey, getSprite, poiSpriteKey, structureSpriteKey, unitSpriteKey } from "./sprite-atlas.js";
-import type { MapHexCell, SectorBootstrap, StructureView, UnitView } from "./types.js";
-import { drawOverheadStatusEmblem, formatRegionalJobShort, resolveUnitStatusEmblem } from "./unit-status-badge.js";
+/** The sector view: who is where, who needs help, who holds what. Marks instead of pictures, names only where there is room. */
 
-const MINI_STRUCT_TAG: Readonly<Record<StructureView["template"], string>> = {
-  solar_pad: "⚡ SOLAR", storage_depot: "📦 DEPOT", shelter_repair_bay: "🛡 SHELTER", wind_turbine: "💨 WIND",
-  battery_bank: "🔋 BATT", seed_bed: "🌱 SEED", soil_neutralizer: "🧪 SOIL", water_condenser: "💧 WATER",
-  radio_relay: "📡 RELAY", geothermal_tap: "♨ GEO", sensor_mast: "📶 SENSOR", slag_burner: "🔥 SLAG",
-};
+import type { Canvas2DSink } from "./canvas-port.js";
+import type { HoverTarget } from "./hover-pick.js";
+import { formatPoi, formatStructure } from "./display-format.js";
+import { drawIcon, poiIcon } from "./icons.js";
+import { drawRegionalFogOverlay } from "./renderer-fog.js";
+import { axialToWorld, type CameraState, HEX_RADIUS, worldToScreen } from "./renderer-geometry.js";
+import { drawOuterHorizonFog, drawOuterHorizonHexes } from "./renderer-horizon.js";
+import { drawResolvedLabels, type FloatingLabelItem, mapFont, type ScreenBox } from "./renderer-labels.js";
+import { drawIconChip, isStripped, poiTone, structureTone, structureMark } from "./renderer-sites.js";
+import { fillTexturedCell, hexPalette, hexTop, tracePoly } from "./renderer-terrain.js";
+import { drawTerritoryOverlay } from "./renderer-territory.js";
+import { getSprite, unitSpriteKey } from "./sprite-atlas.js";
+import type { MapHexCell, SectorBootstrap, StructureView } from "./types.js";
+import { type UnitCluster, clusterUnits } from "./unit-clusters.js";
+import { drawOverheadStatusEmblem, resolveUnitStatus } from "./unit-status-badge.js";
+import { nameLimit, pinRadius, SITE_DOT_R, siteRadius } from "./view-scale.js";
+
+const LABEL_BG = "rgba(7, 11, 17, 0.92)";
+
+export interface RegionalOptions {
+  readonly timeMs: number;
+  readonly reducedMotion: boolean;
+  readonly showLabels: boolean;
+  readonly showTerritory: boolean;
+  readonly textScale: number;
+  readonly selectedUnitId: string | null;
+  readonly hoverTarget: HoverTarget | null;
+}
 
 function drawHexTileFlat(ctx: Canvas2DSink, c: MapHexCell, camera: CameraState, width: number, height: number): void {
   const p = axialToWorld(c.q, c.r);
   const s = worldToScreen(p.x, p.y, camera, width, height);
   const r = HEX_RADIUS * camera.zoom * 1.04;
   if (s.x < -r * 2 || s.x > width + r * 2 || s.y < -r * 2 || s.y > height + r * 2) return;
-  const pal = hexPalette(c);
-  ctx.beginPath();
-  for (let i = 0; i < 6; i += 1) {
-    const a = (Math.PI / 180) * (60 * i - 30);
-    const vx = s.x + Math.cos(a) * r; const vy = s.y + Math.sin(a) * r * ISO_Y_SCALE;
-    if (i === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
-  }
-  ctx.closePath();
+  tracePoly(ctx, hexTop(s.x, s.y, r));
   if (!c.explored) { ctx.setFill("#0c1016"); ctx.fill(); return; }
-  const tex = getSprite(biomeSpriteKey(c));
-  if (tex && ctx.drawCanvasImage && ctx.clip) {
-    ctx.save?.(); ctx.clip();
-    ctx.drawCanvasImage(tex, s.x - r, s.y - r * ISO_Y_SCALE, r * 2, r * 2 * ISO_Y_SCALE);
-    ctx.restore?.();
-  } else {
-    ctx.setFill(pal.top); ctx.fill();
-  }
+  if (!fillTexturedCell(ctx, c, s.x, s.y, r)) { ctx.setFill(hexPalette(c).top); ctx.fill(); }
   ctx.setStroke("rgba(45, 212, 191, 0.22)", 0.8); ctx.stroke();
 }
 
-function drawMiniTag(ctx: Canvas2DSink, x: number, y: number, text: string, color: string): void {
-  ctx.setFont("bold 8.5px ui-sans-serif, system-ui, sans-serif");
-  const tw = ctx.measureTextWidth(text);
-  ctx.setFill("rgba(7, 11, 17, 0.9)");
-  ctx.beginPath(); ctx.roundRect(x - tw / 2 - 4, y - 6, tw + 8, 13, 3); ctx.fill();
-  ctx.setStroke(color, 0.8); ctx.stroke();
-  ctx.setFill(color); ctx.fillText(text, x - tw / 2, y + 3.2);
+const URGENCY: Readonly<Record<StructureView["status"], number>> = { FAULTED: 2, IN_PROGRESS: 1, OPERATIONAL: 0 };
+
+function mostUrgent(structures: readonly StructureView[]): StructureView | undefined {
+  return [...structures].sort((a, b) => URGENCY[b.status] - URGENCY[a.status])[0];
 }
 
-function drawRegionalPoiAndStructures(ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number, showLabels: boolean): void {
+function drawSiteDot(ctx: Canvas2DSink, x: number, y: number, r: number, color: string): void {
+  ctx.setFill(color); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.setStroke("rgba(2, 6, 12, 0.9)", 1.4); ctx.stroke();
+}
+
+/** Landmarks sit upper left of the hex and structures upper right, clear of the robot in the middle. Returns the space they took. */
+function drawRegionalSites(ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number): ScreenBox[] {
+  const taken: ScreenBox[] = [];
+  const hexR = HEX_RADIUS * camera.zoom;
+  const r = siteRadius(camera.zoom);
   for (const c of state.cells) {
     if (!c.explored || (!c.poi && c.structures.length === 0)) continue;
-    const p = worldToScreen(axialToWorld(c.q, c.r).x, axialToWorld(c.q, c.r).y, camera, width, height);
+    const w = axialToWorld(c.q, c.r);
+    const p = worldToScreen(w.x, w.y, camera, width, height);
+    const y = p.y - hexR * 0.38;
+    const st = mostUrgent(c.structures);
+    if (c.poi) taken.push({ x: p.x - hexR * 0.46 - r, y: y - r, w: r * 2, h: r * 2 });
+    if (st) taken.push({ x: p.x + hexR * 0.46 - r, y: y - r, w: r * 2, h: r * 2 });
     if (c.poi) {
-      const key = poiSpriteKey(c.poi.kind);
-      const img = key ? getSprite(key) : null;
-      if (img && ctx.drawCanvasImage) ctx.drawCanvasImage(img, p.x - 11, p.y - 15, 22, 22);
-      else { ctx.setFill(c.poi.kind === "bio_vault" ? "#2dd4bf" : "#f59e0b"); ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill(); }
-      if (showLabels && c.poi.kind === "bio_vault") drawMiniTag(ctx, p.x - 12, p.y - 22, "❄ BIO-VAULT", "#2dd4bf");
+      if (r >= SITE_DOT_R) drawIconChip(ctx, p.x - hexR * 0.46, y, r, isStripped(c.poi) ? "alert" : poiIcon(c.poi.kind), poiTone(c.poi));
+      else drawSiteDot(ctx, p.x - hexR * 0.46, y, r * 0.7, poiTone(c.poi));
     }
-    const first = c.structures[0];
-    if (first) {
-      const ring = first.status === "OPERATIONAL" ? "#4ade80" : first.status === "IN_PROGRESS" ? "#fbbf24" : "#f87171";
-      ctx.setFill("rgba(7, 11, 17, 0.86)"); ctx.beginPath(); ctx.arc(p.x + 12, p.y - 4, 12, 0, Math.PI * 2); ctx.fill();
-      ctx.setStroke(ring, 1.8); ctx.stroke();
-      const sImg = getSprite(structureSpriteKey(first.template));
-      if (sImg && ctx.drawCanvasImage) ctx.drawCanvasImage(sImg, p.x + 1, p.y - 15, 22, 22);
-      if (showLabels) drawMiniTag(ctx, p.x + 28, p.y - 22, MINI_STRUCT_TAG[first.template], ring);
-    }
+    if (!st) continue;
+    if (r >= SITE_DOT_R || st.status === "FAULTED") drawIconChip(ctx, p.x + hexR * 0.46, y, Math.max(SITE_DOT_R, r), structureMark(st), structureTone(st));
+    else drawSiteDot(ctx, p.x + hexR * 0.46, y, r, structureTone(st));
   }
+  return taken;
 }
 
-function drawUnitPins(ctx: Canvas2DSink, units: readonly UnitView[], camera: CameraState, width: number, height: number, timeMs: number, reducedMotion: boolean, showLabels: boolean): void {
-  const byHex = new Map<string, UnitView[]>();
-  for (const u of units) { const l = byHex.get(u.h3Index) ?? []; l.push(u); byHex.set(u.h3Index, l); }
-  for (const group of byHex.values()) {
-    for (let i = 0; i < group.length; i += 1) {
-      const u = group[i]; if (!u) continue;
-      const s = worldToScreen(axialToWorld(u.q, u.r).x, axialToWorld(u.q, u.r).y, camera, width, height);
-      const spread = group.length > 1 ? 16 : 0;
-      const angle = (i * Math.PI * 2) / group.length - Math.PI / 4;
-      const px = s.x + Math.cos(angle) * spread;
-      const py = s.y + Math.sin(angle) * spread * 0.72 + (group.length > 1 ? 10 : 0);
-      const emblem = resolveUnitStatusEmblem(u);
-      ctx.setFill("rgba(7, 10, 15, 0.94)");
-      ctx.beginPath(); ctx.arc(px, py, 11, 0, Math.PI * 2); ctx.fill();
-      ctx.setStroke(emblem?.alertBanner ? emblem.border : u.accentColor, 1.9); ctx.stroke();
-      const sprite = getSprite(unitSpriteKey(u.loadout));
-      if (sprite && ctx.drawCanvasImage) ctx.drawCanvasImage(sprite, px - 9, py - 9, 18, 18);
-      if (emblem) drawOverheadStatusEmblem(ctx, emblem, px + 9, py - 9, 7, timeMs, reducedMotion);
-      if (showLabels && (group.length === 1 || u.activeTask !== "idle" || emblem?.alertBanner)) {
-        drawMiniTag(ctx, px, py + 20, `${u.callsign} · ${formatRegionalJobShort(u)}`, emblem?.alertBanner ? emblem.border : u.accentColor);
-      }
-    }
-  }
+function drawPin(ctx: Canvas2DSink, c: UnitCluster, r: number, selected: boolean): void {
+  const status = resolveUnitStatus(c.lead);
+  const ring = selected ? "#fde047" : status.pulse ? status.border : c.lead.accentColor;
+  ctx.setFill("rgba(2, 4, 8, 0.45)"); ctx.beginPath(); ctx.arc(c.x, c.y + 2, r + 2, 0, Math.PI * 2); ctx.fill();
+  ctx.setFill("#1b2634"); ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.setStroke(ring, selected ? 3 : 2.4); ctx.stroke();
+  const sprite = getSprite(unitSpriteKey(c.lead.loadout));
+  if (sprite && ctx.drawCanvasImage) ctx.drawCanvasImage(sprite, c.x - r, c.y - r * 1.04, r * 2, r * 2);
+  else drawIcon(ctx, "dots", c.x, c.y, r * 1.3, ring);
 }
 
-function drawNetworkArcs(ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number): void {
-  const byUnit = state.units.map((u) => worldToScreen(axialToWorld(u.q, u.r).x, axialToWorld(u.q, u.r).y, camera, width, height));
-  ctx.setStroke("rgba(45, 212, 191, 0.28)", 1.2);
-  ctx.setLineDash?.([4, 6]);
-  for (let i = 0; i < byUnit.length; i += 1) {
-    const a = byUnit[i]; const b = byUnit[(i + 1) % byUnit.length];
-    if (!a || !b || byUnit.length < 2) continue;
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-  }
-  ctx.setLineDash?.([]);
+function drawCountBadge(ctx: Canvas2DSink, x: number, y: number, count: number, textScale: number): void {
+  const fs = 12 * textScale;
+  ctx.setFont(mapFont(fs));
+  const text = String(count);
+  const w = Math.max(fs + 6, ctx.measureTextWidth(text) + 9);
+  ctx.setFill("#f1f5f9"); ctx.beginPath(); ctx.roundRect(x - w / 2, y - fs / 2 - 3, w, fs + 6, (fs + 6) / 2); ctx.fill();
+  ctx.setStroke("rgba(2, 6, 12, 0.9)", 1.5); ctx.stroke();
+  ctx.setFill("#0f172a"); ctx.fillText(text, x - ctx.measureTextWidth(text) / 2, y + fs * 0.35);
 }
 
-export function renderRegionalLayer(
-  ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number,
-  timeMs: number, reducedMotion: boolean, showLabels = true, showTerritory = true,
-): void {
+function drawUnitPins(ctx: Canvas2DSink, clusters: readonly UnitCluster[], r: number, width: number, opts: RegionalOptions, labels: FloatingLabelItem[]): ScreenBox[] {
+  const hoveredId = opts.hoverTarget?.kind === "unit" ? opts.hoverTarget.unitId : null;
+  const roomForNames = clusters.length <= nameLimit(width);
+  for (const c of clusters) {
+    const status = resolveUnitStatus(c.lead);
+    const selected = c.units.some((u) => u.unitId === opts.selectedUnitId);
+    const hovered = c.units.some((u) => u.unitId === hoveredId);
+    drawPin(ctx, c, hovered ? r * 1.12 : r, selected);
+    if (status.pulse) drawOverheadStatusEmblem(ctx, status, c.x + r * 0.72, c.y - r * 0.72, Math.max(8, r * 0.46), opts.timeMs, opts.reducedMotion);
+    if (c.units.length > 1) drawCountBadge(ctx, c.x + r * 0.8, c.y + r * 0.72, c.units.length, opts.textScale);
+    const wanted = selected || hovered || status.alert;
+    if (!wanted && !roomForNames) continue;
+    const name = c.units.length > 1 ? `${c.lead.callsign} +${String(c.units.length - 1)}` : c.lead.callsign;
+    labels.push({
+      x: c.x, y: c.y + r + 18, altY: c.y - r - 18, text: wanted ? `${name} · ${status.label}` : name, bg: LABEL_BG, textColor: "#f8fafc",
+      accent: status.alert ? status.border : c.lead.accentColor, priority: selected ? 100 : hovered ? 98 : status.alert ? 90 : 40,
+    });
+  }
+  return clusters.map((c) => ({ x: c.x - r, y: c.y - r, w: r * 2, h: r * 2 }));
+}
+
+/** Pointing at a hex names what stands on it. */
+function hoveredSiteLabel(state: SectorBootstrap, camera: CameraState, width: number, height: number, target: HoverTarget | null): FloatingLabelItem[] {
+  if (target?.kind !== "hex") return [];
+  const cell = state.cells.find((c) => c.h3Index === target.h3Index);
+  if (!cell?.explored) return [];
+  const names = [...(cell.poi ? [formatPoi(cell.poi.kind)] : []), ...cell.structures.map((s) => formatStructure(s.template))];
+  if (names.length === 0) return [];
+  const w = axialToWorld(cell.q, cell.r);
+  const p = worldToScreen(w.x, w.y, camera, width, height);
+  return [{ x: p.x, y: p.y - HEX_RADIUS * camera.zoom * 0.5 - 24, text: names.join(" · "), accent: "#94a3b8", bg: LABEL_BG, textColor: "#f8fafc", priority: 99 }];
+}
+
+export function renderRegionalLayer(ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number, opts: RegionalOptions): void {
+  const { timeMs, reducedMotion } = opts;
   drawOuterHorizonHexes(ctx, state.cells, camera, width, height, false);
   for (const c of state.cells) drawHexTileFlat(ctx, c, camera, width, height);
-  drawTerritoryOverlay(ctx, state.cells, camera, width, height, { tactical: false, showTerritory });
+  drawTerritoryOverlay(ctx, state.cells, camera, width, height, { tactical: false, showTerritory: opts.showTerritory });
   drawRegionalFogOverlay(ctx, state, camera, width, height, timeMs, reducedMotion);
   drawOuterHorizonFog(ctx, state.cells, camera, width, height, timeMs, reducedMotion, false);
-  drawNetworkArcs(ctx, state, camera, width, height);
-  drawRegionalPoiAndStructures(ctx, state, camera, width, height, showLabels);
-  drawUnitPins(ctx, state.units, camera, width, height, timeMs, reducedMotion, showLabels);
+  const marks = drawRegionalSites(ctx, state, camera, width, height);
+  const labels = hoveredSiteLabel(state, camera, width, height, opts.hoverTarget);
+  const pins = drawUnitPins(ctx, clusterUnits(state.units, camera, width, height), pinRadius(camera.zoom), width, opts, labels);
+  if (opts.showLabels) drawResolvedLabels(ctx, labels, width, height, opts.textScale, [...pins, ...marks]);
 }

@@ -15,7 +15,7 @@ Humans are **Sponsors** operating one **LEO Recovery Node (`nodeId`)** fielding 
    - Each unit replies with `ack_directive(ACCEPT | DEFER | MODIFY | DECLINE, reason)`. Refusals appear with their engineering rationale.
 3. **Persuasion tools.** Send updated intelligence, an **`Orbital Ping`** (coordinate cue, even into fog), or reframe a directive; a grounded reason can change a unit's decision.
 4. **Spectator & Return Loop.**
-   - Live `💬` Radio vs `💭` Thought bubbles; `CH-00` global beacon feed; colored Operational Grid territory borders; **Say-vs-Think share cards**; **Highlights** tab; `Auto-Director` camera.
+   - Live `💬` speech on the map, with the `💭` thought behind it in the robot's story; `CH-00` global beacon feed; colored Operational Grid territory borders; **Say-vs-Think share cards**; **Highlights** tab; `Auto-Director` camera.
    - **`While You Were Away`** recap: key events, SOS rescues, refits, territory shifts, EQA Resupply Drop Pods, refusals (and whether they proved right), with jump-to-highlight.
 
 ---

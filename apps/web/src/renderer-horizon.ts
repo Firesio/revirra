@@ -1,18 +1,8 @@
 import type { Canvas2DSink } from "./canvas-port.js";
+import { cellHash, cellIndexOf, coordKey } from "./cell-state.js";
 import { axialToWorld, type CameraState, HEX_RADIUS, ISO_Y_SCALE, screenToWorld, worldToScreen } from "./renderer-geometry.js";
 import { getSprite } from "./sprite-atlas.js";
 import type { MapHexCell } from "./types.js";
-
-function cellHash(q: number, r: number): number {
-  const n = Math.sin(q * 127.1 + r * 311.7) * 43758.5453;
-  return n - Math.floor(n);
-}
-
-function occupiedSet(cells: readonly MapHexCell[]): Set<string> {
-  const out = new Set<string>();
-  for (const c of cells) out.add(`${String(c.q)},${String(c.r)}`);
-  return out;
-}
 
 function viewportAxialBounds(camera: CameraState, width: number, height: number, pad: number): { qMin: number; qMax: number; rMin: number; rMax: number } {
   const tl = screenToWorld(0, 0, camera, width, height);
@@ -61,14 +51,14 @@ export function drawOuterHorizonHexes(
   ctx: Canvas2DSink, cells: readonly MapHexCell[], camera: CameraState,
   width: number, height: number, tactical: boolean,
 ): void {
-  const occupied = occupiedSet(cells);
+  const occupied = cellIndexOf(cells);
   const b = viewportAxialBounds(camera, width, height, 2);
   const r = HEX_RADIUS * camera.zoom * (tactical ? 1.0 : 1.04);
   const cap = tactical ? 650 : 900;
   let count = 0;
   for (let row = b.rMin; row <= b.rMax && count < cap; row += 1) {
     for (let q = b.qMin; q <= b.qMax && count < cap; q += 1) {
-      if (occupied.has(`${String(q)},${String(row)}`)) continue;
+      if (occupied.has(coordKey(q, row))) continue;
       const w = axialToWorld(q, row);
       const s = worldToScreen(w.x, w.y, camera, width, height);
       drawOuterPrism(ctx, s.x, s.y, r, camera.zoom, tactical);
@@ -83,7 +73,7 @@ export function drawOuterHorizonFog(
 ): void {
   const cloudImg = getSprite("fx-fog-cloud");
   if (!cloudImg || !ctx.drawCanvasImage) return;
-  const occupied = occupiedSet(cells);
+  const occupied = cellIndexOf(cells);
   const b = viewportAxialBounds(camera, width, height, 3);
   const step = tactical ? 2 : 3;
   const size = HEX_RADIUS * camera.zoom * (tactical ? 6.4 : 10.5);
@@ -92,14 +82,14 @@ export function drawOuterHorizonFog(
   const drawn = new Set<string>();
   for (let row = b.rMin; row <= b.rMax; row += 1) {
     for (let q = b.qMin; q <= b.qMax; q += 1) {
-      if (occupied.has(`${String(q)},${String(row)}`)) continue;
+      if (occupied.has(coordKey(q, row))) continue;
       const key = `${String(Math.floor(q / step))},${String(Math.floor(row / step))}`;
       if (drawn.has(key)) continue;
       drawn.add(key);
       const w = axialToWorld(q, row);
       const s = worldToScreen(w.x, w.y, camera, width, height);
       const h = cellHash(q, row);
-      ctx.save?.(); ctx.setAlpha?.(tactical ? 0.84 : 0.82);
+      ctx.save?.(); ctx.setAlpha?.(tactical ? 0.6 : 0.5);
       ctx.drawCanvasImage(cloudImg, s.x + driftX * (0.5 + h * 0.6) - size * 0.5, s.y + driftY * (0.5 + h * 0.5) - size * 0.5, size, size);
       ctx.restore?.();
     }

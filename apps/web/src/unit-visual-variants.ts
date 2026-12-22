@@ -1,4 +1,5 @@
 import type { Canvas2DSink } from "./canvas-port.js";
+import { isSunUp } from "./display-format.js";
 import type { AuxRetrofitId, MapHexCell, UnitView } from "./types.js";
 
 export interface UnitVisualState {
@@ -9,23 +10,33 @@ export interface UnitVisualState {
 
 export function resolveUnitVisualState(unit: UnitView, cell: MapHexCell | undefined, dayPhase: number): UnitVisualState {
   const battPct = unit.batteryKwh / Math.max(1, unit.batteryMaxKwh);
-  const isDay = dayPhase >= 0.25 && dayPhase <= 0.82;
   const hasPower = cell?.structures.some((s) => s.status === "OPERATIONAL" && (s.template === "solar_pad" || s.template === "wind_turbine" || s.template === "geothermal_tap" || s.template === "slag_burner")) === true;
   const powerTier: UnitVisualState["powerTier"] =
     unit.visor === "blackout" || battPct <= 0.01 ? "blackout"
       : battPct < 0.25 || unit.visor === "low-power" ? "low"
-        : hasPower && isDay && battPct < 0.98 ? "charging"
+        : hasPower && isSunUp(dayPhase) && battPct < 0.98 ? "charging"
           : "nominal";
   const damageTier: UnitVisualState["damageTier"] = unit.hullPct < 45 ? "critical" : unit.hullPct < 75 ? "light" : "intact";
   const retrofits = unit.auxRetrofits.filter((r): r is AuxRetrofitId => r !== null);
   return { powerTier, damageTier, retrofits };
 }
 
+/** A tilted panel with its cells, carried on the back. */
+function drawSolarCanopy(ctx: Canvas2DSink, x: number, y: number, sz: number): void {
+  const hw = sz * 0.2; const hh = sz * 0.075; const lean = sz * 0.07;
+  ctx.setFill("#12395c"); ctx.setStroke("#cbd5e1", 1.2);
+  ctx.beginPath(); ctx.moveTo(x - hw + lean, y - hh); ctx.lineTo(x + hw + lean, y - hh); ctx.lineTo(x + hw - lean, y + hh); ctx.lineTo(x - hw - lean, y + hh); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.setStroke("rgba(125, 211, 252, 0.6)", 0.8);
+  ctx.beginPath(); ctx.moveTo(x - hw, y); ctx.lineTo(x + hw, y);
+  for (const t of [-0.5, 0, 0.5]) { ctx.moveTo(x + hw * t * 1.3 + lean, y - hh); ctx.lineTo(x + hw * t * 1.3 - lean, y + hh); }
+  ctx.stroke();
+}
+
 function drawRetrofits(ctx: Canvas2DSink, retrofits: readonly AuxRetrofitId[], x: number, y: number, z: number, sz: number, timeMs: number, reducedMotion: boolean): void {
   for (const r of retrofits) {
     if (r === "solar_canopy") {
-      ctx.setFill("#0284c7"); ctx.fillRect(x - sz * 0.26, y - sz * 0.72, sz * 0.52, sz * 0.14);
-      ctx.setStroke("#7dd3fc", 1.1); ctx.strokeRect(x - sz * 0.26, y - sz * 0.72, sz * 0.52, sz * 0.14);
+      drawSolarCanopy(ctx, x, y - sz * 0.63, sz);
     } else if (r === "acid_plating") {
       ctx.setStroke("#fbbf24", 2);
       ctx.beginPath(); ctx.moveTo(x - sz * 0.34, y - sz * 0.22); ctx.lineTo(x - sz * 0.22, y - sz * 0.06);

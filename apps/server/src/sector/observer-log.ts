@@ -30,10 +30,13 @@ export interface ObserverTransmission {
 
 export interface ObserverCommandOutcome {
   subtick: number;
+  epochMin: number;
   unitId: string;
   tool: string;
   ok: boolean;
   summary: string;
+  /** Viewer wording; empty for routine console work. */
+  action: string;
 }
 
 export interface ObserverLog {
@@ -52,10 +55,10 @@ export function recordThought(log: ObserverLog, clock: { subtickCount: number; e
   pushCapped(log.thoughts, { subtick: clock.subtickCount, epochMin: clock.epochMin, unitId: agent.agentId, callsign: agent.callsign, tool, diagNote }, MAX_THOUGHTS);
 }
 
-export function recordOutcomes(log: ObserverLog, unitId: string, res: StepResult): void {
+export function recordOutcomes(log: ObserverLog, unitId: string, res: StepResult, action: string): void {
   for (const outcome of res.commandResults) {
     const summary = outcome.ok ? (outcome.summary ?? "ok") : `${outcome.fault?.code ?? "REJECTED"}: ${outcome.fault?.message ?? ""}`;
-    pushCapped(log.commandOutcomes, { subtick: res.state.clock.subtickCount, unitId, tool: outcome.tool, ok: outcome.ok, summary: summary.slice(0, 200) }, MAX_OUTCOMES);
+    pushCapped(log.commandOutcomes, { subtick: res.state.clock.subtickCount, epochMin: res.state.clock.epochMin, unitId, tool: outcome.tool, ok: outcome.ok, summary: summary.slice(0, 200), action }, MAX_OUTCOMES);
   }
 }
 
@@ -97,7 +100,7 @@ export function parseObserverLog(raw: unknown): ObserverLog {
       scope: str(r, "scope", "local"), channel: str(r, "channel", "local"), message: str(r, "message"), recipients: num(r, "recipients"),
     })),
     commandOutcomes: records(source["commandOutcomes"]).map((r) => ({
-      subtick: num(r, "subtick"), unitId: str(r, "unitId"), tool: str(r, "tool"), ok: r["ok"] === true, summary: str(r, "summary"),
+      subtick: num(r, "subtick"), epochMin: num(r, "epochMin"), unitId: str(r, "unitId"), tool: str(r, "tool"), ok: r["ok"] === true, summary: str(r, "summary"), action: str(r, "action"),
     })),
     beliefByUnit: parseBeliefMap(source["beliefByUnit"]),
   };

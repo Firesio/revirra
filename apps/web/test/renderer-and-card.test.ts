@@ -31,8 +31,8 @@ it("culls large sector grids to viewport bounds (<= 150 hexes) and supports unit
     expect(picked?.unitId).toBe(u1.unitId);
   }
 
-  const water = sector.cells.find((c) => c.isWater && !c.fordableRuin);
-  const ridge = sector.cells.find((c) => c.elevationM > 80);
+  const water = sector.cells.find((c) => c.explored && c.isWater && !c.fordableRuin);
+  const ridge = sector.cells.find((c) => c.explored && c.elevationM > 80);
   if (water !== undefined && ridge !== undefined) {
     expect(elevationHeightPx(ridge)).toBeGreaterThan(elevationHeightPx(water));
   }

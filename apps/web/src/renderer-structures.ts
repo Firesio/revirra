@@ -85,18 +85,18 @@ function drawTierBadge(ctx: Canvas2DSink, tier: 2 | 3, cx: number, cy: number, z
   const label = tier === 3 ? "MK-III" : "MK-II";
   const border = tier === 3 ? "#f59e0b" : "#38bdf8";
   const bx = cx + sz * 0.24;
-  const by = cy - sz * 0.56;
-  ctx.setFont("bold 8.5px ui-monospace, SFMono-Regular, monospace");
+  const by = cy - sz * 0.6;
+  ctx.setFont("bold 12px ui-monospace, SFMono-Regular, monospace");
   const tw = ctx.measureTextWidth(label);
   const bw = tw + 8;
   ctx.setFill("rgba(7, 11, 17, 0.94)");
   ctx.beginPath();
-  ctx.roundRect(bx - bw / 2, by - 6, bw, 13, 3);
+  ctx.roundRect(bx - bw / 2, by - 8, bw, 17, 4);
   ctx.fill();
   ctx.setStroke(border, 1.3);
   ctx.stroke();
   ctx.setFill(border);
-  ctx.fillText(label, bx - tw / 2, by + 3.2);
+  ctx.fillText(label, bx - tw / 2, by + 4.4);
 }
 
 export function drawStructureIcon(

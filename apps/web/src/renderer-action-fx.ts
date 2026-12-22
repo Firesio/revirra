@@ -1,21 +1,8 @@
 import type { Canvas2DSink } from "./canvas-port.js";
-import { formatStructure } from "./display-format.js";
 import { axialToWorld, type CameraState, computeUnitSlotOffset, worldToScreen } from "./renderer-geometry.js";
 import type { SectorBootstrap, UnitView } from "./types.js";
 import { getInterpolatedUnitWorldPos } from "./unit-motion.js";
-
-interface FloatingPopup {
-  readonly x: number;
-  readonly y: number;
-  readonly text: string;
-  readonly color: string;
-  readonly startMs: number;
-}
-
-const POPUPS: FloatingPopup[] = [];
-const PREV_CARGO_KG = new Map<string, number>();
-const PREV_ONLINE = new Set<string>();
-let PREV_EXPLORED = -1;
+import { taskTool } from "./unit-status-badge.js";
 
 export function computeActiveUnitWorldPos(
   unit: UnitView,
@@ -126,7 +113,7 @@ export function drawUnitActionFx(
   timeMs: number,
   reducedMotion: boolean,
 ): void {
-  const tool = unit.taskProgress?.tool ?? unit.activeTask.split(/[\s(]/)[0] ?? "idle";
+  const tool = unit.taskProgress?.tool ?? taskTool(unit);
   const z = camera.zoom;
   if (unit.visor === "sealed-standby" || tool === "standby") {
     ctx.setFill("rgba(100, 116, 139, 0.2)"); ctx.setStroke("rgba(245, 158, 11, 0.65)", 1.6);
@@ -139,55 +126,4 @@ export function drawUnitActionFx(
   else if (tool === "build") drawBuildFx(ctx, ux, uy, z, timeMs, reducedMotion);
   else if (tool === "survey") drawSurveyFx(ctx, ux, uy, z, timeMs, reducedMotion);
   else if (tool === "give" || tool === "cargo") drawGiveFx(ctx, unit, state, camera, ux, uy, width, height, timeMs, reducedMotion);
-}
-
-function trackStatePopups(state: SectorBootstrap, timeMs: number): void {
-  const firstRun = PREV_EXPLORED < 0;
-  const exploredCount = state.cells.filter((c) => c.explored).length;
-  if (!firstRun && exploredCount > PREV_EXPLORED && state.units[0]) {
-    const p = axialToWorld(state.units[0].q, state.units[0].r);
-    POPUPS.push({ x: p.x, y: p.y - 38, text: `🗺 +${String(exploredCount - PREV_EXPLORED)} Hexes`, color: "#2dd4bf", startMs: timeMs });
-  }
-  PREV_EXPLORED = exploredCount;
-  for (const c of state.cells) {
-    for (const s of c.structures) {
-      if (s.status === "OPERATIONAL" && !PREV_ONLINE.has(s.id)) {
-        if (!firstRun) { const p = axialToWorld(c.q, c.r); POPUPS.push({ x: p.x, y: p.y - 44, text: `⚡ ${formatStructure(s.template)} Online!`, color: "#4ade80", startMs: timeMs }); }
-        PREV_ONLINE.add(s.id);
-      }
-    }
-  }
-  for (const u of state.units) {
-    const gained = u.cargoKg - (PREV_CARGO_KG.get(u.unitId) ?? u.cargoKg);
-    if (!firstRun && gained >= 5) { const p = axialToWorld(u.q, u.r); POPUPS.push({ x: p.x, y: p.y - 34, text: `+${String(gained)} kg`, color: "#fcd34d", startMs: timeMs }); }
-    PREV_CARGO_KG.set(u.unitId, u.cargoKg);
-  }
-}
-
-export function updateAndDrawFloatingPopups(
-  ctx: Canvas2DSink,
-  state: SectorBootstrap,
-  camera: CameraState,
-  width: number,
-  height: number,
-  timeMs: number,
-  reducedMotion: boolean,
-): void {
-  trackStatePopups(state, timeMs);
-  for (let i = POPUPS.length - 1; i >= 0; i -= 1) {
-    const pop = POPUPS[i];
-    if (!pop || timeMs - pop.startMs > 3600) { POPUPS.splice(i, 1); continue; }
-    const age = (timeMs - pop.startMs) / 3600;
-    const s = worldToScreen(pop.x, pop.y, camera, width, height);
-    const lift = reducedMotion ? 16 : age * 34;
-    ctx.save?.();
-    ctx.setAlpha?.(Math.max(0, 1 - Math.pow(age, 1.8)));
-    ctx.setFont("bold 11px ui-sans-serif, system-ui, sans-serif");
-    const tw = ctx.measureTextWidth(pop.text);
-    ctx.setFill("rgba(7, 10, 15, 0.92)");
-    ctx.beginPath(); ctx.roundRect(s.x - tw / 2 - 7, s.y - lift - 10, tw + 14, 18, 4); ctx.fill();
-    ctx.setStroke(pop.color, 1); ctx.stroke();
-    ctx.setFill(pop.color); ctx.fillText(pop.text, s.x - tw / 2, s.y - lift + 3);
-    ctx.restore?.();
-  }
 }
