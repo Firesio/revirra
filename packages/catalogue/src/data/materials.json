@@ -1,0 +1,17 @@
+{
+  "scrap_steel": { "id": "scrap_steel", "densityKgPerUnit": 1, "isBase": true },
+  "copper": { "id": "copper", "densityKgPerUnit": 1, "isBase": true },
+  "silicon_waste": { "id": "silicon_waste", "densityKgPerUnit": 1, "isBase": true },
+  "aggregate": { "id": "aggregate", "densityKgPerUnit": 1, "isBase": true },
+  "carbon_slag": { "id": "carbon_slag", "densityKgPerUnit": 1, "isBase": true },
+  "precision_parts": { "id": "precision_parts", "densityKgPerUnit": 2, "isBase": true },
+  "neutralizer_chem": { "id": "neutralizer_chem", "densityKgPerUnit": 1, "isBase": true },
+  "fresh_water": { "id": "fresh_water", "densityKgPerUnit": 1, "isBase": true },
+  "bio_sample": { "id": "bio_sample", "densityKgPerUnit": 0.5, "isBase": true },
+  "steel_plate": { "id": "steel_plate", "densityKgPerUnit": 1, "isBase": false },
+  "copper_wire": { "id": "copper_wire", "densityKgPerUnit": 1, "isBase": false },
+  "circuit_board": { "id": "circuit_board", "densityKgPerUnit": 0.5, "isBase": false },
+  "battery_cell": { "id": "battery_cell", "densityKgPerUnit": 2, "isBase": false },
+  "filter_media": { "id": "filter_media", "densityKgPerUnit": 1, "isBase": false },
+  "fertilizer_mix": { "id": "fertilizer_mix", "densityKgPerUnit": 1, "isBase": false }
+}

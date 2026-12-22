@@ -1,6 +1,6 @@
+import { CATALOGUE } from "@revirra/catalogue";
 import { expect, test } from "vitest";
 import {
-  DEFAULT_CATALOGUE,
   MAX_PENDING_EVENTS,
   MAX_RF_PER_SENDER,
   canNodeAccessStructure,
@@ -162,7 +162,7 @@ test("resting ground is never rewritten; poisoned air recovers in hourly steps u
   const dirtySteps = (state: WorldState) => {
     let steps = 0;
     for (let i = 0; i < 40; i += 1) {
-      state = stepKernel(state, { type: "SUBTICK", nowMs: 1_000_000 + i * 15_000 }, DEFAULT_CATALOGUE).state;
+      state = stepKernel(state, { type: "SUBTICK", nowMs: 1_000_000 + i * 15_000 }, CATALOGUE).state;
       if (state.dirtyCells.length > 0) steps += 1;
     }
     return steps;

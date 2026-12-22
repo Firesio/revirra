@@ -1,0 +1,10 @@
+{
+  "id": "shelter_repair_bay",
+  "name": "Shelter & Repair Bay",
+  "bom": { "scrap_steel": 160, "copper": 28, "aggregate": 140 },
+  "buildMinutes": 48,
+  "buildStages": 4,
+  "channels": [
+    { "type": "ShelterRetrofitBay", "bays": 2, "stormProtectionFactor": 0.9, "idlePowerKw": 0.4 }
+  ]
+}

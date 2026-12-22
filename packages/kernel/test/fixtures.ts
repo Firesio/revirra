@@ -1,5 +1,5 @@
+import { CATALOGUE } from "@revirra/catalogue";
 import {
-  DEFAULT_CATALOGUE,
   createAgentUnit,
   createInitialWorld,
   stepKernel,
@@ -12,7 +12,7 @@ import {
   type WorldState,
 } from "../src/index";
 
-export const CATALOGUE = DEFAULT_CATALOGUE;
+export { CATALOGUE };
 
 export const H3_WEST = "8828308281fffff";
 export const H3_CENTER = "8828308283fffff";
@@ -110,7 +110,7 @@ export function makeUnit(
     modelId: "link:test",
     loadout,
     h3Index,
-    catalogue: DEFAULT_CATALOGUE,
+    catalogue: CATALOGUE,
     orders: {
       hardConstraints: ["Preserve chassis above 15% battery."],
       priorities: ["Establish green biosphere corridor."],
@@ -169,7 +169,7 @@ export function runBatch(
   return stepKernel(
     state,
     { type: "COMMAND_BATCH", agentId, nowMs, toolCalls },
-    DEFAULT_CATALOGUE,
+    CATALOGUE,
   );
 }
 
@@ -182,7 +182,7 @@ export function advanceSubticks(
   let nowMs = startNowMs;
   for (let i = 0; i < count; i += 1) {
     nowMs += 15_000;
-    state = stepKernel(state, { type: "SUBTICK", nowMs }, DEFAULT_CATALOGUE).state;
+    state = stepKernel(state, { type: "SUBTICK", nowMs }, CATALOGUE).state;
   }
   return { state, nowMs };
 }

@@ -20,8 +20,12 @@ const PROBE_FILES = [
     content: "export const webProbe = 1;\n",
   },
   {
-    rel: "packages/spike-cli/src/__boundary_probe__/entry.ts",
-    content: "export const spikeProbe = 1;\n",
+    rel: "packages/evals/src/__boundary_probe__/entry.ts",
+    content: "export const evalsProbe = 1;\n",
+  },
+  {
+    rel: "packages/catalogue/src/__boundary_probe__/entry.ts",
+    content: "export const catalogueProbe = 1;\n",
   },
 ] as const;
 
@@ -78,15 +82,34 @@ test("allows packages/kernel/src to import sibling kernel modules via TS resolve
   expect(esmJsImport).toEqual([]);
 });
 
-test("allows packages/spike-cli/src to import packages/kernel/src", async () => {
+test("allows packages/evals/src to import the kernel, the catalogue and the server", async () => {
   const messages = await lintVirtual(
-    "packages/spike-cli/src/__boundary_probe__/consumer.ts",
-    'import { probeValue } from "../../../kernel/src/__boundary_probe__/helper";\nexport const x = probeValue;\n',
+    "packages/evals/src/__boundary_probe__/consumer.ts",
+    [
+      'import { probeValue } from "../../../kernel/src/__boundary_probe__/helper";',
+      'import { catalogueProbe } from "../../../catalogue/src/__boundary_probe__/entry";',
+      'import { serverProbe } from "../../../../apps/server/src/__boundary_probe__/entry";',
+      "export const x = probeValue + catalogueProbe + serverProbe;",
+      "",
+    ].join("\n"),
   );
   expect(messages).toEqual([]);
 });
 
-test("blocks packages/kernel/src from importing apps/server, apps/web, and packages/spike-cli", async () => {
+test("lets the catalogue import only itself and zod", async () => {
+  const zod = await lintVirtual(
+    "packages/catalogue/src/__boundary_probe__/good.ts",
+    'import * as z from "zod/mini";\nexport const ref = z;\n',
+  );
+  const kernel = await lintVirtual(
+    "packages/catalogue/src/__boundary_probe__/bad.ts",
+    'import { probeValue } from "../../../kernel/src/__boundary_probe__/helper";\nexport const x = probeValue;\n',
+  );
+  expect(zod).toEqual([]);
+  expect(kernel.some((m) => m.ruleId === "boundaries/dependencies")).toBe(true);
+});
+
+test("blocks packages/kernel/src from importing apps/server, apps/web, the catalogue and packages/evals", async () => {
   const cases = [
     {
       specifier: "../../../../apps/server/src/__boundary_probe__/entry",
@@ -97,8 +120,12 @@ test("blocks packages/kernel/src from importing apps/server, apps/web, and packa
       targetType: "web-src",
     },
     {
-      specifier: "../../../spike-cli/src/__boundary_probe__/entry",
-      targetType: "spike-cli-src",
+      specifier: "../../../evals/src/__boundary_probe__/entry",
+      targetType: "evals-src",
+    },
+    {
+      specifier: "../../../catalogue/src/__boundary_probe__/entry",
+      targetType: "catalogue-src",
     },
   ] as const;
 

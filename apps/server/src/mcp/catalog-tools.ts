@@ -1,6 +1,6 @@
-/** Zero-tell tool list: node tools, the hardware tools of `skills.json` and `await_telemetry`. */
+/** Zero-tell tool list: node tools, the hardware tools of the catalogue and `await_telemetry`. */
 
-import catalogue from "../../../../world-data/catalogue/skills.json" with { type: "json" };
+import { SKILLS } from "@revirra/catalogue";
 import type { JsonRecord } from "../cf-types.ts";
 import { NODE_TOOLS } from "./node-tools.ts";
 import type { McpToolDefinition } from "./types.ts";
@@ -22,12 +22,12 @@ function toolSchema(properties: JsonRecord, required?: readonly string[]): JsonR
   };
 }
 
-/** Hardware tools are authored once in `world-data/catalogue/skills.json`. */
+/** Hardware tools are authored once in `packages/catalogue`. */
 const CATALOGUE_TOOLS: readonly {
   name: string;
   description: string;
   parameters: { properties: JsonRecord; required?: readonly string[] };
-}[] = catalogue.skills;
+}[] = SKILLS;
 
 const AWAIT_TELEMETRY_TOOL: McpToolDefinition = {
   name: "await_telemetry",

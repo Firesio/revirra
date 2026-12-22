@@ -4,7 +4,8 @@
  * mission orders are left to the owner's own console.
  */
 
-import { DEFAULT_CATALOGUE, computeMaterialMassKg, hasActiveWeather, minutesToFinish, platesHeldBy, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
+import { CATALOGUE } from "@revirra/catalogue";
+import { computeMaterialMassKg, hasActiveWeather, minutesToFinish, platesHeldBy, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
 import { cellCentre } from "./earth-grid.ts";
 import { publicChannel, publicText } from "./public-text.ts";
@@ -33,7 +34,7 @@ function projectTask(a: AgentUnit, ctx: ViewerContext): JsonRecord {
   const detail = describeAction(task.input, ctx.state, ctx.charted);
   const isCharging = task.input.tool === "service" && task.input.action === "recharge";
   // Charging runs in short cycles until the battery is full: viewers see the whole of it.
-  const leftMin = isCharging ? minutesToFinish(ctx.state, a, DEFAULT_CATALOGUE) ?? 0 : task.remainingMin;
+  const leftMin = isCharging ? minutesToFinish(ctx.state, a, CATALOGUE) ?? 0 : task.remainingMin;
   const totalMin = isCharging ? leftMin + ctx.state.clock.epochMin - (task.startedAtEpochMin ?? ctx.state.clock.epochMin) : task.totalMin;
   return {
     taskProgress: {
@@ -65,7 +66,7 @@ function projectLatestWords(a: AgentUnit, ctx: ViewerContext): JsonRecord {
 
 export function summarizeUnit(a: AgentUnit, ctx: ViewerContext): JsonRecord {
   const at = cellCentre(a.h3Index);
-  const cargoKg = computeMaterialMassKg(a.inventory, DEFAULT_CATALOGUE);
+  const cargoKg = computeMaterialMassKg(a.inventory, CATALOGUE);
   return {
     unitId: a.agentId, nodeId: a.nodeId, color: nodeTerritoryColor(a.nodeId), ...(a.gridTag ? { gridTag: publicText(a.gridTag) } : {}),
     callsign: a.callsign, sponsorTag: a.sponsorOperatorTag, loadout: a.loadout,

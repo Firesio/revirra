@@ -1,0 +1,25 @@
+{
+  "name": "@revirra/evals",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "revirra-evals": "./src/bin.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dry-run": "node ./src/bin.ts --dry-run",
+    "eval:tools": "vitest run --root ../.. --config vitest.node.config.ts packages/evals/test/eval-tools.test.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.110",
+    "@revirra/catalogue": "workspace:*",
+    "@revirra/kernel": "workspace:*",
+    "agents": "^0.37.1",
+    "ai": "^7.1.16",
+    "h3-js": "4.5.0"
+  }
+}

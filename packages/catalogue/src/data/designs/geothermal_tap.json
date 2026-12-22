@@ -1,0 +1,11 @@
+{
+  "id": "geothermal_tap",
+  "name": "Geothermal Tap",
+  "bom": { "scrap_steel": 180, "copper": 35, "aggregate": 160 },
+  "buildMinutes": 60,
+  "buildStages": 4,
+  "requiresGeothermal": true,
+  "channels": [
+    { "type": "PowerProducer", "kind": "geothermal", "baseKw": 8 }
+  ]
+}

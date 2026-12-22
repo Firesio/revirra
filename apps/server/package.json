@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@revirra/catalogue": "workspace:*",
     "@revirra/kernel": "workspace:*",
     "h3-js": "4.5.0"
   },

@@ -3,9 +3,9 @@
  * names the world does not know are refused here with the ones it does.
  */
 
+import { CATALOGUE } from "@revirra/catalogue";
 import {
   BASE_MATERIALS,
-  DEFAULT_CATALOGUE,
   RETROFIT_IDS,
   plannedH3,
   type AgentUnit,
@@ -148,7 +148,7 @@ function mapTravel(tool: "navigate" | "lift", { a, unit }: CallContext): MappedC
 
 function mapBuild({ a }: CallContext): MappedCall {
   const template = text(a, "template");
-  const known = Object.keys(DEFAULT_CATALOGUE.designs);
+  const known = Object.keys(CATALOGUE.designs);
   return known.includes(template) ? { tool: "build", template } : refuse(`no structure called ${template.slice(0, 40)}. Structures: ${known.join(", ")}`);
 }
 

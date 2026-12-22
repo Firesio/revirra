@@ -1,5 +1,6 @@
+import { CATALOGUE } from "@revirra/catalogue";
 import { expect, test } from "vitest";
-import { DEFAULT_CATALOGUE, stepKernel, type ActiveWorldEvent } from "../src/index";
+import { stepKernel, type ActiveWorldEvent } from "../src/index";
 import {
   H3_CENTER,
   OVERHEAD,
@@ -20,7 +21,7 @@ test("biosphere: contiguous Green Hex cluster pollinates adjacent neutralized ce
   }
   state.cells[H3_NORTH]!.revivalMetrics = { soilHealth: 0.55, biomass: 0.1, airPurity: 0.65 };
 
-  const tick = stepKernel(state, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const tick = stepKernel(state, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   expect(tick.events.some((e) => e.type === "CLUSTER_POLLINATION")).toBe(true);
   expect(tick.state.cells[H3_NORTH]!.revivalMetrics.biomass).toBeGreaterThan(0.1);
 });
@@ -54,13 +55,13 @@ test("events: emits 6-12h precursors to SURVEYOR and spawns orbital debris crate
     },
   ];
   const state = createFixtureWorld([surveyor, hauler], events);
-  const t1 = stepKernel(state, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const t1 = stepKernel(state, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   expect(t1.events.some((e) => e.type === "WEATHER_PRECURSOR")).toBe(true);
   const warned = (id: string) => t1.state.agents[id]?.pendingEvents.some((e) => e.type === "WEATHER_PRECURSOR");
   expect(warned("surv")).toBe(true);
   expect(warned("haul")).toBe(false);
 
-  const t2 = stepKernel(t1.state, { type: "SUBTICK", nowMs: 1_030_000 }, DEFAULT_CATALOGUE);
+  const t2 = stepKernel(t1.state, { type: "SUBTICK", nowMs: 1_030_000 }, CATALOGUE);
   expect(t2.events.some((e) => e.type === "ORBITAL_DEBRIS_IMPACT")).toBe(true);
   expect(t2.state.cells[H3_NORTH]?.poi?.precisionPartsCache).toBe(2);
 });
@@ -94,7 +95,7 @@ test("defiance: light-delayed Sponsor directive can be declined with grounded re
       lightDelayMin: 6,
       nowMs: 1_001_000,
     },
-    DEFAULT_CATALOGUE,
+    CATALOGUE,
   ).state;
   const delivered = advanceSubticks(state, 3, 1_001_000);
   expect(delivered.state.agents.u1?.directives[0]?.delivered).toBe(true);

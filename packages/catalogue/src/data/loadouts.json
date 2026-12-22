@@ -1,0 +1,54 @@
+{
+  "EXTRACTOR": {
+    "id": "EXTRACTOR",
+    "dryMassKg": 390,
+    "cargoCapacityKg": 150,
+    "extractSpeedMult": 1.5,
+    "extractWearMult": 0.5,
+    "buildSpeedMult": 1,
+    "repairEfficiencyBonus": 0,
+    "driveEfficiencyMult": 1,
+    "driveSpeedMult": 1,
+    "surveyRadiusHexes": 1,
+    "precursorLeadHours": 0
+  },
+  "HAULER": {
+    "id": "HAULER",
+    "dryMassKg": 410,
+    "cargoCapacityKg": 320,
+    "extractSpeedMult": 0.65,
+    "extractWearMult": 1,
+    "buildSpeedMult": 0.85,
+    "repairEfficiencyBonus": 0,
+    "driveEfficiencyMult": 1.15,
+    "driveSpeedMult": 1,
+    "surveyRadiusHexes": 1,
+    "precursorLeadHours": 0
+  },
+  "BUILDER": {
+    "id": "BUILDER",
+    "dryMassKg": 385,
+    "cargoCapacityKg": 150,
+    "extractSpeedMult": 0.75,
+    "extractWearMult": 1,
+    "buildSpeedMult": 1.66,
+    "repairEfficiencyBonus": 0.2,
+    "driveEfficiencyMult": 1,
+    "driveSpeedMult": 1,
+    "surveyRadiusHexes": 1,
+    "precursorLeadHours": 0
+  },
+  "SURVEYOR": {
+    "id": "SURVEYOR",
+    "dryMassKg": 360,
+    "cargoCapacityKg": 110,
+    "extractSpeedMult": 0.5,
+    "extractWearMult": 1,
+    "buildSpeedMult": 0.5,
+    "repairEfficiencyBonus": 0,
+    "driveEfficiencyMult": 1.05,
+    "driveSpeedMult": 1.3,
+    "surveyRadiusHexes": 2,
+    "precursorLeadHours": 12
+  }
+}

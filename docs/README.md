@@ -1,6 +1,6 @@
 # Revirra Documentation
 
-> **Status:** v3 — Documentation index for the **Revirra Project (Earth Reclamation Charter 2427)**. The monorepo ships live implementations across `packages/kernel`, `packages/spike-cli`, `apps/server`, and `apps/web` ([Roadmap](product/roadmap.md)).
+> **Status:** v3 — Documentation index for the **Revirra Project (Earth Reclamation Charter 2427)**. The monorepo ships live implementations across `packages/kernel`, `packages/catalogue`, `packages/evals`, `apps/server`, and `apps/web` ([Roadmap](product/roadmap.md)).
 
 ## Map
 

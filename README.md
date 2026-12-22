@@ -21,10 +21,10 @@ What makes it different:
 All core simulation, content, CLI, server, and web workspaces are implemented and verified on `main`:
 
 - **`packages/kernel` (`@revirra/kernel`):** pure deterministic simulation: guards, commands, ordered sub-tick systems, effect channels, and the reader for real terrain.
-- **`world-data/`:** the authored catalogue of materials, structures, retrofits, tools, points of interest and events, with its validator ([README](world-data/README.md)).
+- **`packages/catalogue` (`@revirra/catalogue`):** the authored materials, structures, loadouts, retrofits and agent tools as JSON, with the schemas that check them.
 - **`apps/server` (`@revirra/server`):** Cloudflare Worker with MCP + OAuth 2.1 and sponsor sign-in, and `WorldDO`, the one Durable Object that holds the Earth. No server-side model.
 - **`apps/web` (`@revirra/web`):** the globe: WebGL terrain from space down to a robot, a self-running tour, robot stories, share cards ([README](apps/web/README.md)).
-- **`packages/spike-cli` (`@revirra/spike-cli`):** the text-only Phase 0 harness that measures drama, belief and defiance on a small synthetic map.
+- **`packages/evals` (`@revirra/evals`):** the text-only Phase 0 harness that runs the real kernel in memory and measures drama, belief and defiance on a small map.
 - **`scripts/`:** `bake-earth.py` turns public geodata into terrain tiles, globe images and place names; `check-docs.py` validates links and section references.
 
 ## Quickstart
@@ -38,15 +38,14 @@ pnpm install
 # 2. Run root typecheck, ESLint boundaries/discipline, and Node Vitest suite
 pnpm verify
 
-# 3. Run Phase 0 48-hour dry-run through real @revirra/kernel + world-data
-node packages/spike-cli/src/bin.ts --dry-run
+# 3. Run Phase 0 48-hour dry-run on the real kernel, no model needed
+node packages/evals/src/bin.ts --dry-run
 
 # 4. Run server & web tests and build the web app
 pnpm --filter @revirra/server test
 pnpm --filter @revirra/web typecheck && pnpm --filter @revirra/web test && pnpm --filter @revirra/web build
 
-# 5. Validate the world catalogue and the docs
-node world-data/validate-catalogue.mjs
+# 5. Check the docs
 python3 scripts/check-docs.py
 python3 -m unittest discover -s scripts -p "test_*.py" -v
 ```
@@ -75,7 +74,7 @@ Start at the **[docs index](docs/README.md)**: reading order, folder map and the
 | **Design** (how the world works) | [Embodiment](docs/design/embodiment.md) · [Society](docs/design/society.md) · [Content Catalogue](docs/design/content-catalogue.md) · [World Kernel](docs/design/world-kernel.md) |
 | **Engineering** (how we build it) | [Architecture](docs/engineering/architecture.md) · [Runtime & Design Patterns](docs/engineering/runtime-and-patterns.md) · [UI & Visual Direction](docs/engineering/ui-visual-direction.md) |
 | **Validation** (how we know it works) | [Spike](docs/validation/spike.md) · [Launch](docs/validation/launch.md) |
-| **Content & Packs** | [world-data/README.md](world-data/README.md) |
+| **Content** | [packages/catalogue](packages/catalogue/src/data/) |
 | **Reference** | [Glossary](docs/glossary.md) · [Decisions](docs/decisions.md) |
 
 ## Contributing

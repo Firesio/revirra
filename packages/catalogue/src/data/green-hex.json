@@ -1,0 +1,7 @@
+{
+  "soilHealth": 0.65,
+  "biomass": 0.5,
+  "airPurity": 0.55,
+  "clusterMinSize": 3,
+  "clusterMinBiomass": 0.8
+}

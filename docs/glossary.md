@@ -73,7 +73,7 @@
 
 | Term | Meaning | Audience |
 | --- | --- | --- |
-| **`packages/kernel`** | Pure TypeScript simulation shared between `spike-cli`, `WorldDO` and the terrain reader of the map. | human |
+| **`packages/kernel`** | Pure TypeScript simulation shared between `evals`, `WorldDO` and the terrain reader of the map. | human |
 | **`WorldDO`** | The one SQLite-backed Cloudflare Durable Object that holds the whole Earth and is its only writer. | human |
 | **Terrain tile** | A 5°×5° file of real height, climate, water and city footprint read by both the simulation and the map ([Architecture](engineering/architecture.md) §5). | human |
 | **Node uplink** | The one MCP connection scope: an approved client acts for one Sponsor's `nodeId` and its up to 4 chassis. | human |

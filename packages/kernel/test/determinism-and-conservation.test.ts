@@ -1,5 +1,6 @@
+import { CATALOGUE } from "@revirra/catalogue";
 import { expect, test } from "vitest";
-import { DEFAULT_CATALOGUE, stepKernel, type KernelEnvelope } from "../src/index";
+import { stepKernel, type KernelEnvelope } from "../src/index";
 import {
   H3_CENTER,
   H3_EAST,
@@ -28,7 +29,7 @@ function runDeterministicTrace(seed: number) {
   ];
   let s = createFixtureWorld([makeUnit("u1", "AURELIA-01", H3_CENTER, "EXTRACTOR")], [], seed);
   for (const env of envelopes) {
-    s = stepKernel(s, env, DEFAULT_CATALOGUE).state;
+    s = stepKernel(s, env, CATALOGUE).state;
   }
   return s;
 }
@@ -90,7 +91,7 @@ test("a hand-over needs both on one cell; digging can be ordered while driving t
   expect(farGive.commandResults[0]?.fault?.code).toBe("COLOCATION_REQUIRED");
   expect(farGive.commandResults[1]?.ok).toBe(true);
 
-  const moving = stepKernel(farGive.state, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE).state;
+  const moving = stepKernel(farGive.state, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE).state;
   const conflict = runBatch(moving, "u1", 1_016_000, [
     { tool: "extract", material: "copper", targetKg: 5 },
   ]);

@@ -1,0 +1,10 @@
+{
+  "id": "seed_bed",
+  "name": "Seed Bed",
+  "bom": { "scrap_steel": 50, "copper": 10, "aggregate": 40 },
+  "buildMinutes": 30,
+  "buildStages": 2,
+  "channels": [
+    { "type": "BiomassGrowth", "minSoilHealth": 0.5, "biomassGainPerHour": 0.05, "waterKgPerHour": 6, "powerKw": 0.35, "stormHeatPowerKw": 1.2, "offshootMinBiomass": 0.75, "offshootYieldPerHour": 0.1 }
+  ]
+}

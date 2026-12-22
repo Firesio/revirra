@@ -1,6 +1,6 @@
 # World Kernel Spec
 
-> **Status:** v3 — The pure deterministic TypeScript simulation (`packages/kernel`, shared between `spike-cli` and `WorldDO`): physical laws, **green microclimate bonuses**, **Operational Grid Territory**, directional spillover, **3-tier communications**, data models (`nodeId`, `gridTag`, `allowedNodes`, `tier`), **60-min Foundry respawn + acceleration**, dynamic events, and the 15-second sub-tick loop. Content definitions: [Content Catalogue](content-catalogue.md). Numeric values are illustrative until calibrated.
+> **Status:** v3 — The pure deterministic TypeScript simulation (`packages/kernel`, shared between `evals` and `WorldDO`): physical laws, **green microclimate bonuses**, **Operational Grid Territory**, directional spillover, **3-tier communications**, data models (`nodeId`, `gridTag`, `allowedNodes`, `tier`), **60-min Foundry respawn + acceleration**, dynamic events, and the 15-second sub-tick loop. Content definitions: [Content Catalogue](content-catalogue.md). Numeric values are illustrative until calibrated.
 
 ## 1. World Kernel Core Laws (Deterministic, Single-Threaded, 0-LLM)
 

@@ -1,6 +1,6 @@
+import { CATALOGUE } from "@revirra/catalogue";
 import { expect, test } from "vitest";
 import {
-  DEFAULT_CATALOGUE,
   destroyChassisToWreck,
   stepKernel,
   type DomainEvent,
@@ -119,7 +119,7 @@ function salvageUntilDone(world: WorldState, wreckId: string): { state: WorldSta
   let nowMs = 1_001_000;
   for (let i = 0; i < 10; i += 1) {
     nowMs += 15_000;
-    const res = stepKernel(state, { type: "SUBTICK", nowMs }, DEFAULT_CATALOGUE);
+    const res = stepKernel(state, { type: "SUBTICK", nowMs }, CATALOGUE);
     state = res.state;
     if (res.events.some((e) => e.type === "FOUNDRY_FAB_ACCELERATED")) {
       return { state, accelerated: true };

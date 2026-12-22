@@ -47,9 +47,6 @@ jobs:
           pnpm --filter @revirra/web test
           pnpm --filter @revirra/web build
 
-      - name: Validate authored world catalogue
-        run: node world-data/validate-catalogue.mjs
-
       - name: Validate markdown links, anchors, and section refs
         run: python3 scripts/check-docs.py
 

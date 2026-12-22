@@ -1,0 +1,10 @@
+{
+  "id": "battery_bank",
+  "name": "Battery Bank",
+  "bom": { "precision_parts": 2, "copper": 30, "scrap_steel": 80 },
+  "buildMinutes": 36,
+  "buildStages": 3,
+  "channels": [
+    { "type": "PowerStorage", "capacityKwh": 80, "chargeKw": 8, "dischargeKw": 10 }
+  ]
+}
