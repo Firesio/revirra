@@ -5,6 +5,7 @@ const ELEMENT_DESCRIPTORS = [
   { type: "kernel-test", pattern: "packages/kernel/test", partialMatch: false },
   { type: "catalogue-src", pattern: "packages/catalogue/src", partialMatch: false },
   { type: "catalogue-test", pattern: "packages/catalogue/test", partialMatch: false },
+  { type: "contract-src", pattern: "packages/contract/src", partialMatch: false },
   { type: "evals-src", pattern: "packages/evals/src", partialMatch: false },
   { type: "evals-test", pattern: "packages/evals/test", partialMatch: false },
   // The first match wins: the game is listed before the rest of `app`.
@@ -66,6 +67,14 @@ const BOUNDARY_POLICIES = [
     ],
   },
   {
+    from: { element: { type: "contract-src" } },
+    allow: [
+      { to: { element: { types: ["contract-src"] } } },
+      { to: { module: { origin: "external", source: ["zod", "zod/*"] } } },
+    ],
+    message: "packages/contract may import only zod and itself (forbidden target: {{ dependency.source }}).",
+  },
+  {
     from: { element: { type: "evals-src" } },
     allow: [
       { to: { element: { types: ["evals-src", "kernel-src", "catalogue-src", "server"] } } },
@@ -84,7 +93,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "game" } },
     allow: [
-      { to: { element: { types: ["game", "kernel-src"] } } },
+      { to: { element: { types: ["game", "kernel-src", "contract-src"] } } },
       { to: { module: { origin: "external" } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
@@ -92,7 +101,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "routes" } },
     allow: [
-      { to: { element: { types: ["routes", "game", "kernel-src"] } } },
+      { to: { element: { types: ["routes", "game", "kernel-src", "contract-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
@@ -100,7 +109,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "server" } },
     allow: [
-      { to: { element: { types: ["server", "kernel-src", "catalogue-src"] } } },
+      { to: { element: { types: ["server", "kernel-src", "catalogue-src", "contract-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: REACT } } }],
@@ -117,7 +126,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "game-test" } },
     allow: [
-      { to: { element: { types: ["game", "game-test", "kernel-src"] } } },
+      { to: { element: { types: ["game", "game-test", "kernel-src", "contract-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
@@ -125,7 +134,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "server-test" } },
     allow: [
-      { to: { element: { types: ["server", "server-test", "kernel-src", "catalogue-src"] } } },
+      { to: { element: { types: ["server", "server-test", "kernel-src", "catalogue-src", "contract-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: REACT } } }],
