@@ -4,6 +4,8 @@ import type { Context } from "hono";
 import type { GitHubDeps } from "./auth/github.ts";
 
 export interface GatewayDeps {
+  /** What the Worker was called with; the OAuth endpoints are handed it. */
+  ctx?: ExecutionContext;
   log?: (line: string) => void;
   now?: () => number;
   /** Outbound calls to GitHub during sign-in. */

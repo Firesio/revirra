@@ -1,8 +1,9 @@
 /** What a browser on another site, a forged cookie or a flood must not get. */
 
 import { expect, test } from "vitest";
-import { handleGatewayRequest, type GatewayDeps } from "../../server/gateway.ts";
+import type { GatewayDeps } from "../../server/gateway.ts";
 import { earthOf } from "../../server/world/world-do.ts";
+import * as client from "./oauth-client.ts";
 import { createTestEnv } from "./test-env.ts";
 
 const ORIGIN = "https://revirra.org";
@@ -12,15 +13,14 @@ const fakeGitHub: GatewayDeps = {
   fetchImpl: async (input) => Response.json(input.endsWith("/access_token") ? { access_token: "gho_test" } : { id: 7 }),
 };
 
-const cookieFrom = (res: Response, name: string): string => res.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))?.split(";")[0] ?? "";
+const { cookieFrom } = client;
 
 async function setup(overrides: Partial<Env> = {}) {
   const env = await createTestEnv({ GITHUB_CLIENT_ID: "id", GITHUB_CLIENT_SECRET: "secret", SESSION_SECRET: "session-secret", ...overrides });
-  const send = (path: string, init?: RequestInit, deps: GatewayDeps = fakeGitHub) => handleGatewayRequest(new Request(`${ORIGIN}${path}`, init), env, deps);
-  return { env, send };
+  return { env, send: client.gateway(env, ORIGIN, fakeGitHub) };
 }
 
-async function signIn(send: Awaited<ReturnType<typeof setup>>["send"]) {
+async function signIn(send: client.Send) {
   const start = await send("/auth/login");
   const state = new URL(start.headers.get("location") ?? "").searchParams.get("state") ?? "";
   const done = await send(`/auth/github/callback?code=abc&state=${state}`, { headers: { cookie: cookieFrom(start, "rvr_login") } });
@@ -66,10 +66,9 @@ test("return_to never leads to another site", async () => {
 
 test("the consent page cannot be framed and shows a client name as text", async () => {
   const { send } = await setup();
-  const registered = await send("/oauth/register", { method: "POST", body: JSON.stringify({ client_name: "<script>x</script>", redirect_uris: ["http://127.0.0.1:9/cb"] }) });
-  const { client_id: clientId } = await registered.json<{ client_id: string }>();
+  const clientId = await client.clientIdOf(send, { client_name: "<script>x</script>\u202e" });
   const { session } = await signIn(send);
-  const query = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: "http://127.0.0.1:9/cb", code_challenge: "c".repeat(43), code_challenge_method: "S256", state: '"><script>' });
+  const query = await client.authorizeQuery(clientId, { state: '"><script>' });
   const consent = await send(`/oauth/authorize?${query.toString()}`, { headers: { cookie: session } });
   expect(consent.headers.get("x-frame-options")).toBe("DENY");
   expect(consent.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
@@ -77,6 +76,7 @@ test("the consent page cannot be framed and shows a client name as text", async 
   const page = await consent.text();
   expect(page).toContain("&lt;script&gt;x&lt;/script&gt;");
   expect(page).not.toContain("<script>");
+  expect(page).not.toContain("\u202e");
 });
 
 test("sign-in and sponsor calls are budgeted", async () => {

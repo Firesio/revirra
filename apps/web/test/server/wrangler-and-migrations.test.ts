@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
@@ -28,6 +28,7 @@ function extractBindingNames(config: Record<string, unknown>): Record<string, st
   const assets = isRecord(config["assets"]) ? config["assets"] : {};
   return {
     d1: listNames("d1_databases", "binding"),
+    kv: listNames("kv_namespaces", "binding"),
     r2: listNames("r2_buckets", "binding"),
     durable: listNames.call(null, "durable_objects", "name").concat(
       Array.isArray(durable["bindings"])
@@ -60,6 +61,7 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
   expect(extractBindingNames(prod)).toEqual({ ...extractBindingNames(parsed), ai: ["AI"] });
   expect(extractBindingNames(parsed)).toEqual({
     d1: ["DB"],
+    kv: ["OAUTH_KV"],
     r2: ["WORLD_BUCKET"],
     durable: ["WORLD_DO"],
     queueProducers: [],
@@ -76,31 +78,34 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
     { tag: "v2", new_sqlite_classes: ["WorldDO"], deleted_classes: ["SectorDO"] },
   ]);
 
+  expectSameRuntimeSettings(parsed, prod);
+});
+
+/** What both levels must say about the entrypoints, pages, limits and the OAuth store. */
+function expectSameRuntimeSettings(parsed: Record<string, unknown>, prod: Record<string, unknown>): void {
   const cachedEntrypoint = { PublicSnapshots: { type: "worker", cache: { enabled: true } } };
   for (const block of [parsed, prod]) {
     expect(block["exports"]).toEqual(cachedEntrypoint);
     expect(block["assets"], "pages are static: only the API reaches the Worker first").toEqual(parsed["assets"]);
     expect(block["cache"], "caching the default entrypoint would cache private replies").toBeUndefined();
     expect(block["limits"]).toBeUndefined();
+    expect(block["triggers"], "the daily cleanup of the OAuth store").toEqual({ crons: ["17 4 * * *"] });
+    expect(block["compatibility_flags"], "client metadata documents and hung-up waits").toEqual(["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"]);
+    expect(block["upload_source_maps"]).toBe(true);
     expect(block["vars"]).toMatchObject({ AI_ENABLED: "false" });
   }
-});
+}
 
-test("migrations/shipped.json SHA-256 lock matches every migration", () => {
+test("migrations/shipped.json SHA-256 lock matches every migration, and misses none", () => {
   const shippedRaw: unknown = JSON.parse(readFileSync(path.join(SERVER_ROOT, "migrations/shipped.json"), "utf8"));
-  expect(isRecord(shippedRaw)).toBe(true);
-  if (!isRecord(shippedRaw) || !Array.isArray(shippedRaw["migrations"])) {
-    return;
+  const entries = isRecord(shippedRaw) && Array.isArray(shippedRaw["migrations"]) ? shippedRaw["migrations"].filter(isRecord) : [];
+  for (const entry of entries) {
+    const sqlBytes = readFileSync(path.join(SERVER_ROOT, String(entry["file"])));
+    expect(createHash("sha256").update(sqlBytes).digest("hex")).toBe(String(entry["sha256"]));
   }
-  for (const entry of shippedRaw["migrations"]) {
-    expect(isRecord(entry)).toBe(true);
-    if (!isRecord(entry)) {
-      continue;
-    }
-    const file = String(entry["file"]);
-    const expectedHash = String(entry["sha256"]);
-    const sqlBytes = readFileSync(path.join(SERVER_ROOT, "migrations", file));
-    const actualHash = createHash("sha256").update(sqlBytes).digest("hex");
-    expect(actualHash).toBe(expectedHash);
-  }
+  const onDisk = ["migrations", "server/db/world-migrations"].flatMap((dir) =>
+    readdirSync(path.join(SERVER_ROOT, dir)).filter((name) => name.endsWith(".sql")).map((name) => `${dir}/${name}`),
+  );
+  expect(entries.map((entry) => entry["file"]).sort()).toEqual(onDisk.sort());
+  expect(onDisk.length).toBeGreaterThan(1);
 });

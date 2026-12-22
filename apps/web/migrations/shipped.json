@@ -2,16 +2,12 @@
   "schema_version": 1,
   "migrations": [
     {
-      "file": "0001_initial.sql",
-      "sha256": "4c8fadcd0d7b0e146a46378cc9d8cd1ec294b786512e54efe36664ce0e8eff55"
+      "file": "migrations/0000_sponsors.sql",
+      "sha256": "df1f77022103ed6761579bf94549d37a0edd21e943ccdbfcbc334fd383ffcf1f"
     },
     {
-      "file": "0002_drop_unused_archives.sql",
-      "sha256": "a99797bdceceffd71a3d455a58056083c4a857b1aff6a1ce60a91ba60d99e574"
-    },
-    {
-      "file": "0003_drop_highlight_archive.sql",
-      "sha256": "d9b59e7857278fd43ee5aa9b5898219f923fb33954bf95761169ca0e2fee8a9f"
+      "file": "server/db/world-migrations/0000_world.sql",
+      "sha256": "ae1a0f0975088bfd63fb8416cf9ee90b703df7546c584cea68a48f239e33a36a"
     }
   ]
 }

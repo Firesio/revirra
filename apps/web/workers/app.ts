@@ -1,6 +1,7 @@
-/** Cloudflare Worker entrypoint: the gateway, the cached public snapshots and `WorldDO`. */
+/** Cloudflare Worker entrypoint: the gateway, the daily cleanup, public snapshots and `WorldDO`. */
 
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { purgeDeadGrants } from "../server/auth/provider.ts";
 import { handleGatewayRequest } from "../server/gateway.ts";
 import { WorldDO } from "../server/world/world-do.ts";
 import { readPublicSnapshot } from "../server/snapshot-route.ts";
@@ -27,6 +28,9 @@ export class PublicSnapshots extends WorkerEntrypoint<Env> {
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    return handleGatewayRequest(request, env, { fetchSnapshot: (req) => ctx.exports.PublicSnapshots.fetch(req), fetchPage: devPages });
+    return handleGatewayRequest(request, env, { ctx, fetchSnapshot: (req) => ctx.exports.PublicSnapshots.fetch(req), fetchPage: devPages });
+  },
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    await purgeDeadGrants(env);
   },
 } satisfies ExportedHandler<Env>;

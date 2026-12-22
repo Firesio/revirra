@@ -77,6 +77,8 @@ export default [
       "**/coverage/**",
       "**/.wrangler/**",
       "**/.react-router/**",
+      // Written by `drizzle-kit generate`.
+      "apps/web/server/db/world-migrations/migrations.js",
       // Written by `wrangler types`.
       "apps/web/worker-configuration.d.ts",
       "docs/**",

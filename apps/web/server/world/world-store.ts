@@ -2,18 +2,21 @@
  * `WorldDO` SQLite: the only copy of the world. Units and structures share rows in small
  * groups, ground is stored per cell and only once something changed it, and a row is written
  * only when its text differs from what is already there.
+ *
+ * Drizzle holds the schema, the migrations and the reads. The writes of a sub-tick stay
+ * prepared statements: nothing is built per row, and `OR REPLACE` / `OR IGNORE` are exact.
  */
 
 import type { HexCell, WorldState } from "@revirra/kernel";
+import { eq, inArray } from "drizzle-orm";
+import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
+import { migrate } from "drizzle-orm/durable-sqlite/migrator";
+import migrations from "../db/world-migrations/migrations.js";
+import { worldCharted, worldGround, worldMeta } from "../db/world-schema.ts";
 import { isRecord, parseJson, readNumber, readString, type JsonRecord } from "../util.ts";
+import { isAlive } from "./ground-loader.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import type { WorldMode } from "./world-types.ts";
-
-const SCHEMA = [
-  "CREATE TABLE IF NOT EXISTS world_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
-  "CREATE TABLE IF NOT EXISTS world_ground (h3 TEXT PRIMARY KEY, alive INTEGER NOT NULL, value TEXT NOT NULL) WITHOUT ROWID",
-  "CREATE TABLE IF NOT EXISTS world_charted (node_id TEXT NOT NULL, h3 TEXT NOT NULL, PRIMARY KEY (node_id, h3)) WITHOUT ROWID",
-] as const;
 
 /** `WorldState` collections kept outside the core row, with how many entries share one row. */
 const COLLECTIONS = [
@@ -37,11 +40,6 @@ export interface WorldChanges extends SavedWorld {
   ground: readonly HexCell[];
   /** Cells charted since the last save. */
   charted: readonly { readonly nodeId: string; readonly h3: string }[];
-}
-
-/** Ground that changes by itself keeps being simulated even with nobody there. */
-export function isAlive(cell: HexCell): boolean {
-  return cell.tailingsLoad > 0 || cell.revivalMetrics.biomass > 0;
 }
 
 type SavedCell = Omit<HexCell, "h3Index" | "lat" | "lon" | "neighbors" | "regionH3" | "elevationM" | "biome" | "isWater" | "fordableRuin" | "ambientAir">;
@@ -85,12 +83,18 @@ function toRows(world: SavedWorld): Map<string, string> {
 
 export class WorldStore {
   private readonly storage: DurableObjectStorage;
+  private readonly db: DrizzleSqliteDODatabase;
   /** What is on disk already, so unchanged rows are not written again. */
   private readonly written = new Map<string, string>();
 
   constructor(storage: DurableObjectStorage) {
     this.storage = storage;
-    for (const statement of SCHEMA) storage.sql.exec(statement);
+    this.db = drizzle(storage);
+  }
+
+  /** Brings the tables up to date; nothing else may run meanwhile. */
+  migrate(): Promise<void> {
+    return migrate(this.db, migrations);
   }
 
   readMode(): WorldMode {
@@ -125,10 +129,9 @@ export class WorldStore {
     const found = new Map<string, SavedCell>();
     for (let i = 0; i < cells.length; i += MAX_BINDINGS) {
       const part = cells.slice(i, i + MAX_BINDINGS);
-      const rows = this.storage.sql.exec(`SELECT h3, value FROM world_ground WHERE h3 IN (${part.map(() => "?").join(",")})`, ...part).toArray();
-      for (const row of rows) {
-        const cell = parseJson(readString(row, "value") ?? "");
-        if (isSavedCell(cell)) found.set(readString(row, "h3") ?? "", cell);
+      for (const row of this.db.select({ h3: worldGround.h3, value: worldGround.value }).from(worldGround).where(inArray(worldGround.h3, part)).all()) {
+        const cell = parseJson(row.value);
+        if (isSavedCell(cell)) found.set(row.h3, cell);
       }
     }
     return found;
@@ -136,14 +139,11 @@ export class WorldStore {
 
   /** Cells to keep simulating after a restart. */
   readAliveCells(): string[] {
-    return this.storage.sql.exec("SELECT h3 FROM world_ground WHERE alive = 1").toArray().map((row) => readString(row, "h3") ?? "");
+    return this.db.select({ h3: worldGround.h3 }).from(worldGround).where(eq(worldGround.alive, 1)).all().map((row) => row.h3);
   }
 
   readCharted(): { nodeId: string; h3: string }[] {
-    return this.storage.sql
-      .exec("SELECT node_id, h3 FROM world_charted")
-      .toArray()
-      .map((row) => ({ nodeId: readString(row, "node_id") ?? "", h3: readString(row, "h3") ?? "" }));
+    return this.db.select().from(worldCharted).all();
   }
 
   readWorld(): SavedWorld | null {
@@ -166,8 +166,7 @@ export class WorldStore {
   }
 
   private readValue(key: string): string | undefined {
-    const row = this.storage.sql.exec("SELECT value FROM world_meta WHERE key = ?", key).toArray()[0];
-    const value = row ? readString(row, "value") : undefined;
+    const value = this.db.select({ value: worldMeta.value }).from(worldMeta).where(eq(worldMeta.key, key)).get()?.value;
     if (value !== undefined) this.written.set(key, value);
     return value;
   }

@@ -61,6 +61,7 @@ export class WorldDO extends DurableObject<Env> {
     super(ctx, env);
     this.now = now;
     this.store = new WorldStore(ctx.storage);
+    void ctx.blockConcurrencyWhile(() => this.store.migrate());
     this.tiles = new TerrainTiles(env.ASSETS);
     this.ground = new GroundLoader(this.tiles, this.store);
   }

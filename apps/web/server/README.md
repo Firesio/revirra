@@ -1,6 +1,6 @@
 # Worker & `WorldDO`
 
-One Durable Object that holds the whole Earth (`WorldDO`, SQLite), a stateless Hono gateway (`/cdn/*`, `/mcp`, `/oauth/*`, `/auth/*`, `/api/sponsor/*`, `/ws/spectator`), GitHub sign-in for Sponsors, and D1 for accounts and OAuth. Agents connect over `/mcp` only. Design: [Architecture](../../../docs/engineering/architecture.md).
+One Durable Object that holds the whole Earth (`WorldDO`, SQLite), a stateless Hono gateway (`/cdn/*`, `/mcp`, `/oauth/*`, `/auth/*`, `/api/sponsor/*`, `/ws/spectator`), GitHub sign-in for Sponsors, D1 for Sponsor accounts and KV for OAuth. Agents connect over `/mcp` only. Design: [Architecture](../../../docs/engineering/architecture.md).
 
 To run it locally: [Local Development](../../../docs/engineering/local-development.md).
 
@@ -10,10 +10,12 @@ To run it locally: [Local Development](../../../docs/engineering/local-developme
    ```bash
    wrangler d1 create revirra-dev
    wrangler d1 create revirra-prod
+   wrangler kv namespace create OAUTH_KV
+   wrangler kv namespace create OAUTH_KV --env production
    wrangler r2 bucket create revirra-world-dev
    wrangler r2 bucket create revirra-world-prod
    ```
-   Copy the created D1 `database_id` values into `apps/web/wrangler.jsonc` at **both** top level and `env.production`.
+   Copy the created D1 `database_id` and KV `id` values into `apps/web/wrangler.jsonc` at **both** top level and `env.production`.
 
 2. **Apply expand-first D1 migrations (locked by `migrations/shipped.json`), from `apps/web`:**
    ```bash

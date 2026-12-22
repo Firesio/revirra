@@ -1,79 +1,50 @@
 import { wrapUntrustedRf } from "@revirra/kernel";
 import { expect, test } from "vitest";
-import { OAuthServer } from "../../server/auth/oauth.ts";
+import { ACCESS_TTL_S, sponsorOfToken } from "../../server/auth/provider.ts";
 import { handleGatewayRequest } from "../../server/gateway.ts";
 import { MCP_TOOLS } from "../../server/mcp/catalog-tools.ts";
 import { MAX_AWAIT_TELEMETRY_S } from "../../server/mcp/catalog-tools.ts";
 import { handleMcpRequest } from "../../server/mcp/handler.ts";
 import { MCP_INITIALIZE_INSTRUCTIONS } from "../../server/mcp/instructions.ts";
 import type { McpReply, McpWorldBridge } from "../../server/mcp/types.ts";
-import { isRecord, readString, sha256Base64Url } from "../../server/util.ts";
+import { isRecord, readString } from "../../server/util.ts";
+import * as client from "./oauth-client.ts";
 import { MCP_HEADERS } from "./mcp-cases.ts";
 import { createTestEnv } from "./test-env.ts";
 import { FORBIDDEN_VOCAB, bootWorld } from "./world-fixtures.ts";
+
+const LOCAL = "http://localhost:8787";
 
 async function readJsonRecord(res: Response): Promise<Record<string, unknown>> {
   const parsed: unknown = await res.json();
   return isRecord(parsed) ? parsed : {};
 }
 
-async function setupOAuth() {
-  const { DB } = await createTestEnv();
-  const oauth = new OAuthServer(DB, "https://revirra.org", () => 1_700_000_000_000);
-  const regRes = await oauth.registerClient(JSON.stringify({ client_name: "Claude Code", redirect_uris: ["http://127.0.0.1:9999/cb"] }));
-  const regBody = await readJsonRecord(regRes);
-  const clientId = readString(regBody, "client_id") ?? "";
-  const verifier = "pkce_verifier_secret_value_at_least_43_characters_long_012345";
-  const challenge = await sha256Base64Url(verifier);
-  const authRes = await oauth.createAuthorizationCode({
-    clientId,
-    redirectUri: "http://127.0.0.1:9999/cb",
-    codeChallenge: challenge,
-    codeChallengeMethod: "S256",
-    resource: "https://revirra.org/mcp",
-    sponsorId: "sp_01",
-  });
-  return { oauth, clientId, verifier, authRes };
+async function connected() {
+  const env = await createTestEnv({ PUBLIC_ORIGIN: LOCAL, ALLOWED_ORIGINS: LOCAL });
+  const send = client.gateway(env, LOCAL);
+  const connection = await client.connect(send, LOCAL, await client.signInLocally(send, LOCAL, "nova"));
+  return { env, send, ...connection };
 }
 
-test("OAuth 2.1 enforces PKCE S256, no-store, rotating refresh, and revokes entire grant on reuse", async () => {
-  const { oauth, clientId, verifier, authRes } = await setupOAuth();
-  expect(authRes.ok).toBe(true);
-  if (!authRes.ok) {
-    return;
-  }
-  expect(new URL(authRes.redirectTo).searchParams.get("iss")).toBe("https://revirra.org");
+test("OAuth 2.1 answers with no-store, rotates refresh tokens and keeps only the newest pair", async () => {
+  const { send, env, clientId, access, refresh } = await connected();
+  expect(await sponsorOfToken(env, access)).toBe("dev-nova");
+  const renew = (refreshToken: string) => client.token(send, { grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId });
 
-  const tokenRes = await oauth.handleTokenRequest(
-    new URLSearchParams({
-      grant_type: "authorization_code",
-      code: authRes.code,
-      client_id: clientId,
-      redirect_uri: "http://127.0.0.1:9999/cb",
-      code_verifier: verifier,
-      resource: "https://revirra.org/mcp",
-    }),
-  );
-  expect(tokenRes.status).toBe(200);
-  expect(tokenRes.headers.get("cache-control")).toBe("no-store");
-  const firstTokens = await readJsonRecord(tokenRes);
-  const firstAccess = readString(firstTokens, "access_token") ?? "";
-  const firstRefresh = readString(firstTokens, "refresh_token") ?? "";
-  expect(await oauth.verifyBearerToken(`Bearer ${firstAccess}`)).toMatchObject({ sponsor_id: "sp_01", scope: "node:operate" });
+  const first = await renew(refresh);
+  expect(first.status).toBe(200);
+  expect(first.headers.get("cache-control")).toBe("no-store");
+  const second = await client.jsonOf(first);
+  expect(second).toMatchObject({ token_type: "bearer", expires_in: ACCESS_TTL_S, scope: "node:operate" });
+  expect(await sponsorOfToken(env, readString(second, "access_token") ?? "")).toBe("dev-nova");
 
-  const rotateRes = await oauth.handleTokenRequest(
-    new URLSearchParams({ grant_type: "refresh_token", refresh_token: firstRefresh, client_id: clientId }),
-  );
-  expect(rotateRes.status).toBe(200);
-  const secondTokens = await readJsonRecord(rotateRes);
-  const secondAccess = readString(secondTokens, "access_token") ?? "";
-  expect(await oauth.verifyBearerToken(`Bearer ${secondAccess}`)).not.toBeNull();
-
-  const reuseRes = await oauth.handleTokenRequest(
-    new URLSearchParams({ grant_type: "refresh_token", refresh_token: firstRefresh, client_id: clientId }),
-  );
-  expect(reuseRes.status).toBe(400);
-  expect(await oauth.verifyBearerToken(`Bearer ${secondAccess}`)).toBeNull();
+  // The token before the newest one still works, for a client that lost the reply.
+  const third = await client.jsonOf(await renew(readString(second, "refresh_token") ?? ""));
+  expect(readString(third, "access_token")).toBeDefined();
+  const reused = await renew(refresh);
+  expect(reused.status).toBe(400);
+  expect(await client.jsonOf(reused)).toMatchObject({ error: "invalid_grant" });
 });
 
 test("Origin check on /ws/spectator and R2 /cdn snapshot serving", async () => {
