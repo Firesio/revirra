@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent, type ReactElement, type WheelEvent } from "react";
+import { useEffect, useRef, type PointerEvent, type ReactElement } from "react";
 import { panCameraByScreenDelta, resolveViewTier, zoomCameraByWheel } from "../camera.js";
 import { wrapCanvas2D } from "../canvas-port.js";
 import { pickPlanetSectorAtScreen } from "../renderer-earth.js";
@@ -65,6 +65,39 @@ function handlePinch(canvas: HTMLCanvasElement, p: DioramaCanvasProps, pointers:
   pinchRef.current = dist;
 }
 
+function useWheelAndGestureZoom(
+  canvasRef: React.RefObject<HTMLCanvasElement | null>,
+  propsRef: React.MutableRefObject<DioramaCanvasProps>,
+): void {
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return undefined;
+    const onWheelNative = (e: WheelEvent): void => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      propsRef.current.onCameraChange(
+        zoomCameraByWheel(
+          propsRef.current.camera,
+          e.deltaY,
+          { sx: e.clientX - r.left, sy: e.clientY - r.top, width: r.width, height: r.height },
+          { isPinch: e.ctrlKey || e.metaKey, deltaMode: e.deltaMode },
+        ),
+      );
+    };
+    const blockGesture = (e: Event): void => { e.preventDefault(); };
+    el.addEventListener("wheel", onWheelNative, { passive: false });
+    el.addEventListener("gesturestart", blockGesture, { passive: false });
+    el.addEventListener("gesturechange", blockGesture, { passive: false });
+    el.addEventListener("gestureend", blockGesture, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheelNative);
+      el.removeEventListener("gesturestart", blockGesture);
+      el.removeEventListener("gesturechange", blockGesture);
+      el.removeEventListener("gestureend", blockGesture);
+    };
+  }, [canvasRef, propsRef]);
+}
+
 export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const propsRef = useRef(props); propsRef.current = props;
@@ -78,6 +111,7 @@ export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
     rafId = window.requestAnimationFrame(draw);
     return () => window.cancelAnimationFrame(rafId);
   }, []);
+  useWheelAndGestureZoom(canvasRef, propsRef);
   const onDown = (e: PointerEvent<HTMLCanvasElement>): void => { pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); dragRef.current = { active: true, x: e.clientX, y: e.clientY, moved: false }; e.currentTarget.setPointerCapture(e.pointerId); };
   const onMove = (e: PointerEvent<HTMLCanvasElement>): void => {
     if (pointersRef.current.has(e.pointerId)) pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -89,6 +123,5 @@ export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
     propsRef.current.onCameraChange(panCameraByScreenDelta(propsRef.current.camera, dx, dy));
   };
   const onUp = (e: PointerEvent<HTMLCanvasElement>): void => { pointersRef.current.delete(e.pointerId); if (pointersRef.current.size < 2) pinchRef.current = null; const moved = dragRef.current.moved; dragRef.current.active = false; if (!moved && canvasRef.current) handleTap(canvasRef.current, propsRef.current, e.clientX, e.clientY); };
-  const onWheel = (e: WheelEvent<HTMLCanvasElement>): void => { const r = e.currentTarget.getBoundingClientRect(); propsRef.current.onCameraChange(zoomCameraByWheel(propsRef.current.camera, e.deltaY, { sx: e.clientX - r.left, sy: e.clientY - r.top, width: r.width, height: r.height })); };
-  return <canvas ref={canvasRef} className="diorama-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} />;
+  return <canvas ref={canvasRef} className="diorama-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />;
 }

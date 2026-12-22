@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from "react";
+import { humanizeAgentText } from "../display-format.js";
 import type { TickerItem } from "../types.js";
 
 export interface LiveTickerProps {
@@ -25,7 +26,7 @@ export function LiveTicker(props: LiveTickerProps): ReactElement {
       {props.items.slice(0, 2).map((item) => (
         <button key={item.id} type="button" className="whisper-row" onClick={() => props.onSelectHex(item.h3Index)}>
           <span className="mono muted">{item.epochLabel}</span>
-          <span className={`whisper-text sev-${item.severity}`}>{item.text}</span>
+          <span className={`whisper-text sev-${item.severity}`}>{humanizeAgentText(item.text)}</span>
         </button>
       ))}
     </section>

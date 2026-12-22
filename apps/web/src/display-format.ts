@@ -18,6 +18,7 @@ const POI_LABEL: Readonly<Record<PoiKind, string>> = {
   geothermal_vent: "Geothermal Vent",
   clean_spring: "Clean Spring",
   tech_ruin: "Pre-Exodus Ruin",
+  urban_ruin: "Urban Ruin",
   refinery_slag: "Refinery Slag Yard",
   fordable_ruin: "Bridge Ford",
   black_box: "Black Box Recorder",
@@ -126,4 +127,47 @@ export function formatLandmark(cell: MapHexCell | undefined): string {
 
 export function formatCoords(lat: number, lon: number): string {
   return `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(3)}°${lon >= 0 ? "E" : "W"}`;
+}
+
+const HUMAN_TERM_RULES: readonly (readonly [RegExp, string])[] = [
+  [/\bacid_dust_front\b/gi, "Acid Dust Storm"],
+  [/\bacid_monsoon\b/gi, "Acid Monsoon"],
+  [/\bthermal_inversion\b/gi, "Thermal Haze"],
+  [/\bsolar_pad\b/gi, "Solar Array"],
+  [/\bshelter_repair_bay\b/gi, "Repair Shelter"],
+  [/\bwind_turbine\b/gi, "Wind Turbine"],
+  [/\bslag_burner\b/gi, "Slag Burner"],
+  [/\bsoil_neutralizer\b/gi, "Soil Neutralizer"],
+  [/\bwater_condenser\b/gi, "Water Condenser"],
+  [/\bbattery_bank\b/gi, "Battery Bank"],
+  [/\bstorage_depot\b/gi, "Supply Depot"],
+  [/\bradio_relay\b/gi, "Radio Relay"],
+  [/\bsensor_mast\b/gi, "Sensor Mast"],
+  [/\bgeothermal_tap\b/gi, "Geothermal Tap"],
+  [/\bseed_bed\b/gi, "Seed Bed"],
+  [/\bbio_vault\b/gi, "Bio-Vault"],
+  [/\bbio_samples\b/gi, "bio samples"],
+  [/\burban_ruin\b/gi, "Urban Ruin"],
+  [/\bscrap_steel\b/gi, "Steel"],
+  [/\bsilicon_waste\b/gi, "Silicon"],
+  [/\bprecision_parts\b|\bpp\b/gi, "Precision Parts"],
+  [/\bbatt\s*(\d+(?:\.\d+)?)%/gi, "$1% battery"],
+  [/\bFe:?(\d+)\b/g, "$1 kg Steel"],
+  [/\bCu:?(\d+)\b/g, "$1 kg Copper"],
+  [/\bSi:?(\d+)\b/g, "$1 kg Silicon"],
+  [/\bagg:?(\d+)\b/gi, "$1 kg Aggregate"],
+  [/\bH2O:?(\d+)\b/gi, "$1 L Water"],
+];
+
+export function humanizeAgentText(raw: string): string {
+  let out = raw
+    .replace(/^[A-Z]+-\d+\s*(?:->\s*[A-Z0-9,\s-]+)?\s*(?:@?(?:h3:)?[0-9a-f]{7,15})?\s*:\s*/i, "")
+    .replace(/\b(?:h3:)?8821626457fffff\b|@57fffff\b|\b57fffff\b/gi, "basecamp")
+    .replace(/\b(?:h3:)?8821626447fffff\b|@47fffff\b|\b47fffff\b/gi, "the Bio-Vault")
+    .replace(/\b(?:h3:)?8821626467fffff\b|@67fffff\b|\b67fffff\b/gi, "north ridge")
+    .replace(/\b(?:h3:)?8821626[0-9a-f]{8}\b|@[0-9a-f]{6,10}\b|\b[0-9a-f]{7}f{0,2}\b/gi, "nearby site")
+    .replace(/\s*->\s*/g, " → ")
+    .replace(/\(\s*\)/g, "");
+  for (const [re, replacement] of HUMAN_TERM_RULES) out = out.replace(re, replacement);
+  return out.replace(/\s{2,}/g, " ").trim();
 }

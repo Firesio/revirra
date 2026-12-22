@@ -59,6 +59,7 @@ export type PoiKind =
   | "geothermal_vent"
   | "clean_spring"
   | "tech_ruin"
+  | "urban_ruin"
   | "refinery_slag"
   | "fordable_ruin"
   | "black_box"

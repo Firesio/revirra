@@ -11,6 +11,9 @@ export interface TopBarProps {
   readonly activeUnits: number;
   readonly revivedGreenHexes: number;
   readonly totalHexes: number;
+  readonly powerOnlineCount: number;
+  readonly vaultIntact: boolean;
+  readonly vaultSeeds: number;
   readonly highlightCount: number;
   readonly streamStatus: "connecting" | "live" | "offline";
   readonly usedDemoFallback: boolean;
@@ -38,8 +41,12 @@ function BreadcrumbAndMeta(props: TopBarProps): ReactElement {
         <span className={props.usedDemoFallback ? "live-dot warn" : "live-dot"} title={props.usedDemoFallback ? "Preview Mode" : props.streamStatus} />
         <span>{props.usedDemoFallback ? "Preview" : "Live"}</span><span className="muted">·</span>
         <span>Day {dayNum} {shortTime}</span><span className="muted">·</span>
-        <span className={props.weather === "clear" ? "" : "sev-warn"}>{formatWeather(props.weather, props.dayPhase)}</span><span className="muted">·</span>
-        <span style={{ color: "#5eead4" }}>🌿 {props.revivedGreenHexes}/{props.totalHexes}</span>
+        <span className={props.weather === "clear" ? "" : "sev-warn"}>{formatWeather(props.weather, props.dayPhase)}</span>
+      </div>
+      <div className="hud-meta-strip">
+        <span style={{ color: props.powerOnlineCount > 0 ? "#5eead4" : "#fcd34d" }}>⚡ Power {props.powerOnlineCount}/1</span><span className="muted">·</span>
+        <span style={{ color: props.vaultIntact ? "#67e8f9" : "#f87171" }}>{props.vaultIntact ? `❄ Bio-Vault Safe (${props.vaultSeeds}/3)` : "⚠ Bio-Vault Stripped"}</span><span className="muted">·</span>
+        <span style={{ color: props.revivedGreenHexes > 0 ? "#4ade80" : "#cbd5e1" }}>🌿 {props.revivedGreenHexes}/{props.totalHexes}</span>
       </div>
     </div>
   );

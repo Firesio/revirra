@@ -106,9 +106,4 @@ export function renderRegionalLayer(
   drawRegionalFogOverlay(ctx, state, camera, width, height, timeMs, reducedMotion);
   drawNetworkArcs(ctx, state, camera, width, height);
   drawUnitPins(ctx, state.units, camera, width, height, timeMs, reducedMotion, showLabels);
-  if (width >= 900) {
-    ctx.setFont("bold 10.5px ui-monospace, SFMono-Regular, monospace");
-    ctx.setFill("rgba(245, 158, 11, 0.72)");
-    ctx.fillText("WATERSHED SCAN · CLICK EXPLORED SITE OR UNIT TO ZOOM IN", 18, height - 108);
-  }
 }

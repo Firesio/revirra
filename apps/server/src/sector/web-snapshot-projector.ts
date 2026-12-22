@@ -65,7 +65,6 @@ function assignAxialCoords(cells: readonly HexCell[]): Map<string, { q: number; 
 }
 
 function mapPoiKind(poiType: string): string {
-  if (poiType === "urban_ruin") return "tech_ruin";
   if (poiType === "orbital_debris_crater") return "debris_crater";
   if (poiType === "refinery_slag_yard") return "refinery_slag";
   return poiType;
@@ -128,18 +127,25 @@ function unitVisor(a: AgentUnit): string {
 }
 
 function buildUnitTimeline(a: AgentUnit, log: ObserverLog): JsonRecord[] {
-  const thoughts = log.thoughts.filter((t) => t.unitId === a.agentId).slice(-8);
-  const txs = log.transmissions.filter((t) => t.fromUnitId === a.agentId).slice(-8);
+  const thoughts = log.thoughts.filter((t) => t.unitId === a.agentId).slice(-16);
+  const txs = log.transmissions.filter((t) => t.fromUnitId === a.agentId).slice(-12);
+  const bySubtick = new Map<number, { epochMin: number; notes: string[] }>();
+  for (const th of thoughts) {
+    const existing = bySubtick.get(th.subtick);
+    if (existing) {
+      if (th.diagNote && !existing.notes.includes(th.diagNote)) existing.notes.push(th.diagNote);
+    } else {
+      bySubtick.set(th.subtick, { epochMin: th.epochMin, notes: th.diagNote ? [th.diagNote] : [] });
+    }
+  }
   const entries: JsonRecord[] = [];
-  for (let i = 0; i < thoughts.length; i += 1) {
-    const th = thoughts[i];
-    if (!th) continue;
-    const matchTx = txs.find((x) => x.subtick === th.subtick);
+  for (const [subtick, group] of Array.from(bySubtick.entries()).slice(-8)) {
+    const matchTx = txs.find((x) => x.subtick === subtick);
     entries.push({
-      id: `tl-${a.agentId}-${String(th.subtick)}-${String(i)}`,
-      epochLabel: epochLabel(th.epochMin),
-      subtick: th.subtick,
-      thought: th.diagNote,
+      id: `tl-${a.agentId}-${String(subtick)}`,
+      epochLabel: epochLabel(group.epochMin),
+      subtick,
+      thought: group.notes.join(" · "),
       ...(matchTx ? { radio: decodeDisplayText(matchTx.message), radioChannel: matchTx.channel } : {}),
       locationLabel: a.h3Index.slice(-6),
     });

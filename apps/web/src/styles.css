@@ -69,8 +69,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .cam-strip { display: flex; gap: 4px; padding: 5px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; backdrop-filter: blur(14px); box-shadow: var(--shadow); }
 .popover-panel { width: 228px; background: var(--panel-solid); border: 1px solid var(--accent-line); border-radius: 10px; padding: 10px; box-shadow: var(--shadow); }
 
-.drawer-left { position: fixed; top: 82px; left: 12px; bottom: 92px; z-index: 25; width: min(356px, calc(100vw - 24px)); overflow-y: auto; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 12px; padding: 12px; backdrop-filter: blur(16px); box-shadow: var(--shadow); }
-.inspector-right { position: fixed; top: 64px; right: 12px; bottom: 72px; z-index: 25; width: min(352px, calc(100vw - 24px)); overflow-y: auto; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 12px; padding: 14px; backdrop-filter: blur(16px); box-shadow: var(--shadow); }
+.drawer-left { position: fixed; top: 82px; left: 12px; bottom: 92px; z-index: 25; width: min(356px, calc(100vw - 24px)); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 12px; backdrop-filter: blur(16px); box-shadow: var(--shadow); }
+.inspector-right { position: fixed; top: 64px; right: 12px; bottom: 72px; z-index: 25; width: min(356px, calc(100vw - 24px)); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 12px; backdrop-filter: blur(16px); box-shadow: var(--shadow); }
+.inspector-sticky { padding: 12px 14px 8px; border-bottom: 1px solid var(--panel-border); flex-shrink: 0; background: rgba(8, 12, 18, 0.96); }
+.inspector-body { flex: 1; overflow-y: auto; padding: 10px 14px 14px; }
+.mini-btn { border: 1px solid var(--panel-border); background: rgba(15, 22, 32, 0.85); color: var(--muted); border-radius: 5px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.mini-btn:hover, .mini-btn.active { border-color: var(--teal); color: var(--text); }
+.dilemma-stack { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.dilemma-btn { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--panel-border); border-left: 3px solid var(--amber); background: rgba(18, 22, 30, 0.92); cursor: pointer; }
+.dilemma-btn.scout { border-left-color: var(--teal); }
+.dilemma-btn.danger { border-left-color: #f87171; }
+.dilemma-btn:hover:not(:disabled) { border-color: var(--teal); background: rgba(24, 31, 42, 0.98); }
+.dilemma-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.dilemma-title { font-size: 12px; font-weight: 700; color: var(--text); }
+.dilemma-desc { font-size: 11px; color: var(--muted); }
 .tab-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: rgba(2, 4, 8, 0.55); padding: 3px; border-radius: 8px; margin-bottom: 10px; }
 .tab-row.two { grid-template-columns: repeat(2, 1fr); }
 .tab-btn { border: 0; background: transparent; padding: 6px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; color: var(--muted); cursor: pointer; }

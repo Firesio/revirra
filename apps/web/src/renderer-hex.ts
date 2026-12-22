@@ -145,6 +145,33 @@ function drawNaturalPoi(ctx: Canvas2DSink, kind: string, px: number, py: number,
   }
 }
 
+function poiPinSpec(poi: NonNullable<MapHexCell["poi"]>): { readonly text: string; readonly accent: string } | null {
+  if (poi.kind === "bio_vault") {
+    return poi.intactCryoCore !== false
+      ? { text: `❄ BIO-VAULT · ${String(poi.bioSamplesRemaining ?? 3)}`, accent: "#2dd4bf" }
+      : { text: "⚠ BIO-VAULT STRIPPED", accent: "#f87171" };
+  }
+  if (poi.kind === "urban_ruin") return { text: "🏚 URBAN RUIN", accent: "#fcd34d" };
+  if (poi.kind === "fordable_ruin") return { text: "🌉 BRIDGE FORD", accent: "#94a3b8" };
+  if (poi.kind === "clean_spring") return { text: "💧 SPRING", accent: "#38bdf8" };
+  if (poi.kind === "refinery_slag") return { text: "🏭 REFINERY", accent: "#fb923c" };
+  if (poi.kind === "tech_ruin") return { text: "📡 TECH RUIN", accent: "#a78bfa" };
+  return null;
+}
+
+function drawPoiPin(ctx: Canvas2DSink, poi: NonNullable<MapHexCell["poi"]>, px: number, py: number, z: number): void {
+  if (z < 0.78) return;
+  const spec = poiPinSpec(poi);
+  if (!spec) return;
+  ctx.setFont("bold 8.5px ui-monospace, SFMono-Regular, monospace");
+  const tw = ctx.measureTextWidth(spec.text);
+  const ly = py - 34 * z;
+  ctx.setFill("rgba(7, 11, 17, 0.88)");
+  ctx.beginPath(); ctx.roundRect(px - tw / 2 - 5, ly, tw + 10, 14, 3); ctx.fill();
+  ctx.setStroke(spec.accent, 0.85); ctx.stroke();
+  ctx.setFill(spec.accent); ctx.fillText(spec.text, px - tw / 2, ly + 10);
+}
+
 function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean): void {
   const poi = cell.poi; if (!poi) return;
   const px = cx - 9 * z; const py = cy + 2 * z;
@@ -162,6 +189,7 @@ function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: numbe
     ctx.beginPath(); ctx.ellipse(px, py + 2 * z, 15 * z, 7 * z, 0, 0, Math.PI * 2); ctx.fill();
     const sz = poi.kind === "fordable_ruin" ? 54 * z : 44 * z;
     ctx.drawCanvasImage(img, px - sz / 2, py - sz * 0.72, sz, sz);
+    drawPoiPin(ctx, poi, px, py, z);
     return;
   }
   if (poi.kind === "bio_vault") {
@@ -174,6 +202,7 @@ function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: numbe
   } else {
     drawNaturalPoi(ctx, poi.kind, px, py, z, timeMs);
   }
+  drawPoiPin(ctx, poi, px, py, z);
 }
 
 function drawHexFeatures(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean): void {

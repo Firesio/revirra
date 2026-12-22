@@ -44,25 +44,10 @@ function drawMechBody(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z
   }
 }
 
-function fitText(ctx: Canvas2DSink, text: string, maxW: number): string {
-  if (ctx.measureTextWidth(text) <= maxW) return text;
-  let out = text;
-  while (out.length > 1 && ctx.measureTextWidth(`${out}…`) > maxW) out = out.slice(0, -1);
-  return `${out}…`;
-}
-
-function drawBubble(ctx: Canvas2DSink, x: number, y: number, width: number, text: string, kind: "radio" | "thought"): void {
-  ctx.setFont("11px ui-sans-serif, system-ui, sans-serif");
-  const display = fitText(ctx, `${kind === "radio" ? "💬 " : "💭 "}${text}`, 220);
-  const w = Math.min(246, ctx.measureTextWidth(display) + 18);
-  const h = 23;
-  const bx = Math.max(10, Math.min(width - w - 10, x - w / 2));
-  const by = Math.max(76, y - h);
-  ctx.setFill(kind === "radio" ? "rgba(241, 245, 249, 0.96)" : "rgba(38, 22, 60, 0.95)");
-  ctx.setStroke(kind === "radio" ? "#2dd4bf" : "#a78bfa", 1.2);
-  ctx.beginPath(); ctx.roundRect(bx, by, w, h, kind === "thought" ? 11 : 6); ctx.fill(); ctx.stroke();
-  ctx.setFill(kind === "radio" ? "#0f172a" : "#ede9fe");
-  ctx.fillText(display, bx + 9, by + 15);
+function drawStatusDot(ctx: Canvas2DSink, x: number, y: number, hasRadio: boolean): void {
+  ctx.setFill(hasRadio ? "#2dd4bf" : "#a78bfa");
+  ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.setStroke("#020617", 1.2); ctx.stroke();
 }
 
 function drawBadgeAndBattery(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z: number, labelDrop = 0): void {
@@ -116,12 +101,8 @@ export function drawUnitsLayer(
     const bob = reducedMotion || unit.activeTask === "idle" ? 0 : Math.sin(timeMs / 240 + unit.q) * 1.4 * camera.zoom;
     drawMechBody(ctx, unit, ux, uy + bob, camera.zoom, unit.unitId === selectedUnitId, isNight, timeMs, reducedMotion);
     drawBadgeAndBattery(ctx, unit, ux, uy, camera.zoom, peerLabelDrop(unit, state.units));
-    const showFull = showBubbles && unit.unitId === selectedUnitId;
-    if (showFull && unit.latestThought) drawBubble(ctx, ux, uy - 52 * camera.zoom, width, unit.latestThought, "thought");
-    if (showFull && unit.latestRadio) drawBubble(ctx, ux, uy - 79 * camera.zoom, width, unit.latestRadio, "radio");
-    if (!showFull && showBubbles && (unit.latestRadio || unit.latestThought)) {
-      ctx.setFill(unit.latestRadio ? "#2dd4bf" : "#a78bfa");
-      ctx.beginPath(); ctx.arc(ux + 15 * camera.zoom, uy - 28 * camera.zoom, 3.2, 0, Math.PI * 2); ctx.fill();
+    if (showBubbles && (unit.latestRadio || unit.latestThought)) {
+      drawStatusDot(ctx, ux + 15 * camera.zoom, uy - 28 * camera.zoom, Boolean(unit.latestRadio));
     }
   }
 }

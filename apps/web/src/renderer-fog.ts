@@ -19,7 +19,14 @@ function drawSoftCloudPuff(
 ): void {
   if (cloudImg && ctx.drawCanvasImage) {
     ctx.save?.();
-    ctx.setAlpha?.(alpha);
+    if (ctx.setRadialGradientFill) {
+      ctx.setRadialGradientFill(x, y, size * 0.05, x, y, size * 0.48, [
+        { offset: 0, color: warmTint ? `rgba(82, 70, 56, ${(alpha * 0.42).toFixed(2)})` : `rgba(54, 66, 84, ${(alpha * 0.44).toFixed(2)})` },
+        { offset: 1, color: "rgba(18, 22, 28, 0)" },
+      ]);
+      ctx.beginPath(); ctx.arc(x, y, size * 0.48, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.setAlpha?.(Math.min(1, alpha * 1.12));
     ctx.drawCanvasImage(cloudImg, x - size * 0.5, y - size * 0.5, size, size);
     ctx.restore?.();
     return;

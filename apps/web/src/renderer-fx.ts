@@ -16,7 +16,7 @@ function drawVignette(ctx: Canvas2DSink, width: number, height: number): void {
   const maxR = Math.hypot(width, height) * 0.56;
   ctx.setRadialGradientFill(width / 2, height / 2, maxR * 0.45, width / 2, height / 2, maxR, [
     { offset: 0, color: "rgba(0, 0, 0, 0)" },
-    { offset: 1, color: "rgba(4, 6, 10, 0.58)" },
+    { offset: 1, color: "rgba(4, 6, 10, 0.34)" },
   ]);
   ctx.fillRect(0, 0, width, height);
 }
@@ -31,7 +31,7 @@ export function drawAtmosphereAndWeather(
 ): void {
   const isNight = state.dayPhase < 0.25 || state.dayPhase > 0.82;
   if (isNight) {
-    ctx.setFill("rgba(6, 10, 24, 0.42)");
+    ctx.setFill("rgba(18, 28, 52, 0.22)");
     ctx.fillRect(0, 0, width, height);
   }
   if (state.weather === "acid_dust_front") {

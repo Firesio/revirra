@@ -67,17 +67,21 @@ export function HighlightsDrawer(props: HighlightsDrawerProps): ReactElement {
   const [tab, setTab] = useState<"highlights" | "chronicle">("highlights");
   return (
     <aside className="drawer-left" aria-label="Chronicle Drawer">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-        <strong>World Chronicle</strong>
-        <button type="button" className="btn" onClick={props.onClose}>Close</button>
+      <div className="inspector-sticky">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <strong>World Chronicle</strong>
+          <button type="button" className="btn" onClick={props.onClose}>Close</button>
+        </div>
+        <div className="tab-row two" style={{ marginBottom: 0 }}>
+          <button type="button" className={tab === "highlights" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("highlights")}>Highlights</button>
+          <button type="button" className={tab === "chronicle" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("chronicle")}>Day Summary</button>
+        </div>
       </div>
-      <div className="tab-row two">
-        <button type="button" className={tab === "highlights" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("highlights")}>Highlights</button>
-        <button type="button" className={tab === "chronicle" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("chronicle")}>Day Summary</button>
+      <div className="inspector-body">
+        {tab === "highlights"
+          ? props.highlights.items.map((item) => <HighlightCard key={item.id} item={item} onJump={() => props.onJumpToHex(item.h3Index, item.unitId)} onExport={() => props.onExportCard(item)} />)
+          : <ChronicleSummaryTab chronicle={props.chronicle} recap={props.recap} />}
       </div>
-      {tab === "highlights"
-        ? props.highlights.items.map((item) => <HighlightCard key={item.id} item={item} onJump={() => props.onJumpToHex(item.h3Index, item.unitId)} onExport={() => props.onExportCard(item)} />)
-        : <ChronicleSummaryTab chronicle={props.chronicle} recap={props.recap} />}
     </aside>
   );
 }

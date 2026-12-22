@@ -57,16 +57,20 @@ export function HexInspector(props: { readonly cell: MapHexCell; readonly onClos
   const subtitle = title === biome ? `Elevation ${cell.elevationM}m` : `${biome} · ${cell.elevationM}m`;
   return (
     <aside className="inspector-right" aria-label="Site Inspector">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, marginBottom: 10 }}>
-        <div>
-          <strong style={{ fontSize: 15 }}>{title}</strong>
-          <div className="muted" style={{ marginTop: 2 }}>{subtitle}</div>
-          <div className="mono muted" style={{ marginTop: 2 }}>{formatCoords(cell.lat, cell.lon)}</div>
+      <div className="inspector-sticky">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+          <div>
+            <strong style={{ fontSize: 15 }}>{title}</strong>
+            <div className="muted" style={{ marginTop: 2 }}>{subtitle}</div>
+            <div className="mono muted" style={{ marginTop: 2 }}>{formatCoords(cell.lat, cell.lon)}</div>
+          </div>
+          <button type="button" className="btn" onClick={props.onClose}>Close</button>
         </div>
-        <button type="button" className="btn" onClick={props.onClose}>Close</button>
       </div>
-      {cell.explored ? <ExploredDetails cell={cell} /> : <div className="card"><h4>Unexplored Sector</h4><p className="muted" style={{ margin: 0 }}>Hidden beneath aerosol haze. Ping this coordinate to direct a Surveyor to inspect it.</p></div>}
-      <button type="button" className="btn btn-primary" style={{ width: "100%" }} onClick={() => props.onPingSite(cell)}>🛰 Ping This Site</button>
+      <div className="inspector-body">
+        {cell.explored ? <ExploredDetails cell={cell} /> : <div className="card"><h4>Unexplored Sector</h4><p className="muted" style={{ margin: 0 }}>Hidden beneath aerosol haze. Ping this coordinate to direct a Surveyor to inspect it.</p></div>}
+        <button type="button" className="btn btn-primary" style={{ width: "100%" }} onClick={() => props.onPingSite(cell)}>🛰 Ping This Site</button>
+      </div>
     </aside>
   );
 }

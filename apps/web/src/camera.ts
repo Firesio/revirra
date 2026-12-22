@@ -56,12 +56,22 @@ export function panCameraByScreenDelta(camera: CameraState, dxScreen: number, dy
   };
 }
 
+export interface WheelZoomOptions {
+  readonly isPinch?: boolean;
+  readonly deltaMode?: number;
+}
+
 export function zoomCameraByWheel(
   camera: CameraState,
   deltaY: number,
   anchor?: { readonly sx: number; readonly sy: number; readonly width: number; readonly height: number },
+  opts?: WheelZoomOptions,
 ): CameraState {
-  const factor = deltaY < 0 ? 1.12 : 0.89;
+  if (!Number.isFinite(deltaY) || deltaY === 0) return camera;
+  const modeScale = opts?.deltaMode === 1 ? 16 : opts?.deltaMode === 2 ? 120 : 1;
+  const clamped = Math.max(-180, Math.min(180, deltaY * modeScale));
+  const sensitivity = opts?.isPinch ? 0.01 : 0.0018;
+  const factor = Math.exp(-clamped * sensitivity);
   const nextZoom = clampZoom(camera.zoom * factor);
   if (!anchor || nextZoom === camera.zoom) {
     return { ...camera, zoom: nextZoom };

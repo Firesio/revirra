@@ -30,6 +30,15 @@ it("pans camera inversely by zoom and clamps wheel zoom within bounds", () => {
   for (let i = 0; i < 60; i += 1) cam = zoomCameraByWheel(cam, 120);
   expect(cam.zoom).toBe(MIN_CAMERA_ZOOM);
   expect(clampZoom(Number.NaN)).toBe(1.0);
+
+  // Smooth trackpad micro-deltas should zoom gently (1-3%), not jump 12%
+  const base = { x: 0, y: 0, zoom: 1.0 };
+  const pinchStep = zoomCameraByWheel(base, -2, undefined, { isPinch: true });
+  expect(pinchStep.zoom).toBeGreaterThan(1.01);
+  expect(pinchStep.zoom).toBeLessThan(1.03);
+  const scrollStep = zoomCameraByWheel(base, -4, undefined, { isPinch: false });
+  expect(scrollStep.zoom).toBeGreaterThan(1.005);
+  expect(scrollStep.zoom).toBeLessThan(1.02);
 });
 
 it("interpolates smooth flyTo easing and jumps instantly when reduced-motion is enabled", () => {
