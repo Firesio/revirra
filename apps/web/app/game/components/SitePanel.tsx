@@ -40,7 +40,8 @@ const POI_NOTE: Readonly<Record<Exclude<PoiKind, "bio_vault">, string>> = {
   fordable_ruin: "A fallen bridge, still the easiest way across.",
   black_box: "The last recording of something that crashed here.",
   alkaline_ridge: "Rock that takes the acid out of soil.",
-  debris_crater: "Something fell from orbit. The metal is worth a trip.",
+  orbital_debris_crater: "Something fell from orbit. The metal is worth a trip.",
+  supply_drop_pod: "A supply pod from orbit. Whoever gets here first may keep what is inside.",
 };
 
 const TIER = { 1: "MK-I", 2: "MK-II", 3: "MK-III" } as const;

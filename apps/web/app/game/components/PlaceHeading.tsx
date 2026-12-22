@@ -8,7 +8,7 @@ import { formatWeather } from "../display-format.js";
 import { clockAt, dayNumber, headingFor } from "../heading.js";
 import type { Names } from "../place-names.js";
 import { dayPartAt, solarClock } from "../sun.js";
-import type { WeatherKind } from "../types.js";
+import type { FrontView } from "../types.js";
 import type { StreamStatus } from "../world-client.js";
 import { Icon } from "./Icon.js";
 
@@ -16,7 +16,7 @@ export interface PlaceHeadingProps {
   readonly camera: Camera;
   readonly names: Names;
   readonly epochMin: number;
-  readonly weather: WeatherKind;
+  readonly weather: FrontView["kind"];
   readonly streamStatus: StreamStatus;
   /** Whether the middle of the view is land, once that is known. */
   readonly isLand: boolean | undefined;

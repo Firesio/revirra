@@ -3,7 +3,7 @@
 import { lazy, Suspense, type ReactElement, type RefObject } from "react";
 import { type Camera, GLOBE_DIST_KM, makeView } from "../camera.js";
 import { highlightSight, type Story } from "../director.js";
-import { weatherOver } from "../fronts.js";
+import { warningOver } from "../fronts.js";
 import type { LatLon } from "../geo.js";
 import { REGION_DIST_KM } from "../heading.js";
 import type { SponsorSession } from "../sponsor-client.js";
@@ -26,9 +26,9 @@ import type { useSponsorActions } from "./use-sponsor-actions.js";
 import type { Tour } from "./use-tour.js";
 import type { Ui } from "./use-ui.js";
 import type { JoinTab } from "../url-state.js";
-import { UnknownRobot } from "./UnknownRobot.js";
 import { useUnitDetail, type useWorld } from "./use-world.js";
 
+const UnknownRobot = lazy(() => import("./UnknownRobot.js").then((m) => ({ default: m.UnknownRobot })));
 const ChroniclePanel = lazy(() => import("./ChroniclePanel.js").then((m) => ({ default: m.ChroniclePanel })));
 const UnitInspector = lazy(() => import("./UnitInspector.js").then((m) => ({ default: m.UnitInspector })));
 const SitePanel = lazy(() => import("./SitePanel.js").then((m) => ({ default: m.SitePanel })));
@@ -159,7 +159,7 @@ export function Hud(props: Stage): ReactElement {
   const zoom = (ratio: number): void => { tour.stop(); engine.current?.zoomBy(ratio); };
   return (
     <>
-      <PlaceHeading camera={camera} names={data.names} epochMin={world.epochMin} weather={weatherOver(world.fronts, camera)} streamStatus={data.streamStatus} isLand={engine.current?.terrainAt(camera)?.isLand} onAbout={() => { ui.closePanels(); ui.openIntro(); }} onEarth={() => { tour.stop(); moves.zoomOut(GLOBE_DIST_KM); }} onRegion={() => { tour.stop(); moves.zoomOut(REGION_DIST_KM); }} />
+      <PlaceHeading camera={camera} names={data.names} epochMin={world.epochMin} weather={warningOver(world.fronts, camera)} streamStatus={data.streamStatus} isLand={engine.current?.terrainAt(camera)?.isLand} onAbout={() => { ui.closePanels(); ui.openIntro(); }} onEarth={() => { tour.stop(); moves.zoomOut(GLOBE_DIST_KM); }} onRegion={() => { tour.stop(); moves.zoomOut(REGION_DIST_KM); }} />
       <TopActions showChronicle={ui.chronicleTab !== null && ui.selection.kind === "none"} isLocal={window.location.hostname === "localhost"} onConnect={() => { props.onConnect(); }} onLocalAction={(a) => { void props.actions.runLocal(a, camera); }} onToggleChronicle={() => { data.refreshIfOld(); ui.toggleChronicle(); }} />
       {/* Apart, so that loading a dialog never takes the open panel away. */}
       <Suspense fallback={null}><OpenPanel {...props} /></Suspense>
