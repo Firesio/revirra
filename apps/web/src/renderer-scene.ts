@@ -1,6 +1,7 @@
 import type { Canvas2DSink } from "./canvas-port.js";
 import { tierAlphas } from "./camera.js";
 import { formatLandmark } from "./display-format.js";
+import { updateAndDrawFloatingPopups } from "./renderer-action-fx.js";
 import { renderEarthLayer } from "./renderer-earth.js";
 import { drawTacticalFogPass } from "./renderer-fog.js";
 import { drawAtmosphereAndWeather } from "./renderer-fx.js";
@@ -66,6 +67,7 @@ function drawTacticalTier(ctx: Canvas2DSink, state: SectorBootstrap, camera: Cam
   drawTacticalFogPass(ctx, visible, state.cells, camera.zoom, opts.timeMs, opts.reducedMotion);
   for (const wreck of state.wrecks) drawWreckHusk(ctx, wreck, camera, width, height, opts.timeMs, opts.reducedMotion);
   drawUnitsLayer(ctx, state, camera, width, height, opts.selectedUnitId, opts.showBubbles, opts.timeMs, opts.reducedMotion);
+  updateAndDrawFloatingPopups(ctx, state, camera, width, height, opts.timeMs, opts.reducedMotion);
   const hc = opts.hoveredHexH3 ? visible.find((v) => v.cell.h3Index === opts.hoveredHexH3) : undefined;
   if (hc && hc.cell.explored) {
     const label = `${formatLandmark(hc.cell)} · ${String(hc.cell.elevationM)}m`;

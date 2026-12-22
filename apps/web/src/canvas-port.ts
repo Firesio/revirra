@@ -18,6 +18,9 @@ export interface Canvas2DSink {
   save?(): void;
   restore?(): void;
   clip?(): void;
+  translate?(x: number, y: number): void;
+  scale?(x: number, y: number): void;
+  setPatternFill?(source: unknown): void;
   drawCanvasImage?(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
   clearRect(x: number, y: number, w: number, h: number): void;
   fillRect(x: number, y: number, w: number, h: number): void;
@@ -45,6 +48,9 @@ export interface Canvas2DRawContext {
   save(): void;
   restore(): void;
   clip(): void;
+  translate(x: number, y: number): void;
+  scale(x: number, y: number): void;
+  createPattern(source: unknown, repetition: string): unknown;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradientLike;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradientLike;
   drawImage(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
@@ -64,26 +70,49 @@ export interface Canvas2DRawContext {
   measureText(text: string): { readonly width: number };
 }
 
-export function wrapCanvas2D(ctx: Canvas2DRawContext): Canvas2DSink {
+const PATTERN_CACHE = new WeakMap<object, unknown>();
+
+function createPatternSetter(ctx: Canvas2DRawContext): (source: unknown) => void {
+  return (source) => {
+    if (typeof source !== "object" || source === null) return;
+    let pat = PATTERN_CACHE.get(source);
+    if (pat === undefined) {
+      pat = ctx.createPattern(source, "repeat");
+      if (pat !== null && pat !== undefined) PATTERN_CACHE.set(source, pat);
+    }
+    if (pat !== null && pat !== undefined) ctx.fillStyle = pat;
+  };
+}
+
+function wrapStyleHelpers(ctx: Canvas2DRawContext) {
   return {
-    setFill: (color) => { ctx.fillStyle = color; },
-    setLinearGradientFill: (x0, y0, x1, y1, stops) => {
+    setFill: (color: string) => { ctx.fillStyle = color; },
+    setPatternFill: createPatternSetter(ctx),
+    setLinearGradientFill: (x0: number, y0: number, x1: number, y1: number, stops: readonly GradientStop[]) => {
       const g = ctx.createLinearGradient(x0, y0, x1, y1);
       for (const s of stops) g.addColorStop(s.offset, s.color);
       ctx.fillStyle = g;
     },
-    setRadialGradientFill: (x0, y0, r0, x1, y1, r1, stops) => {
+    setRadialGradientFill: (x0: number, y0: number, r0: number, x1: number, y1: number, r1: number, stops: readonly GradientStop[]) => {
       const g = ctx.createRadialGradient(x0, y0, r0, x1, y1, r1);
       for (const s of stops) g.addColorStop(s.offset, s.color);
       ctx.fillStyle = g;
     },
-    setStroke: (color, width) => { ctx.strokeStyle = color; ctx.lineWidth = width; },
-    setFont: (font) => { ctx.font = font; },
-    setAlpha: (alpha) => { ctx.globalAlpha = Math.max(0, Math.min(1, alpha)); },
-    setLineDash: (segments) => { ctx.setLineDash([...segments]); },
+    setStroke: (color: string, width: number) => { ctx.strokeStyle = color; ctx.lineWidth = width; },
+    setFont: (font: string) => { ctx.font = font; },
+    setAlpha: (alpha: number) => { ctx.globalAlpha = Math.max(0, Math.min(1, alpha)); },
+    setLineDash: (segments: readonly number[]) => { ctx.setLineDash([...segments]); },
+  };
+}
+
+export function wrapCanvas2D(ctx: Canvas2DRawContext): Canvas2DSink {
+  return {
+    ...wrapStyleHelpers(ctx),
     save: () => { ctx.save(); },
     restore: () => { ctx.restore(); },
     clip: () => { ctx.clip(); },
+    translate: (x, y) => { ctx.translate(x, y); },
+    scale: (x, y) => { ctx.scale(x, y); },
     drawCanvasImage: (source, dx, dy, dw, dh) => { ctx.drawImage(source, dx, dy, dw, dh); },
     clearRect: (x, y, w, h) => ctx.clearRect(x, y, w, h),
     fillRect: (x, y, w, h) => ctx.fillRect(x, y, w, h),

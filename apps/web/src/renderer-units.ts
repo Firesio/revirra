@@ -1,10 +1,10 @@
 import type { Canvas2DSink } from "./canvas-port.js";
 import { formatTaskShort } from "./display-format.js";
 import { drawWarmNightGlow } from "./renderer-fx.js";
+import { computeActiveUnitWorldPos, drawUnitActionFx } from "./renderer-action-fx.js";
 import { type CameraState, computeUnitSlotOffset, worldToScreen } from "./renderer-geometry.js";
 import { getSprite, unitSpriteKey } from "./sprite-atlas.js";
 import type { SectorBootstrap, UnitView, VisorState } from "./types.js";
-import { getInterpolatedUnitWorldPos } from "./unit-motion.js";
 
 function visorColor(visor: VisorState): string {
   if (visor === "alert") return "#ef4444";
@@ -64,7 +64,9 @@ function drawBadgeAndBattery(ctx: Canvas2DSink, unit: UnitView, x: number, y: nu
   ctx.setStroke(unit.accentColor, 0.7); ctx.stroke();
   ctx.setFill("#f8fafc"); ctx.fillText(unit.callsign, x - tw / 2, ly + 9.5);
   if (unit.activeTask !== "idle") {
-    const label = formatTaskShort(unit.activeTask);
+    const tp = unit.taskProgress;
+    const pct = tp && tp.totalMin > 0 ? Math.max(1, Math.min(99, Math.round((1 - tp.remainingMin / tp.totalMin) * 100))) : null;
+    const label = pct !== null ? `${formatTaskShort(unit.activeTask)} · ${String(pct)}%` : formatTaskShort(unit.activeTask);
     ctx.setFont("bold 9px ui-sans-serif, system-ui, sans-serif");
     const aw = ctx.measureTextWidth(label);
     ctx.setFill("rgba(45, 212, 191, 0.94)");
@@ -93,12 +95,13 @@ export function drawUnitsLayer(
   const isNight = state.dayPhase < 0.25 || state.dayPhase > 0.82;
   const ordered = [...state.units].sort((a, b) => (a.unitId === selectedUnitId ? 1 : b.unitId === selectedUnitId ? -1 : 0));
   for (const unit of ordered) {
-    const wPos = getInterpolatedUnitWorldPos(unit, timeMs, reducedMotion);
+    const wPos = computeActiveUnitWorldPos(unit, state, timeMs, reducedMotion);
     const s = worldToScreen(wPos.x, wPos.y, camera, width, height);
     const off = computeUnitSlotOffset(unit, state.units, camera.zoom);
     const ux = s.x + off.x;
     const uy = s.y - 16 * camera.zoom + off.y;
     const bob = reducedMotion || unit.activeTask === "idle" ? 0 : Math.sin(timeMs / 240 + unit.q) * 1.4 * camera.zoom;
+    drawUnitActionFx(ctx, unit, state, camera, ux, uy, width, height, timeMs, reducedMotion);
     drawMechBody(ctx, unit, ux, uy + bob, camera.zoom, unit.unitId === selectedUnitId, isNight, timeMs, reducedMotion);
     drawBadgeAndBattery(ctx, unit, ux, uy, camera.zoom, peerLabelDrop(unit, state.units));
     if (showBubbles && (unit.latestRadio || unit.latestThought)) {

@@ -54,20 +54,21 @@ function drawPolygon(ctx: Canvas2DSink, pts: readonly { x: number; y: number }[]
 
 function drawTexturedTop(ctx: Canvas2DSink, cell: MapHexCell, top: readonly { x: number; y: number }[], cx: number, topY: number, radius: number, pal: HexPalette, highlighted: boolean): void {
   const tex = getSprite(biomeSpriteKey(cell));
-  if (tex && ctx.drawCanvasImage && ctx.clip) {
+  if (tex && ctx.setPatternFill && ctx.translate && ctx.scale) {
+    const patScale = (radius * 2.1) / 256;
     ctx.save?.();
-    tracePoly(ctx, top);
-    ctx.clip();
-    const w = radius * 2.08;
-    const h = radius * 2.08 * ISO_Y_SCALE;
-    ctx.drawCanvasImage(tex, cx - w / 2, topY - h / 2, w, h);
+    ctx.translate(cx - radius, topY - radius * ISO_Y_SCALE);
+    ctx.scale(patScale, patScale);
+    const localPts = top.map((p) => ({ x: (p.x - (cx - radius)) / patScale, y: (p.y - (topY - radius * ISO_Y_SCALE)) / patScale }));
+    tracePoly(ctx, localPts);
+    ctx.setPatternFill(tex);
+    ctx.fill();
     if (cell.soilHealth >= 0.45 && cell.soilHealth < 0.65) {
-      ctx.setFill("rgba(34, 197, 94, 0.24)"); ctx.fillRect(cx - w / 2, topY - h / 2, w, h);
+      ctx.setFill("rgba(34, 197, 94, 0.22)"); ctx.fill();
     }
-    ctx.setFill("rgba(4, 6, 10, 0.14)"); ctx.fillRect(cx - w / 2, topY - h / 2, w, h);
     ctx.restore?.();
     tracePoly(ctx, top);
-    ctx.setStroke(highlighted ? "#fde047" : "rgba(255,255,255,0.16)", highlighted ? 2.4 : 1);
+    ctx.setStroke(highlighted ? "#fde047" : "rgba(255,255,255,0.16)", highlighted ? 2.4 : 0.9);
     ctx.stroke();
     return;
   }
@@ -165,7 +166,7 @@ function drawPoiPin(ctx: Canvas2DSink, poi: NonNullable<MapHexCell["poi"]>, px: 
   if (!spec) return;
   ctx.setFont("bold 8.5px ui-monospace, SFMono-Regular, monospace");
   const tw = ctx.measureTextWidth(spec.text);
-  const ly = py - 34 * z;
+  const ly = poi.kind === "urban_ruin" ? py - 46 * z : py - 34 * z;
   ctx.setFill("rgba(7, 11, 17, 0.88)");
   ctx.beginPath(); ctx.roundRect(px - tw / 2 - 5, ly, tw + 10, 14, 3); ctx.fill();
   ctx.setStroke(spec.accent, 0.85); ctx.stroke();

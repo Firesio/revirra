@@ -16,7 +16,7 @@ export interface DioramaCanvasProps {
 }
 
 function paintCanvas(canvas: HTMLCanvasElement, props: DioramaCanvasProps, hover: { hex: string | null; sector: string | null }, timeMs: number): void {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(1.5, window.devicePixelRatio || 1);
   const w = canvas.clientWidth; const h = canvas.clientHeight;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   const ctx = canvas.getContext("2d");
@@ -68,12 +68,14 @@ function handlePinch(canvas: HTMLCanvasElement, p: DioramaCanvasProps, pointers:
 function useWheelAndGestureZoom(
   canvasRef: React.RefObject<HTMLCanvasElement | null>,
   propsRef: React.MutableRefObject<DioramaCanvasProps>,
+  lastActiveRef: React.MutableRefObject<number>,
 ): void {
   useEffect(() => {
     const el = canvasRef.current;
     if (!el) return undefined;
     const onWheelNative = (e: WheelEvent): void => {
       e.preventDefault();
+      lastActiveRef.current = performance.now();
       const r = el.getBoundingClientRect();
       propsRef.current.onCameraChange(
         zoomCameraByWheel(
@@ -95,7 +97,7 @@ function useWheelAndGestureZoom(
       el.removeEventListener("gesturechange", blockGesture);
       el.removeEventListener("gestureend", blockGesture);
     };
-  }, [canvasRef, propsRef]);
+  }, [canvasRef, propsRef, lastActiveRef]);
 }
 
 export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
@@ -105,18 +107,27 @@ export function DioramaCanvas(props: DioramaCanvasProps): ReactElement {
   const dragRef = useRef({ active: false, x: 0, y: 0, moved: false });
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<number | null>(null);
+  const lastActiveRef = useRef<number>(0);
   useEffect(() => {
-    let rafId = 0;
-    const draw = (t: number): void => { if (canvasRef.current) paintCanvas(canvasRef.current, propsRef.current, hoverRef.current, t); rafId = window.requestAnimationFrame(draw); };
+    let rafId = 0; let lastDraw = 0;
+    const draw = (t: number): void => {
+      const idle = t - lastActiveRef.current > 450;
+      if (!idle || t - lastDraw >= 36) {
+        lastDraw = t;
+        if (canvasRef.current) paintCanvas(canvasRef.current, propsRef.current, hoverRef.current, t);
+      }
+      rafId = window.requestAnimationFrame(draw);
+    };
     rafId = window.requestAnimationFrame(draw);
     return () => window.cancelAnimationFrame(rafId);
   }, []);
-  useWheelAndGestureZoom(canvasRef, propsRef);
-  const onDown = (e: PointerEvent<HTMLCanvasElement>): void => { pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); dragRef.current = { active: true, x: e.clientX, y: e.clientY, moved: false }; e.currentTarget.setPointerCapture(e.pointerId); };
+  useWheelAndGestureZoom(canvasRef, propsRef, lastActiveRef);
+  const onDown = (e: PointerEvent<HTMLCanvasElement>): void => { lastActiveRef.current = performance.now(); pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); dragRef.current = { active: true, x: e.clientX, y: e.clientY, moved: false }; e.currentTarget.setPointerCapture(e.pointerId); };
   const onMove = (e: PointerEvent<HTMLCanvasElement>): void => {
     if (pointersRef.current.has(e.pointerId)) pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointersRef.current.size === 2 && canvasRef.current) { handlePinch(canvasRef.current, propsRef.current, pointersRef.current, pinchRef); return; }
+    if (pointersRef.current.size === 2 && canvasRef.current) { lastActiveRef.current = performance.now(); handlePinch(canvasRef.current, propsRef.current, pointersRef.current, pinchRef); return; }
     if (!dragRef.current.active) { if (canvasRef.current) hoverRef.current = updateHoverState(canvasRef.current, propsRef.current, e.clientX, e.clientY); return; }
+    lastActiveRef.current = performance.now();
     const dx = e.clientX - dragRef.current.x; const dy = e.clientY - dragRef.current.y;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
     dragRef.current.x = e.clientX; dragRef.current.y = e.clientY;

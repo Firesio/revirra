@@ -134,7 +134,7 @@ const HUMAN_TERM_RULES: readonly (readonly [RegExp, string])[] = [
   [/\bacid_monsoon\b/gi, "Acid Monsoon"],
   [/\bthermal_inversion\b/gi, "Thermal Haze"],
   [/\bsolar_pad\b/gi, "Solar Array"],
-  [/\bshelter_repair_bay\b/gi, "Repair Shelter"],
+  [/\bshelter_repair_bay\b|\bshelter_bay\b/gi, "Repair Shelter"],
   [/\bwind_turbine\b/gi, "Wind Turbine"],
   [/\bslag_burner\b/gi, "Slag Burner"],
   [/\bsoil_neutralizer\b/gi, "Soil Neutralizer"],
@@ -152,6 +152,7 @@ const HUMAN_TERM_RULES: readonly (readonly [RegExp, string])[] = [
   [/\bsilicon_waste\b/gi, "Silicon"],
   [/\bprecision_parts\b|\bpp\b/gi, "Precision Parts"],
   [/\bbatt\s*(\d+(?:\.\d+)?)%/gi, "$1% battery"],
+  [/\bsteel\s*(\d+)\b/gi, "$1 kg Steel"],
   [/\bFe:?(\d+)\b/g, "$1 kg Steel"],
   [/\bCu:?(\d+)\b/g, "$1 kg Copper"],
   [/\bSi:?(\d+)\b/g, "$1 kg Silicon"],
@@ -162,10 +163,11 @@ const HUMAN_TERM_RULES: readonly (readonly [RegExp, string])[] = [
 export function humanizeAgentText(raw: string): string {
   let out = raw
     .replace(/^[A-Z]+-\d+\s*(?:->\s*[A-Z0-9,\s-]+)?\s*(?:@?(?:h3:)?[0-9a-f]{7,15})?\s*:\s*/i, "")
-    .replace(/\b(?:h3:)?8821626457fffff\b|@57fffff\b|\b57fffff\b/gi, "basecamp")
-    .replace(/\b(?:h3:)?8821626447fffff\b|@47fffff\b|\b47fffff\b/gi, "the Bio-Vault")
-    .replace(/\b(?:h3:)?8821626467fffff\b|@67fffff\b|\b67fffff\b/gi, "north ridge")
-    .replace(/\b(?:h3:)?8821626[0-9a-f]{8}\b|@[0-9a-f]{6,10}\b|\b[0-9a-f]{7}f{0,2}\b/gi, "nearby site")
+    .replace(/(?:@)?\b(?:h3:)?8821626457fffff\b|@57fffff\b|\b57fffff\b/gi, " @ basecamp")
+    .replace(/(?:@)?\b(?:h3:)?8821626447fffff\b|@47fffff\b|\b47fffff\b/gi, " @ the Bio-Vault")
+    .replace(/(?:@)?\b(?:h3:)?8821626467fffff\b|@67fffff\b|\b67fffff\b/gi, " @ north ridge")
+    .replace(/(?:@)?\b(?:h3:)?8821626[0-9a-f]{8}\b|@[0-9a-f]{6,10}\b|\b[0-9a-f]{7}f{0,2}\b/gi, " @ nearby site")
+    .replace(/^\s*@\s*/, "")
     .replace(/\s*->\s*/g, " → ")
     .replace(/\(\s*\)/g, "");
   for (const [re, replacement] of HUMAN_TERM_RULES) out = out.replace(re, replacement);
