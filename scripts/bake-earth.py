@@ -265,6 +265,24 @@ REGION_OF = {"SSD": "Eastern Africa", "GIB": "Southern Europe", "SJM": "Northern
 PLAIN_NAMES = {"Mainland Tasmania": "Tasmania"}
 
 
+def in_columns(names: dict) -> dict:
+    """The same lists for the page, a column each: they compress to two thirds of the rows.
+
+    Names are one string, the second field is an index into `notes`, coordinates are hundredths.
+    """
+    notes = sorted({row[1] for rows in names.values() for row in rows})
+    index = {note: i for i, note in enumerate(notes)}
+    columns = {
+        key: ["\n".join(r[0] for r in rows), [index[r[1]] for r in rows], [round(r[2] * 100) for r in rows], [round(r[3] * 100) for r in rows], [r[4] for r in rows]]
+        for key, rows in names.items()
+    }
+    return {"notes": notes, **columns}
+
+
+def write_json(path: Path, value: dict) -> None:
+    path.write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
 def bake_names(raw: Path) -> None:
     """Settlements and landscapes by name. Nations are gone by 2427, so places carry a world region instead."""
     subregion = {f["properties"]["ADM0_A3"]: f["properties"]["SUBREGION"] for f in features(raw, "ne_50m_admin_0_countries")} | REGION_OF
@@ -283,7 +301,8 @@ def bake_names(raw: Path) -> None:
             name = PLAIN_NAMES.get(name, name)
             landscapes.append([name[0].upper() + name[1:], p["FEATURECLA"], round(float(lat), 2), round(float(lon), 2), int(p.get("SCALERANK") or 9)])
     names = {"places": places, "landscapes": landscapes}
-    (OUT / "names.json").write_text(json.dumps(names, ensure_ascii=False, separators=(",", ":")) + "\n")
+    write_json(OUT / "names.json", names)
+    write_json(OUT / "names.web.json", in_columns(names))
 
 
 def main() -> None:

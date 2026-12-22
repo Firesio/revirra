@@ -10,6 +10,8 @@ One React Router app served by one Cloudflare Worker. What the game shows and wh
 | `app/routes/site/` | Frame, sections and pictures of the public pages |
 | `app/shared/` | What pages and game both use: site address, client connect guides. Imports nothing else |
 | `site-build.ts`, `site-checks.ts` | After the prerender: fails the build on a broken public page and writes the security headers |
+| `app/ui/` | The few components the game is built from: Tailwind, Radix primitives, native popover, toasts. The theme is `app/game/game.css`, loaded by `/play` only |
+| `app/game/url-state.ts` | What `/play`'s address says is open |
 | `app/game/camera.ts`, `geo.ts`, `sun.ts` | One camera from space to the ground, spherical geometry, sunlight |
 | `app/game/earth/` | Shaders and the terrain tile atlas |
 | `app/game/overlay/` | Robots, buildings, bubbles, flights and names, drawn in Canvas 2D |

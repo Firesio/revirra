@@ -124,7 +124,7 @@ The `AI` binding is declared in `env.production` only, because it is remote-only
 | --- | --- | --- |
 | `tiles/<id>.bin` | 5°×5°: height, aridity, geothermal, and a 0.01° mask of land, lake, city and river. No file means open sea. | Terrain Tiles on AWS, Natural Earth, plate boundaries after Bird (2003) |
 | `globe-{land,height,dry}.webp` | The whole Earth for the first view | The same |
-| `names.json` | Settlements, land regions, mountain ranges, seas | Natural Earth |
+| `names.json`, and `names.web.json` with the same lists as columns for the page | Settlements, land regions, mountain ranges, seas | Natural Earth |
 
 Names are physical places and settlements. There are no state borders and no territorial claims in the data or on the map ([decisions](../decisions.md) D-43). The raw downloads are about 140 MB and stay outside the repository.
 

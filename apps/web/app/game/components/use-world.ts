@@ -43,7 +43,7 @@ function useNames(ready: boolean): Names {
     if (!ready) return undefined;
     // The globe comes first; names can follow a moment later.
     const timer = window.setTimeout(() => {
-      void fetch("/earth/v1/names.json").then(async (res) => { const raw: unknown = await res.json(); setNames(parseNames(raw)); }).catch(() => undefined);
+      void fetch("/earth/v1/names.web.json").then(async (res) => { const raw: unknown = await res.json(); setNames(parseNames(raw)); }).catch(() => undefined);
     }, 900);
     return () => { window.clearTimeout(timer); };
   }, [ready]);
