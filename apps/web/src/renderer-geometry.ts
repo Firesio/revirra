@@ -105,16 +105,16 @@ export function computeUnitSlotOffset(
   }
   const idx = Math.max(0, peers.findIndex((u) => u.unitId === unit.unitId));
   if (count === 2) {
-    const slot = idx === 0 ? [-15, 4] : [15, -4];
+    const slot = idx === 0 ? [-24, 6] : [24, -6];
     return { x: (slot[0] ?? 0) * zoom, y: (slot[1] ?? 0) * zoom };
   }
   if (count === 3) {
-    const slots = [[-16, 5], [16, 5], [0, -10]];
+    const slots = [[-25, 7], [25, 7], [0, -14]];
     const slot = slots[idx] ?? [0, 0];
     return { x: (slot[0] ?? 0) * zoom, y: (slot[1] ?? 0) * zoom };
   }
   const angle = (idx * Math.PI * 2) / count - Math.PI / 2;
-  return { x: Math.cos(angle) * 17 * zoom, y: Math.sin(angle) * 17 * 0.62 * zoom };
+  return { x: Math.cos(angle) * 24 * zoom, y: Math.sin(angle) * 22 * 0.62 * zoom };
 }
 
 export function pickUnitAtScreen(
@@ -190,6 +190,27 @@ export function cameraForSectorCenter(cells: readonly MapHexCell[], zoom = 1.05)
     if (pt.y > maxY) maxY = pt.y;
   }
   return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom };
+}
+
+export function cameraForFleetOrCenter(
+  units: readonly UnitView[],
+  cells: readonly MapHexCell[],
+  zoom: number,
+  blendWithSector = 0,
+): CameraState {
+  const sectorCenter = cameraForSectorCenter(cells, zoom);
+  if (units.length === 0) return sectorCenter;
+  let sumX = 0;
+  let sumY = 0;
+  for (const unit of units) {
+    const pt = axialToWorld(unit.q, unit.r);
+    sumX += pt.x;
+    sumY += pt.y;
+  }
+  const fx = sumX / units.length;
+  const fy = sumY / units.length;
+  const t = Math.max(0, Math.min(1, blendWithSector));
+  return { x: fx * (1 - t) + sectorCenter.x * t, y: fy * (1 - t) + sectorCenter.y * t, zoom };
 }
 
 export function cameraForHex(state: SectorBootstrap, h3Index: string, currentZoom: number): CameraState | null {

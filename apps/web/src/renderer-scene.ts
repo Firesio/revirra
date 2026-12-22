@@ -96,7 +96,7 @@ export function renderDioramaFrame(
   let visibleCount = 0;
   if (alphas.regional > 0.02) {
     ctx.save?.(); ctx.setAlpha?.(alphas.regional);
-    renderRegionalLayer(ctx, state, camera, width, height, opts.timeMs, opts.reducedMotion);
+    renderRegionalLayer(ctx, state, camera, width, height, opts.timeMs, opts.reducedMotion, alphas.tactical < 0.15);
     ctx.restore?.();
   }
   if (alphas.tactical > 0.02) {

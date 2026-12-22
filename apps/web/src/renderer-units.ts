@@ -92,7 +92,7 @@ function drawBubble(ctx: Canvas2DSink, x: number, y: number, width: number, text
   ctx.fillText(display, bx + 9, by + 15);
 }
 
-function drawBadgeAndBattery(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z: number): void {
+function drawBadgeAndBattery(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z: number, labelDrop = 0): void {
   const ratio = Math.max(0, Math.min(1, unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)));
   const bw = 24 * z;
   const bx = x - bw / 2;
@@ -102,12 +102,13 @@ function drawBadgeAndBattery(ctx: Canvas2DSink, unit: UnitView, x: number, y: nu
   ctx.fillRect(bx, y + 3 * z, bw * ratio, 3.2 * z);
   ctx.setFont("bold 9.5px ui-monospace, SFMono-Regular, monospace");
   const tw = ctx.measureTextWidth(unit.callsign);
-  ctx.setFill("rgba(7, 17, 29, 0.84)");
+  const ly = y + 8 * z + labelDrop;
+  ctx.setFill("rgba(7, 17, 29, 0.88)");
   ctx.beginPath();
-  ctx.roundRect(x - tw / 2 - 4, y + 8 * z, tw + 8, 13, 3);
+  ctx.roundRect(x - tw / 2 - 4, ly, tw + 8, 13, 3);
   ctx.fill();
   ctx.setFill("#f8fafc");
-  ctx.fillText(unit.callsign, x - tw / 2, y + 8 * z + 9.5);
+  ctx.fillText(unit.callsign, x - tw / 2, ly + 9.5);
   if (unit.activeTask !== "idle") {
     const label = formatTaskShort(unit.activeTask);
     ctx.setFont("bold 8.5px ui-sans-serif, system-ui, sans-serif");
@@ -119,6 +120,13 @@ function drawBadgeAndBattery(ctx: Canvas2DSink, unit: UnitView, x: number, y: nu
     ctx.setFill("#042f2e");
     ctx.fillText(label, x - aw / 2, y - 28 * z + 9);
   }
+}
+
+function peerLabelDrop(unit: UnitView, allUnits: readonly UnitView[]): number {
+  const peers = allUnits.filter((u) => u.h3Index === unit.h3Index).sort((a, b) => a.unitId.localeCompare(b.unitId));
+  if (peers.length <= 1) return 0;
+  const idx = peers.findIndex((u) => u.unitId === unit.unitId);
+  return idx % 2 === 1 ? 15 : 0;
 }
 
 export function drawUnitsLayer(
@@ -142,7 +150,7 @@ export function drawUnitsLayer(
     const uy = s.y - 16 * camera.zoom + off.y;
     const bob = reducedMotion || unit.activeTask === "idle" ? 0 : Math.sin(timeMs / 240 + unit.q) * 1.4 * camera.zoom;
     drawMechBody(ctx, unit, ux, uy + bob, camera.zoom, unit.unitId === selectedUnitId, isNight, timeMs, reducedMotion);
-    drawBadgeAndBattery(ctx, unit, ux, uy, camera.zoom);
+    drawBadgeAndBattery(ctx, unit, ux, uy, camera.zoom, peerLabelDrop(unit, state.units));
     const showFull = showBubbles && unit.unitId === selectedUnitId;
     if (showFull && unit.latestThought) drawBubble(ctx, ux, uy - 31 * camera.zoom, width, unit.latestThought, "thought");
     if (showFull && unit.latestRadio) drawBubble(ctx, ux, uy - 58 * camera.zoom, width, unit.latestRadio, "radio");

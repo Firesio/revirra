@@ -120,10 +120,16 @@ export function UnitInspector(props: UnitInspectorProps): ReactElement {
         <button type="button" className="btn" onClick={props.onClose}>Close</button>
       </div>
       <div className="card" style={{ padding: "8px 10px" }}>
-        <div className="muted" style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>Battery {battPct}%</span><span>Hull {unit.hullPct}%</span>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <div>
+            <div className="muted" style={{ display: "flex", justifyContent: "space-between" }}><span>Battery</span><span>{battPct}%</span></div>
+            <div className="bar-track"><div className={battPct < 22 ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(battPct)}%` }} /></div>
+          </div>
+          <div>
+            <div className="muted" style={{ display: "flex", justifyContent: "space-between" }}><span>Hull</span><span>{unit.hullPct}%</span></div>
+            <div className="bar-track"><div className={unit.hullPct < 35 ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(unit.hullPct)}%` }} /></div>
+          </div>
         </div>
-        <div className="bar-track"><div className={battPct < 22 ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(battPct)}%` }} /></div>
       </div>
       <div className="tab-row">
         <button type="button" className={tab === "feed" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("feed")}>Mind &amp; Radio</button>

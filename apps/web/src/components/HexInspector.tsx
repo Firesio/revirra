@@ -52,12 +52,15 @@ function ExploredDetails(props: { readonly cell: MapHexCell }): ReactElement {
 
 export function HexInspector(props: { readonly cell: MapHexCell; readonly onClose: () => void; readonly onPingSite: (cell: MapHexCell) => void }): ReactElement {
   const { cell } = props;
+  const title = formatLandmark(cell);
+  const biome = formatBiome(cell.biome);
+  const subtitle = title === biome ? `Elevation ${cell.elevationM}m` : `${biome} · ${cell.elevationM}m`;
   return (
     <aside className="inspector-right" aria-label="Site Inspector">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, marginBottom: 10 }}>
         <div>
-          <strong style={{ fontSize: 15 }}>{formatLandmark(cell)}</strong>
-          <div className="muted" style={{ marginTop: 2 }}>{formatBiome(cell.biome)} · {cell.elevationM}m</div>
+          <strong style={{ fontSize: 15 }}>{title}</strong>
+          <div className="muted" style={{ marginTop: 2 }}>{subtitle}</div>
           <div className="mono muted" style={{ marginTop: 2 }}>{formatCoords(cell.lat, cell.lon)}</div>
         </div>
         <button type="button" className="btn" onClick={props.onClose}>Close</button>

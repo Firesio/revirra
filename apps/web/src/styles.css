@@ -96,11 +96,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 
 @media (max-width: 900px) {
   .hud-corner-left { max-width: calc(100vw - 24px); }
-  .hud-corner-right { top: auto; bottom: 72px; right: 10px; }
+  .hud-corner-right { top: auto; bottom: 78px; right: 10px; }
   .whisper-box { display: none; }
-  .roster-dock { bottom: 10px; left: 10px; right: 10px; transform: none; max-width: none; }
-  .cam-controls { bottom: 122px; right: 10px; }
+  .roster-dock { bottom: 10px; left: 8px; right: 8px; transform: none; max-width: none; padding: 5px; gap: 5px; }
+  .roster-chip { min-width: 0; flex: 0 0 auto; padding: 5px 8px; gap: 6px; }
+  .roster-name { white-space: nowrap; font-size: 10.5px; }
+  .roster-sub { white-space: nowrap; font-size: 9.5px; }
+  .roster-glyph { width: 18px; height: 18px; font-size: 10px; }
+  .cam-controls { bottom: 128px; right: 10px; }
   .btn, .crumb-btn, .tab-btn { min-height: 40px; }
   .btn-icon { width: 40px; height: 40px; }
-  .drawer-left, .inspector-right { top: auto; left: 8px; right: 8px; bottom: 68px; width: auto; max-height: 54vh; border-radius: 16px; }
+  .drawer-left, .inspector-right { top: auto; left: 8px; right: 8px; bottom: 78px; width: auto; max-height: 52vh; border-radius: 16px; }
+  .mobile-sheet-open .hud-corner-right, .mobile-sheet-open .cam-controls { display: none; }
 }

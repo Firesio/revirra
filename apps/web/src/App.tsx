@@ -14,7 +14,7 @@ import { SpectatorDiffStream, applySubtickDiff, fetchPlanetOverview, fetchSector
 import { createDemoBootstrap, createDemoChronicle, createDemoHighlights } from "./demo-sector.js";
 import { formatLandmark } from "./display-format.js";
 import { fallbackPlanetOverview } from "./planet-data.js";
-import { axialToWorld, cameraForSectorCenter, type CameraState } from "./renderer-geometry.js";
+import { axialToWorld, cameraForFleetOrCenter, type CameraState } from "./renderer-geometry.js";
 import { exportShareCardPng } from "./share-card-export.js";
 import { dispatchKeyboardShortcut } from "./shortcuts.js";
 import type { ChronicleSnapshot, HighlightItem, HighlightsSnapshot, MapHexCell, PlanetOverview, SectorBootstrap, ThoughtRadioEntry, UnitView, ViewTier } from "./types.js";
@@ -125,15 +125,16 @@ function makeHighlightCard(sector: SectorBootstrap, item: HighlightItem): string
   return exportShareCardPng({ callsign: item.callsign ?? "SECTOR-01", modelShort: item.modelShort ?? "MCP Agent", locationLabel: formatLandmark(cell), epochLabel: item.epochLabel, thought: item.thought ?? item.summary, radio: item.radio ?? item.title, radioChannel: item.radioChannel, hostLabel });
 }
 
-function useInitialCamera(loading: boolean, cells: SectorBootstrap["cells"], setCameraDirect: (c: CameraState) => void): void {
+function useInitialCamera(loading: boolean, units: SectorBootstrap["units"], cells: SectorBootstrap["cells"], setCameraDirect: (c: CameraState) => void): void {
   const doneRef = useRef(false);
   useEffect(() => {
     if (!loading && !doneRef.current && cells.length > 0) {
       doneRef.current = true;
-      const zoom = cells.length > 80 ? 0.42 : 0.92;
-      setCameraDirect(cameraForSectorCenter(cells, zoom));
+      const narrow = typeof window !== "undefined" && window.innerWidth < 700;
+      const zoom = cells.length > 80 ? (narrow ? 0.34 : 0.42) : 0.92;
+      setCameraDirect(cameraForFleetOrCenter(units, cells, zoom, narrow ? 0.2 : 0.35));
     }
-  }, [loading, cells, setCameraDirect]);
+  }, [loading, units, cells, setCameraDirect]);
 }
 
 function useToast(): { toast: { msg: string; err?: boolean } | null; showToast: (msg: string, err?: boolean) => void } {
@@ -154,8 +155,11 @@ function useViewTierSync(zoom: number): ViewTier {
 function useAppActions(data: ReturnType<typeof useSectorData>, cam: ReturnType<typeof useCameraController>, selectedUnitId: string | null, sfxEnabled: boolean, showToast: (m: string, e?: boolean) => void) {
   const selectTier = useCallback((t: ViewTier) => {
     playSfx("zoom", sfxEnabled);
-    cam.flyToCam(cameraForSectorCenter(data.sector.cells, t === "earth" ? 0.11 : t === "regional" ? 0.42 : 1.12));
-  }, [data.sector.cells, cam, sfxEnabled]);
+    const narrow = typeof window !== "undefined" && window.innerWidth < 700;
+    const zoom = t === "earth" ? 0.11 : t === "regional" ? (narrow ? 0.34 : 0.42) : 1.12;
+    const blend = t === "tactical" ? 0 : t === "regional" ? (narrow ? 0.2 : 0.35) : 0.5;
+    cam.flyToCam(cameraForFleetOrCenter(data.sector.units, data.sector.cells, zoom, blend));
+  }, [data.sector.units, data.sector.cells, cam, sfxEnabled]);
   const handleSendDirective = async (unitId: string, text: string): Promise<void> => {
     const res = await postSponsorDirective(data.sector.sectorId, unitId, text);
     if (res.ok) { playSfx("send", sfxEnabled); showToast("Directive transmitted over relay"); await data.reload(); }
@@ -197,7 +201,7 @@ export function App(): ReactElement {
   const viewTier = useViewTierSync(cam.camera.zoom);
   const { toast, showToast } = useToast();
   const isLocalhost = typeof window !== "undefined" && window.location.hostname === "localhost";
-  useInitialCamera(data.loading, data.sector.cells, cam.setCameraDirect);
+  useInitialCamera(data.loading, data.sector.units, data.sector.cells, cam.setCameraDirect);
   const actions = useAppActions(data, cam, ui.selectedUnitId, ui.sfxEnabled, showToast);
   const jumpToHex = useCallback((h3: string, uid?: string) => { cam.flyToHex(h3, 1.12); ui.setSelectedUnitId(uid ?? null); ui.setSelectedHexH3(uid ? null : h3); }, [cam, ui]);
   useAutoDirector(ui.autoDirector, data.highlights.items, data.sector, jumpToHex);
@@ -206,8 +210,9 @@ export function App(): ReactElement {
   const selectedCell = data.sector.cells.find((c) => c.h3Index === ui.selectedHexH3) ?? null;
   const onPickUnit = (u: UnitView | null): void => { if (u) playSfx("select", ui.sfxEnabled); ui.setSelectedUnitId(u?.unitId ?? null); ui.setSelectedHexH3(null); if (u) cam.flyToHex(u.h3Index, 1.12); };
   const onPickHex = (c: MapHexCell | null): void => { if (c) playSfx("select", ui.sfxEnabled); ui.setSelectedHexH3(c?.h3Index ?? null); ui.setSelectedUnitId(null); };
+  const mobileSheetOpen = ui.showChronicle || selectedUnit !== null || selectedCell !== null;
   return (
-    <div className="app-shell">
+    <div className={mobileSheetOpen ? "app-shell mobile-sheet-open" : "app-shell"}>
       {data.loading ? <div className="boot-overlay"><span>ACQUIRING LEO UPLINK · SEEDHEAD #01</span></div> : null}
       <DioramaCanvas state={data.sector} planetOverview={data.planet} camera={cam.camera} selectedUnitId={ui.selectedUnitId} selectedHexH3={ui.selectedHexH3} showBubbles={ui.showBubbles} reducedMotion={ui.reducedMotion} orbitalPingArmed={ui.orbitalPingArmed} orbitalPingH3={ui.pingPreview.h3} onCameraChange={cam.setCameraDirect} onSelectUnit={onPickUnit} onSelectHex={onPickHex} onPickHexForPing={(c) => { ui.setOrbitalPingArmed(false); void actions.handlePingHex(c, ui.setPingPreview); }} onClickPlanetSector={(s) => { if (s.status === "LIVE") actions.selectTier("regional"); else showToast(`${s.name} — ${s.status === "READY" ? "ready to launch" : "planned basin"}`); }} onZoomToCell={(c) => { playSfx("zoom", ui.sfxEnabled); cam.flyToHex(c.h3Index, 1.12); }} />
       <TopBar viewTier={viewTier} sectorTitle={data.sector.sectorTitle} epochIso={data.sector.epochIso} weather={data.sector.weather} dayPhase={data.sector.dayPhase} activeUnits={data.sector.units.length} revivedGreenHexes={data.sector.revivedGreenHexes} totalHexes={data.sector.cells.length} highlightCount={data.highlights.items.length} streamStatus={data.streamStatus} usedDemoFallback={data.usedDemoFallback} showChronicle={ui.showChronicle} isLocalhost={isLocalhost} onSelectTier={actions.selectTier} onToggleChronicle={() => ui.setShowChronicle((v) => !v)} onOpenDeploy={() => ui.setModal("deploy")} onDirectorAction={(a) => void actions.handleDirector(a)} />
