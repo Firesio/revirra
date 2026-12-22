@@ -132,8 +132,8 @@ function useInitialCamera(loading: boolean, units: SectorBootstrap["units"], cel
     if (!loading && !doneRef.current && cells.length > 0) {
       doneRef.current = true;
       const narrow = typeof window !== "undefined" && window.innerWidth < 700;
-      const zoom = cells.length > 80 ? (narrow ? 0.24 : 0.30) : 0.95;
-      setCameraDirect(cameraForFleetOrCenter(units, cells, zoom, narrow ? 0.2 : 0.35));
+      const zoom = narrow ? 0.78 : 0.98;
+      setCameraDirect(cameraForFleetOrCenter(units, cells, zoom, 0));
     }
   }, [loading, units, cells, setCameraDirect]);
 }
@@ -157,7 +157,7 @@ function useAppActions(data: ReturnType<typeof useSectorData>, cam: ReturnType<t
   const selectTier = useCallback((t: ViewTier) => {
     playSfx("zoom", sfxEnabled);
     const narrow = typeof window !== "undefined" && window.innerWidth < 700;
-    const zoom = t === "earth" ? 0.11 : t === "regional" ? (narrow ? 0.24 : 0.30) : 0.95;
+    const zoom = t === "earth" ? 0.11 : t === "regional" ? (narrow ? 0.24 : 0.30) : narrow ? 0.82 : 1.02;
     const blend = t === "tactical" ? 0 : t === "regional" ? (narrow ? 0.2 : 0.35) : 0.5;
     cam.flyToCam(cameraForFleetOrCenter(data.sector.units, data.sector.cells, zoom, blend));
   }, [data.sector.units, data.sector.cells, cam, sfxEnabled]);

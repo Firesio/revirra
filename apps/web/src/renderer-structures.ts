@@ -55,11 +55,16 @@ export function drawStructureIcon(
   reducedMotion: boolean,
 ): void {
   drawStructureFx(ctx, st, cx, cy, z, timeMs, reducedMotion);
-  ctx.setFill("rgba(2, 4, 8, 0.45)");
-  ctx.beginPath(); ctx.ellipse(cx, cy + 1 * z, 14 * z, 6.5 * z, 0, 0, Math.PI * 2); ctx.fill();
+  const sz = Math.max(46, Math.min(88, 60 * z));
+  if (st.status === "OPERATIONAL") {
+    ctx.setFill("rgba(34, 197, 94, 0.14)");
+    ctx.beginPath(); ctx.ellipse(cx, cy + 1 * z, sz * 0.42, sz * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.setStroke("rgba(74, 222, 128, 0.35)", 1.5); ctx.stroke();
+  }
+  ctx.setFill("rgba(2, 4, 8, 0.48)");
+  ctx.beginPath(); ctx.ellipse(cx, cy + 1 * z, sz * 0.36, sz * 0.16, 0, 0, Math.PI * 2); ctx.fill();
   const img = getSprite(structureSpriteKey(st.template));
   if (img && ctx.drawCanvasImage) {
-    const sz = 40 * z;
     ctx.save?.();
     if (st.status === "IN_PROGRESS") ctx.setAlpha?.(0.72);
     ctx.drawCanvasImage(img, cx - sz / 2, cy - sz * 0.78, sz, sz);

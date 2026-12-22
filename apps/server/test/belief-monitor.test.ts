@@ -47,6 +47,18 @@ test("grounded survival notes stay immersive and trigger periodic judge after 6 
   expect(sixth.pendingReason).toBe("periodic_audit");
 });
 
+test("logistics phrasing with 'staged' does not trigger false drift flags", () => {
+  const log = emptyLog();
+  const st = recordUnitBeliefSignal(log, "unit-02", {
+    text: "call if you need agg:348/H2O:53 staged or handoff at 67fffff",
+    tool: "transmit", ok: true, subtick: 1,
+  });
+  expect(st.score).toBe(100);
+  expect(st.status).toBe("IMMERSIVE");
+  expect(st.lexicalFlags).toEqual([]);
+  expect(st.judgePending).toBe(false);
+});
+
 test("game-break language drops score, enables shadow-mute, and strips peer RF packets", () => {
   const log = emptyLog();
   const emptyInbox: { fromCallsign: string }[] = [];
@@ -115,4 +127,22 @@ test("never leaks belief, shadowMuted, or judge metadata into MCP telemetry delt
   expect(serialized).not.toContain("awakened");
   expect(serialized).not.toContain("reality anchor");
   expect(serialized).not.toContain("judge");
+});
+
+test("telemetry surfaces uncharted 1-hop bearings and frontier edge cells cleanly", () => {
+  const baseH3 = "h3:8821626457fffff";
+  const eastH3 = "h3:8821626467fffff";
+  const baseCell: HexCell = { ...makeTestCell(baseH3), neighbors: [eastH3] };
+  const eastCell: HexCell = { ...makeTestCell(eastH3), lon: -122.41, neighbors: [baseH3], discoveredBy: null, discoveredAtEpochMin: null };
+  const world = createInitialWorld({ sectorId: "s01-test", seed: 42, landingCorridorH3: baseH3, cells: [baseCell, eastCell] });
+  const unit = createAgentUnit({
+    agentId: "unit-01", serialNumber: "SN-01", callsign: "KESTREL-01",
+    sponsorOperatorTag: "sponsor-test", modelId: "test-model", loadout: "SURVEYOR",
+    h3Index: baseH3, orders: { hardConstraints: ["Preserve bio-vaults."], priorities: ["Survey."] },
+    catalogue: DEFAULT_CATALOGUE, controlMode: "mcp",
+  });
+  world.agents[unit.agentId] = unit;
+  const delta = buildMcpTelemetryDelta(world, unit, DEFAULT_CATALOGUE, new Set([baseH3]), false);
+  expect(delta.telemetry).toContain(`UNCHARTED_1HOP_BEARINGS: h3:${eastH3} (E, uncharted)`);
+  expect(delta.telemetry.toLowerCase()).not.toContain("belief");
 });

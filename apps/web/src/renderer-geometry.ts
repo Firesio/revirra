@@ -18,7 +18,7 @@ export interface VisibleHex {
   readonly depth: number;
 }
 
-export const HEX_RADIUS = 56;
+export const HEX_RADIUS = 64;
 export const ISO_Y_SCALE = 0.58;
 
 export function axialToWorld(q: number, r: number): ScreenPoint {
@@ -105,21 +105,21 @@ export function computeUnitSlotOffset(
   }
   const idx = Math.max(0, peers.findIndex((u) => u.unitId === unit.unitId));
   if (count === 2) {
-    const slot = idx === 0 ? [-28, 10] : [28, 10];
+    const slot = idx === 0 ? [-32, 14] : [32, 14];
     return { x: (slot[0] ?? 0) * zoom, y: (slot[1] ?? 0) * zoom };
   }
   if (count === 3) {
-    const slots = [[-34, 10], [0, 18], [34, 10]];
+    const slots = [[-40, 12], [0, 24], [40, 12]];
     const slot = slots[idx] ?? [0, 0];
     return { x: (slot[0] ?? 0) * zoom, y: (slot[1] ?? 0) * zoom };
   }
   if (count === 4) {
-    const slots = [[-36, 6], [-13, 18], [13, 18], [36, 6]];
+    const slots = [[-46, 4], [-18, 24], [18, 24], [46, 4]];
     const slot = slots[idx] ?? [0, 0];
     return { x: (slot[0] ?? 0) * zoom, y: (slot[1] ?? 0) * zoom };
   }
   const angle = (idx * Math.PI * 2) / count - Math.PI / 2;
-  return { x: Math.cos(angle) * 34 * zoom, y: Math.sin(angle) * 18 * zoom + 10 * zoom };
+  return { x: Math.cos(angle) * 42 * zoom, y: Math.sin(angle) * 22 * zoom + 12 * zoom };
 }
 
 export function pickUnitAtScreen(
@@ -130,7 +130,7 @@ export function pickUnitAtScreen(
   sx: number,
   sy: number,
 ): UnitView | null {
-  const hitRadius = Math.max(16, 20 * camera.zoom);
+  const hitRadius = Math.max(22, 26 * camera.zoom);
   let best: UnitView | null = null;
   let bestD2 = hitRadius * hitRadius;
   for (const unit of units) {
