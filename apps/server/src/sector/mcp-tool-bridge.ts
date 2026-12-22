@@ -181,37 +181,53 @@ function mapSensorRadioTool(name: string, a: JsonRecord, unit: AgentUnit): ToolC
           ? "regional"
           : "local";
     const urgent = a["urgent"] === true;
-    return { tool: "transmit", message, scope, ...(channel ? { channel } : {}), ...(urgent ? { urgent } : {}) };
+    const rawShare = readStringArray(a, "share_h3");
+    const shareH3 = rawShare ? rawShare.map((h) => stripH3Prefix(h) ?? h).filter((h) => h.length > 0).slice(0, 6) : undefined;
+    return {
+      tool: "transmit",
+      message,
+      scope,
+      ...(channel ? { channel } : {}),
+      ...(urgent ? { urgent } : {}),
+      ...(shareH3 && shareH3.length > 0 ? { shareH3 } : {}),
+    };
   }
   return null;
 }
 
+function mapCargoTool(a: JsonRecord): ToolCallInput {
+  const rawOp = readString(a, "op");
+  const op =
+    rawOp === "pickup" || rawOp === "deposit" || rawOp === "withdraw" ||
+    rawOp === "escrow_offer" || rawOp === "escrow_accept" || rawOp === "escrow_cancel"
+      ? rawOp
+      : "drop";
+  const rawItem = readString(a, "item");
+  const item = rawItem === "all" ? "all" : (findMaterial(rawItem) ?? "scrap_steel");
+  const requestItem = findMaterial(readString(a, "request_item"));
+  const requestQty = readNumber(a, "request_qty");
+  const offerId = readString(a, "offer_id");
+  const targetNodeId = readString(a, "target_node_id");
+  return {
+    tool: "cargo", op, item, qty: readNumber(a, "qty"), targetId: readString(a, "target"),
+    ...(requestItem ? { requestItem } : {}),
+    ...(requestQty !== undefined ? { requestQty } : {}),
+    ...(offerId ? { offerId } : {}),
+    ...(targetNodeId ? { targetNodeId } : {}),
+  };
+}
+
 function mapMobilityWorkTool(name: string, a: JsonRecord, unit: AgentUnit): ToolCallInput | null {
   if (name === "navigate") {
-    const targetH3 = stripH3Prefix(readString(a, "target_h3") ?? readString(a, "targetH3")) ?? unit.h3Index;
-    return { tool: "navigate", targetH3 };
+    return { tool: "navigate", targetH3: stripH3Prefix(readString(a, "target_h3") ?? readString(a, "targetH3")) ?? unit.h3Index };
   }
   if (name === "extract") {
     const rawMat = readString(a, "material");
     const material = rawMat === "biomass" ? "biomass" : (findMaterial(rawMat) ?? "scrap_steel");
-    return {
-      tool: "extract",
-      material,
-      targetKg: readNumber(a, "target_kg") ?? 20,
-      mode: readString(a, "mode") === "strip" ? "strip" : "selective",
-    };
+    return { tool: "extract", material, targetKg: readNumber(a, "target_kg") ?? 20, mode: readString(a, "mode") === "strip" ? "strip" : "selective" };
   }
-  if (name === "scavenge") {
-    return { tool: "scavenge", ruinId: readString(a, "ruin") };
-  }
-  if (name === "cargo") {
-    const rawOp = readString(a, "op");
-    const op = rawOp === "pickup" || rawOp === "deposit" || rawOp === "withdraw" ? rawOp : "drop";
-    const rawItem = readString(a, "item");
-    const item = rawItem === "all" ? "all" : (findMaterial(rawItem) ?? "scrap_steel");
-    return { tool: "cargo", op, item, qty: readNumber(a, "qty"), targetId: readString(a, "target") };
-  }
-  return null;
+  if (name === "scavenge") return { tool: "scavenge", ruinId: readString(a, "ruin") };
+  return name === "cargo" ? mapCargoTool(a) : null;
 }
 
 function mapServiceTool(a: JsonRecord, state: WorldState): ToolCallInput {

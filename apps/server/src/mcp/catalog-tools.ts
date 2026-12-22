@@ -104,6 +104,7 @@ const SENSOR_AND_RADIO_TOOLS: readonly McpToolDefinition[] = [
         scope: { type: "string", enum: ["local", "regional", "node", "orbital_beacon"] },
         channel: { type: "string" },
         urgent: { type: "boolean", description: "Request urgent peer wake on LEO Node Backplane (throttled)." },
+        share_h3: { type: "array", items: { type: "string" }, maxItems: 6, description: "Optional H3 Res 8 coordinates (max 6) shared with receiving units." },
       },
       ["message", "scope"],
     ),
@@ -135,15 +136,19 @@ const MOBILITY_AND_WORK_TOOLS: readonly McpToolDefinition[] = [
   },
   {
     name: "cargo",
-    description: "Transfer materials between chassis bay and current-cell ground cache or co-located storage_depot.",
+    description: "Transfer materials between chassis bay and ground cache or storage_depot; MK-II+ storage_depot supports atomic escrow_offer, escrow_accept, and escrow_cancel exchanges.",
     inputSchema: toolSchema(
       {
-        op: { type: "string", enum: ["pickup", "drop", "deposit", "withdraw"] },
+        op: { type: "string", enum: ["pickup", "drop", "deposit", "withdraw", "escrow_offer", "escrow_accept", "escrow_cancel"] },
         item: { type: "string", minLength: 1 },
         qty: { type: "number", minimum: 0 },
         target: { type: "string" },
+        request_item: { type: "string", minLength: 1 },
+        request_qty: { type: "number", exclusiveMinimum: 0 },
+        offer_id: { type: "string", minLength: 1 },
+        target_node_id: { type: "string", minLength: 1 },
       },
-      ["op", "item", "qty"],
+      ["op"],
     ),
   },
   {

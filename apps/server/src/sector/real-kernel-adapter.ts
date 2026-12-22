@@ -317,20 +317,18 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       const summary = outcome.ok ? (outcome.summary ?? "ok") : `${outcome.fault?.code ?? "REJECTED"}: ${outcome.fault?.message ?? ""}`;
       this.observerLog.commandOutcomes.push({ subtick: res.state.clock.subtickCount, unitId, tool: outcome.tool, ok: outcome.ok, summary });
       if (outcome.tool === "survey" && outcome.ok && Array.isArray(outcome.data?.["scannedH3"])) {
-        const list = outcome.data["scannedH3"].filter((x): x is string => typeof x === "string");
-        this.recordDiscovered(unitId, list);
+        this.recordDiscovered(unitId, outcome.data["scannedH3"].filter((x): x is string => typeof x === "string"));
       }
     }
-    if (this.observerLog.commandOutcomes.length > MAX_OBSERVER_OUTCOMES) {
-      this.observerLog.commandOutcomes.splice(0, this.observerLog.commandOutcomes.length - MAX_OBSERVER_OUTCOMES);
-    }
+    if (this.observerLog.commandOutcomes.length > MAX_OBSERVER_OUTCOMES) this.observerLog.commandOutcomes.splice(0, this.observerLog.commandOutcomes.length - MAX_OBSERVER_OUTCOMES);
     for (const ev of res.events) {
       if (ev.type === "RF_TRANSMITTED" && agent) {
+        const shared = Array.isArray(ev.data?.["sharedH3"]) ? ev.data["sharedH3"].filter((x): x is string => typeof x === "string") : [];
+        const recipients = Array.isArray(ev.data?.["recipientIds"]) ? ev.data["recipientIds"].filter((x): x is string => typeof x === "string") : [];
+        if (shared.length > 0) for (const rid of recipients) this.recordDiscovered(rid, shared);
         this.observerLog.transmissions.push({
-          subtick: res.state.clock.subtickCount,
-          epochMin: res.state.clock.epochMin,
-          fromUnitId: agent.agentId,
-          fromCallsign: agent.callsign,
+          subtick: res.state.clock.subtickCount, epochMin: res.state.clock.epochMin,
+          fromUnitId: agent.agentId, fromCallsign: agent.callsign,
           scope: typeof ev.data?.["scope"] === "string" ? ev.data["scope"] : "local",
           channel: typeof ev.data?.["channel"] === "string" ? ev.data["channel"] : "local",
           message: typeof ev.data?.["message"] === "string" ? ev.data["message"] : "",
@@ -338,9 +336,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
         });
       }
     }
-    if (this.observerLog.transmissions.length > MAX_OBSERVER_TX) {
-      this.observerLog.transmissions.splice(0, this.observerLog.transmissions.length - MAX_OBSERVER_TX);
-    }
+    if (this.observerLog.transmissions.length > MAX_OBSERVER_TX) this.observerLog.transmissions.splice(0, this.observerLog.transmissions.length - MAX_OBSERVER_TX);
   }
 
   private syncAndProject(world: SectorWorldSnapshot, res: StepResult): SectorStepOutput {
