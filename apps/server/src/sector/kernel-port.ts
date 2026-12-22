@@ -99,6 +99,8 @@ export interface SectorKernelPort {
     diagNote: string | undefined,
     nowMs: number,
   ): { result: string; delta: McpTelemetryDelta; step: SectorStepOutput };
+  consumePendingBeliefJudge?(unitId: string): { unitId: string; callsign: string; recentSamples: readonly string[]; triggerReason: string } | null;
+  applyBeliefJudgeResult?(unitId: string, verdict: { readonly score: number; readonly note: string; readonly flags: readonly string[] }): void;
   readMcpTelemetry?(unitId: string, drain?: boolean): McpTelemetryDelta;
   getColdBootContext?(unitId: string): ColdBootContext | null;
   advanceSubticks?(world: SectorWorldSnapshot, count: number, nowMs: number): SectorStepOutput;

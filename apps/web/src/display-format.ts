@@ -168,6 +168,7 @@ export function humanizeAgentText(raw: string): string {
     .replace(/(?:@)?\b(?:h3:)?8821626467fffff\b|@67fffff\b|\b67fffff\b/gi, " @ north ridge")
     .replace(/(?:@)?\b(?:h3:)?8821626[0-9a-f]{8}\b|@[0-9a-f]{6,10}\b|\b[0-9a-f]{7}f{0,2}\b/gi, " @ nearby site")
     .replace(/^\s*@\s*/, "")
+    .replace(/\bstr_\d+\s*/gi, "")
     .replace(/\s*->\s*/g, " → ")
     .replace(/\(\s*\)/g, "");
   for (const [re, replacement] of HUMAN_TERM_RULES) out = out.replace(re, replacement);

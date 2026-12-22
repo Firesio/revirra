@@ -5,6 +5,15 @@ export interface TaskProgressView {
   readonly remainingMin: number;
   readonly totalMin: number;
   readonly targetH3?: string;
+  readonly detail?: string;
+}
+
+export interface UnitBeliefView {
+  readonly score: number;
+  readonly status: "IMMERSIVE" | "DRIFTING" | "AWAKENED";
+  readonly shadowMuted: boolean;
+  readonly flags: readonly string[];
+  readonly lastJudgeNote?: string;
 }
 
 export interface PlanetSeedhead {
@@ -181,6 +190,7 @@ export interface UnitView {
   readonly subsystems: Readonly<Record<string, number>>;
   readonly activeTask: string;
   readonly taskProgress?: TaskProgressView;
+  readonly belief?: UnitBeliefView;
   readonly standingOrders: readonly StandingOrderView[];
   readonly quotaTurnsUsed: number;
   readonly quotaTurnsCap: number;

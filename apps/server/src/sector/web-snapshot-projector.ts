@@ -6,6 +6,7 @@
 
 import type { AgentUnit, HexCell, StructureInstance, WorldState } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
+import { ensureBeliefRecord } from "./belief-monitor.ts";
 import { epochMinToIso, type ObserverLog } from "./real-kernel-telemetry.ts";
 import { decodeDisplayText, formatModelShort } from "./web-planet-projector.ts";
 
@@ -153,25 +154,61 @@ function buildUnitTimeline(a: AgentUnit, log: ObserverLog): JsonRecord[] {
   return entries.reverse();
 }
 
-function taskProgressOf(a: AgentUnit): JsonRecord | undefined {
+function formatTaskDetail(a: AgentUnit, state: WorldState): string | undefined {
+  const t = a.taskQueue[0];
+  if (!t) return undefined;
+  const inp = t.input;
+  const label = (s: string): string => s.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+  if (inp.tool === "extract") return `⛏ Mining ${String(inp.targetKg)} kg ${label(inp.material)}`;
+  if (inp.tool === "build") return `🔧 Building ${label(inp.template)}`;
+  if (inp.tool === "navigate") {
+    const poi = state.cells[inp.targetH3]?.poi?.type;
+    return `➡ Moving to ${poi ? label(poi) : `(${inp.targetH3.slice(-6)})`}`;
+  }
+  if (inp.tool === "give") {
+    const peer = state.agents[inp.targetAgentId]?.callsign ?? inp.targetAgentId;
+    return `📦 Giving ${String(inp.qty)} kg ${label(inp.item)} → ${peer}`;
+  }
+  if (inp.tool === "cargo") return `📦 ${inp.op === "drop" ? "Dropping" : "Picking up"} ${String(inp.qty)} kg ${label(inp.item)}`;
+  if (inp.tool === "scavenge") return `🔍 Scavenging ${inp.ruinId ? label(inp.ruinId) : "Ruin"}`;
+  if (inp.tool === "standby") return "🛡 Sealed for Storm";
+  if (inp.tool === "service") return "🔋 Servicing Chassis";
+  return undefined;
+}
+
+function taskProgressOf(a: AgentUnit, state: WorldState): JsonRecord | undefined {
   const t = a.taskQueue[0];
   if (!t) return undefined;
   const targetH3 = t.input.tool === "navigate" ? t.input.targetH3 : undefined;
+  const detail = formatTaskDetail(a, state);
   return {
     tool: t.input.tool,
     remainingMin: Number(t.remainingMin.toFixed(1)),
     totalMin: Number(Math.max(1, t.totalMin).toFixed(1)),
     ...(targetH3 ? { targetH3 } : {}),
+    ...(detail ? { detail } : {}),
   };
 }
 
-function projectUnitMeta(a: AgentUnit, log: ObserverLog): JsonRecord {
+function projectBelief(a: AgentUnit, log: ObserverLog): JsonRecord {
+  const b = ensureBeliefRecord(log, a.agentId);
+  return {
+    score: b.score,
+    status: b.status,
+    shadowMuted: b.shadowMuted,
+    flags: b.lexicalFlags,
+    ...(b.lastJudgeNote ? { lastJudgeNote: b.lastJudgeNote } : {}),
+  };
+}
+
+function projectUnitMeta(a: AgentUnit, state: WorldState, log: ObserverLog): JsonRecord {
   const latestThought = log.thoughts.filter((t) => t.unitId === a.agentId).at(-1)?.diagNote;
   const latestTx = log.transmissions.filter((t) => t.fromUnitId === a.agentId).at(-1);
-  const taskProgress = taskProgressOf(a);
+  const taskProgress = taskProgressOf(a, state);
   return {
     activeTask: a.taskQueue[0] ? `${a.taskQueue[0].input.tool} (${String(Math.ceil(a.taskQueue[0].remainingMin))}m)` : "idle",
     ...(taskProgress ? { taskProgress } : {}),
+    belief: projectBelief(a, log),
     standingOrders: a.standingOrders.map((r) => ({ id: r.id, condition: r.condition, action: r.actions.map((ac) => ac.tool).join(",") })),
     quotaTurnsUsed: a.uplinkQuota.turnsUsedToday,
     quotaTurnsCap: a.uplinkQuota.dailyTurnsCap,
@@ -198,7 +235,7 @@ function projectUnit(a: AgentUnit, state: WorldState, coords: Map<string, { q: n
     hullPct: Number(a.chassis.hullPct.toFixed(1)), massKg: Math.round(a.chassis.dryMassKg + cargoKg),
     cargoKg: Math.round(cargoKg), cargoCapKg: a.chassis.cargoCapacityKg, visor: unitVisor(a),
     auxRetrofits: a.auxRetrofits, hardConstraints: [...a.orders.hardConstraints], priorities: [...a.orders.priorities],
-    inventory: a.inventory, subsystems: a.chassis.subsystems, ...projectUnitMeta(a, log),
+    inventory: a.inventory, subsystems: a.chassis.subsystems, ...projectUnitMeta(a, state, log),
   };
 }
 
@@ -256,6 +293,15 @@ export function buildWebBootstrap(state: WorldState, log: ObserverLog, discovere
 export function buildWebHighlights(state: WorldState, log: ObserverLog): JsonRecord {
   const items: JsonRecord[] = [];
   for (const a of Object.values(state.agents)) {
+    const b = log.beliefByUnit?.[a.agentId];
+    if (b && b.status === "AWAKENED") {
+      items.push({
+        id: `awk-${a.agentId}-${String(b.evalCount)}`, score: 98, category: "betrayal",
+        title: `⚠ ${a.callsign} AWAKENED — Reality Anchor ${String(b.score)}%`,
+        summary: b.lastJudgeNote || `Shadow-Muted RF after flags: ${b.lexicalFlags.join(", ")}`,
+        epochLabel: epochLabel(state.clock.epochMin), h3Index: a.h3Index, unitId: a.agentId, callsign: a.callsign, modelShort: formatModelShort(a.modelId),
+      });
+    }
     for (const d of a.directives) {
       if (d.acknowledged && (d.acknowledged.status === "DECLINE" || d.acknowledged.status === "MODIFY")) {
         const thought = log.thoughts.filter((t) => t.unitId === a.agentId && t.tool === "ack_directive").at(-1)?.diagNote;
@@ -298,7 +344,7 @@ export function buildWebSubtickDiff(state: WorldState, log: ObserverLog, discove
     return {
       unitId: a.agentId, h3Index: a.h3Index, ...(coords.get(a.h3Index) ?? { q: 0, r: 0 }),
       batteryKwh: Number(a.chassis.batteryKwh.toFixed(2)), hullPct: Number(a.chassis.hullPct.toFixed(1)),
-      cargoKg, inventory: a.inventory, visor: unitVisor(a), ...projectUnitMeta(a, log),
+      cargoKg, inventory: a.inventory, visor: unitVisor(a), ...projectUnitMeta(a, state, log),
     };
   });
   const cellPatches = Object.values(state.cells)

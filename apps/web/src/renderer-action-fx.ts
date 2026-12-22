@@ -99,11 +99,19 @@ function drawGiveFx(ctx: Canvas2DSink, unit: UnitView, state: SectorBootstrap, c
   const ps = worldToScreen(pw.x, pw.y, camera, width, height);
   const po = computeUnitSlotOffset(peer, state.units, camera.zoom);
   const tx = ps.x + po.x; const ty = ps.y - 16 * camera.zoom + po.y;
+  const z = camera.zoom;
+  ctx.save?.();
+  ctx.setStroke("rgba(251, 191, 36, 0.7)", 1.6);
+  ctx.setLineDash?.([4, 4]);
+  ctx.beginPath(); ctx.moveTo(ux, uy - 10 * z); ctx.lineTo(tx, ty - 10 * z); ctx.stroke();
+  ctx.setLineDash?.([]);
   const t = reducedMotion ? 0.5 : (timeMs / 950) % 1;
   const cx = ux + (tx - ux) * t;
-  const cy = uy + (ty - uy) * t - Math.sin(t * Math.PI) * 26 * camera.zoom;
-  ctx.setFill("#f59e0b"); ctx.fillRect(cx - 4 * camera.zoom, cy - 4 * camera.zoom, 8 * camera.zoom, 7 * camera.zoom);
-  ctx.setStroke("#fef3c7", 1.1); ctx.strokeRect(cx - 4 * camera.zoom, cy - 4 * camera.zoom, 8 * camera.zoom, 7 * camera.zoom);
+  const cy = uy - 10 * z + (ty - uy) * t - Math.sin(t * Math.PI) * 28 * z;
+  ctx.setFill("rgba(245, 158, 11, 0.3)"); ctx.beginPath(); ctx.arc(cx, cy, 8 * z, 0, Math.PI * 2); ctx.fill();
+  ctx.setFill("#f59e0b"); ctx.fillRect(cx - 4.5 * z, cy - 4 * z, 9 * z, 7.5 * z);
+  ctx.setStroke("#fef3c7", 1.2); ctx.strokeRect(cx - 4.5 * z, cy - 4 * z, 9 * z, 7.5 * z);
+  ctx.restore?.();
 }
 
 export function drawUnitActionFx(

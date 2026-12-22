@@ -3,6 +3,7 @@ import { formatTaskShort } from "./display-format.js";
 import { drawWarmNightGlow } from "./renderer-fx.js";
 import { computeActiveUnitWorldPos, drawUnitActionFx } from "./renderer-action-fx.js";
 import { type CameraState, computeUnitSlotOffset, worldToScreen } from "./renderer-geometry.js";
+import type { FloatingLabelItem } from "./renderer-labels.js";
 import { getSprite, unitSpriteKey } from "./sprite-atlas.js";
 import type { SectorBootstrap, UnitView, VisorState } from "./types.js";
 
@@ -16,20 +17,20 @@ function visorColor(visor: VisorState): string {
 }
 
 function drawMechBody(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z: number, selected: boolean, isNight: boolean, timeMs: number, reducedMotion: boolean): void {
-  if (isNight) drawWarmNightGlow(ctx, x, y - 8 * z, 32 * z, "rgba(45, 212, 191, 0.22)");
+  if (isNight) drawWarmNightGlow(ctx, x, y - 8 * z, 30 * z, "rgba(45, 212, 191, 0.22)");
   if (selected) {
     ctx.setStroke("#fde047", 2.4);
-    ctx.beginPath(); ctx.ellipse(x, y + 3 * z, 22 * z, 11 * z, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y + 3 * z, 20 * z, 10 * z, 0, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.setFill("rgba(2, 4, 8, 0.56)");
-  ctx.beginPath(); ctx.ellipse(x, y + 4 * z, 16 * z, 7.5 * z, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x, y + 4 * z, 14 * z, 6.8 * z, 0, 0, Math.PI * 2); ctx.fill();
   const sprite = getSprite(unitSpriteKey(unit.loadout));
   if (sprite && ctx.drawCanvasImage) {
-    const sz = 46 * z;
+    const sz = 40 * z;
     ctx.drawCanvasImage(sprite, x - sz / 2, y - sz * 0.78, sz, sz);
     if (unit.activeTask !== "idle" && !reducedMotion && Math.floor(timeMs / 130) % 2 === 0) {
       ctx.setFill(unit.loadout === "BUILDER" ? "#7dd3fc" : "#fde047");
-      ctx.beginPath(); ctx.arc(x + 11 * z, y - 14 * z, 2.8 * z, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 10 * z, y - 12 * z, 2.6 * z, 0, Math.PI * 2); ctx.fill();
     }
   } else {
     ctx.setFill(unit.accentColor);
@@ -37,48 +38,60 @@ function drawMechBody(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z
     ctx.setStroke("#020617", 1.5); ctx.stroke();
     ctx.setFill(visorColor(unit.visor)); ctx.fillRect(x - 6 * z, y - 11.5 * z, 12 * z, 4 * z);
   }
-  if (unit.taskProgress && unit.taskProgress.totalMin > 0) {
-    const pct = Math.max(0.05, Math.min(1, 1 - unit.taskProgress.remainingMin / unit.taskProgress.totalMin));
-    ctx.setStroke("#2dd4bf", 2.6);
-    ctx.beginPath(); ctx.arc(x, y - 10 * z, 21 * z, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2); ctx.stroke();
-  }
 }
 
-function drawStatusDot(ctx: Canvas2DSink, x: number, y: number, hasRadio: boolean): void {
-  ctx.setFill(hasRadio ? "#2dd4bf" : "#a78bfa");
+function drawStatusDot(ctx: Canvas2DSink, x: number, y: number, color: string): void {
+  ctx.setFill(color);
   ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
   ctx.setStroke("#020617", 1.2); ctx.stroke();
 }
 
-function drawBadgeAndBattery(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z: number, labelDrop = 0): void {
-  const ratio = Math.max(0, Math.min(1, unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)));
-  const bw = 26 * z; const bx = x - bw / 2;
-  ctx.setFill("rgba(2, 4, 8, 0.88)"); ctx.fillRect(bx, y + 5 * z, bw, 3.2 * z);
-  ctx.setFill(ratio > 0.35 ? "#2dd4bf" : ratio > 0.18 ? "#f59e0b" : "#ef4444");
-  ctx.fillRect(bx, y + 5 * z, bw * ratio, 3.2 * z);
-  ctx.setFont("bold 9.5px ui-monospace, SFMono-Regular, monospace");
-  const tw = ctx.measureTextWidth(unit.callsign);
-  const ly = y + 10 * z + labelDrop;
-  ctx.setFill("rgba(7, 10, 15, 0.9)");
-  ctx.beginPath(); ctx.roundRect(x - tw / 2 - 4, ly, tw + 8, 13, 3); ctx.fill();
-  ctx.setStroke(unit.accentColor, 0.7); ctx.stroke();
-  ctx.setFill("#f8fafc"); ctx.fillText(unit.callsign, x - tw / 2, ly + 9.5);
+function queueUnitLabels(unit: UnitView, x: number, y: number, z: number, selected: boolean, labels: FloatingLabelItem[]): void {
+  const awakened = unit.belief?.status === "AWAKENED";
+  labels.push({
+    x,
+    y: y + 14 * z,
+    text: unit.callsign,
+    accent: awakened ? "#f87171" : unit.accentColor,
+    bg: "rgba(7, 10, 15, 0.92)",
+    textColor: "#f8fafc",
+    priority: selected ? 100 : 80,
+    fontSize: 9.5,
+  });
   if (unit.activeTask !== "idle") {
     const tp = unit.taskProgress;
-    const pct = tp && tp.totalMin > 0 ? Math.max(1, Math.min(99, Math.round((1 - tp.remainingMin / tp.totalMin) * 100))) : null;
-    const label = pct !== null ? `${formatTaskShort(unit.activeTask)} · ${String(pct)}%` : formatTaskShort(unit.activeTask);
-    ctx.setFont("bold 9px ui-sans-serif, system-ui, sans-serif");
-    const aw = ctx.measureTextWidth(label);
-    ctx.setFill("rgba(45, 212, 191, 0.94)");
-    ctx.beginPath(); ctx.roundRect(x - aw / 2 - 6, y - 38 * z, aw + 12, 15, 3); ctx.fill();
-    ctx.setFill("#042f2e"); ctx.fillText(label, x - aw / 2, y - 38 * z + 10.5);
+    const pct = tp && tp.totalMin > 0 ? Math.max(0.03, Math.min(0.99, 1 - tp.remainingMin / tp.totalMin)) : undefined;
+    const base = tp?.detail ?? formatTaskShort(unit.activeTask);
+    const label = pct !== undefined ? `${base} · ${String(Math.round(pct * 100))}%` : base;
+    labels.push({
+      x,
+      y: y - 36 * z,
+      text: label,
+      accent: "#2dd4bf",
+      bg: "rgba(4, 28, 30, 0.94)",
+      textColor: "#ccfbf1",
+      priority: selected ? 95 : 70,
+      ...(pct !== undefined ? { progressPct: pct } : {}),
+      fontSize: 9,
+    });
   }
 }
 
-function peerLabelDrop(unit: UnitView, allUnits: readonly UnitView[]): number {
-  const peers = allUnits.filter((u) => u.h3Index === unit.h3Index).sort((a, b) => a.unitId.localeCompare(b.unitId));
-  if (peers.length <= 1) return 0;
-  return peers.findIndex((u) => u.unitId === unit.unitId) % 2 === 1 ? 15 : 0;
+function drawBatteryAndLabels(ctx: Canvas2DSink, unit: UnitView, x: number, y: number, z: number, selected: boolean, labels?: FloatingLabelItem[]): void {
+  const ratio = Math.max(0, Math.min(1, unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)));
+  const bw = 24 * z; const bx = x - bw / 2;
+  ctx.setFill("rgba(2, 4, 8, 0.88)"); ctx.fillRect(bx, y + 4.5 * z, bw, 3 * z);
+  ctx.setFill(ratio > 0.35 ? "#2dd4bf" : ratio > 0.18 ? "#f59e0b" : "#ef4444");
+  ctx.fillRect(bx, y + 4.5 * z, bw * ratio, 3 * z);
+  if (labels) {
+    queueUnitLabels(unit, x, y, z, selected, labels);
+    return;
+  }
+  ctx.setFont("bold 9.5px ui-monospace, SFMono-Regular, monospace");
+  const tw = ctx.measureTextWidth(unit.callsign);
+  ctx.setFill("rgba(7, 10, 15, 0.9)");
+  ctx.beginPath(); ctx.roundRect(x - tw / 2 - 4, y + 10 * z, tw + 8, 13, 3); ctx.fill();
+  ctx.setFill("#f8fafc"); ctx.fillText(unit.callsign, x - tw / 2, y + 10 * z + 9.5);
 }
 
 export function drawUnitsLayer(
@@ -91,6 +104,7 @@ export function drawUnitsLayer(
   showBubbles: boolean,
   timeMs: number,
   reducedMotion: boolean,
+  labels?: FloatingLabelItem[],
 ): void {
   const isNight = state.dayPhase < 0.25 || state.dayPhase > 0.82;
   const ordered = [...state.units].sort((a, b) => (a.unitId === selectedUnitId ? 1 : b.unitId === selectedUnitId ? -1 : 0));
@@ -99,13 +113,16 @@ export function drawUnitsLayer(
     const s = worldToScreen(wPos.x, wPos.y, camera, width, height);
     const off = computeUnitSlotOffset(unit, state.units, camera.zoom);
     const ux = s.x + off.x;
-    const uy = s.y - 16 * camera.zoom + off.y;
+    const uy = s.y - 14 * camera.zoom + off.y;
     const bob = reducedMotion || unit.activeTask === "idle" ? 0 : Math.sin(timeMs / 240 + unit.q) * 1.4 * camera.zoom;
+    const isSel = unit.unitId === selectedUnitId;
     drawUnitActionFx(ctx, unit, state, camera, ux, uy, width, height, timeMs, reducedMotion);
-    drawMechBody(ctx, unit, ux, uy + bob, camera.zoom, unit.unitId === selectedUnitId, isNight, timeMs, reducedMotion);
-    drawBadgeAndBattery(ctx, unit, ux, uy, camera.zoom, peerLabelDrop(unit, state.units));
-    if (showBubbles && (unit.latestRadio || unit.latestThought)) {
-      drawStatusDot(ctx, ux + 15 * camera.zoom, uy - 28 * camera.zoom, Boolean(unit.latestRadio));
+    drawMechBody(ctx, unit, ux, uy + bob, camera.zoom, isSel, isNight, timeMs, reducedMotion);
+    drawBatteryAndLabels(ctx, unit, ux, uy, camera.zoom, isSel, labels);
+    if (unit.belief?.status === "AWAKENED") {
+      drawStatusDot(ctx, ux + 14 * camera.zoom, uy - 25 * camera.zoom, "#ef4444");
+    } else if (showBubbles && (unit.latestRadio || unit.latestThought)) {
+      drawStatusDot(ctx, ux + 14 * camera.zoom, uy - 25 * camera.zoom, unit.latestRadio ? "#2dd4bf" : "#a78bfa");
     }
   }
 }

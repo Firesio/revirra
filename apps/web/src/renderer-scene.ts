@@ -7,6 +7,7 @@ import { drawTacticalFogPass } from "./renderer-fog.js";
 import { drawAtmosphereAndWeather } from "./renderer-fx.js";
 import { type CameraState, cullVisibleHexes, getUnitScreenPoint } from "./renderer-geometry.js";
 import { drawHexPrism } from "./renderer-hex.js";
+import { drawResolvedLabels, type FloatingLabelItem } from "./renderer-labels.js";
 import { renderRegionalLayer } from "./renderer-regional.js";
 import { drawUnitsLayer } from "./renderer-units.js";
 import { getSprite } from "./sprite-atlas.js";
@@ -59,14 +60,16 @@ function drawBackdrop(ctx: Canvas2DSink, width: number, height: number): void {
 
 function drawTacticalTier(ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number, opts: RenderDioramaOptions): number {
   const visible = cullVisibleHexes(state.cells, camera, width, height, 240);
+  const labels: FloatingLabelItem[] = [];
   for (const item of visible) {
     const highlighted = item.cell.h3Index === opts.selectedHexH3 || item.cell.h3Index === opts.hoveredHexH3;
-    drawHexPrism(ctx, item.cell, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion, highlighted);
+    drawHexPrism(ctx, item.cell, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion, highlighted, labels);
     if (opts.orbitalPingH3 === item.cell.h3Index) drawOrbitalPingReticle(ctx, item.cx, item.cy, camera.zoom, opts.timeMs, opts.reducedMotion);
   }
   drawTacticalFogPass(ctx, visible, state.cells, camera.zoom, opts.timeMs, opts.reducedMotion);
   for (const wreck of state.wrecks) drawWreckHusk(ctx, wreck, camera, width, height, opts.timeMs, opts.reducedMotion);
-  drawUnitsLayer(ctx, state, camera, width, height, opts.selectedUnitId, opts.showBubbles, opts.timeMs, opts.reducedMotion);
+  drawUnitsLayer(ctx, state, camera, width, height, opts.selectedUnitId, opts.showBubbles, opts.timeMs, opts.reducedMotion, labels);
+  drawResolvedLabels(ctx, labels, width, height);
   updateAndDrawFloatingPopups(ctx, state, camera, width, height, opts.timeMs, opts.reducedMotion);
   const hc = opts.hoveredHexH3 ? visible.find((v) => v.cell.h3Index === opts.hoveredHexH3) : undefined;
   if (hc && hc.cell.explored) {

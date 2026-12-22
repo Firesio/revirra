@@ -39,6 +39,7 @@ import {
   type ObserverLog,
 } from "./real-kernel-telemetry.ts";
 import { spawnSponsorUnit } from "./dev-actions.ts";
+import { applyBeliefJudgeVerdict, applyBeliefSignalAndShadowMute, collectPendingBeliefJudge, type BeliefJudgeJob, type BeliefJudgeResult } from "./belief-monitor.ts";
 import { parseDiscoveredMap, parseObserverLog, parseSnapshotEnvelope } from "./kernel-snapshot.ts";
 import { buildPlanetOverview } from "./web-planet-projector.ts";
 import { buildWebBootstrap, buildWebChronicle, buildWebHighlights, buildWebSubtickDiff } from "./web-snapshot-projector.ts";
@@ -216,6 +217,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       return { result: toolName === "standing_order" ? `[CMD_DONE] standing_orders=${String(agent.standingOrders.length)}` : `[CMD_REJECTED] invalid arguments for ${toolName}`, delta, step: this.emptyOutput() };
     }
     const res = stepKernel(this.kernelState, { type: "COMMAND_BATCH", agentId: unitId, nowMs, toolCalls: [mapped] }, this.catalogue);
+    this.updateBeliefAndShadowMute(unitId, toolName, args, diagNote, res);
     const step = this.syncAndProject(world, res);
     this.recordCommandSideEffects(unitId, res);
     const outcome = res.commandResults[0];
@@ -294,6 +296,20 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
   }
   buildPlanetSnapshot(): JsonRecord { return buildPlanetOverview(this.kernelState, this.observerLog); }
 
+  consumePendingBeliefJudge(unitId: string): BeliefJudgeJob | null {
+    const agent = this.kernelState.agents[unitId];
+    return agent ? collectPendingBeliefJudge(this.observerLog, unitId, agent.callsign) : null;
+  }
+
+  applyBeliefJudgeResult(unitId: string, verdict: BeliefJudgeResult): void {
+    applyBeliefJudgeVerdict(this.observerLog, unitId, this.kernelState.clock.subtickCount, verdict);
+  }
+
+  private updateBeliefAndShadowMute(unitId: string, toolName: string, args: JsonRecord, diagNote: string | undefined, res: StepResult): void {
+    const text = [diagNote ?? "", readString(args, "message") ?? "", readString(args, "content") ?? "", readString(args, "reason") ?? ""].filter((s) => s.length > 0).join(" | ");
+    applyBeliefSignalAndShadowMute(this.observerLog, res.state.agents, unitId, { tool: toolName, text, ok: res.commandResults[0]?.ok !== false, subtick: res.state.clock.subtickCount });
+  }
+
   private recordCommandSideEffects(unitId: string, res: StepResult): void {
     const agent = res.state.agents[unitId];
     for (const outcome of res.commandResults) {
@@ -332,18 +348,8 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     res.state.activeEvents = res.state.activeEvents.filter((e) => !e.endedEmitted || e.endsAtEpochMin > cutoff);
     world.subtick = res.state.clock.subtickCount;
     world.epoch_iso = epochMinToIso(res.state.clock.epochMin);
-    for (const h3 of res.state.dirtyCells) {
-      const cell = res.state.cells[h3];
-      if (cell) {
-        world.cells.set(h3, toSectorCell(cell));
-      }
-    }
-    for (const agentId of res.state.dirtyAgents) {
-      const agent = res.state.agents[agentId];
-      if (agent) {
-        world.units.set(agentId, toSectorUnit(agent));
-      }
-    }
+    for (const h3 of res.state.dirtyCells) { const cell = res.state.cells[h3]; if (cell) world.cells.set(h3, toSectorCell(cell)); }
+    for (const agentId of res.state.dirtyAgents) { const agent = res.state.agents[agentId]; if (agent) world.units.set(agentId, toSectorUnit(agent)); }
     const recent = res.state.recentHighlights.slice(-5);
     const highlights = recent.map((h) => ({ highlight_id: h.eventId, score: h.score, category: h.category, unit_id: h.agentIds[0] ?? null, summary: h.summary }));
     const allAsleep = Object.values(res.state.agents).every((a) => (a.lifecycleState === "BLACKOUT" || a.lifecycleState === "SEALED_STANDBY") && a.taskQueue.length === 0);
@@ -365,9 +371,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     for (const decision of res.wakes) {
       const agent = res.state.agents[decision.agentId];
       const view = agent ? projectAgentTelemetry(res.state, agent.agentId, this.catalogue) : null;
-      if (!agent || !view) {
-        continue;
-      }
+      if (!agent || !view) continue;
       out.push({
         unit_id: agent.agentId,
         wake_nonce: decision.wakeNonce,

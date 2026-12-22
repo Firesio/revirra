@@ -5,6 +5,7 @@
 
 import { projectAgentTelemetry, type AgentUnit, type CatalogueData, type HexCell, type WorldState } from "@revirra/kernel";
 import type { McpTelemetryDelta } from "../mcp/handler.ts";
+import type { UnitBeliefState } from "./belief-monitor.ts";
 
 export interface ObserverThought {
   subtick: number;
@@ -38,6 +39,7 @@ export interface ObserverLog {
   thoughts: ObserverThought[];
   transmissions: ObserverTransmission[];
   commandOutcomes: ObserverCommandOutcome[];
+  beliefByUnit?: Record<string, UnitBeliefState>;
 }
 
 export function epochMinToIso(epochMin: number): string {

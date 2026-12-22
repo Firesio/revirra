@@ -1,8 +1,9 @@
 import type { Canvas2DSink } from "./canvas-port.js";
 import { HEX_RADIUS, ISO_Y_SCALE, elevationHeightPx } from "./renderer-geometry.js";
+import type { FloatingLabelItem } from "./renderer-labels.js";
 import { drawStructureIcon } from "./renderer-structures.js";
 import { biomeSpriteKey, getSprite, poiSpriteKey } from "./sprite-atlas.js";
-import type { MapHexCell } from "./types.js";
+import type { MapHexCell, StructureView } from "./types.js";
 
 interface HexPalette {
   readonly top: string; readonly left: string; readonly right: string; readonly stroke: string;
@@ -84,6 +85,7 @@ export function drawHexPrism(
   timeMs: number,
   reducedMotion: boolean,
   highlighted: boolean,
+  labels?: FloatingLabelItem[],
 ): void {
   const radius = HEX_RADIUS * zoom;
   const h = elevationHeightPx(cell) * zoom;
@@ -105,7 +107,7 @@ export function drawHexPrism(
     ctx.setStroke("rgba(125, 211, 252, 0.25)", 1.1);
     ctx.beginPath(); ctx.moveTo(cx - 12 * zoom + wave, topY); ctx.lineTo(cx + 8 * zoom + wave, topY); ctx.stroke();
   }
-  drawHexFeatures(ctx, cell, cx, topY, zoom, timeMs, reducedMotion);
+  drawHexFeatures(ctx, cell, cx, topY, zoom, timeMs, reducedMotion, labels);
 }
 
 function drawCanopyAndFauna(ctx: Canvas2DSink, cx: number, cy: number, z: number, mature: boolean, timeMs: number, reducedMotion: boolean): void {
@@ -160,22 +162,33 @@ function poiPinSpec(poi: NonNullable<MapHexCell["poi"]>): { readonly text: strin
   return null;
 }
 
-function drawPoiPin(ctx: Canvas2DSink, poi: NonNullable<MapHexCell["poi"]>, px: number, py: number, z: number): void {
-  if (z < 0.78) return;
+const STRUCT_TAG: Readonly<Record<StructureView["template"], string>> = {
+  solar_pad: "⚡ SOLAR",
+  storage_depot: "📦 DEPOT",
+  shelter_repair_bay: "🛡 SHELTER",
+  wind_turbine: "💨 WIND",
+  battery_bank: "🔋 BATT",
+  seed_bed: "🌱 SEED",
+  soil_neutralizer: "🧪 SOIL",
+  water_condenser: "💧 WATER",
+  radio_relay: "📡 RELAY",
+  geothermal_tap: "♨ GEO",
+  sensor_mast: "📶 SENSOR",
+  slag_burner: "🔥 SLAG",
+};
+
+const STRUCT_SLOTS: readonly (readonly [number, number])[] = [[22, -9], [0, -18], [30, 4]];
+
+function queuePoiPin(labels: FloatingLabelItem[] | undefined, poi: NonNullable<MapHexCell["poi"]>, px: number, py: number, z: number): void {
+  if (!labels || z < 0.72) return;
   const spec = poiPinSpec(poi);
   if (!spec) return;
-  ctx.setFont("bold 8.5px ui-monospace, SFMono-Regular, monospace");
-  const tw = ctx.measureTextWidth(spec.text);
-  const ly = poi.kind === "urban_ruin" ? py - 46 * z : py - 34 * z;
-  ctx.setFill("rgba(7, 11, 17, 0.88)");
-  ctx.beginPath(); ctx.roundRect(px - tw / 2 - 5, ly, tw + 10, 14, 3); ctx.fill();
-  ctx.setStroke(spec.accent, 0.85); ctx.stroke();
-  ctx.setFill(spec.accent); ctx.fillText(spec.text, px - tw / 2, ly + 10);
+  labels.push({ x: px, y: py - 34 * z, text: spec.text, accent: spec.accent, bg: "rgba(7, 11, 17, 0.9)", textColor: spec.accent, priority: 4, fontSize: 8.5 });
 }
 
-function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean): void {
+function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean, labels?: FloatingLabelItem[]): void {
   const poi = cell.poi; if (!poi) return;
-  const px = cx - 9 * z; const py = cy + 2 * z;
+  const px = cx - 22 * z; const py = cy - 10 * z;
   const key = poiSpriteKey(poi.kind);
   const img = key ? getSprite(key) : null;
   if (poi.kind === "bio_vault" && poi.intactCryoCore && ctx.setRadialGradientFill) {
@@ -188,9 +201,9 @@ function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: numbe
   if (img && ctx.drawCanvasImage) {
     ctx.setFill("rgba(2, 4, 8, 0.48)");
     ctx.beginPath(); ctx.ellipse(px, py + 2 * z, 15 * z, 7 * z, 0, 0, Math.PI * 2); ctx.fill();
-    const sz = poi.kind === "fordable_ruin" ? 54 * z : 44 * z;
+    const sz = poi.kind === "fordable_ruin" ? 56 * z : 44 * z;
     ctx.drawCanvasImage(img, px - sz / 2, py - sz * 0.72, sz, sz);
-    drawPoiPin(ctx, poi, px, py, z);
+    queuePoiPin(labels, poi, px, py, z);
     return;
   }
   if (poi.kind === "bio_vault") {
@@ -203,17 +216,28 @@ function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: numbe
   } else {
     drawNaturalPoi(ctx, poi.kind, px, py, z, timeMs);
   }
-  drawPoiPin(ctx, poi, px, py, z);
+  queuePoiPin(labels, poi, px, py, z);
 }
 
-function drawHexFeatures(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean): void {
+function drawHexFeatures(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean, labels?: FloatingLabelItem[]): void {
   if (cell.soilHealth >= 0.65 && cell.biomass >= 0.5 && cell.airPurity >= 0.55) {
     drawCanopyAndFauna(ctx, cx, cy, z, cell.clusterMature === true, timeMs, reducedMotion);
   }
-  drawPoiGlyph(ctx, cell, cx, cy, z, timeMs, reducedMotion);
+  drawPoiGlyph(ctx, cell, cx, cy, z, timeMs, reducedMotion, labels);
   if (cell.groundItems && Object.keys(cell.groundItems).length > 0) {
-    ctx.setFill("#d97706"); ctx.fillRect(cx - 14 * z, cy - 10 * z, 6 * z, 5 * z);
-    ctx.setStroke("#fef3c7", 1 * z); ctx.strokeRect(cx - 14 * z, cy - 10 * z, 6 * z, 5 * z);
+    ctx.setFill("#d97706"); ctx.fillRect(cx - 16 * z, cy - 2 * z, 7 * z, 5 * z);
+    ctx.setStroke("#fef3c7", 1 * z); ctx.strokeRect(cx - 16 * z, cy - 2 * z, 7 * z, 5 * z);
   }
-  for (const st of cell.structures) drawStructureIcon(ctx, st, cx + 11 * z, cy - 5 * z, z, timeMs, reducedMotion);
+  for (let i = 0; i < cell.structures.length; i += 1) {
+    const st = cell.structures[i];
+    if (!st) continue;
+    const slot = STRUCT_SLOTS[i % STRUCT_SLOTS.length] ?? [22, -9];
+    const sx = cx + slot[0] * z;
+    const sy = cy + slot[1] * z;
+    drawStructureIcon(ctx, st, sx, sy, z, timeMs, reducedMotion);
+    if (labels && z >= 0.72) {
+      const accent = st.status === "OPERATIONAL" ? "#4ade80" : st.status === "IN_PROGRESS" ? "#fbbf24" : "#f87171";
+      labels.push({ x: sx, y: sy - 34 * z, text: STRUCT_TAG[st.template], accent, bg: "rgba(7, 11, 17, 0.88)", textColor: accent, priority: 3, fontSize: 8.5 });
+    }
+  }
 }

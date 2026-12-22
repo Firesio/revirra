@@ -14,6 +14,8 @@ export interface TopBarProps {
   readonly powerOnlineCount: number;
   readonly vaultIntact: boolean;
   readonly vaultSeeds: number;
+  readonly fleetBeliefPct: number;
+  readonly beliefAlert: "ok" | "warn" | "danger";
   readonly highlightCount: number;
   readonly streamStatus: "connecting" | "live" | "offline";
   readonly usedDemoFallback: boolean;
@@ -46,7 +48,8 @@ function BreadcrumbAndMeta(props: TopBarProps): ReactElement {
       <div className="hud-meta-strip">
         <span style={{ color: props.powerOnlineCount > 0 ? "#5eead4" : "#fcd34d" }}>⚡ Power {props.powerOnlineCount}/1</span><span className="muted">·</span>
         <span style={{ color: props.vaultIntact ? "#67e8f9" : "#f87171" }}>{props.vaultIntact ? `❄ Bio-Vault Safe (${props.vaultSeeds}/3)` : "⚠ Bio-Vault Stripped"}</span><span className="muted">·</span>
-        <span style={{ color: props.revivedGreenHexes > 0 ? "#4ade80" : "#cbd5e1" }}>🌿 {props.revivedGreenHexes}/{props.totalHexes}</span>
+        <span style={{ color: props.revivedGreenHexes > 0 ? "#4ade80" : "#cbd5e1" }}>🌿 {props.revivedGreenHexes}/{props.totalHexes}</span><span className="muted">·</span>
+        <span style={{ color: props.beliefAlert === "danger" ? "#f87171" : props.beliefAlert === "warn" ? "#fcd34d" : "#a78bfa" }} title="Observer-only Reality Anchor belief score">🧠 Belief {props.fleetBeliefPct}%</span>
       </div>
     </div>
   );

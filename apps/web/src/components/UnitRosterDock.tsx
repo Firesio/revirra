@@ -13,6 +13,8 @@ export function UnitRosterDock(props: {
       {props.units.map((u) => {
         const battPct = Math.round((u.batteryKwh / Math.max(1, u.batteryMaxKwh)) * 100);
         const selected = u.unitId === props.selectedUnitId;
+        const jobLabel = u.taskProgress?.detail ?? formatTaskShort(u.activeTask);
+        const beliefWarn = u.belief && u.belief.status !== "IMMERSIVE" ? u.belief.status : null;
         return (
           <button
             key={u.unitId}
@@ -22,9 +24,12 @@ export function UnitRosterDock(props: {
           >
             <img className="roster-portrait" src={unitPortraitUrl(u.loadout)} alt={u.callsign} />
             <span className="roster-meta">
-              <span className="roster-name">{u.callsign}</span>
+              <span className="roster-name">
+                {u.callsign}
+                {beliefWarn ? <span style={{ marginLeft: 5, color: beliefWarn === "AWAKENED" ? "#f87171" : "#fbbf24" }} title={`Reality Anchor: ${beliefWarn}`}>●</span> : null}
+              </span>
               <span className="roster-sub" style={{ color: battPct < 20 ? "#fbbf24" : undefined }}>
-                {battPct}% · {formatTaskShort(u.activeTask)}
+                {battPct}% · {jobLabel}
               </span>
             </span>
           </button>

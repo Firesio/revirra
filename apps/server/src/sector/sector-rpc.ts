@@ -6,6 +6,7 @@
 import type { DoStorageLike, Env } from "../cf-types.ts";
 import { isRecord, jsonResponse, parseJson, readNumber, readString } from "../util.ts";
 import { armNextAlarm } from "./alarm-mux.ts";
+import { runBeliefLlmJudge } from "./belief-monitor.ts";
 import { buildAdapterFromDevInit } from "./dev-init.ts";
 import { saveKernelSnapshot } from "./kernel-snapshot.ts";
 import type { SectorKernelPort, SectorStepOutput, SectorUnitRecord, SectorWorldSnapshot } from "./kernel-port.ts";
@@ -99,6 +100,11 @@ async function handleRpcMcpCall(request: Request, host: SectorRpcHost): Promise<
   }
   await wakeIfSleeping(host);
   const out = host.kernel.executeMcpTool(host.world, unitId, toolName, args, diagNote, host.nowMs);
+  const judgeJob = host.kernel.consumePendingBeliefJudge?.(unitId) ?? null;
+  if (judgeJob && host.kernel.applyBeliefJudgeResult) {
+    const verdict = await runBeliefLlmJudge(host.env.AI, judgeJob.callsign, judgeJob.recentSamples, judgeJob.triggerReason);
+    if (verdict) host.kernel.applyBeliefJudgeResult(unitId, verdict);
+  }
   flushDirtyWorld(host.storage, host.world, out.step);
   saveKernelSnapshot(host.storage, host.kernel);
   await syncSnapshots(host, out.step.highlights);

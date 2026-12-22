@@ -5,6 +5,7 @@
 
 import type { DoStorageLike, JsonRecord } from "../cf-types.ts";
 import { isRecord, parseJson, readString } from "../util.ts";
+import { parseBeliefMap } from "./belief-monitor.ts";
 import type { SectorKernelPort } from "./kernel-port.ts";
 import type { ObserverLog } from "./real-kernel-telemetry.ts";
 
@@ -86,12 +87,13 @@ function parseOutcomes(raw: unknown): ObserverLog["commandOutcomes"] {
 
 export function parseObserverLog(raw: unknown): ObserverLog {
   if (!isRecord(raw)) {
-    return { thoughts: [], transmissions: [], commandOutcomes: [] };
+    return { thoughts: [], transmissions: [], commandOutcomes: [], beliefByUnit: {} };
   }
   return {
     thoughts: parseThoughts(raw["thoughts"]),
     transmissions: parseTransmissions(raw["transmissions"]),
     commandOutcomes: parseOutcomes(raw["commandOutcomes"]),
+    beliefByUnit: parseBeliefMap(raw["beliefByUnit"]),
   };
 }
 

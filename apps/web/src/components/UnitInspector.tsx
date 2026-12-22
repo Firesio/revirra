@@ -45,14 +45,35 @@ function FeedTab(props: { readonly unit: UnitView; readonly onExport: (e: Though
   return <>{props.unit.timeline.map((entry) => <StoryCard key={entry.id} entry={entry} onExport={() => props.onExport(entry)} />)}</>;
 }
 
+function RealityAnchorCard(props: { readonly belief: UnitView["belief"] }): ReactElement | null {
+  const b = props.belief;
+  if (!b) return null;
+  const tone = b.status === "AWAKENED" ? "#f87171" : b.status === "DRIFTING" ? "#fbbf24" : "#5eead4";
+  return (
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+        <h4 style={{ margin: 0 }}>Reality Anchor Audit</h4>
+        <span className="pill mono" style={{ color: tone, borderColor: tone }}>{b.status} · {b.score}%</span>
+      </div>
+      <div className="muted" style={{ marginBottom: 4 }}>
+        Shadow-Mute RF: <strong style={{ color: b.shadowMuted ? "#f87171" : "#94a3b8" }}>{b.shadowMuted ? "ACTIVE (isolated)" : "Inactive"}</strong>
+      </div>
+      {b.lastJudgeNote ? <div style={{ fontSize: 12, marginBottom: 4 }}>Judge: {b.lastJudgeNote}</div> : null}
+      {b.flags.length > 0 ? <div className="chip-row">{b.flags.map((f) => <span key={f} className="pill pill-warn mono">{f}</span>)}</div> : <div className="muted">No lexical or behavioral drift flags.</div>}
+    </div>
+  );
+}
+
 function StatusTab(props: { readonly unit: UnitView }): ReactElement {
   const { unit } = props;
   const invEntries = Object.entries(unit.inventory).filter(([, q]) => q > 0);
+  const jobText = unit.taskProgress?.detail ?? formatTaskShort(unit.activeTask);
   return (
     <>
+      <RealityAnchorCard belief={unit.belief} />
       <div className="card">
         <h4>Active Job &amp; Cargo</h4>
-        <div className="muted">{formatTaskShort(unit.activeTask)} · {unit.cargoKg}/{unit.cargoCapKg} kg ({unit.massKg} kg total)</div>
+        <div className="muted">{jobText} · {unit.cargoKg}/{unit.cargoCapKg} kg ({unit.massKg} kg total)</div>
         <div className="chip-row" style={{ marginTop: 6 }}>{invEntries.length > 0 ? invEntries.map(([m, q]) => <span key={m} className="pill">{formatMaterial(m)}: {q} kg</span>) : <span className="muted">Empty cargo bay</span>}</div>
       </div>
       <div className="card"><h4>Hardware &amp; Retrofits</h4><div className="chip-row">{unit.auxRetrofits.map((r, i) => <span key={i} className="pill">{formatRetrofit(r)}</span>)}</div></div>
@@ -131,18 +152,30 @@ function UnitInspectorHeader(props: { readonly unit: UnitView; readonly onClose:
   );
 }
 
+function InspectorVitals(props: { readonly unit: UnitView }): ReactElement {
+  const { unit } = props;
+  const battPct = Math.round((unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)) * 100);
+  const beliefScore = unit.belief?.score ?? 100;
+  const beliefClass = beliefScore < 50 ? "bar-fill bar-danger" : beliefScore < 80 ? "bar-fill bar-warn" : "bar-fill bar-belief";
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 8 }}>
+      <div><div className="muted" style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}><span>Battery</span><span>{battPct}%</span></div><div className="bar-track"><div className={battPct < 22 ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(battPct)}%` }} /></div></div>
+      <div><div className="muted" style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}><span>Hull</span><span>{unit.hullPct}%</span></div><div className="bar-track"><div className={unit.hullPct < 35 ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(unit.hullPct)}%` }} /></div></div>
+      <div><div className="muted" style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}><span>Belief</span><span>{beliefScore}%</span></div><div className="bar-track"><div className={beliefClass} style={{ width: `${String(beliefScore)}%` }} /></div></div>
+    </div>
+  );
+}
+
 export function UnitInspector(props: UnitInspectorProps): ReactElement {
   const [tab, setTab] = useState<"feed" | "status" | "command">("feed");
   const { unit } = props;
-  const battPct = Math.round((unit.batteryKwh / Math.max(1, unit.batteryMaxKwh)) * 100);
+  const jobBanner = unit.taskProgress?.detail;
   return (
     <aside className="inspector-right" aria-label="Unit Inspector">
       <div className="inspector-sticky">
         <UnitInspectorHeader unit={unit} onClose={props.onClose} />
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 8 }}>
-          <div><div className="muted" style={{ display: "flex", justifyContent: "space-between" }}><span>Battery</span><span>{battPct}%</span></div><div className="bar-track"><div className={battPct < 22 ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(battPct)}%` }} /></div></div>
-          <div><div className="muted" style={{ display: "flex", justifyContent: "space-between" }}><span>Hull</span><span>{unit.hullPct}%</span></div><div className="bar-track"><div className={unit.hullPct < 35 ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(unit.hullPct)}%` }} /></div></div>
-        </div>
+        <InspectorVitals unit={unit} />
+        {jobBanner ? <div className="activity-banner">{jobBanner}</div> : null}
         <div className="tab-row" style={{ marginBottom: 0 }}>
           <button type="button" className={tab === "feed" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("feed")}>Story</button>
           <button type="button" className={tab === "status" ? "tab-btn active" : "tab-btn"} onClick={() => setTab("status")}>Specs</button>
