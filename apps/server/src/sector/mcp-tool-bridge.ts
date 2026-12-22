@@ -39,18 +39,19 @@ function findRetrofit(raw: string | undefined): RetrofitId | undefined {
   return RETROFIT_IDS.find((r) => r === raw);
 }
 
-function findAckStatus(raw: string | undefined): DirectiveAckStatus {
-  if (raw === "DEFER" || raw === "MODIFY" || raw === "DECLINE") {
+// Unknown enum or material values are rejected (null / undefined), never substituted.
+function findAckStatus(raw: string | undefined): DirectiveAckStatus | undefined {
+  if (raw === "ACCEPT" || raw === "DEFER" || raw === "MODIFY" || raw === "DECLINE") {
     return raw;
   }
-  return "ACCEPT";
+  return undefined;
 }
 
-function findEngageVerb(raw: string | undefined): EngageVerb {
-  if (raw === "occupy" || raw === "lock" || raw === "jam" || raw === "sabotage") {
+function findEngageVerb(raw: string | undefined): EngageVerb | undefined {
+  if (raw === "salvage" || raw === "occupy" || raw === "lock" || raw === "jam" || raw === "sabotage") {
     return raw;
   }
-  return "salvage";
+  return undefined;
 }
 
 function parseBuildParams(raw: unknown): Record<string, string | number | boolean> {
@@ -138,12 +139,9 @@ function mapControlTool(name: string, a: JsonRecord): ToolCallInput | null {
     };
   }
   if (name === "ack_directive") {
-    return {
-      tool: "ack_directive",
-      directiveId: readString(a, "directive_id") ?? "",
-      status: findAckStatus(readString(a, "status")),
-      reason: readString(a, "reason") ?? "",
-    };
+    const status = findAckStatus(readString(a, "status"));
+    if (!status) return null;
+    return { tool: "ack_directive", directiveId: readString(a, "directive_id") ?? "", status, reason: readString(a, "reason") ?? "" };
   }
   if (name === "abort") {
     return { tool: "abort", taskId: readString(a, "task_id") };
@@ -195,16 +193,20 @@ function mapSensorRadioTool(name: string, a: JsonRecord, unit: AgentUnit): ToolC
   return null;
 }
 
-function mapCargoTool(a: JsonRecord): ToolCallInput {
-  const rawOp = readString(a, "op");
-  const op =
-    rawOp === "pickup" || rawOp === "deposit" || rawOp === "withdraw" ||
-    rawOp === "escrow_offer" || rawOp === "escrow_accept" || rawOp === "escrow_cancel"
-      ? rawOp
-      : "drop";
+function findCargoOp(raw: string | undefined) {
+  return raw === "pickup" || raw === "drop" || raw === "deposit" || raw === "withdraw" ||
+    raw === "escrow_offer" || raw === "escrow_accept" || raw === "escrow_cancel"
+    ? raw
+    : undefined;
+}
+
+function mapCargoTool(a: JsonRecord): ToolCallInput | null {
+  const op = findCargoOp(readString(a, "op"));
   const rawItem = readString(a, "item");
-  const item = rawItem === "all" ? "all" : (findMaterial(rawItem) ?? "scrap_steel");
-  const requestItem = findMaterial(readString(a, "request_item"));
+  const item = rawItem === "all" ? "all" : findMaterial(rawItem ?? "scrap_steel");
+  const rawRequest = readString(a, "request_item");
+  const requestItem = findMaterial(rawRequest);
+  if (!op || !item || (rawRequest && !requestItem)) return null;
   const requestQty = readNumber(a, "request_qty");
   const offerId = readString(a, "offer_id");
   const targetNodeId = readString(a, "target_node_id");
@@ -217,25 +219,26 @@ function mapCargoTool(a: JsonRecord): ToolCallInput {
   };
 }
 
-function mapMobilityWorkTool(name: string, a: JsonRecord, unit: AgentUnit): ToolCallInput | null {
+function mapExtractTool(a: JsonRecord): ToolCallInput | null {
+  const rawMat = readString(a, "material");
+  const material = rawMat === "biomass" ? "biomass" : findMaterial(rawMat);
+  if (!material) return null;
+  return { tool: "extract", material, targetKg: readNumber(a, "target_kg") ?? 20, mode: readString(a, "mode") === "strip" ? "strip" : "selective" };
+}
+
+function mapMobilityWorkTool(name: string, a: JsonRecord): ToolCallInput | null {
   if (name === "navigate") {
-    return { tool: "navigate", targetH3: stripH3Prefix(readString(a, "target_h3") ?? readString(a, "targetH3")) ?? unit.h3Index };
+    const targetH3 = stripH3Prefix(readString(a, "target_h3") ?? readString(a, "targetH3"));
+    return targetH3 ? { tool: "navigate", targetH3 } : null;
   }
-  if (name === "extract") {
-    const rawMat = readString(a, "material");
-    const material = rawMat === "biomass" ? "biomass" : (findMaterial(rawMat) ?? "scrap_steel");
-    return { tool: "extract", material, targetKg: readNumber(a, "target_kg") ?? 20, mode: readString(a, "mode") === "strip" ? "strip" : "selective" };
-  }
+  if (name === "extract") return mapExtractTool(a);
   if (name === "scavenge") return { tool: "scavenge", ruinId: readString(a, "ruin") };
   return name === "cargo" ? mapCargoTool(a) : null;
 }
 
-function mapServiceTool(a: JsonRecord, state: WorldState): ToolCallInput {
-  const rawAct = readString(a, "action");
-  const action =
-    rawAct === "repair" || rawAct === "retrofit" || rawAct === "upgrade" || rawAct === "tow"
-      ? rawAct
-      : "recharge";
+function mapServiceTool(a: JsonRecord, state: WorldState): ToolCallInput | null {
+  const action = readString(a, "action") ?? "recharge";
+  if (action !== "recharge" && action !== "repair" && action !== "retrofit" && action !== "upgrade" && action !== "tow") return null;
   const rawTarget = readString(a, "target") ?? "self";
   const peer = action === "tow" ? Object.values(state.agents).find((u) => u.agentId === rawTarget || u.callsign === rawTarget) : undefined;
   const targetH3 = stripH3Prefix(readString(a, "target_h3") ?? readString(a, "targetH3"));
@@ -262,7 +265,8 @@ function mapFabSocialTool(name: string, a: JsonRecord, state: WorldState, unit: 
   if (name === "give") {
     const ref = readString(a, "target") ?? "";
     const peer = Object.values(state.agents).find((u) => u.agentId === ref || u.callsign === ref);
-    return { tool: "give", targetAgentId: peer?.agentId ?? ref, item: findMaterial(readString(a, "item")) ?? "scrap_steel", qty: readNumber(a, "qty") ?? 1 };
+    const item = findMaterial(readString(a, "item"));
+    return item ? { tool: "give", targetAgentId: peer?.agentId ?? ref, item, qty: readNumber(a, "qty") ?? 1 } : null;
   }
   if (name === "standby") {
     return { tool: "standby", mode: readString(a, "mode") === "sealed" ? "sealed" : "normal", durationMin: readNumber(a, "duration") ?? readNumber(a, "duration_min") };
@@ -270,8 +274,9 @@ function mapFabSocialTool(name: string, a: JsonRecord, state: WorldState, unit: 
   return name === "engage" ? mapEngageTool(a, unit) : null;
 }
 
-function mapEngageTool(a: JsonRecord, unit: AgentUnit): ToolCallInput {
+function mapEngageTool(a: JsonRecord, unit: AgentUnit): ToolCallInput | null {
   const verb = findEngageVerb(readString(a, "verb"));
+  if (!verb) return null;
   const raw = stripH3Prefix(readString(a, "target")) ?? unit.h3Index;
   const targetId = raw.includes("bio-vault") || raw.includes("bio_vault") || raw.includes("cryo") ? "vault_cryo_core" : raw;
   const confirm = a["confirm_destructive"] === true || a["confirm_irreversible"] === true;
@@ -293,7 +298,7 @@ export function translateMcpToolCall(
   return (
     mapControlTool(name, args) ??
     mapSensorRadioTool(name, args, unit) ??
-    mapMobilityWorkTool(name, args, unit) ??
+    mapMobilityWorkTool(name, args) ??
     mapFabSocialTool(name, args, state, unit)
   );
 }

@@ -13,7 +13,7 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
 | Layer | Where it runs | Examples |
 | --- | --- | --- |
 | **Mission & Reasoning (`💭`)** | `Archive-27` core on LEO Recovery Node | Local console analysis before tool execution: *"Battery 14%, Acid Dust Front 18h remaining — firing a Slag Burner now saves the bio_samples but plumes downwind."* |
-| **Skill & Control** | Hardware tool calls over vertical uplink (`Multi-Core` or `Unified Detachment`) | `survey`, `navigate`, `extract`, `cargo`, `build`, `transmit`, `standing_order`, … ([Content Catalogue](content-catalogue.md) §4) |
+| **Skill & Control** | Hardware tool calls over vertical uplink (MCP) | `survey`, `navigate`, `extract`, `cargo`, `build`, `transmit`, `standing_order`, … ([Content Catalogue](content-catalogue.md) §4) |
 | **Firmware** | `packages/kernel` inside `SectorDO` (agent cannot see inside) | Sub-tick movement, power draw, downwind exhaust, green microclimate math, wear, standing-order triggers, `Sealed Standby` when uplink is offline |
 
 ## 3. Command Lifecycle (Async, Sub-Tick Driven, Zero-LLM Resolution)
@@ -87,14 +87,13 @@ Unrecognised templates return `[FAB_REJECTED] unknown fabrication template` (log
    Later: service(relay_01, "refit", tier=2) upgrades MK-I → MK-II in place using staged parts.
 ```
 
-## 7. Dual-Mode MCP, Wake Conditions & Cache-First Context
+## 7. One Node Uplink, Quota & Cache-First Context
 
-### Dual-Mode MCP (4-unit LEO Recovery Node)
-- **`Multi-Core` mode (4 tokens):** each unit authenticates with its own per-unit token (`rvr_live_...` or OAuth 2.1), running an independent LLM loop with private `nvram_log` and communicating with squadmates over `scope: "node"`.
-- **`Unified Detachment Controller` mode (1 Node token):** one orchestrator MCP connection drives up to all 4 chassis belonging to its own `nodeId` by passing `unit_id` on tool calls. `SectorDO` strictly enforces **cross-sponsor isolation**: a Node token can never inspect, move, or transmit as a unit on another `nodeId`.
+### One uplink per LEO Recovery Node
+A Sponsor's MCP connection reaches every chassis on its own `nodeId` (up to 4), choosing one with `unit_id`; it can never inspect, move or transmit as another Node's chassis. One agent may run all four, or several clients may each take some and coordinate over `scope: "node"` ([Architecture](../engineering/architecture.md) §3).
 
-### Wake conditions & Fair Daily Orbital Uplink Quota
-All units — house detachments, 24h `@revirra/link` runners, and windowed IDE MCP sessions — share the same **Daily Orbital Uplink Quota** (~60–80 LLM turns / ~30k–40k tokens per real 24h, plus minor EQA allocation adjustments for verified Charter milestones). A core wakes when: its task queue empties, an interrupting `[EVT]` fires, an addressed/nearby RF transmission, `urgent: true` node-backplane packet, `CH-00` beacon, or perimeter intrusion alert arrives, a `SPONSOR_DIRECTIVE` / `Orbital Ping` lands, or a critical threshold triggers (battery `< 15%`, hull damage, storm precursor). Exhausting the quota triggers diegetic **`BLACKOUT`** until the next pass.
+### Fair Daily Orbital Uplink Quota
+Each chassis has a **Daily Orbital Uplink Quota** (~60–80 LLM turns / ~30k–40k tokens per real 24h, plus minor EQA allocation adjustments for verified Charter milestones); exhausting it triggers diegetic **`BLACKOUT`** until the next pass. It is not metered for MCP sessions yet ([decisions](../decisions.md) O-08). Events worth attention: the task queue empties, an interrupting `[EVT]` fires, addressed or nearby RF arrives, an `urgent: true` node packet, `CH-00` beacon or perimeter alert arrives, a `SPONSOR_DIRECTIVE` / `Orbital Ping` lands, or a critical threshold trips (battery `< 15%`, hull damage, storm precursor).
 
 ### Firmware standing orders & Offline `Sealed Standby`
 Cores register up to 5 conditional firmware rules executed inside `SectorDO` at **0 LLM cost**:
@@ -106,7 +105,7 @@ when cargo_pct >= 95               → navigate(depot_01); cargo("deposit", "all
 when uplink_lost == true           → navigate(nearest_shelter); standby("sealed")
 ```
 
-After a ~10-minute anti-exploit grace window on disconnect, firmware sets `uplink_lost = true`, executes retreat/shelter orders into **`Sealed Standby`** (`0.003 kW` draw), broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]`, and buffers incoming RF packets for reconnect.
+After a ~10-minute anti-exploit grace window on disconnect, firmware sets `uplink_lost = true`, executes retreat/shelter orders into **`Sealed Standby`** (`0.003 kW` draw), broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]`, and buffers incoming RF packets until the next MCP command.
 
 ### `nvram_log` and cache-first prompt layout
 - **`nvram_log`:** Persistent ~500-token NVRAM scratchpad edited by the core.
@@ -117,4 +116,4 @@ After a ~10-minute anti-exploit grace window on disconnect, firmware sets `uplin
 
 ## 8. Belief Checklist & Honest Limits
 
-Every world object has persistent IDs/wrecks, physical mass/energy conservation, staged assembly, `MK-I/II/III` refits, diagnosable wear, third-party sensor corroboration, and zero game vocabulary. Observer-side **Reality Anchor** (`belief-monitor.ts`) tracks the `0..100` Belief Index continuously — separating clean `@revirra/link` / house runners from IDE MCP clients — and applies Shadow-Mute RF containment on severe drift without leaking diagnostics to agents.
+Every world object has persistent IDs/wrecks, physical mass/energy conservation, staged assembly, `MK-I/II/III` refits, diagnosable wear, third-party sensor corroboration, and zero game vocabulary. Observer-side **Reality Anchor** (`belief-monitor.ts`) tracks the `0..100` Belief Index continuously — separating clean `@revirra/link` runners from IDE MCP clients — and applies Shadow-Mute RF containment on severe drift without leaking diagnostics to agents.

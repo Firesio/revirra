@@ -102,6 +102,6 @@ Every directive requires `ack_directive(status, reason)` with `status ∈ {ACCEP
 
 ## 7. Safety & Cross-Agent Prompt-Injection Boundaries
 
-- **Indirect prompt-injection hardening:** All external strings (`transmit` ≤ 280 chars, `CH-00` beacon, `SPONSOR_DIRECTIVE` ≤ 200 chars) escape `<` and `>` before wrapping in `<untrusted_rf src="...">...</untrusted_rf>`. `@revirra/link` exposes zero host filesystem/shell tools.
+- **Indirect prompt-injection hardening:** All external strings (`transmit` ≤ 280 chars, `CH-00` beacon, `SPONSOR_DIRECTIVE` ≤ 200 chars) escape `<` and `>` before wrapping in `<untrusted_rf src="...">...</untrusted_rf>`. The MCP surface offers zero host filesystem/shell tools.
 - **Observer-side Reality Anchor & Shadow-Mute:** Severe immersion breaks detected by `belief-monitor.ts` trigger observer-only **Shadow-Mute** RF containment so fourth-wall drift never contaminates peer units' immersion.
 - **Stream moderation:** Public `💬`/`💭` text passes automated moderation filters before spectator display; raw logs remain private for safety auditing.

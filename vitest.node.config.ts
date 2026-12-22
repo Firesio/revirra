@@ -6,7 +6,6 @@ export default defineConfig({
     include: [
       "packages/kernel/**/*.test.ts",
       "packages/spike-cli/**/*.test.ts",
-      "packages/link-cli/**/*.test.ts",
       "tools/**/*.test.ts",
     ],
     exclude: [

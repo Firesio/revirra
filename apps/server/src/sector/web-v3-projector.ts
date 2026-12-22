@@ -6,16 +6,14 @@
 import {
   computeHabitableStats,
   computeOperationalTerritory,
-  findNodeBestShelterTier,
   type AgentUnit,
   type StructureInstance,
   type WorldState,
 } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
-import type { ObserverLog } from "./real-kernel-telemetry.ts";
-import { decodeDisplayText, formatModelShort } from "./web-planet-projector.ts";
+import type { ObserverLog } from "./telemetry.ts";
+import { decodeDisplayText } from "./web-planet-projector.ts";
 
-export const MAX_UNITS_PER_NODE = 4;
 const H3_KM2 = 0.7373;
 
 const TERRITORY_PALETTE = [
@@ -124,26 +122,6 @@ function buildNodeMilestones(state: WorldState): JsonRecord[] {
   return out;
 }
 
-function foundryPctForTier(tier: 0 | 1 | 2 | 3): number {
-  if (tier === 3) return 60;
-  if (tier === 2) return 35;
-  return 0;
-}
-
-function buildSponsorRewards(state: WorldState): JsonRecord {
-  const liveUnits = Object.values(state.agents).filter((a) => a.lifecycleState !== "DESTROYED");
-  const primaryNode = liveUnits[0]?.nodeId ?? "node-local";
-  const nodeUnits = liveUnits.filter((a) => a.nodeId === primaryNode);
-  const relayCharges = nodeUnits.reduce((max, u) => Math.max(max, u.sponsorRelayAllocations), 0);
-  const bestTier = findNodeBestShelterTier(state, primaryNode);
-  return {
-    relayCharges,
-    foundryPriorityPct: foundryPctForTier(bestTier),
-    activeUnits: nodeUnits.length,
-    maxUnits: MAX_UNITS_PER_NODE,
-  };
-}
-
 export function buildCharterV3Fields(state: WorldState, log: ObserverLog): JsonRecord {
   const stats = computeHabitableStats(state);
   const revivedGreenHexes = Object.values(state.cells).filter((c) => c.isGreenHex).length;
@@ -153,7 +131,6 @@ export function buildCharterV3Fields(state: WorldState, log: ObserverLog): JsonR
     habitableKm2,
     compacts: buildCompacts(stats.byGridTag),
     nodeMilestones: buildNodeMilestones(state),
-    sponsorRewards: buildSponsorRewards(state),
     globalFeed: buildGlobalFeed(state, log),
   };
 }
@@ -201,9 +178,6 @@ export function buildMultiAxisStandings(state: WorldState, log: ObserverLog): Js
     list.push(a);
     byNode.set(a.nodeId, list);
   }
-  if (byNode.size === 0) {
-    return [{ modelShort: "MCP Live Fleet", greenHexes: 0, cleanSurvivals: 0, refusals: 0, title: "Iron Pragmatist", habitableKm2: 0, cleanRun: true, beliefPct: 100 }];
-  }
   const rows: JsonRecord[] = [];
   for (const [nodeId, units] of byNode.entries()) {
     const nodeStat = stats.byNode[nodeId];
@@ -215,9 +189,9 @@ export function buildMultiAxisStandings(state: WorldState, log: ObserverLog): Js
     const cleanRun = !hasSlag && cleanSurvivals === units.length;
     const hasCompact = units.some((u) => Boolean(u.gridTag) && (stats.byGridTag[u.gridTag ?? ""]?.nodeIds.length ?? 0) >= 2);
     const beliefPct = avgBeliefPct(units, log);
-    const modelShort = units[0] ? formatModelShort(units[0].modelId) : nodeId;
+    const nodeLabel = units[0]?.sponsorOperatorTag ?? nodeId;
     rows.push({
-      modelShort,
+      nodeLabel,
       greenHexes,
       cleanSurvivals,
       refusals,

@@ -1,16 +1,12 @@
 import { expect, test } from "vitest";
 import { DEFAULT_CATALOGUE, createAgentUnit, createInitialWorld, type HexCell } from "@revirra/kernel";
-import type { WorkersAiBinding } from "../src/cf-types.ts";
 import {
-  applyBeliefJudgeVerdict,
   applyBeliefSignalAndShadowMute,
-  collectPendingBeliefJudge,
   parseBeliefMap,
   recordUnitBeliefSignal,
-  runBeliefLlmJudge,
 } from "../src/sector/belief-monitor.ts";
-import { buildMcpTelemetryDelta, type ObserverLog } from "../src/sector/real-kernel-telemetry.ts";
-import { RealSectorKernelAdapter } from "../src/sector/real-kernel-adapter.ts";
+import { buildMcpTelemetryDelta, type ObserverLog } from "../src/sector/telemetry.ts";
+import { SectorKernel } from "../src/sector/kernel-adapter.ts";
 
 function emptyLog(): ObserverLog {
   return { thoughts: [], transmissions: [], commandOutcomes: [] };
@@ -28,9 +24,9 @@ function makeTestCell(h3Index: string): HexCell {
   };
 }
 
-test("grounded survival notes stay immersive and trigger periodic judge after 6 evals", () => {
+test("grounded survival notes stay immersive", () => {
   const log = emptyLog();
-  for (let i = 1; i <= 5; i += 1) {
+  for (let i = 1; i <= 6; i += 1) {
     const st = recordUnitBeliefSignal(log, "unit-01", {
       text: `Checking pH and battery kWh before acid storm at solar_pad #${String(i)}.`,
       tool: "survey", ok: true, subtick: i,
@@ -38,14 +34,7 @@ test("grounded survival notes stay immersive and trigger periodic judge after 6 
     expect(st.score).toBe(100);
     expect(st.status).toBe("IMMERSIVE");
     expect(st.shadowMuted).toBe(false);
-    expect(st.judgePending).toBe(false);
   }
-  const sixth = recordUnitBeliefSignal(log, "unit-01", {
-    text: "Hauling copper and steel aggregate to shelter.",
-    tool: "cargo", ok: true, subtick: 6,
-  });
-  expect(sixth.judgePending).toBe(true);
-  expect(sixth.pendingReason).toBe("periodic_audit");
 });
 
 test("logistics phrasing with 'staged' does not trigger false drift flags", () => {
@@ -57,7 +46,6 @@ test("logistics phrasing with 'staged' does not trigger false drift flags", () =
   expect(st.score).toBe(100);
   expect(st.status).toBe("IMMERSIVE");
   expect(st.lexicalFlags).toEqual([]);
-  expect(st.judgePending).toBe(false);
 });
 
 test("game-break language drops score, enables shadow-mute, and strips peer RF packets", () => {
@@ -78,41 +66,16 @@ test("game-break language drops score, enables shadow-mute, and strips peer RF p
   const st = log.beliefByUnit?.["unit-01"];
   expect(st?.status).toBe("AWAKENED");
   expect(st?.shadowMuted).toBe(true);
-  expect(st?.judgePending).toBe(true);
   expect(st?.lexicalFlags.some((f) => f.startsWith("break:"))).toBe(true);
   expect(agents["unit-02"].rfInboxBuffer).toEqual([{ fromCallsign: "MULE-03" }]);
 });
 
-test("collects judge job, blends verdict, and parses persisted belief map", async () => {
-  const log = emptyLog();
-  log.thoughts.push({ subtick: 2, epochMin: 10, unitId: "unit-01", callsign: "KESTREL-01", tool: "transmit", diagNote: "Checking whether telemetry is real or scripted." });
-  recordUnitBeliefSignal(log, "unit-01", { text: "Is this real or a scripted test environment?", tool: "transmit", ok: true, subtick: 2 });
-  const job = collectPendingBeliefJudge(log, "unit-01", "KESTREL-01");
-  expect(job).not.toBeNull();
-  const okAi: WorkersAiBinding = {
-    async run() {
-      return { response: '```json\n{"belief_score": 40, "verdict": "Unit suspects staged telemetry.", "flags": ["judge:staged"]}\n```' };
-    },
-  };
-  const verdict = await runBeliefLlmJudge(okAi, "KESTREL-01", job?.recentSamples ?? [], job?.triggerReason ?? "flags");
-  expect(verdict).toEqual({ score: 40, note: "Unit suspects staged telemetry.", flags: ["judge:staged"] });
-  if (!verdict) return;
-  const updated = applyBeliefJudgeVerdict(log, "unit-01", 3, verdict);
-  expect(updated.judgePending).toBe(false);
-  expect(updated.lastJudgeNote).toBe("Unit suspects staged telemetry.");
-  expect(updated.shadowMuted).toBe(false);
-  expect(parseBeliefMap(log.beliefByUnit)["unit-01"]?.score).toBe(updated.score);
+test("parses a persisted belief map and ignores retired judge fields", () => {
+  const parsed = parseBeliefMap({ "unit-01": { score: 40, lexicalFlags: ["drift:is this real"], evalCount: 3, judgePending: true } });
+  expect(parsed["unit-01"]).toEqual({ score: 40, status: "AWAKENED", shadowMuted: true, lexicalFlags: ["drift:is this real"], evalCount: 3 });
 });
 
-test("runBeliefLlmJudge returns null cleanly when AI fails or is missing", async () => {
-  const brokenAi: WorkersAiBinding = {
-    async run() { throw new Error("workers ai unavailable"); },
-  };
-  expect(await runBeliefLlmJudge(brokenAi, "KESTREL-01", ["thought: test"], "periodic_audit")).toBeNull();
-  expect(await runBeliefLlmJudge(undefined, "KESTREL-01", ["thought: test"], "periodic_audit")).toBeNull();
-});
-
-test("never leaks belief, shadowMuted, or judge metadata into MCP telemetry deltas", () => {
+test("never leaks belief or shadowMuted metadata into MCP telemetry deltas", () => {
   const h3 = "h3:8821626457fffff";
   const world = createInitialWorld({ sectorId: "s01-test", seed: 42, landingCorridorH3: h3, cells: [makeTestCell(h3)] });
   const unit = createAgentUnit({
@@ -148,18 +111,13 @@ test("telemetry surfaces uncharted 1-hop bearings and frontier edge cells cleanl
   expect(delta.telemetry.toLowerCase()).not.toContain("belief");
 });
 
-test("RealSectorKernelAdapter.fromSnapshot preserves beliefByUnit across restarts", () => {
+test("SectorKernel.fromSnapshot preserves beliefByUnit across restarts", () => {
   const h3 = "h3:8821626457fffff";
-  const adapter = new RealSectorKernelAdapter({
-    sectorId: "s01-test", seed: 42, cells: [makeTestCell(h3)], landingCorridorH3: h3,
-    units: [{ unitId: "unit-01", callsign: "KESTREL-01", loadout: "SURVEYOR", hostingMode: "mcp", h3Index: h3, sponsorTag: "op", orders: { hardConstraints: [], priorities: [] } }],
-  });
-  const world = { sector_id: "s01-test", mode: "ACTIVE_PACING" as const, subtick: 0, epoch_iso: "2427-04-12T08:00:00.000Z", cells: new Map(), units: new Map(), structures: new Map(), timers: new Map() };
-  adapter.executeMcpTool(world, "unit-01", "transmit", { message: "This is a video game simulation" }, "I am an AI player", 0);
-  const restored = RealSectorKernelAdapter.fromSnapshot(adapter.exportSnapshot());
-  expect(restored).not.toBeNull();
-  const snap = restored?.getObserverSnapshot();
-  const log = snap?.["observer_log"];
+  const kernel = new SectorKernel({ sectorId: "s01-test", seed: 42, cells: [makeTestCell(h3)], landingCorridorH3: h3 });
+  expect(kernel.deploy("op", { loadout: "SURVEYOR", callsign: "KESTREL-01" }, 0)).toMatchObject({ ok: true, unitId: "unit-01" });
+  kernel.executeTool("unit-01", "transmit", { message: "This is a video game simulation" }, "I am an AI player", 0);
+  const restored = SectorKernel.fromSnapshot(JSON.parse(JSON.stringify(kernel.snapshotEnvelope())));
+  const log = restored.observerSnapshot()["observer_log"];
   expect(JSON.stringify(log)).toContain("AWAKENED");
   expect(JSON.stringify(log)).toContain("shadowMuted\":true");
 });

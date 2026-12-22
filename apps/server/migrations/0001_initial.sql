@@ -43,17 +43,6 @@ CREATE TABLE IF NOT EXISTS chronicles (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_chronicles_sector_day ON chronicles (sector_id, day_utc);
 
-CREATE TABLE IF NOT EXISTS dead_letters (
-  dlq_id TEXT PRIMARY KEY,
-  queue_name TEXT NOT NULL,
-  sector_id TEXT,
-  unit_id TEXT,
-  wake_nonce TEXT,
-  reason TEXT NOT NULL,
-  payload_json TEXT NOT NULL,
-  received_at_ms INTEGER NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS belief_breaks (
   break_id TEXT PRIMARY KEY,
   sector_id TEXT NOT NULL,
@@ -76,6 +65,12 @@ CREATE TABLE IF NOT EXISTS directive_acks (
   created_at_ms INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS sponsors (
+  github_id INTEGER PRIMARY KEY,
+  sponsor_id TEXT NOT NULL UNIQUE,
+  created_at_ms INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS oauth_clients (
   client_id TEXT PRIMARY KEY,
   client_name TEXT NOT NULL,
@@ -89,7 +84,6 @@ CREATE TABLE IF NOT EXISTS oauth_grants (
   grant_id TEXT PRIMARY KEY,
   client_id TEXT NOT NULL,
   sponsor_id TEXT NOT NULL,
-  unit_id TEXT NOT NULL,
   scope TEXT NOT NULL,
   resource TEXT NOT NULL,
   revoked_at_ms INTEGER,
@@ -119,13 +113,11 @@ CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
 
 CREATE TABLE IF NOT EXISTS access_tokens (
   token_hash TEXT PRIMARY KEY,
-  token_kind TEXT NOT NULL,
-  grant_id TEXT,
+  grant_id TEXT NOT NULL,
   sponsor_id TEXT NOT NULL,
-  unit_id TEXT NOT NULL,
   scope TEXT NOT NULL,
   resource TEXT NOT NULL,
-  expires_at_ms INTEGER,
+  expires_at_ms INTEGER NOT NULL,
   revoked_at_ms INTEGER,
   created_at_ms INTEGER NOT NULL
 );

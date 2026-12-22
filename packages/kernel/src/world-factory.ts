@@ -74,7 +74,7 @@ export interface AgentUnitInit {
   readonly serialNumber: string;
   readonly callsign: string;
   readonly sponsorOperatorTag: string;
-  readonly controlMode: "house" | "link_cli" | "mcp";
+  readonly controlMode: "runner" | "mcp";
   readonly modelId: string;
   readonly loadout: LoadoutId;
   readonly h3Index: H3Index;

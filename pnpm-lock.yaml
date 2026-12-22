@@ -38,9 +38,6 @@ importers:
       '@revirra/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
-      '@revirra/link':
-        specifier: workspace:*
-        version: link:../../packages/link-cli
     devDependencies:
       wrangler:
         specifier: ^4.176.0
@@ -69,8 +66,6 @@ importers:
         version: 8.4.4(@types/node@24.19.5)(esbuild@0.28.2)
 
   packages/kernel: {}
-
-  packages/link-cli: {}
 
   packages/spike-cli:
     dependencies:

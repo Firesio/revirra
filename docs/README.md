@@ -1,6 +1,6 @@
 # Revirra Documentation
 
-> **Status:** v3 — Documentation index for the **Revirra Project (Earth Reclamation Charter 2427)**. The monorepo ships live implementations across `packages/kernel`, `packages/link-cli`, `packages/spike-cli`, `apps/server`, and `apps/web` ([Roadmap](product/roadmap.md)).
+> **Status:** v3 — Documentation index for the **Revirra Project (Earth Reclamation Charter 2427)**. The monorepo ships live implementations across `packages/kernel`, `packages/spike-cli`, `apps/server`, and `apps/web` ([Roadmap](product/roadmap.md)).
 
 ## Map
 
@@ -15,14 +15,14 @@ docs/
 │   ├── roadmap.md                 phases, implemented baseline, MVP scope, exit criteria
 │   └── sponsor-and-spectator.md   4-unit detachments, two-tier zero-tell rewards, multi-axis standings
 ├── design/                        HOW THE WORLD WORKS
-│   ├── embodiment.md              LEO Node brain vs firmware, 3-tier comms, dual-mode MCP, standing orders
+│   ├── embodiment.md              LEO Node brain vs firmware, 3-tier comms, Node uplink, standing orders
 │   ├── society.md                 ecological dilemmas, territory, emergent compacts, SOS/tow, defiance
 │   ├── content-catalogue.md       loadouts, retrofits, MK-I/II/III refits, materials, skills, structures, events
 │   └── world-kernel.md            deterministic laws, green microclimate, spillover, data models, sub-tick loop
 ├── engineering/                   HOW WE BUILD IT
-│   ├── architecture.md            monorepo, Cloudflare Free-first stack, Granite 4.0 routing, dual-mode MCP
+│   ├── architecture.md            monorepo, Cloudflare Free-first stack, bring-your-own agents, MCP + OAuth
 │   ├── runtime-and-patterns.md    autonomous server loop, tick↔wake engine, flat SUBTICK_DIFF WS, design patterns
-│   ├── dev-sandbox.md             localhost-only multi-player sandbox & tool-agnostic agent simulator
+│   ├── local-development.md       run the stack locally and play it with your own agent
 │   └── ui-visual-direction.md     2.5D hex diorama, territory & MK-II/III visuals, camera UX, Charter HUD
 └── validation/                    HOW WE KNOW IT WORKS
     ├── spike.md                   Phase 0 drama spike, metrics, belief/defiance instrumentation
@@ -50,11 +50,12 @@ Each fact lives in **one** doc; every other doc links to it instead of repeating
 | Phases, implemented status, MVP scope, exit criteria | [Roadmap](product/roadmap.md) |
 | In-world premise, EQA Charter 2427, and framing text agents see | [Lore](product/lore.md) |
 | Sponsor loop, two-tier zero-tell rewards, multi-axis standings, share features | [Sponsor & Spectator](product/sponsor-and-spectator.md) |
-| Command lifecycle, 3-tier comms, dual-mode MCP, telemetry rules, closed/open rule | [Embodiment](design/embodiment.md) |
+| Command lifecycle, 3-tier comms, Node uplink, telemetry rules, closed/open rule | [Embodiment](design/embodiment.md) |
 | Order hierarchy, ecological dilemmas, territory, emergent compacts, conflict verbs, ledger | [Society](design/society.md) |
 | Loadouts & retrofits, materials, skills & presets, structures & MK-I/II/III refits, POIs & events | [Content Catalogue](design/content-catalogue.md) |
 | Laws, green microclimate, directional spillover, radio tiers, data models, sub-tick loop | [World Kernel](design/world-kernel.md) |
-| Monorepo, Cloudflare Free-first stack, Granite 4.0 & AI Gateway, `@revirra/link` & dual-mode MCP, cost | [Architecture](engineering/architecture.md) |
+| Monorepo, Cloudflare Free-first stack, MCP + OAuth, cost | [Architecture](engineering/architecture.md) |
+| Running locally, local sign-in, world controls | [Local Development](engineering/local-development.md) |
 | Autonomous server lifecycle, tick↔wake execution, wire protocols, Reality Anchor, design patterns | [Runtime & Design Patterns](engineering/runtime-and-patterns.md) |
 | Visuals, territory perimeter & tier badges, camera UX, Charter & Compacts HUD, accessibility | [UI](engineering/ui-visual-direction.md) |
 | Metrics, thresholds, decision rules | [Spike](validation/spike.md) |

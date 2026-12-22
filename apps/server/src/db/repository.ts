@@ -39,17 +39,6 @@ export interface ChronicleRow {
   created_at_ms: number;
 }
 
-export interface DeadLetterRow {
-  dlq_id: string;
-  queue_name: string;
-  sector_id: string | null;
-  unit_id: string | null;
-  wake_nonce: string | null;
-  reason: string;
-  payload_json: string;
-  received_at_ms: number;
-}
-
 export interface BeliefBreakRow {
   break_id: string;
   sector_id: string;
@@ -135,24 +124,6 @@ export class ArchiveRepository {
         "INSERT OR IGNORE INTO chronicles (chronicle_id, sector_id, day_utc, title, body_markdown, stats_json, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
       )
       .bind(row.chronicle_id, row.sector_id, row.day_utc, row.title, row.body_markdown, row.stats_json, row.created_at_ms)
-      .run();
-  }
-
-  async recordDeadLetter(row: DeadLetterRow): Promise<void> {
-    await this.db
-      .prepare(
-        "INSERT OR IGNORE INTO dead_letters (dlq_id, queue_name, sector_id, unit_id, wake_nonce, reason, payload_json, received_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .bind(
-        row.dlq_id,
-        row.queue_name,
-        row.sector_id,
-        row.unit_id,
-        row.wake_nonce,
-        row.reason,
-        row.payload_json,
-        row.received_at_ms,
-      )
       .run();
   }
 

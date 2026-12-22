@@ -11,12 +11,10 @@ function fakeFetch(status: number, payload: unknown): FetchLike {
   });
 }
 
-test("eval:tools passes on valid structured tool call and enforces max_tokens ceiling + collectLog=false", async () => {
+test("eval:tools passes on valid structured tool call and enforces max_tokens ceiling", async () => {
   let capturedBody = "";
-  let capturedCollectLog = "";
   const fetchSpy: FetchLike = async (_url, init) => {
     capturedBody = init.body;
-    capturedCollectLog = init.headers["cf-aig-collect-log"] ?? "";
     return {
       ok: true,
       status: 200,
@@ -37,8 +35,8 @@ test("eval:tools passes on valid structured tool call and enforces max_tokens ce
   };
 
   const report = await runEvalToolsProbe({
-    baseUrl: "https://gateway.ai.cloudflare.com/v1/acct/revirra/workers-ai/v1",
-    modelId: "@cf/ibm-granite/granite-4.0-h-micro",
+    baseUrl: "http://localhost:11434/v1",
+    modelId: "granite4",
     maxTokensCap: 4096,
     fetchImpl: fetchSpy,
   });
@@ -46,26 +44,25 @@ test("eval:tools passes on valid structured tool call and enforces max_tokens ce
   expect(report.ok).toBe(true);
   expect(report.status).toBe("PASS");
   expect(report.maxTokensSent).toBe(1024);
-  expect(capturedCollectLog).toBe("false");
   expect(capturedBody).toContain("\"max_tokens\":1024");
 });
 
-test("eval:tools flags HTTP 410 / 5028 deprecated models", async () => {
+test("eval:tools flags HTTP 410 deprecated models", async () => {
   const report = await runEvalToolsProbe({
     baseUrl: "http://localhost:11434/v1",
-    modelId: "@cf/legacy/retired-model",
-    fetchImpl: fakeFetch(410, "{\"errors\":[{\"code\":5028,\"message\":\"Model deprecated\"}]}"),
+    modelId: "retired-model",
+    fetchImpl: fakeFetch(410, "{\"error\":\"Model deprecated\"}"),
   });
   expect(report.ok).toBe(false);
   expect(report.status).toBe("DEPRECATED_MODEL");
   expect(report.httpStatus).toBe(410);
 });
 
-test("eval:tools flags Workers AI 3040 capacity / RPM saturation", async () => {
+test("eval:tools flags capacity / RPM saturation", async () => {
   const report = await runEvalToolsProbe({
     baseUrl: "http://localhost:11434/v1",
-    modelId: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
-    fetchImpl: fakeFetch(429, "3040 Capacity temporarily exceeded"),
+    modelId: "deepseek-v4.1",
+    fetchImpl: fakeFetch(429, "Capacity temporarily exceeded"),
   });
   expect(report.ok).toBe(false);
   expect(report.status).toBe("CAPACITY_EXCEEDED");
@@ -74,7 +71,7 @@ test("eval:tools flags Workers AI 3040 capacity / RPM saturation", async () => {
 test("eval:tools flags runaway thinking-token exhaustion with zero tool calls", async () => {
   const report = await runEvalToolsProbe({
     baseUrl: "http://localhost:11434/v1",
-    modelId: "@cf/qwen/qwen3.8-27b",
+    modelId: "qwen3.8",
     maxTokensCap: 512,
     fetchImpl: fakeFetch(200, {
       choices: [
@@ -93,7 +90,7 @@ test("eval:tools flags runaway thinking-token exhaustion with zero tool calls", 
 test("eval:tools flags mistralai response_format stripping warning", async () => {
   const report = await runEvalToolsProbe({
     baseUrl: "http://localhost:11434/v1",
-    modelId: "@cf/mistralai/mistral-small-3.1",
+    modelId: "mistralai/mistral-small-3.1",
     fetchImpl: fakeFetch(200, {
       choices: [{ finish_reason: "stop", message: { content: "Plain text without tool call" } }],
       usage: { completion_tokens: 20 },

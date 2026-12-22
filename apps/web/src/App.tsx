@@ -10,14 +10,16 @@ import { DeployModal, SharePreviewModal } from "./components/Modals.js";
 import { TopBar } from "./components/TopBar.js";
 import { UnitInspector } from "./components/UnitInspector.js";
 import { UnitRosterDock } from "./components/UnitRosterDock.js";
-import { SpectatorDiffStream, applySubtickDiff, fetchPlanetOverview, fetchSectorSnapshots, postDevAdvance, postDevEvent, postSponsorDirective, postSponsorPing } from "./data-client.js";
+import { SpectatorDiffStream, applySubtickDiff, fetchPlanetOverview, fetchSectorSnapshots, postDevAdvance, postDevEvent } from "./data-client.js";
 import { createDemoBootstrap, createDemoChronicle, createDemoHighlights } from "./demo-sector.js";
 import { formatLandmark } from "./display-format.js";
 import { fallbackPlanetOverview } from "./planet-data.js";
 import { axialToWorld, cameraForFleetOrCenter, type CameraState } from "./renderer-geometry.js";
 import { exportShareCardPng } from "./share-card-export.js";
 import { dispatchKeyboardShortcut } from "./shortcuts.js";
+import { postSponsorDirective, postSponsorPing, type SponsorSession } from "./sponsor-client.js";
 import { preloadAllSprites } from "./sprite-atlas.js";
+import { useSponsorNode } from "./use-sponsor-node.js";
 import type { ChronicleSnapshot, HighlightItem, HighlightsSnapshot, MapHexCell, PlanetOverview, SectorBootstrap, ThoughtRadioEntry, UnitView, ViewTier } from "./types.js";
 
 function useSectorData() {
@@ -155,7 +157,11 @@ function useViewTierSync(zoom: number): ViewTier {
   return tier;
 }
 
-function useAppActions(data: ReturnType<typeof useSectorData>, cam: ReturnType<typeof useCameraController>, selectedUnitId: string | null, sfxEnabled: boolean, showToast: (m: string, e?: boolean) => void) {
+function ownedUnitId(session: SponsorSession, unitId: string | null): string | undefined {
+  return session.status === "ready" && unitId !== null && session.node.unitIds.includes(unitId) ? unitId : undefined;
+}
+
+function useAppActions(data: ReturnType<typeof useSectorData>, cam: ReturnType<typeof useCameraController>, selectedUnitId: string | null, sponsor: SponsorSession, sfxEnabled: boolean, showToast: (m: string, e?: boolean) => void) {
   const selectTier = useCallback((t: ViewTier) => {
     playSfx("zoom", sfxEnabled);
     const narrow = typeof window !== "undefined" && window.innerWidth < 700;
@@ -164,15 +170,15 @@ function useAppActions(data: ReturnType<typeof useSectorData>, cam: ReturnType<t
     cam.flyToCam(cameraForFleetOrCenter(data.sector.units, data.sector.cells, zoom, blend));
   }, [data.sector.units, data.sector.cells, cam, sfxEnabled]);
   const handleSendDirective = async (unitId: string, text: string): Promise<void> => {
-    const res = await postSponsorDirective(data.sector.sectorId, unitId, text);
+    const res = await postSponsorDirective(unitId, text);
     if (res.ok) { playSfx("send", sfxEnabled); showToast("Directive transmitted over relay"); await data.reload(); }
-    else showToast(res.status === 401 ? "Sign in required to send directives" : "Directive failed", true);
+    else showToast(res.status === 401 ? "Sign in required to send directives" : res.status === 403 ? "That chassis is not on your node" : "Directive failed", true);
   };
   const handlePingHex = async (cell: MapHexCell, setPingPreview: (v: { h3: string | null; label: string | null }) => void): Promise<void> => {
     const label = formatLandmark(cell);
-    const res = await postSponsorPing(data.sector.sectorId, cell.h3Index, selectedUnitId ?? data.sector.units[0]?.unitId ?? "unit-01", `Survey ${label}`);
+    const res = await postSponsorPing(cell.h3Index, ownedUnitId(sponsor, selectedUnitId), `Survey ${label}`);
     if (res.ok) { playSfx("ping", sfxEnabled); setPingPreview({ h3: cell.h3Index, label }); showToast(`Orbital ping sent to ${label}`); await data.reload(); }
-    else showToast(res.status === 401 ? "Sign in required to ping" : "Ping failed", true);
+    else showToast(res.status === 401 ? "Sign in required to ping" : res.status === 404 ? "Deploy a chassis first" : "Ping failed", true);
   };
   const handleDirector = async (action: "advance_15m" | "advance_1h" | "acid_dust_front" | "acid_monsoon" | "orbital_debris_reentry"): Promise<void> => {
     const res = action === "advance_15m" ? await postDevAdvance(5) : action === "advance_1h" ? await postDevAdvance(20) : await postDevEvent({ kind: action, phase: "active", severity: 0.85, duration_min: action === "orbital_debris_reentry" ? 60 : 240 });
@@ -230,7 +236,8 @@ export function App(): ReactElement {
   const isLocalhost = typeof window !== "undefined" && window.location.hostname === "localhost";
   useEffect(() => { preloadAllSprites(); }, []);
   useInitialCamera(data.loading, data.sector.units, data.sector.cells, cam.setCameraDirect);
-  const actions = useAppActions(data, cam, ui.selectedUnitId, ui.sfxEnabled, showToast);
+  const sponsor = useSponsorNode();
+  const actions = useAppActions(data, cam, ui.selectedUnitId, sponsor.session, ui.sfxEnabled, showToast);
   const jumpToHex = useCallback((h3: string, uid?: string) => { cam.flyToHex(h3, 1.12); ui.setSelectedUnitId(uid ?? null); ui.setSelectedHexH3(uid ? null : h3); }, [cam, ui]);
   useAutoDirector(ui.autoDirector, data.highlights.items, data.sector, jumpToHex);
   const { resetToFleet, panByKeys } = useCameraNavCallbacks(data, cam);
@@ -247,15 +254,15 @@ export function App(): ReactElement {
     <div className={mobileSheetOpen ? "app-shell mobile-sheet-open" : "app-shell"}>
       {data.loading ? <div className="boot-overlay"><span>ACQUIRING LEO UPLINK · SEEDHEAD #01</span></div> : null}
       <DioramaCanvas state={data.sector} planetOverview={data.planet} camera={cam.camera} selectedUnitId={ui.selectedUnitId} selectedHexH3={ui.selectedHexH3} showBubbles={ui.showBubbles} showTerritory={ui.showTerritory} inputMode={ui.inputMode} reducedMotion={ui.reducedMotion} orbitalPingArmed={ui.orbitalPingArmed} orbitalPingH3={ui.pingPreview.h3} onCameraChange={cam.setCameraDirect} onSelectUnit={onPickUnit} onSelectHex={onPickHex} onSelectStructure={onPickStructure} onSelectPoi={onPickPoi} onPickHexForPing={(c) => { ui.setOrbitalPingArmed(false); void actions.handlePingHex(c, ui.setPingPreview); }} onClickPlanetSector={(s) => { if (s.status === "LIVE") actions.selectTier("regional"); else showToast(`${s.name} — ${s.status === "READY" ? "ready to launch" : "planned basin"}`); }} onZoomToCell={(c, minZoom = 0.95) => { playSfx("zoom", ui.sfxEnabled); cam.flyToHex(c.h3Index, minZoom); }} />
-      <TopBar viewTier={viewTier} sectorTitle={data.sector.sectorTitle} epochIso={data.sector.epochIso} weather={data.sector.weather} dayPhase={data.sector.dayPhase} activeUnits={data.sector.units.length} revivedGreenHexes={data.sector.revivedGreenHexes} totalHexes={data.sector.cells.length} powerOnlineCount={mission.powerOnlineCount} vaultIntact={mission.vaultIntact} vaultSeeds={mission.vaultSeeds} fleetBeliefPct={mission.fleetBeliefPct} beliefAlert={mission.beliefAlert} highlightCount={data.highlights.items.length} streamStatus={data.streamStatus} usedDemoFallback={data.usedDemoFallback} showChronicle={ui.showChronicle} isLocalhost={isLocalhost} onSelectTier={actions.selectTier} onToggleChronicle={() => ui.setShowChronicle((v) => !v)} onOpenDeploy={() => ui.setModal("deploy")} onDirectorAction={(a) => void actions.handleDirector(a)} />
+      <TopBar viewTier={viewTier} sectorTitle={data.sector.sectorTitle} epochIso={data.sector.epochIso} weather={data.sector.weather} dayPhase={data.sector.dayPhase} activeUnits={data.sector.units.length} revivedGreenHexes={data.sector.revivedGreenHexes} totalHexes={data.sector.cells.length} powerOnlineCount={mission.powerOnlineCount} vaultIntact={mission.vaultIntact} vaultSeeds={mission.vaultSeeds} fleetBeliefPct={mission.fleetBeliefPct} beliefAlert={mission.beliefAlert} highlightCount={data.highlights.items.length} streamStatus={data.streamStatus} usedDemoFallback={data.usedDemoFallback} showChronicle={ui.showChronicle} isLocalhost={isLocalhost} onSelectTier={actions.selectTier} onToggleChronicle={() => ui.setShowChronicle((v) => !v)} onOpenDeploy={() => { ui.setModal("deploy"); void sponsor.refresh(); }} onDirectorAction={(a) => void actions.handleDirector(a)} />
       {toast ? <div className={toast.err ? "toast err" : "toast"}>{toast.msg}</div> : null}
-      {ui.showChronicle ? <HighlightsDrawer highlights={data.highlights} chronicle={data.chronicle} recap={data.sector.recap} sector={data.sector} onJumpToHex={jumpToHex} onExportCard={(item) => ui.setShareUrl(makeHighlightCard(data.sector, item))} onClose={() => ui.setShowChronicle(false)} /> : null}
+      {ui.showChronicle ? <HighlightsDrawer highlights={data.highlights} chronicle={data.chronicle} recap={data.sector.recap} sector={data.sector} sponsorNode={sponsor.session.status === "ready" ? sponsor.session.node : null} onJumpToHex={jumpToHex} onExportCard={(item) => ui.setShareUrl(makeHighlightCard(data.sector, item))} onClose={() => ui.setShowChronicle(false)} /> : null}
       {selectedUnit ? <UnitInspector unit={selectedUnit} orbitalPingArmed={ui.orbitalPingArmed} orbitalPingPreview={ui.pingPreview.label} onClose={() => ui.setSelectedUnitId(null)} onArmOrbitalPing={() => ui.setOrbitalPingArmed((v) => !v)} onSendDirective={actions.handleSendDirective} onExportEntryCard={(u, e) => ui.setShareUrl(makeExportCard(data.sector, u, e))} /> : null}
       {!selectedUnit && selectedCell ? <HexInspector cell={selectedCell} focusKind={ui.inspectFocus.kind} focusStructureId={ui.inspectFocus.structureId} onSwitchToHex={() => ui.setInspectFocus({ kind: "hex" })} onClose={() => ui.setSelectedHexH3(null)} onPingSite={(c) => void actions.handlePingHex(c, ui.setPingPreview)} /> : null}
       <LiveTicker items={data.sector.ticker} onSelectHex={(h3) => jumpToHex(h3, data.sector.units.find((u) => u.h3Index === h3)?.unitId)} />
       <UnitRosterDock units={data.sector.units} cells={data.sector.cells} selectedUnitId={ui.selectedUnitId} onSelectUnit={onPickUnit} />
       <CameraControls autoDirector={ui.autoDirector} sfxEnabled={ui.sfxEnabled} reducedMotion={ui.reducedMotion} showBubbles={ui.showBubbles} showTerritory={ui.showTerritory} inputMode={ui.inputMode} onZoomIn={() => cam.setCameraDirect(zoomCameraByWheel(cam.camera, -220))} onZoomOut={() => cam.setCameraDirect(zoomCameraByWheel(cam.camera, 220))} onReset={resetToFleet} onToggleAutoDirector={() => ui.setAutoDirector((v) => !v)} onToggleSfx={() => ui.setSfxEnabled((v) => !v)} onToggleReducedMotion={() => ui.setReducedMotion((v) => !v)} onToggleBubbles={() => ui.setShowBubbles((v) => !v)} onToggleTerritory={() => ui.setShowTerritory((v) => !v)} onCycleInputMode={() => ui.setInputMode((m) => cycleInputMode(m))} />
-      {ui.modal === "deploy" ? <DeployModal sectorId={data.sector.sectorId} activeUnits={data.sector.sponsorRewards?.activeUnits ?? data.sector.units.length} maxUnits={data.sector.sponsorRewards?.maxUnits ?? 4} onDeployed={() => void data.reload()} onClose={() => ui.setModal("none")} /> : null}
+      {ui.modal === "deploy" ? <DeployModal session={sponsor.session} onDeployed={() => { void data.reload(); void sponsor.refresh(); }} onClose={() => ui.setModal("none")} /> : null}
       {ui.shareUrl ? <SharePreviewModal dataUrl={ui.shareUrl} onClose={() => ui.setShareUrl(null)} /> : null}
     </div>
   );

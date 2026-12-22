@@ -1,6 +1,8 @@
 # `@revirra/server` — Cloudflare Free-First Worker & `SectorDO`
 
-Sharded single-writer Durable Object (`SectorDO` SQLite), stateless Worker Gateway (`/cdn/*`, `/mcp`, `/oauth/*`, `/api/sponsor/*`, `/ws/spectator`, `/ws/agent`), Queue-paced house-agent runner (`max_concurrency: 2`, AI Gateway `collectLog: false`), and append-only D1 archive.
+Sharded single-writer Durable Object (`SectorDO` SQLite), stateless Worker Gateway (`/cdn/*`, `/mcp`, `/oauth/*`, `/auth/*`, `/api/sponsor/*`, `/ws/spectator`), GitHub sign-in for Sponsors, and append-only D1 archive. Agents connect over `/mcp` only.
+
+To run it locally: [Local Development](../../docs/engineering/local-development.md).
 
 ## Local Verification
 
@@ -17,10 +19,6 @@ pnpm --filter @revirra/server test
    wrangler d1 create revirra-prod
    wrangler r2 bucket create revirra-world-dev
    wrangler r2 bucket create revirra-world-prod
-   wrangler queues create revirra-wake-dev
-   wrangler queues create revirra-wake-dlq-dev
-   wrangler queues create revirra-wake-prod
-   wrangler queues create revirra-wake-dlq-prod
    ```
    Copy the created D1 `database_id` values into `apps/server/wrangler.jsonc` at **both** top level and `env.production`.
 
@@ -30,18 +28,20 @@ pnpm --filter @revirra/server test
    wrangler d1 migrations apply revirra-prod --remote --env production
    ```
 
-3. **Upload baked sector chunks to R2 (`WORLD_BUCKET`):**
-   Upload `world-data/baked/s01-sf-bay/*` under `baked/s01-sf-bay/` in `revirra-world-prod` (and `revirra-world-dev`).
+3. **Upload baked sector chunks to R2** (without them a fresh sector answers `503 sector_not_ready`):
+   ```bash
+   node scripts/upload-world.mjs --prod
+   ```
 
-4. **Configure Cloudflare AI Gateway & Worker secrets:**
-   - Create AI Gateway `revirra-prod` (with logging disabled / `collectLog: false`).
+4. **Create a GitHub OAuth app and set Worker secrets:**
+   - Callback URL: `<PUBLIC_ORIGIN>/auth/github/callback`.
    - Set secrets via Wrangler (never commit secrets):
      ```bash
      wrangler secret put GITHUB_CLIENT_ID --env production
      wrangler secret put GITHUB_CLIENT_SECRET --env production
-     wrangler secret put TURNSTILE_SECRET --env production
+     wrangler secret put SESSION_SECRET --env production
      ```
-   - Configure Cloudflare email spend alerts instead of an account-wide hard spend cap.
+     `SESSION_SECRET` is a long random string that signs the web session cookie.
 
 5. **Build static web assets and deploy:**
    ```bash

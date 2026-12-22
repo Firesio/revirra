@@ -82,7 +82,7 @@ export function TopBar(props: TopBarProps): ReactElement {
             ) : null}
           </div>
         ) : null}
-        <button type="button" className="btn btn-primary" onClick={props.onOpenDeploy}>+ Deploy</button>
+        <button type="button" className="btn btn-primary" onClick={props.onOpenDeploy}>+ Connect Agent</button>
       </div>
     </>
   );

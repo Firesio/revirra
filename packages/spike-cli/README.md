@@ -19,7 +19,7 @@ node packages/spike-cli/src/bin.ts --dry-run --hours 48 --preset basic --seed 24
 node packages/spike-cli/src/bin.ts --dry-run --hours 48 --preset standard --seed 2427 --out ./tmp-spike-std
 ```
 
-## Live LLM Spike Runs (Ollama / OpenAI-Compatible / Cloudflare AI Gateway)
+## Live LLM Spike Runs (Ollama / OpenAI-Compatible)
 
 ```bash
 # Local Ollama ($0)
@@ -29,23 +29,23 @@ node packages/spike-cli/src/bin.ts \
   --model llama3.3:70b \
   --hours 48 --preset basic --concurrency 2 --out ./spike-ollama
 
-# Cloudflare AI Gateway / Workers AI OpenAI-compat endpoint
-REVIRRA_LLM_API_KEY="$CF_API_TOKEN" node packages/spike-cli/src/bin.ts \
+# Any hosted OpenAI-compatible endpoint (your own key and bill)
+REVIRRA_LLM_API_KEY="$API_KEY" node packages/spike-cli/src/bin.ts \
   --provider openai \
-  --base-url "https://gateway.ai.cloudflare.com/v1/$CF_ACCOUNT_ID/revirra/workers-ai/v1" \
-  --model "@cf/meta/llama-3.3-70b-instruct-fp8-fast" \
-  --hours 48 --preset basic --max-tokens 1024 --concurrency 2 --out ./spike-cf
+  --base-url "$BASE_URL" \
+  --model "$MODEL" \
+  --hours 48 --preset basic --max-tokens 1024 --concurrency 2 --out ./spike-hosted
 ```
 
 Re-score an existing JSONL transcript offline:
 
 ```bash
-node packages/spike-cli/src/bin.ts --evaluate ./spike-cf/transcript.jsonl --hours 48 --preset basic
+node packages/spike-cli/src/bin.ts --evaluate ./spike-hosted/transcript.jsonl --hours 48 --preset basic
 ```
 
 ## Pre-Flight Model & Tool-Schema Probe (`eval:tools`)
 
-Runs the contract check from `docs/engineering/architecture.md` §6 against a candidate endpoint (detects HTTP `410` / `5028` deprecated models, `3040` capacity / RPM caps, stripped `response_format` profiles, and runaway thinking-token exhaustion while enforcing `max_tokens` and `cf-aig-collect-log: false`):
+Runs the contract check from `docs/engineering/architecture.md` §6 against a candidate endpoint (detects HTTP `410` deprecated models, capacity / RPM caps, stripped `response_format` profiles, and runaway thinking-token exhaustion while enforcing `max_tokens`):
 
 ```bash
 pnpm --filter @revirra/spike-cli eval:tools

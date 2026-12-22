@@ -49,7 +49,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     hours: Number.isFinite(hours) && hours > 0 ? hours : 48,
     preset,
     provider,
-    model: readArgValue(argv, "--model") ?? "llama-3.3-70b-instruct-fp8-fast",
+    model: readArgValue(argv, "--model") ?? "llama3.3",
     baseUrl: readArgValue(argv, "--base-url") ?? "http://localhost:11434/v1",
     apiKey: readArgValue(argv, "--api-key") ?? process.env["REVIRRA_LLM_API_KEY"],
     seed: Number.isFinite(seed) ? seed : 2427,
@@ -69,7 +69,6 @@ function createProvider(opts: CliOptions): LLMProviderPort {
       modelId: opts.model,
       apiKey: opts.apiKey,
       maxTokensCap: opts.maxTokens,
-      cloudflareDisableLog: true,
     });
   }
   return new ScriptedHeuristicProvider();

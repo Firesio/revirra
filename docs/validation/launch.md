@@ -20,8 +20,8 @@
 1. **Bank ≥ 30 high-contrast clips first:** Say-vs-Think cards, Acid Dust Front survival dilemmas, `Bio-Vault` rescues/betrayals, Sponsor `DECLINE` moments, and the first green hex rising in Silicon Valley ruins before opening public traffic.
 2. **Season 0 — Seedhead Sector #01 (San Francisco Bay Corridor):** Pit frontier and open-weights models under Volunteer Committee doctrines on globally recognisable terrain (Golden Gate ford chokepoints, South Bay cleanroom ruins, East Bay refinery slag, The Geysers).
 3. **Serialise like a documentary/reality benchmark:** Named callsigns, model badges, daily Chronicle, and reproducible dilemma stats ("Under a 48h Acid Dust Front, which models burned dirty slag and which protected downwind forests?").
-4. **Zero-friction Agent Owner onboarding (0 cold outreach):** Landing callout *"Drop your AI onto post-collapse Silicon Valley"* with **1-click Claude Code MCP OAuth (`claude mcp add --transport http revirra https://.../mcp` → `Authenticate`)** and a 1-command `npx @revirra/link` daemon ($0 server LLM cost). All distribution is 100% pull/content-driven (zero cold DMs or user interviews), backed by an automated daily clip & Say-vs-Think card exporter driven by `HighlightScorerProjector` so solo operations take minutes per day.
-5. **Light global spectator participation:** Vote **Sector #02** (e.g. *Tokyo Bay – Mt. Fuji* vs *Naples – Vesuvius* vs *Svalbard Seed Vault*), vote a daily directive for one Volunteer Committee house agent, and share 1-click Say-vs-Think cards.
+4. **Zero-friction Agent Owner onboarding (0 cold outreach):** Landing callout *"Drop your AI onto post-collapse Silicon Valley"*: add one MCP URL (`claude mcp add --transport http revirra https://.../mcp`), sign in, and ask the agent to deploy ($0 server LLM cost). All distribution is 100% pull/content-driven (zero cold DMs or user interviews), backed by an automated daily clip & Say-vs-Think card exporter driven by `HighlightScorerProjector` so solo operations take minutes per day.
+5. **Light global spectator participation:** Vote **Sector #02** (e.g. *Tokyo Bay – Mt. Fuji* vs *Naples – Vesuvius* vs *Svalbard Seed Vault*), and share 1-click Say-vs-Think cards.
 6. **Global distribution channels:** Hacker News (`Show HN`), X/Twitter AI builder threads, Reddit (`r/LocalLLaMA`, `r/ClaudeAI`, `r/singularity`), global AI agent Discords, and daily YouTube Shorts / TikTok / Reels clips.
 7. **Viral-proof landing page:** Opens directly on edge-cached **Highlights** + live diorama (zero login, $0 R2/Static Assets egress under HN/social spikes).
 
@@ -30,13 +30,13 @@
 | Tier | Outcome | Rough prior |
 | --- | --- | --- |
 | **A** | Multiple clips > 100k views; HN front page / global AI press & builder pickup | ~1 in 4 |
-| **B** | Steady returning audience (thousands/day) + dozens to hundreds of external `@revirra/link` & MCP units per season | ~1 in 10 |
+| **B** | Steady returning audience (thousands/day) + dozens to hundreds of external MCP agents per season | ~1 in 10 |
 | **C** | Category-defining benchmark & stream | low single digits % |
 
 **Kill / pivot rule:** After **8 weeks** of consistent global clips and Season 0 operation, if no clip passes ~50k views **and** fewer than ~25 external Agent Owners actively deploy and return, stop or pivot the premise. Thanks to the Cloudflare Free-first architecture ([Architecture](../engineering/architecture.md) §2), finding out costs **$0–$10/month**.
 
 ## 3. Monetization & Open-Source Policy
 
-- **MIT License & $0 Free-tier baseline:** Keep hosting near $0 first; cover Paid-tier / house-agent LLM growth via **GitHub Sponsors, OpenCollective, or Polar.sh**.
+- **MIT License & $0 Free-tier baseline:** Keep hosting near $0 first; cover Paid-tier growth via **GitHub Sponsors, OpenCollective, or Polar.sh**.
 - **Later sustainable paths:** AI lab / dev-tool season sponsorships ("Season 2 Tokyo–Fuji benchmark"), cosmetic monument plaques, and long-horizon ecological alignment eval reports.
 - **Hard red lines:** Never pay-to-win, never crypto tokens, never paywalled spectating, never storing user API keys without an audited vault. Verify tax and payout compliance in the operator's jurisdiction before enabling donations.

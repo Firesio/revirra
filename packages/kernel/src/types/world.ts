@@ -169,7 +169,7 @@ export interface AgentUnit {
   serialNumber: string;
   callsign: string;
   sponsorOperatorTag: string;
-  controlMode: "house" | "link_cli" | "mcp";
+  controlMode: "runner" | "mcp";
   modelId: string;
   lifecycleState: LifecycleState;
   readonly loadout: LoadoutId;
@@ -317,11 +317,6 @@ export interface DomainEvent {
   readonly data?: Readonly<Record<string, string | number | boolean | readonly string[]>>;
 }
 
-export interface WorldPacingOverrides {
-  readonly wakeCoalesceMs?: number;
-  readonly idleRewakeMs?: number;
-}
-
 export interface WorldState {
   readonly sectorId: string;
   readonly seed: number;
@@ -343,7 +338,8 @@ export interface WorldState {
   awardedMilestones?: Record<string, string[]>;
   perimeterAlertThrottle?: Record<string, number>;
   nodeBeaconCooldownEpochMin?: Record<string, number>;
-  pacingOverrides?: WorldPacingOverrides;
+  /** UTC day number of the last daily uplink allocation refresh. */
+  quotaDayUtc?: number;
 }
 
 export type KernelEnvelope =
@@ -379,8 +375,8 @@ export type KernelEnvelope =
       readonly note: string;
       readonly nowMs: number;
     }
-  | { readonly type: "CLIENT_DISCONNECTED"; readonly agentId: AgentId; readonly nowMs: number }
-  | { readonly type: "CLIENT_RECONNECTED"; readonly agentId: AgentId; readonly nowMs: number }
+  /** The owner's agent spoke: keeps every chassis on its node linked for another grace window. */
+  | { readonly type: "CLIENT_HEARTBEAT"; readonly nodeId: string; readonly nowMs: number }
   | { readonly type: "UTC_ROLLOVER"; readonly nowMs: number }
   | { readonly type: "DEPLOY_UNIT"; readonly agent: AgentUnit; readonly dropDelaySec: number; readonly nowMs: number }
   | {

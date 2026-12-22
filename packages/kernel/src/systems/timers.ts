@@ -82,13 +82,14 @@ function resolveDisconnectGrace(
   events: DomainEvent[],
 ): void {
   const agent = agentId ? state.agents[agentId] : undefined;
-  if (!agent || !agent.uplinkLost) {
+  if (!agent) {
     return;
   }
+  agent.uplinkLost = true;
+  markDirtyAgent(state, agent.agentId);
   if (agent.lifecycleState === "ACTIVE") {
     agent.lifecycleState = "SEALED_STANDBY";
     agent.standbyMode = "sealed";
-    markDirtyAgent(state, agent.agentId);
     emitEvent(state, events, {
       type: "SEALED_STANDBY_ENTERED",
       agentId: agent.agentId,
@@ -153,6 +154,22 @@ function deliverDueDirectives(
         });
       }
     }
+  }
+}
+
+const DAY_MS = 86_400_000;
+
+/** Refreshes uplink allocations on the first envelope of a new UTC day. */
+export function rolloverIfNewUtcDay(
+  state: WorldState,
+  nowMs: number,
+  events: DomainEvent[],
+): void {
+  const today = Math.floor(nowMs / DAY_MS);
+  const last = state.quotaDayUtc;
+  state.quotaDayUtc = Math.max(today, last ?? today);
+  if (last !== undefined && today > last) {
+    resetDailyQuotas(state, events);
   }
 }
 

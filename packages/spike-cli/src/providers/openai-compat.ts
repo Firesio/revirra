@@ -36,7 +36,6 @@ export interface OpenAICompatConfig {
   readonly apiKey?: string;
   readonly maxTokensCap?: number;
   readonly timeoutMs?: number;
-  readonly cloudflareDisableLog?: boolean;
   readonly extraHeaders?: Readonly<Record<string, string>>;
   readonly fetchFn?: FetchLike;
 }
@@ -56,6 +55,9 @@ function serializeOpenAITools(tools: readonly ToolSchema[]): readonly Record<str
         type: spec.type,
         description: spec.description,
       };
+      if (spec.type === "array") {
+        prop["items"] = { type: "string" };
+      }
       if (spec.enumValues !== undefined) {
         prop["enum"] = [...spec.enumValues];
       }
@@ -148,9 +150,6 @@ function buildHeaders(config: OpenAICompatConfig): Record<string, string> {
   };
   if (config.apiKey !== undefined && config.apiKey.length > 0) {
     headers["authorization"] = `Bearer ${config.apiKey}`;
-  }
-  if (config.cloudflareDisableLog === true) {
-    headers["cf-aig-collect-log"] = "false";
   }
   if (config.extraHeaders !== undefined) {
     for (const [k, v] of Object.entries(config.extraHeaders)) {

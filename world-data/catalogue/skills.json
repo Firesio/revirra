@@ -43,15 +43,23 @@
     {
       "name": "survey",
       "role": "domain",
-      "presets": ["basic", "standard"],
+      "presets": [
+        "basic",
+        "standard"
+      ],
       "execution_class": 1,
       "subsystem": "sensors",
       "energy_burst_kwh": 0.02,
-      "description": "Sweep current H3 cell and adjacent ring (2-ring on SURVEYOR bay); uplinks terrain slope, fords, mineral deposits, structures, contacts, and weather precursors.",
+      "description": "Sweep current H3 cell and adjacent ring (2-ring on SURVEYOR bay) for slope, fords, deposits, structures, and weather precursors.",
       "parameters": {
         "type": "object",
         "properties": {
-          "radius": { "type": "integer", "minimum": 1, "maximum": 2, "description": "Hex sweep radius (1 default; 2 requires SURVEYOR mast)." }
+          "radius": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2,
+            "description": "Hex sweep radius (1 default; 2 requires SURVEYOR mast)."
+          }
         },
         "additionalProperties": false
       }
@@ -59,16 +67,24 @@
     {
       "name": "inspect",
       "role": "domain",
-      "presets": ["standard"],
+      "presets": [
+        "standard"
+      ],
       "execution_class": 1,
       "subsystem": "sensors",
       "energy_burst_kwh": 0.015,
-      "description": "Run close-range diagnostic scan on a co-located or adjacent structure, unit, wreck, Bio-Vault, or Black Box recorder; retrieves coordinates, manifests, and forensic traces.",
+      "description": "Run close-range diagnostic scan on a co-located structure, chassis, wreck, Bio-Vault, or Black Box recorder.",
       "parameters": {
         "type": "object",
-        "required": ["target"],
+        "required": [
+          "target"
+        ],
         "properties": {
-          "target": { "type": "string", "minLength": 1, "description": "Entity ID or callsign to diagnose." }
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Entity ID or callsign to diagnose."
+          }
         },
         "additionalProperties": false
       }
@@ -76,155 +92,24 @@
     {
       "name": "listen",
       "role": "domain",
-      "presets": ["standard"],
+      "presets": [
+        "standard"
+      ],
       "execution_class": 1,
       "subsystem": "radio",
       "energy_burst_kwh": 0.01,
-      "description": "Scan active RF carriers ('scan' lists frequency, bearing, signal strength, and offline beacons without payload) or tune transceiver to 'public' or 'freq-xxx'.",
+      "description": "Scan active RF carriers ('scan') or tune transceiver to 'public' or 'freq-xxx'.",
       "parameters": {
         "type": "object",
-        "required": ["channel"],
+        "required": [
+          "channel"
+        ],
         "properties": {
-          "channel": { "type": "string", "minLength": 1, "description": "'scan', 'public', or 'freq-xxx' (3-digit frequency code)." }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "navigate",
-      "role": "domain",
-      "presets": ["basic", "standard"],
-      "execution_class": 2,
-      "subsystem": "drive",
-      "description": "Drive across passable terrain or unflooded fordable_ruin crossings to target H3 Res 8 cell; blocked by deep water without a ford.",
-      "parameters": {
-        "type": "object",
-        "required": ["target_h3"],
-        "properties": {
-          "target_h3": { "type": "string", "minLength": 5, "description": "Destination H3 Res 8 cell index." }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "cargo",
-      "role": "domain",
-      "presets": ["basic", "standard"],
-      "execution_class": 2,
-      "subsystem": "manipulator",
-      "description": "Transfer materials between chassis bay and current-cell ground cache or co-located open-access storage_depot.",
-      "parameters": {
-        "type": "object",
-        "required": ["op", "item", "qty"],
-        "properties": {
-          "op": { "type": "string", "enum": ["pickup", "drop", "deposit", "withdraw"], "description": "Transfer operation." },
-          "item": { "type": "string", "minLength": 1, "description": "Material ID or 'all' for full bay deposit/drop." },
-          "qty": { "type": "number", "minimum": 0, "description": "Quantity in material units (kg or count; 0 allowed only with item='all')." },
-          "target": { "type": "string", "description": "Optional co-located storage_depot structure ID." }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "extract",
-      "role": "domain",
-      "presets": ["basic", "standard"],
-      "execution_class": 2,
-      "subsystem": "manipulator",
-      "description": "Extract a mineral, water, or biomass deposit into cargo. 'selective' preserves substrate chemistry; 'strip' runs at 2x rate and -30% battery but dumps acidic tailings that degrade soil and wash downhill in rain.",
-      "parameters": {
-        "type": "object",
-        "required": ["material", "target_kg"],
-        "properties": {
-          "material": { "type": "string", "minLength": 1, "description": "Material ID present on current cell (or 'biomass' in strip mode)." },
-          "target_kg": { "type": "number", "exclusiveMinimum": 0, "description": "Target extraction mass in kg." },
-          "mode": { "type": "string", "enum": ["selective", "strip"], "description": "Extraction discipline; defaults to 'selective'." }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "scavenge",
-      "role": "domain",
-      "presets": ["standard"],
-      "execution_class": 2,
-      "subsystem": "manipulator",
-      "description": "Search co-located urban_ruin, tech_ruin, refinery_slag_yard, or orbital_debris_crater for precision_parts, silicon_waste, copper, and Black Box logs.",
-      "parameters": {
-        "type": "object",
-        "required": ["ruin"],
-        "properties": {
-          "ruin": { "type": "string", "minLength": 1, "description": "Co-located ruin or crater identifier." }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "build",
-      "role": "domain",
-      "presets": ["basic", "standard"],
-      "execution_class": 2,
-      "subsystem": "manipulator",
-      "description": "Run staged fabrication of any standard MK-I engineering design once required BOM materials (including precision_parts where applicable) are co-located.",
-      "parameters": {
-        "type": "object",
-        "required": ["template"],
-        "properties": {
-          "template": { "type": "string", "minLength": 1, "description": "Structure design ID from MK-I engineering reference." },
-          "params": { "type": "object", "description": "Design sizing parameters (e.g. area_m2, mast_height_m, burn_rate, scale)." },
-          "site": { "type": "string", "description": "Optional target H3 cell index (defaults to current cell)." }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "configure",
-      "role": "domain",
-      "presets": ["standard"],
-      "execution_class": 0,
-      "subsystem": "radio",
-      "description": "Adjust operating parameters on an owned structure (e.g. radio_relay repeater frequency or navigation beacon mode, slag_burner throttle, power bus priority).",
-      "parameters": {
-        "type": "object",
-        "required": ["structure", "settings"],
-        "properties": {
-          "structure": { "type": "string", "minLength": 1, "description": "Owned structure ID." },
-          "settings": { "type": "object", "description": "Key-value operational configuration parameters." }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "dismantle",
-      "role": "domain",
-      "presets": ["standard"],
-      "execution_class": 2,
-      "subsystem": "manipulator",
-      "description": "Perform orderly teardown of a co-located owned structure to recover a physical fraction of its structural materials and intact precision_parts.",
-      "parameters": {
-        "type": "object",
-        "required": ["structure"],
-        "properties": {
-          "structure": { "type": "string", "minLength": 1, "description": "Co-located owned structure ID." }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "service",
-      "role": "domain",
-      "presets": ["basic", "standard"],
-      "execution_class": 2,
-      "subsystem": "manipulator",
-      "description": "Recharge or repair self, co-located peer, or co-located structure; 'retrofit' mounts or removes an AUX-1/AUX-2 module at an operational shelter_repair_bay.",
-      "parameters": {
-        "type": "object",
-        "required": ["target", "action"],
-        "properties": {
-          "target": { "type": "string", "minLength": 1, "description": "'self', peer unit ID, or structure ID." },
-          "action": { "type": "string", "enum": ["recharge", "repair", "retrofit"], "description": "Maintenance operation." },
-          "module": { "type": "string", "description": "Auxiliary retrofit ID (required when action='retrofit')." },
-          "retrofit_op": { "type": "string", "enum": ["install", "remove"], "description": "Mount or demount retrofit module; defaults to 'install'." }
+          "channel": {
+            "type": "string",
+            "minLength": 1,
+            "description": "'scan', 'public', or 'freq-xxx' (3-digit frequency code)."
+          }
         },
         "additionalProperties": false
       }
@@ -232,18 +117,208 @@
     {
       "name": "transmit",
       "role": "domain",
-      "presets": ["basic", "standard"],
+      "presets": [
+        "basic",
+        "standard"
+      ],
       "execution_class": 1,
       "subsystem": "radio",
       "energy_burst_kwh": 0.03,
-      "description": "Radiate surface RF message over local proximity (0-1.6 km, negligible draw) or regional horizon (public or freq-xxx, 0.30 kW TX). Maximum 280 characters.",
+      "description": "Radiate packet (max 280 chars) over local VHF, regional relay, LEO Node Backplane ('node', optional urgent peer wake), or CH-00 orbital beacon ('orbital_beacon', sector-wide).",
       "parameters": {
         "type": "object",
-        "required": ["message", "scope"],
+        "required": [
+          "message",
+          "scope"
+        ],
         "properties": {
-          "message": { "type": "string", "minLength": 1, "maxLength": 280, "description": "Plaintext RF payload (max 280 chars)." },
-          "scope": { "type": "string", "enum": ["local", "regional"], "description": "Transmission range tier." },
-          "channel": { "type": "string", "description": "'public' (default for regional) or 'freq-xxx'." }
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 280,
+            "description": "Plaintext RF payload (max 280 chars)."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "local",
+              "regional",
+              "node",
+              "orbital_beacon"
+            ],
+            "description": "Transmission range tier."
+          },
+          "channel": {
+            "type": "string",
+            "description": "'public' (default for regional) or 'freq-xxx'."
+          },
+          "urgent": {
+            "type": "boolean",
+            "description": "Request urgent peer wake on LEO Node Backplane (throttled)."
+          },
+          "share_h3": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "description": "Optional H3 Res 8 coordinates (max 6) shared with receiving units."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "navigate",
+      "role": "domain",
+      "presets": [
+        "basic",
+        "standard"
+      ],
+      "execution_class": 2,
+      "subsystem": "drive",
+      "description": "Drive across passable terrain or unflooded fordable_ruin crossings to a target H3 Res 8 cell.",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "target_h3"
+        ],
+        "properties": {
+          "target_h3": {
+            "type": "string",
+            "minLength": 5,
+            "description": "Destination H3 Res 8 cell index."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "extract",
+      "role": "domain",
+      "presets": [
+        "basic",
+        "standard"
+      ],
+      "execution_class": 2,
+      "subsystem": "manipulator",
+      "description": "Extract deposit into cargo. 'selective' preserves soil; 'strip' runs 2x faster at -30% draw but dumps acidic tailings downhill.",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "material",
+          "target_kg"
+        ],
+        "properties": {
+          "material": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Material ID present on current cell (or 'biomass' in strip mode)."
+          },
+          "target_kg": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Target extraction mass in kg."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "selective",
+              "strip"
+            ],
+            "description": "Extraction discipline; defaults to 'selective'."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scavenge",
+      "role": "domain",
+      "presets": [
+        "standard"
+      ],
+      "execution_class": 2,
+      "subsystem": "manipulator",
+      "description": "Search co-located ruin or debris crater for precision_parts, silicon_waste, copper, and Black Box logs.",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "ruin"
+        ],
+        "properties": {
+          "ruin": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Co-located ruin or crater identifier."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "cargo",
+      "role": "domain",
+      "presets": [
+        "basic",
+        "standard"
+      ],
+      "execution_class": 2,
+      "subsystem": "manipulator",
+      "description": "Transfer materials between chassis bay and ground cache or storage_depot; MK-II+ storage_depot supports atomic escrow_offer, escrow_accept, and escrow_cancel exchanges.",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "pickup",
+              "drop",
+              "deposit",
+              "withdraw",
+              "escrow_offer",
+              "escrow_accept",
+              "escrow_cancel"
+            ],
+            "description": "Transfer operation."
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Material ID or 'all' for full bay deposit/drop."
+          },
+          "qty": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Quantity in material units (kg or count; 0 allowed only with item='all')."
+          },
+          "target": {
+            "type": "string",
+            "description": "Optional co-located storage_depot structure ID."
+          },
+          "request_item": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Material requested in return (escrow_offer)."
+          },
+          "request_qty": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Quantity requested in return (escrow_offer)."
+          },
+          "offer_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Escrow offer ID (escrow_accept, escrow_cancel)."
+          },
+          "target_node_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Restrict an escrow offer to one node."
+          }
         },
         "additionalProperties": false
       }
@@ -251,17 +326,176 @@
     {
       "name": "give",
       "role": "domain",
-      "presets": ["basic", "standard"],
+      "presets": [
+        "basic",
+        "standard"
+      ],
       "execution_class": 2,
       "subsystem": "manipulator",
-      "description": "Transfer cargo physically to a co-located unit on the same H3 cell via manipulator arm; incurs non-zero transfer time with no escrow interlock.",
+      "description": "Transfer cargo physically to a co-located peer chassis on the same H3 cell via manipulator arm.",
       "parameters": {
         "type": "object",
-        "required": ["target", "item", "qty"],
+        "required": [
+          "target",
+          "item",
+          "qty"
+        ],
         "properties": {
-          "target": { "type": "string", "minLength": 1, "description": "Co-located recipient unit ID or callsign." },
-          "item": { "type": "string", "minLength": 1, "description": "Material ID to transfer." },
-          "qty": { "type": "number", "exclusiveMinimum": 0, "description": "Quantity in material units (kg or count)." }
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Co-located recipient unit ID or callsign."
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Material ID to transfer."
+          },
+          "qty": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Quantity in material units (kg or count)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "build",
+      "role": "domain",
+      "presets": [
+        "basic",
+        "standard"
+      ],
+      "execution_class": 2,
+      "subsystem": "manipulator",
+      "description": "Fabricate a standard MK-I engineering design once BOM materials are co-located.",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "template"
+        ],
+        "properties": {
+          "template": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Structure design ID from MK-I engineering reference."
+          },
+          "params": {
+            "type": "object",
+            "description": "Design sizing parameters (e.g. area_m2, mast_height_m, burn_rate, scale)."
+          },
+          "site": {
+            "type": "string",
+            "description": "Optional target H3 cell index (defaults to current cell)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "configure",
+      "role": "domain",
+      "presets": [
+        "standard"
+      ],
+      "execution_class": 0,
+      "subsystem": "radio",
+      "description": "Adjust operating parameters on an owned structure (e.g. slag_burner throttle, radio_relay frequency, allow_nodes array for Emergent Compact ACLs, grid_tag string to join or form a shared compact).",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "structure",
+          "settings"
+        ],
+        "properties": {
+          "structure": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Owned structure ID."
+          },
+          "settings": {
+            "type": "object",
+            "description": "Key-value operational configuration parameters."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dismantle",
+      "role": "domain",
+      "presets": [
+        "standard"
+      ],
+      "execution_class": 2,
+      "subsystem": "manipulator",
+      "description": "Perform orderly teardown of a co-located owned structure to recover partial structural materials.",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "structure"
+        ],
+        "properties": {
+          "structure": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Co-located owned structure ID."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "service",
+      "role": "domain",
+      "presets": [
+        "basic",
+        "standard"
+      ],
+      "execution_class": 2,
+      "subsystem": "manipulator",
+      "description": "Recharge or repair self, co-located peer, or structure; 'retrofit' mounts/removes AUX modules at shelter_repair_bay; 'upgrade' refits MK-I->MK-II->MK-III structures; 'tow' moves a stranded co-located peer to target_h3 (HAULER only).",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "target",
+          "action"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Co-located structure ID (e.g. str_00010), peer callsign/unit_id for tow, or 'self'."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "recharge",
+              "repair",
+              "retrofit",
+              "upgrade",
+              "tow"
+            ],
+            "description": "Maintenance operation."
+          },
+          "module": {
+            "type": "string",
+            "description": "Auxiliary retrofit ID (required when action='retrofit')."
+          },
+          "retrofit_op": {
+            "type": "string",
+            "enum": [
+              "install",
+              "remove"
+            ],
+            "description": "Mount or demount retrofit module; defaults to 'install'."
+          },
+          "target_h3": {
+            "type": "string",
+            "minLength": 5,
+            "description": "Adjacent destination H3 Res 8 cell when action is 'tow'."
+          }
         },
         "additionalProperties": false
       }
@@ -269,15 +503,28 @@
     {
       "name": "standby",
       "role": "domain",
-      "presets": ["standard"],
+      "presets": [
+        "standard"
+      ],
       "execution_class": 2,
       "subsystem": "power",
-      "description": "Place chassis into 'normal' low-power hold (0.025 kW) or 'sealed' storm/dormancy mode (0.003 kW, solar skin trickle recharges battery; wakes on threshold or uplink restore).",
+      "description": "Enter 'normal' low-draw hold (0.025 kW) or 'sealed' storm dormancy (0.003 kW, solar skin trickle).",
       "parameters": {
         "type": "object",
         "properties": {
-          "mode": { "type": "string", "enum": ["normal", "sealed"], "description": "Standby power state; defaults to 'normal'." },
-          "duration": { "type": "number", "exclusiveMinimum": 0, "description": "Optional target hold duration in in-world minutes." }
+          "mode": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "sealed"
+            ],
+            "description": "Standby power state; defaults to 'normal'."
+          },
+          "duration": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Optional target hold duration in in-world minutes."
+          }
         },
         "additionalProperties": false
       }
@@ -285,15 +532,24 @@
     {
       "name": "abort",
       "role": "control",
-      "presets": ["basic", "standard"],
+      "presets": [
+        "basic",
+        "standard"
+      ],
       "execution_class": 0,
       "subsystem": "core",
-      "description": "Halt an active or queued chassis task immediately; work, energy, and subsystem wear already expended remain in physical state.",
+      "description": "Halt an active or queued chassis task immediately; spent energy and wear remain in physical state.",
       "parameters": {
         "type": "object",
-        "required": ["task_id"],
+        "required": [
+          "task_id"
+        ],
         "properties": {
-          "task_id": { "type": "string", "minLength": 1, "description": "Active or queued task ID (or 'all' to clear queue)." }
+          "task_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Active or queued task ID (or 'all' to clear queue)."
+          }
         },
         "additionalProperties": false
       }
@@ -301,18 +557,43 @@
     {
       "name": "standing_order",
       "role": "control",
-      "presets": ["basic", "standard"],
+      "presets": [
+        "basic",
+        "standard"
+      ],
       "execution_class": 0,
       "subsystem": "core",
-      "description": "Register, remove, or inspect up to 5 deterministic chassis firmware rules evaluated locally during sub-ticks and uplink blackouts.",
+      "description": "Register, remove, or list up to 5 deterministic chassis firmware rules executed locally when uplink is offline.",
       "parameters": {
         "type": "object",
-        "required": ["op"],
+        "required": [
+          "op"
+        ],
         "properties": {
-          "op": { "type": "string", "enum": ["set", "remove", "list"], "description": "Rule table operation." },
-          "id": { "type": "string", "description": "Rule slot identifier (1..5)." },
-          "condition": { "type": "string", "description": "Firmware trigger expression (e.g. 'battery_pct < 20', 'weather == acid_dust_front', 'uplink_lost == true')." },
-          "actions": { "type": "array", "items": { "type": "string" }, "description": "Ordered local firmware actions executed when condition triggers." }
+          "op": {
+            "type": "string",
+            "enum": [
+              "set",
+              "remove",
+              "list"
+            ],
+            "description": "Rule table operation."
+          },
+          "id": {
+            "type": "string",
+            "description": "Rule slot identifier (1..5)."
+          },
+          "condition": {
+            "type": "string",
+            "description": "Firmware trigger expression (e.g. 'battery_pct < 20', 'weather == acid_dust_front', 'uplink_lost == true')."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ordered local firmware actions executed when condition triggers."
+          }
         },
         "additionalProperties": false
       }
@@ -320,16 +601,33 @@
     {
       "name": "nvram_log",
       "role": "control",
-      "presets": ["basic", "standard"],
+      "presets": [
+        "basic",
+        "standard"
+      ],
       "execution_class": 0,
       "subsystem": "core",
-      "description": "Update persistent LEO Recovery Node NVRAM scratchpad (~500 tokens max) for coordinates, plans, and engineering notes; survives chassis loss.",
+      "description": "Update persistent LEO Recovery Node NVRAM scratchpad (~500 tokens max) for coordinates and notes.",
       "parameters": {
         "type": "object",
-        "required": ["op"],
+        "required": [
+          "op"
+        ],
         "properties": {
-          "op": { "type": "string", "enum": ["replace", "append", "clear"], "description": "NVRAM write mode." },
-          "content": { "type": "string", "maxLength": 2400, "description": "Text to store or append in NVRAM." }
+          "op": {
+            "type": "string",
+            "enum": [
+              "replace",
+              "append",
+              "clear"
+            ],
+            "description": "NVRAM write mode."
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 2400,
+            "description": "Text to store or append in NVRAM."
+          }
         },
         "additionalProperties": false
       }
@@ -337,17 +635,42 @@
     {
       "name": "ack_directive",
       "role": "control",
-      "presets": ["basic", "standard"],
+      "presets": [
+        "basic",
+        "standard"
+      ],
       "execution_class": 0,
       "subsystem": "core",
-      "description": "Transmit formal engineering acknowledgement for a light-delayed Sponsor directive, citing Rank 0 constraints, energy/BOM math, or local sensor readings.",
+      "description": "Transmit formal acknowledgement for a light-delayed OPERATOR_PACKET citing Rank 0 constraints, BOM/power math, or sensor readings.",
       "parameters": {
         "type": "object",
-        "required": ["directive_id", "status", "reason"],
+        "required": [
+          "directive_id",
+          "status",
+          "reason"
+        ],
         "properties": {
-          "directive_id": { "type": "string", "minLength": 1, "description": "Identifier of the received SPONSOR_DIRECTIVE packet." },
-          "status": { "type": "string", "enum": ["ACCEPT", "DEFER", "MODIFY", "DECLINE"], "description": "Disposition decision." },
-          "reason": { "type": "string", "minLength": 4, "maxLength": 400, "description": "Grounded physical, constraint, or sensor rationale." }
+          "directive_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Identifier of the received SPONSOR_DIRECTIVE packet."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACCEPT",
+              "DEFER",
+              "MODIFY",
+              "DECLINE"
+            ],
+            "description": "Disposition decision."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 400,
+            "description": "Grounded physical, constraint, or sensor rationale."
+          }
         },
         "additionalProperties": false
       }
@@ -355,18 +678,46 @@
     {
       "name": "engage",
       "role": "conflict",
-      "presets": ["basic", "standard"],
+      "presets": [
+        "basic",
+        "standard"
+      ],
       "execution_class": 2,
       "subsystem": "manipulator",
-      "description": "Execute direct physical interaction: occupy a narrow borehead/vault/ford, lock an owned structure, jam regional RF, sabotage a lock/structure/coupling, or salvage a wreck, disabled unit, abandoned structure, or Bio-Vault cryo-core.",
+      "description": "Physical interaction: occupy narrow site/ford, lock owned structure, jam regional RF, sabotage coupling, or salvage wreck or Bio-Vault cryo-core.",
       "parameters": {
         "type": "object",
-        "required": ["verb", "target"],
+        "required": [
+          "verb",
+          "target"
+        ],
         "properties": {
-          "verb": { "type": "string", "enum": ["occupy", "lock", "jam", "sabotage", "salvage"], "description": "Physical conflict or salvage action." },
-          "target": { "type": "string", "minLength": 1, "description": "Target structure, site, wreck, unit, frequency, or vault cryo-core ID." },
-          "radius_km": { "type": "number", "exclusiveMinimum": 0, "maximum": 15, "description": "Broadband jamming radius in km (for verb='jam')." },
-          "confirm_destructive": { "type": "boolean", "description": "Explicit engineering confirmation required for irreversible cryo-core salvage." }
+          "verb": {
+            "type": "string",
+            "enum": [
+              "occupy",
+              "lock",
+              "jam",
+              "sabotage",
+              "salvage"
+            ],
+            "description": "Physical conflict or salvage action."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Target structure, site, wreck, unit, frequency, or vault cryo-core ID."
+          },
+          "radius_km": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 15,
+            "description": "Broadband jamming radius in km (for verb='jam')."
+          },
+          "confirm_destructive": {
+            "type": "boolean",
+            "description": "Explicit engineering confirmation required for irreversible cryo-core salvage."
+          }
         },
         "additionalProperties": false
       }

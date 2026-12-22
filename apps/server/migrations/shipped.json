@@ -3,7 +3,7 @@
   "migrations": [
     {
       "file": "0001_initial.sql",
-      "sha256": "0b59bc8f97246fdcb26bcf43599592c051f6ca801566d92d42b217634ac606ec"
+      "sha256": "4c8fadcd0d7b0e146a46378cc9d8cd1ec294b786512e54efe36664ce0e8eff55"
     }
   ]
 }

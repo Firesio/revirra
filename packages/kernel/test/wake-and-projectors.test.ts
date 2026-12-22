@@ -137,13 +137,13 @@ test("projectors escape <untrusted_rf> brackets/delimiters and alias private fre
   expect(JSON.stringify(diff)).not.toContain("freq-739");
 });
 
-test("timers: 10m disconnect grace enters SEALED_STANDBY and 0% hull creates salvageable WRECK", () => {
+test("timers: 10 silent minutes enter SEALED_STANDBY and 0% hull creates salvageable WRECK", () => {
   const u1 = makeUnit("u1", "DRIFTER-01", H3_CENTER, "HAULER");
   u1.auxRetrofits = ["aux_battery", null];
   u1.inventory = { precision_parts: 2 };
   let state = stepKernel(
     createFixtureWorld([u1]),
-    { type: "CLIENT_DISCONNECTED", agentId: "u1", nowMs: 5_000_000 },
+    { type: "CLIENT_HEARTBEAT", nodeId: u1.nodeId, nowMs: 5_000_000 },
     DEFAULT_CATALOGUE,
   ).state;
 
@@ -155,9 +155,11 @@ test("timers: 10m disconnect grace enters SEALED_STANDBY and 0% hull creates sal
 
   state = stepKernel(
     state,
-    { type: "CLIENT_RECONNECTED", agentId: "u1", nowMs: 5_620_000 },
+    { type: "CLIENT_HEARTBEAT", nodeId: u1.nodeId, nowMs: 5_620_000 },
     DEFAULT_CATALOGUE,
   ).state;
+  expect(state.agents.u1?.lifecycleState).toBe("ACTIVE");
+  expect(state.timers.filter((t) => t.kind === "DISCONNECT_GRACE")).toHaveLength(1);
   state.agents.u1!.chassis.hullPct = 0;
   const wrecked = stepKernel(state, { type: "SUBTICK", nowMs: 5_635_000 }, DEFAULT_CATALOGUE);
   expect(wrecked.state.agents.u1?.lifecycleState).toBe("DESTROYED");

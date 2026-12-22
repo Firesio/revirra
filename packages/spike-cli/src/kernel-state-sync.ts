@@ -95,7 +95,7 @@ function toKernelAgent(unit: SpikeUnitState, catalogue: CatalogueData): AgentUni
     serialNumber: unit.serialNumber,
     callsign: unit.callsign,
     sponsorOperatorTag: unit.sponsorOperatorTag,
-    controlMode: "house",
+    controlMode: "runner",
     modelId: "spike:agent",
     loadout: unit.loadout,
     h3Index: unit.h3Index,

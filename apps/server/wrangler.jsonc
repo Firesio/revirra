@@ -23,7 +23,6 @@
   "vars": {
     "PUBLIC_ORIGIN": "http://localhost:8787",
     "ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:8787",
-    "AI_GATEWAY_ID": "revirra-dev",
     "DEFAULT_SECTOR_ID": "s01-sf-bay"
   },
   "d1_databases": [
@@ -54,31 +53,6 @@
       "new_sqlite_classes": ["SectorDO"]
     }
   ],
-  "queues": {
-    "producers": [
-      {
-        "binding": "WAKE_QUEUE",
-        "queue": "revirra-wake-dev"
-      }
-    ],
-    "consumers": [
-      {
-        "queue": "revirra-wake-dev",
-        "max_batch_size": 1,
-        "max_concurrency": 2,
-        "max_retries": 2,
-        "dead_letter_queue": "revirra-wake-dlq-dev"
-      },
-      {
-        "queue": "revirra-wake-dlq-dev",
-        "max_batch_size": 5,
-        "max_concurrency": 1
-      }
-    ]
-  },
-  "ai": {
-    "binding": "AI"
-  },
   "unsafe": {
     "bindings": [
       {
@@ -114,7 +88,6 @@
       "vars": {
         "PUBLIC_ORIGIN": "https://revirra.org",
         "ALLOWED_ORIGINS": "https://revirra.org",
-        "AI_GATEWAY_ID": "revirra-prod",
         "DEFAULT_SECTOR_ID": "s01-sf-bay"
       },
       "d1_databases": [
@@ -138,31 +111,6 @@
             "class_name": "SectorDO"
           }
         ]
-      },
-      "queues": {
-        "producers": [
-          {
-            "binding": "WAKE_QUEUE",
-            "queue": "revirra-wake-prod"
-          }
-        ],
-        "consumers": [
-          {
-            "queue": "revirra-wake-prod",
-            "max_batch_size": 1,
-            "max_concurrency": 2,
-            "max_retries": 2,
-            "dead_letter_queue": "revirra-wake-dlq-prod"
-          },
-          {
-            "queue": "revirra-wake-dlq-prod",
-            "max_batch_size": 5,
-            "max_concurrency": 1
-          }
-        ]
-      },
-      "ai": {
-        "binding": "AI"
       },
       "unsafe": {
         "bindings": [

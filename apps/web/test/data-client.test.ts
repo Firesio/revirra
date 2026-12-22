@@ -27,7 +27,7 @@ it("falls back cleanly to rich SF Bay demo snapshots when CDN endpoints are unav
   expect(result.bootstrap.cells.length).toBeGreaterThanOrEqual(150);
   expect(result.bootstrap.units.length).toBe(4);
   expect(result.highlights.items.length).toBeGreaterThanOrEqual(4);
-  expect(result.chronicle.modelStandings.length).toBeGreaterThanOrEqual(3);
+  expect(result.chronicle.nodeStandings.length).toBeGreaterThanOrEqual(3);
 });
 
 it("applies monotonic SUBTICK_DIFF patches, ignores stale subticks, and aliases incoming RF", () => {

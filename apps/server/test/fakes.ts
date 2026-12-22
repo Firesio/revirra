@@ -1,8 +1,7 @@
-/** In-memory fakes for D1, DO SQLite, R2, Queue, Workers AI, and Hibernatable WebSockets using Node's built-in `node:sqlite`. */
+/** In-memory fakes for D1, DO SQLite, R2, and Hibernatable WebSockets using Node's built-in `node:sqlite`. */
 
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type {
-  AiRunOptions,
   D1DatabaseLike,
   D1Statement,
   DoStateLike,
@@ -10,13 +9,10 @@ import type {
   Env,
   HibernatableWebSocketLike,
   JsonRecord,
-  QueueBinding,
   R2BucketLike,
   R2ObjectBodyLike,
   R2PutOptions,
   SectorDoNamespace,
-  WakeQueuePayload,
-  WorkersAiBinding,
 } from "../src/cf-types.ts";
 
 function toSqlParams(values: unknown[]): SQLInputValue[] {
@@ -168,46 +164,25 @@ export class FakeDoState implements DoStateLike {
   }
 }
 
-function makeFakeAi(aiCalls: { model: string; input: JsonRecord; options?: AiRunOptions }[]): WorkersAiBinding {
-  return {
-    async run(model, input, options) {
-      aiCalls.push({ model, input, options });
-      return {
-        reasoning_content: "Battery nominal.",
-        tool_calls: [{ id: "tc_1", name: "survey", arguments: { radius: 1 } }],
-        usage: { prompt_tokens: 120, completion_tokens: 30 },
-      };
-    },
-  };
-}
-
 export function createFakeEnv(overrides?: Partial<Env>): {
   env: Env;
   d1: FakeD1Database;
   r2: FakeR2Bucket;
-  sentQueue: WakeQueuePayload[];
-  aiCalls: { model: string; input: JsonRecord; options?: AiRunOptions }[];
 } {
   const d1 = new FakeD1Database();
   const r2 = new FakeR2Bucket();
-  const sentQueue: WakeQueuePayload[] = [];
-  const aiCalls: { model: string; input: JsonRecord; options?: AiRunOptions }[] = [];
-  const queue: QueueBinding<WakeQueuePayload> = { async send(message) { sentQueue.push(message); } };
   const doNs: SectorDoNamespace = {
     getByName: () => ({ fetch: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }) }),
   };
   const env: Env = {
     DB: d1,
     WORLD_BUCKET: r2,
-    WAKE_QUEUE: queue,
-    AI: makeFakeAi(aiCalls),
     SECTOR_DO: doNs,
     CF_VERSION_METADATA: { id: "v-test-001" },
     PUBLIC_ORIGIN: "https://revirra.org",
     ALLOWED_ORIGINS: "https://revirra.org,http://localhost:5173",
-    AI_GATEWAY_ID: "revirra-test",
     DEFAULT_SECTOR_ID: "s01-sf-bay",
     ...overrides,
   };
-  return { env, d1, r2, sentQueue, aiCalls };
+  return { env, d1, r2 };
 }

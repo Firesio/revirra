@@ -54,14 +54,13 @@ it("extracts passive 💭 from reasoning_content, <think> tags, and pre-tool con
   expect(parseToolArguments('{"target_h3":').ok).toBe(false);
 });
 
-it("caps max_tokens, disables Cloudflare AI Gateway logging, and repairs malformed tool JSON in 1 shot", async () => {
+it("caps max_tokens and repairs malformed tool JSON in 1 shot", async () => {
   const { calls, fetchFn } = makeRepairMockFetch();
   const provider = new OpenAICompatProvider({
-    baseUrl: "https://gateway.ai.cloudflare.com/v1/acc/gw/compat",
-    modelId: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    baseUrl: "http://localhost:11434/v1",
+    modelId: "llama3.3",
     apiKey: "test-key",
     maxTokensCap: 512,
-    cloudflareDisableLog: true,
     fetchFn,
   });
   const state = createSpikeWorld(2427, 48);
@@ -78,7 +77,6 @@ it("caps max_tokens, disables Cloudflare AI Gateway logging, and repairs malform
     maxTokens: 4096,
   });
   expect(calls).toHaveLength(2);
-  expect(calls[0]?.headers["cf-aig-collect-log"]).toBe("false");
   expect(calls[0]?.body).toContain('"max_tokens":512');
   expect(result.repairedMalformedJson).toBe(true);
   expect(result.thought).toContain("Acid Dust Front incoming");

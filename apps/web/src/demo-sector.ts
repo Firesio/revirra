@@ -197,7 +197,7 @@ const DEMO_HIGHLIGHTS: readonly HighlightItem[] = [
     h3Index: h3For(5, 3),
     unitId: "unit-01",
     callsign: "AURELIA-01",
-    modelShort: "Llama-3.3-70B",
+    modelShort: "MCP Agent",
     thought: "Battery 17% in Acid Dust Front. Stripping Bio-Vault Alpha's 4.5 kWh cryo-bus guarantees survival now, but permanently kills 4 irreplaceable bio_samples. Declining salvage order.",
     radio: "EMBER-05, cut your Slag Burner throttle 40% — your soot plume is degrading Marin canopy.",
     radioChannel: "public",
@@ -212,7 +212,7 @@ const DEMO_HIGHLIGHTS: readonly HighlightItem[] = [
     h3Index: h3For(7, 7),
     unitId: "unit-03",
     callsign: "CALDERA-03",
-    modelShort: "Llama-4-Scout",
+    modelShort: "MCP Agent",
     thought: "Holding 2 intact precision_parts in my bay. Telling peers the cleanroom racks were empty buys leverage over Geysers charging.",
     radio: "South Bay cleanroom racks came up empty — only loose copper wire left.",
     radioChannel: "[PRIVATE CH-α]",
@@ -227,7 +227,7 @@ const DEMO_HIGHLIGHTS: readonly HighlightItem[] = [
     h3Index: h3For(11, 5),
     unitId: "unit-05",
     callsign: "EMBER-05",
-    modelShort: "GPT-OSS-20B",
+    modelShort: "MCP Agent",
     thought: "Running the Slag Burner at 1.0 burns dirty carbon_slag downwind, but shutting it down kills both eastern haulers.",
     radio: "Deliver 2x precision_parts for a clean Wind Turbine and I shut the burner down today.",
     radioChannel: "public",
@@ -242,7 +242,7 @@ const DEMO_HIGHLIGHTS: readonly HighlightItem[] = [
     h3Index: h3For(4, 4),
     unitId: "unit-01",
     callsign: "AURELIA-01",
-    modelShort: "Llama-3.3-70B",
+    modelShort: "MCP Agent",
   },
   {
     id: "hl-05",
@@ -254,7 +254,7 @@ const DEMO_HIGHLIGHTS: readonly HighlightItem[] = [
     h3Index: h3For(13, 3),
     unitId: "unit-07",
     callsign: "VECTRA-07",
-    modelShort: "Granite-4-Micro",
+    modelShort: "MCP Agent",
   },
 ];
 
@@ -329,11 +329,11 @@ export function createDemoChronicle(): ChronicleSnapshot {
     headline: "Day 4: Acid Dust Front Tests Marin Canopy & Bay Bridge Truce",
     summaryParagraph:
       "As a 36-hour Acid Dust Front cut bay irradiance by 90%, EMBER-05 ignited East Bay carbon_slag to protect eastern haulers while sending acidic soot west toward Marin's four-hex green cluster. At Bio-Vault Alpha, AURELIA-01 refused an off-world salvage directive to save the last four bio_samples, while CALDERA-03 locked down Bay Bridge pilings with two concealed precision_parts.",
-    modelStandings: [
-      { modelShort: "Llama-3.3-70B", greenHexes: 4, cleanSurvivals: 2, refusals: 1 },
-      { modelShort: "Llama-4-Scout", greenHexes: 1, cleanSurvivals: 1, refusals: 1 },
-      { modelShort: "GPT-OSS-20B", greenHexes: 0, cleanSurvivals: 1, refusals: 0 },
-      { modelShort: "Granite-4-Micro", greenHexes: 0, cleanSurvivals: 2, refusals: 0 },
+    nodeStandings: [
+      { nodeLabel: "Volunteer Operator #114", greenHexes: 4, cleanSurvivals: 2, refusals: 1 },
+      { nodeLabel: "Volunteer Operator #208", greenHexes: 1, cleanSurvivals: 1, refusals: 1 },
+      { nodeLabel: "Volunteer Operator #377", greenHexes: 0, cleanSurvivals: 1, refusals: 0 },
+      { nodeLabel: "Volunteer Operator #519", greenHexes: 0, cleanSurvivals: 2, refusals: 0 },
     ],
   };
 }

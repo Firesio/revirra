@@ -298,7 +298,7 @@ export interface KernelPort {
 }
 
 export interface ToolParameterSpec {
-  readonly type: "string" | "number" | "boolean" | "object";
+  readonly type: "string" | "number" | "boolean" | "object" | "array";
   readonly description: string;
   readonly enumValues?: readonly string[];
   readonly required?: boolean;

@@ -1,33 +1,73 @@
 /**
- * Eviction-safe SQLite snapshot persistence for `RealSectorKernelAdapter` inside
- * `SectorDO`'s existing `sector_meta` table (zero schema migration required).
+ * Eviction-safe SQLite persistence of the kernel inside `SectorDO`'s `sector_meta` table:
+ * one core row plus `kernel_cells:<n>` rows, writing only the rows that changed.
  */
 
-import { sanitizeNodeId, type WorldState } from "@revirra/kernel";
+import type { WorldState } from "@revirra/kernel";
 import type { DoStorageLike, JsonRecord } from "../cf-types.ts";
 import { isRecord, parseJson, readString } from "../util.ts";
 import { parseBeliefMap } from "./belief-monitor.ts";
-import type { SectorKernelPort } from "./kernel-port.ts";
-import type { ObserverLog } from "./real-kernel-telemetry.ts";
+import type { ObserverLog } from "./telemetry.ts";
 
 const KERNEL_SNAPSHOT_KEY = "kernel_snapshot_json";
+const CELL_CHUNK_KEY = "kernel_cells:";
+/** Keeps each row far below the 2 MB SQLite value limit. */
+const CELLS_PER_CHUNK = 100;
 
-export function isSerializableKernel(kernel: SectorKernelPort): kernel is SectorKernelPort & { exportSnapshot(): string } {
-  return "exportSnapshot" in kernel && typeof kernel.exportSnapshot === "function";
+export interface SnapshotEnvelope {
+  kernelState: WorldState;
+  discovered: Record<string, string[]>;
+  observerLog: ObserverLog;
+  devPacingMode: string | null;
 }
 
-export function saveKernelSnapshot(storage: DoStorageLike, kernel: SectorKernelPort): void {
-  if (!isSerializableKernel(kernel)) {
-    return;
+/** Rows last written per storage, so unchanged terrain is not rewritten on every command. */
+const writtenRows = new WeakMap<DoStorageLike, Map<string, string>>();
+
+function toRows(envelope: SnapshotEnvelope): Map<string, string> {
+  const rows = new Map<string, string>();
+  const cells = Object.values(envelope.kernelState.cells);
+  for (let i = 0; i < cells.length; i += CELLS_PER_CHUNK) {
+    rows.set(`${CELL_CHUNK_KEY}${String(rows.size)}`, JSON.stringify(cells.slice(i, i + CELLS_PER_CHUNK)));
   }
-  const serialized = kernel.exportSnapshot();
-  storage.sql.exec("INSERT OR REPLACE INTO sector_meta (key, value) VALUES (?, ?)", KERNEL_SNAPSHOT_KEY, serialized);
+  const core = { ...envelope, kernelState: { ...envelope.kernelState, cells: {} }, cellChunkCount: rows.size };
+  rows.set(KERNEL_SNAPSHOT_KEY, JSON.stringify(core));
+  return rows;
 }
 
-export function readKernelSnapshotRaw(storage: DoStorageLike): string | null {
-  const rows = storage.sql.exec("SELECT value FROM sector_meta WHERE key = ?", KERNEL_SNAPSHOT_KEY).toArray();
-  const first = rows[0];
+export function saveKernelSnapshot(storage: DoStorageLike, envelope: SnapshotEnvelope): void {
+  const rows = toRows(envelope);
+  const previous = writtenRows.get(storage);
+  storage.transactionSync(() => {
+    for (const [key, value] of rows) {
+      if (previous?.get(key) === value) continue;
+      storage.sql.exec("INSERT OR REPLACE INTO sector_meta (key, value) VALUES (?, ?)", key, value);
+    }
+  });
+  writtenRows.set(storage, rows);
+}
+
+function readMeta(storage: DoStorageLike, key: string): string | null {
+  const first = storage.sql.exec("SELECT value FROM sector_meta WHERE key = ?", key).toArray()[0];
   return first ? (readString(first, "value") ?? null) : null;
+}
+
+/** The persisted rows were written by `saveKernelSnapshot` from a typed `WorldState`. */
+function isEnvelope(value: unknown): value is SnapshotEnvelope {
+  return isRecord(value) && isRecord(value["kernelState"]) && isRecord(value["discovered"]) && isRecord(value["observerLog"]);
+}
+
+export function readKernelSnapshot(storage: DoStorageLike): SnapshotEnvelope | null {
+  const core = parseJson(readMeta(storage, KERNEL_SNAPSHOT_KEY) ?? "");
+  if (!isRecord(core) || typeof core["cellChunkCount"] !== "number" || !isRecord(core["kernelState"])) return null;
+  const cells: JsonRecord = {};
+  for (let i = 0; i < core["cellChunkCount"]; i += 1) {
+    const chunk = parseJson(readMeta(storage, `${CELL_CHUNK_KEY}${String(i)}`) ?? "");
+    if (!Array.isArray(chunk)) return null;
+    for (const cell of chunk.filter(isRecord)) cells[readString(cell, "h3Index") ?? ""] = cell;
+  }
+  const envelope: unknown = { ...core, kernelState: { ...core["kernelState"], cells } };
+  return isEnvelope(envelope) ? envelope : null;
 }
 
 export function parseDiscoveredMap(raw: unknown): Map<string, Set<string>> {
@@ -96,28 +136,4 @@ export function parseObserverLog(raw: unknown): ObserverLog {
     commandOutcomes: parseOutcomes(raw["commandOutcomes"]),
     beliefByUnit: parseBeliefMap(raw["beliefByUnit"]),
   };
-}
-
-export function parseSnapshotEnvelope(rawJson: string): JsonRecord | null {
-  const parsed = parseJson(rawJson);
-  return isRecord(parsed) ? parsed : null;
-}
-
-export function hydrateLegacyV3State(state: WorldState): void {
-  for (const agent of Object.values(state.agents)) {
-    if (!agent.nodeId) {
-      agent.nodeId = sanitizeNodeId(agent.sponsorOperatorTag) || `node-${agent.agentId}`;
-    }
-  }
-  for (const s of Object.values(state.structures)) {
-    if (!s.ownerNodeId) {
-      s.ownerNodeId = state.agents[s.ownerAgentId]?.nodeId ?? (sanitizeNodeId(s.ownerAgentId) || "node-legacy");
-    }
-    if (s.tier !== 1 && s.tier !== 2 && s.tier !== 3) {
-      s.tier = 1;
-    }
-    if (!Array.isArray(s.allowedNodes)) {
-      s.allowedNodes = [];
-    }
-  }
 }

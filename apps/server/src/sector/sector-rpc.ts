@@ -1,242 +1,114 @@
-/**
- * Internal RPC handlers for MCP tool execution, telemetry reads, cold-boot context,
- * and localhost dev lifecycle hooks on `SectorDO`.
- */
+/** Internal RPC of `SectorDO` for the sponsor console and the MCP endpoint. */
 
-import type { DoStorageLike, Env, JsonRecord } from "../cf-types.ts";
-import { isRecord, jsonResponse, parseJson, readNumber, readString } from "../util.ts";
-import { armNextAlarm } from "./alarm-mux.ts";
-import { runBeliefLlmJudge } from "./belief-monitor.ts";
-import { buildSandboxResetAdapter } from "./dev-sandbox.ts";
-import { buildAdapterFromDevInit } from "./dev-init.ts";
-import { parseDevPacingMode } from "./dev-pacing.ts";
-import { saveKernelSnapshot } from "./kernel-snapshot.ts";
-import type { SectorKernelPort, SectorStepOutput, SectorUnitRecord, SectorWorldSnapshot } from "./kernel-port.ts";
-import { RealSectorKernelAdapter } from "./real-kernel-adapter.ts";
-import { publishBootstrapSnapshot, publishHighlightsSnapshot, publishWebSnapshots } from "./snapshots.ts";
-import { flushDirtyWorld } from "./storage.ts";
+import type { DoStorageLike, JsonRecord } from "../cf-types.ts";
+import { isRecord, jsonResponse, parseJson, readString } from "../util.ts";
+import type { SectorKernel } from "./kernel-adapter.ts";
+import { mergeEffects, noEffects, type ChassisBriefing, type SectorEffects } from "./sector-types.ts";
+import { sponsorNodeId } from "./sponsor-actions.ts";
 
 export interface SectorRpcHost {
   storage: DoStorageLike;
-  env: Env;
-  world: SectorWorldSnapshot;
-  kernel: SectorKernelPort;
+  kernel: SectorKernel;
   nowMs: number;
-  setKernel: (next: SectorKernelPort) => void;
-  emptyStep: (dirtyUnits: string[]) => SectorStepOutput;
-  broadcastDiff?: (diff: JsonRecord, subtick: number) => void;
+  /** Leaves `IDLE_SLEEP` and re-arms the sub-tick alarm. */
+  wake: () => Promise<void>;
+  /** Persists the kernel and delivers highlights and the spectator diff. */
+  commit: (effects: SectorEffects) => Promise<void>;
+  /** Rewrites the public R2 snapshots immediately. */
+  publish: () => Promise<void>;
 }
 
-function resetSqliteEntities(storage: DoStorageLike): void {
-  storage.transactionSync(() => {
-    storage.sql.exec("DELETE FROM units");
-    storage.sql.exec("DELETE FROM cells");
-    storage.sql.exec("DELETE FROM structures");
-    storage.sql.exec("DELETE FROM timers");
-  });
-}
-
-async function applyFreshAdapter(host: SectorRpcHost, sectorId: string, adapter: RealSectorKernelAdapter): Promise<SectorUnitRecord[]> {
-  host.setKernel(adapter);
-  resetSqliteEntities(host.storage);
-  host.world.sector_id = sectorId;
-  host.world.mode = "ACTIVE_PACING";
-  host.world.subtick = 0;
-  host.world.epoch_iso = "2427-04-12T08:00:00.000Z";
-  host.world.cells.clear();
-  host.world.units.clear();
-  host.world.structures.clear();
-  host.world.timers.clear();
-  const cells = adapter.initialSectorCells();
-  for (const c of cells) host.world.cells.set(c.h3_index, c);
-  const units = adapter.initialSectorUnits();
-  for (const u of units) host.world.units.set(u.unit_id, u);
-  const step = host.emptyStep(units.map((u) => u.unit_id));
-  step.dirty_cells = cells.map((c) => c.h3_index);
-  flushDirtyWorld(host.storage, host.world, step);
-  saveKernelSnapshot(host.storage, adapter);
-  await armNextAlarm(host.storage, host.world.mode, host.nowMs, host.world.timers.values(), adapter.getAlarmIntervalMs());
-  const snaps = adapter.buildWebSnapshots();
-  await publishWebSnapshots(host.env.WORLD_BUCKET, host.world.sector_id, snaps);
-  host.broadcastDiff?.(snaps.bootstrap, 0);
-  return units;
-}
-
-async function handleRpcDevInit(request: Request, host: SectorRpcHost): Promise<Response> {
+export async function readBody(request: Request): Promise<JsonRecord> {
   const parsed = parseJson(await request.text());
-  if (!isRecord(parsed)) return jsonResponse({ error: "invalid_json" }, 400);
-  const built = buildAdapterFromDevInit(parsed);
-  if (!built) return jsonResponse({ error: "invalid_dev_init_payload" }, 400);
-  const units = await applyFreshAdapter(host, built.sectorId, built.adapter);
-  const meta = Object.values(built.adapter.state.agents).map((a) => ({
-    unit_id: a.agentId,
-    callsign: a.callsign,
-    loadout: a.loadout,
-    node_id: a.nodeId,
-    sponsor_tag: a.sponsorOperatorTag,
-    hosting_mode: a.controlMode === "link_cli" ? "link" : a.controlMode,
-    h3_index: a.h3Index,
-  }));
-  return jsonResponse({ ok: true, sector_id: built.sectorId, pacing: built.adapter.getDevPacing(), units: meta.length > 0 ? meta : units.map((u) => ({ unit_id: u.unit_id, callsign: u.callsign })) });
+  return isRecord(parsed) ? parsed : {};
 }
 
-async function handleRpcDevSandbox(request: Request, host: SectorRpcHost): Promise<Response> {
-  const parsed = parseJson(await request.text());
-  const body = isRecord(parsed) ? parsed : {};
-  if (!(host.kernel instanceof RealSectorKernelAdapter)) {
-    return jsonResponse({ error: "sector_not_initialized" }, 400);
+async function handleSponsor(request: Request, host: SectorRpcHost): Promise<Response> {
+  const body = await readBody(request);
+  const kind = readString(body, "kind");
+  const sponsorId = readString(body, "sponsor_id");
+  const payload = isRecord(body["payload"]) ? body["payload"] : {};
+  if (!sponsorId || (kind !== "deploy" && kind !== "directive" && kind !== "ping")) {
+    return jsonResponse({ ok: false, error: "invalid_action" }, 400);
   }
-  const rawMode = readString(body, "hosting_mode");
-  const hostingMode = rawMode === "mcp" || rawMode === "link" ? rawMode : "house";
-  const built = buildSandboxResetAdapter(
-    Object.values(host.kernel.state.cells),
-    host.kernel.state.landingCorridorH3,
-    {
-      sectorId: host.world.sector_id,
-      players: readNumber(body, "players") ?? 3,
-      agentsPerPlayer: readNumber(body, "agents_per_player") ?? 2,
-      hostingMode,
-      seed: readNumber(body, "seed"),
-      pacing: parseDevPacingMode(readString(body, "pacing")),
-    },
-  );
-  await applyFreshAdapter(host, host.world.sector_id, built.adapter);
-  return jsonResponse({
-    ok: true,
-    sector_id: host.world.sector_id,
-    players: built.players,
-    agents_per_player: built.agentsPerPlayer,
-    pacing: built.adapter.getDevPacing(),
-    units: built.unitsMeta,
-  });
+  const outcome = kind === "deploy"
+    ? host.kernel.deploy(sponsorId, payload, host.nowMs)
+    : host.kernel.signal(kind, sponsorId, payload, host.nowMs);
+  if (!outcome.ok) return jsonResponse({ ok: false, error: outcome.error }, outcome.status);
+  await host.wake();
+  await host.commit(outcome.effects);
+  await host.publish();
+  const callsign = host.kernel.state.agents[outcome.unitId]?.callsign;
+  return jsonResponse({ ok: true, unit_id: outcome.unitId, callsign });
 }
 
-async function syncSnapshots(host: SectorRpcHost, highlights: readonly unknown[]): Promise<void> {
-  if (host.kernel.buildWebSnapshots) {
-    await publishWebSnapshots(host.env.WORLD_BUCKET, host.world.sector_id, host.kernel.buildWebSnapshots());
-    return;
-  }
-  await publishBootstrapSnapshot(host.env.WORLD_BUCKET, host.world);
-  if (highlights.length > 0) {
-    await publishHighlightsSnapshot(host.env.WORLD_BUCKET, host.world.sector_id, highlights);
-  }
+/** Any authenticated MCP request keeps the sponsor's node linked. */
+async function linkNode(host: SectorRpcHost, sponsorId: string): Promise<SectorEffects> {
+  await host.wake();
+  return host.kernel.heartbeat(sponsorNodeId(sponsorId), host.nowMs);
 }
 
-async function wakeIfSleeping(host: SectorRpcHost): Promise<void> {
-  if (host.world.mode === "IDLE_SLEEP") {
-    host.world.mode = "ACTIVE_PACING";
-    await armNextAlarm(host.storage, host.world.mode, host.nowMs, host.world.timers.values(), host.kernel.getAlarmIntervalMs?.());
-  }
+function refuseUnit(requested: string | undefined): Response {
+  const result = requested
+    ? "[CMD_REJECTED] unit_id is not a chassis on your node"
+    : "[CMD_REJECTED] no chassis on your node yet: call deploy_chassis first";
+  return jsonResponse({ ok: false, result });
 }
 
-export async function runPendingBeliefJudge(host: { env: Env; kernel: SectorKernelPort }, unitId: string): Promise<void> {
-  const judgeJob = host.kernel.consumePendingBeliefJudge?.(unitId) ?? null;
-  if (judgeJob && host.kernel.applyBeliefJudgeResult) {
-    const verdict = await runBeliefLlmJudge(host.env.AI, judgeJob.callsign, judgeJob.recentSamples, judgeJob.triggerReason);
-    if (verdict) host.kernel.applyBeliefJudgeResult(unitId, verdict);
-  }
+async function handleMcpCall(request: Request, host: SectorRpcHost): Promise<Response> {
+  const body = await readBody(request);
+  const sponsorId = readString(body, "sponsor_id") ?? "";
+  const requested = readString(body, "unit_id");
+  const owned = host.kernel.ownedChassis(sponsorId, requested);
+  if (!owned.ok) return refuseUnit(requested);
+  const linked = await linkNode(host, sponsorId);
+  const args = isRecord(body["args"]) ? body["args"] : {};
+  const out = host.kernel.executeTool(owned.unitId, readString(body, "tool_name") ?? "", args, readString(body, "diag_note"), host.nowMs);
+  await host.commit(mergeEffects(linked, out.effects));
+  return jsonResponse({ ok: true, result: out.result, delta: out.delta, unit_id: owned.unitId });
 }
 
-async function handleRpcMcpCall(request: Request, host: SectorRpcHost): Promise<Response> {
-  const parsed = parseJson(await request.text());
-  if (!isRecord(parsed)) {
-    return jsonResponse({ error: "invalid_json" }, 400);
-  }
-  const unitId = readString(parsed, "unit_id") ?? "";
-  const expectedNodeId = readString(parsed, "expected_node_id");
-  const toolName = readString(parsed, "tool_name") ?? "";
-  const args = isRecord(parsed["args"]) ? parsed["args"] : {};
-  const diagNote = readString(parsed, "diag_note");
-  if (expectedNodeId && host.kernel.getNodeUnits) {
-    const allowed = host.kernel.getNodeUnits(expectedNodeId).some((u) => u.unit_id === unitId);
-    if (!allowed) {
-      return jsonResponse({ result: "[CMD_REJECTED] unauthorized unit outside node", delta: { telemetry: "", rf_messages: [], pending_count: 0 } }, 403);
-    }
-  }
-  if (!host.kernel.executeMcpTool) {
-    return jsonResponse({ result: `[CMD_ACCEPTED] ${toolName}`, delta: { telemetry: "", rf_messages: [], pending_count: 0 } });
-  }
-  await wakeIfSleeping(host);
-  const out = host.kernel.executeMcpTool(host.world, unitId, toolName, args, diagNote, host.nowMs);
-  await runPendingBeliefJudge(host, unitId);
-  flushDirtyWorld(host.storage, host.world, out.step);
-  saveKernelSnapshot(host.storage, host.kernel);
-  if (out.step.spectator_diff) host.broadcastDiff?.(out.step.spectator_diff, host.world.subtick);
-  await syncSnapshots(host, out.step.highlights);
-  return jsonResponse({ result: out.result, delta: out.delta });
+/** Long-poll step: only the first poll of a wait re-links the node. */
+async function handleMcpAwait(request: Request, host: SectorRpcHost): Promise<Response> {
+  const body = await readBody(request);
+  const sponsorId = readString(body, "sponsor_id") ?? "";
+  const requested = readString(body, "unit_id");
+  const owned = host.kernel.ownedChassis(sponsorId, requested);
+  if (!owned.ok) return refuseUnit(requested);
+  const linked = body["first"] === true ? await linkNode(host, sponsorId) : noEffects();
+  const delta = host.kernel.readTelemetry(owned.unitId, true);
+  await host.commit(linked);
+  return jsonResponse({ ok: true, delta, unit_id: owned.unitId });
 }
 
-async function handleRpcDevAdvance(request: Request, host: SectorRpcHost): Promise<Response> {
-  const parsed = parseJson(await request.text());
-  const count = isRecord(parsed) ? (readNumber(parsed, "count") ?? 1) : 1;
-  await wakeIfSleeping(host);
-  const step = host.kernel.advanceSubticks
-    ? host.kernel.advanceSubticks(host.world, count, host.nowMs)
-    : host.kernel.stepSubtick(host.world, host.nowMs);
-  flushDirtyWorld(host.storage, host.world, step);
-  saveKernelSnapshot(host.storage, host.kernel);
-  if (step.spectator_diff) host.broadcastDiff?.(step.spectator_diff, host.world.subtick);
-  await syncSnapshots(host, step.highlights);
-  return jsonResponse({ ok: true, subtick: host.world.subtick, epoch_iso: host.world.epoch_iso });
+/** Roster with standing orders and telemetry, for `list_chassis` and `cold_boot`. */
+async function handleMcpNode(request: Request, host: SectorRpcHost): Promise<Response> {
+  const sponsorId = readString(await readBody(request), "sponsor_id") ?? "";
+  await host.commit(await linkNode(host, sponsorId));
+  const overview = host.kernel.nodeOverview(sponsorNodeId(sponsorId));
+  const units = overview.units
+    .map((u) => host.kernel.briefing(u.unit_id))
+    .filter((b): b is ChassisBriefing => b !== null);
+  return jsonResponse({ ...overview, units });
 }
 
-async function handleRpcDevEvent(request: Request, host: SectorRpcHost): Promise<Response> {
-  const parsed = parseJson(await request.text());
-  if (!isRecord(parsed)) return jsonResponse({ error: "invalid_json" }, 400);
-  await wakeIfSleeping(host);
-  const step = host.kernel.triggerDevEvent ? host.kernel.triggerDevEvent(host.world, parsed, host.nowMs) : host.emptyStep([]);
-  if (step.error) return jsonResponse({ ok: false, error: step.error }, step.status ?? 409);
-  flushDirtyWorld(host.storage, host.world, step);
-  saveKernelSnapshot(host.storage, host.kernel);
-  if (step.spectator_diff) host.broadcastDiff?.(step.spectator_diff, host.world.subtick);
-  await syncSnapshots(host, step.highlights);
-  const eventKind = readString(parsed, "kind");
-  if (eventKind === "set_pacing") {
-    const alarmIntervalMs = host.kernel.getAlarmIntervalMs?.() ?? null;
-    await armNextAlarm(host.storage, host.world.mode, host.nowMs, host.world.timers.values(), alarmIntervalMs ?? undefined);
-    return jsonResponse({ ok: true, subtick: host.world.subtick, pacing: host.kernel.getDevPacing?.() ?? null, alarm_interval_ms: alarmIntervalMs });
-  }
-  if (eventKind === "deploy" && step.dirty_units[0]) {
-    const unitId = step.dirty_units[0];
-    const agent = host.kernel instanceof RealSectorKernelAdapter ? host.kernel.state.agents[unitId] : undefined;
-    return jsonResponse({ ok: true, subtick: host.world.subtick, unit_id: unitId, callsign: agent?.callsign ?? unitId, node_id: agent?.nodeId ?? "" });
-  }
-  return jsonResponse({ ok: true, subtick: host.world.subtick });
+async function handleNode(request: Request, host: SectorRpcHost): Promise<Response> {
+  const sponsorId = readString(await readBody(request), "sponsor_id") ?? "";
+  return jsonResponse(host.kernel.nodeOverview(sponsorNodeId(sponsorId)));
 }
 
-async function handleMcpAuxRpc(request: Request, url: URL, host: SectorRpcHost): Promise<Response | null> {
-  if (request.method === "POST" && url.pathname === "/rpc/mcp-await") {
-    const parsed = parseJson(await request.text());
-    const unitId = isRecord(parsed) ? (readString(parsed, "unit_id") ?? "") : "";
-    const delta = host.kernel.readMcpTelemetry ? host.kernel.readMcpTelemetry(unitId, true) : { telemetry: "[CARRIER: NOMINAL]", rf_messages: [], pending_count: 0 };
-    saveKernelSnapshot(host.storage, host.kernel);
-    return jsonResponse({ delta });
-  }
-  if (request.method === "GET" && url.pathname === "/rpc/mcp-boot") {
-    const ctx = host.kernel.getColdBootContext?.(url.searchParams.get("unit") ?? "") ?? null;
-    return ctx ? jsonResponse(ctx) : jsonResponse({ error: "unit_not_found" }, 404);
-  }
-  if (request.method === "GET" && url.pathname === "/rpc/mcp-node-units") {
-    const nodeId = url.searchParams.get("node") ?? "";
-    return jsonResponse({ node_id: nodeId, units: host.kernel.getNodeUnits?.(nodeId) ?? [] });
-  }
-  return null;
-}
+const POST_ROUTES: Readonly<Record<string, (request: Request, host: SectorRpcHost) => Promise<Response>>> = {
+  "/rpc/sponsor": handleSponsor,
+  "/rpc/node": handleNode,
+  "/rpc/mcp-node": handleMcpNode,
+  "/rpc/mcp-call": handleMcpCall,
+  "/rpc/mcp-await": handleMcpAwait,
+};
 
-export async function routeSectorExtendedRpc(request: Request, url: URL, host: SectorRpcHost): Promise<Response | null> {
-  if (request.method === "POST" && url.pathname === "/rpc/mcp-call") return handleRpcMcpCall(request, host);
-  const aux = await handleMcpAuxRpc(request, url, host);
-  if (aux) return aux;
-  if (request.method === "POST" && url.pathname === "/rpc/dev-init") return handleRpcDevInit(request, host);
-  if (request.method === "POST" && url.pathname === "/rpc/dev-sandbox") return handleRpcDevSandbox(request, host);
-  if (request.method === "POST" && url.pathname === "/rpc/dev-advance") return handleRpcDevAdvance(request, host);
-  if (request.method === "POST" && url.pathname === "/rpc/dev-event") return handleRpcDevEvent(request, host);
-  if (request.method === "GET" && url.pathname === "/rpc/dev-inspect") {
-    const snap = host.kernel.getObserverSnapshot?.() ?? { sector_id: host.world.sector_id, subtick: host.world.subtick };
-    return jsonResponse({ ...snap, devPacing: host.kernel.getDevPacing?.() ?? null, alarmIntervalMs: host.kernel.getAlarmIntervalMs?.() ?? null });
-  }
+export async function routeSectorRpc(request: Request, url: URL, host: SectorRpcHost): Promise<Response | null> {
   if (request.method === "GET" && url.pathname === "/rpc/planet") {
-    return jsonResponse(host.kernel.buildPlanetSnapshot?.() ?? { epochIso: host.world.epoch_iso, dayNumber: 1, biospherePct: 0, globalAvgPh: 3.3, globalAvgAirPurity: 0.44, totalLiveUnits: host.world.units.size, totalStructuresOnline: host.world.structures.size, seedheads: [] });
+    return jsonResponse(host.kernel.buildPlanetSnapshot());
   }
-  return null;
+  const handler = request.method === "POST" ? POST_ROUTES[url.pathname] : undefined;
+  return handler ? handler(request, host) : null;
 }

@@ -4,8 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@revirra/kernel": "workspace:*",
-    "@revirra/link": "workspace:*"
+    "@revirra/kernel": "workspace:*"
   },
   "scripts": {
     "dev": "wrangler dev --port 8787",

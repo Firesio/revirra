@@ -44,7 +44,7 @@ function extractBindingNames(config: Record<string, unknown>): Record<string, st
   };
 }
 
-test("wrangler.jsonc declares identical bindings at top level and env.production with Queue pacing", () => {
+test("wrangler.jsonc declares identical bindings at top level and env.production, with no AI or Queue binding", () => {
   const raw = readFileSync(path.join(SERVER_ROOT, "wrangler.jsonc"), "utf8");
   const parsed: unknown = JSON.parse(raw);
   expect(isRecord(parsed)).toBe(true);
@@ -59,9 +59,9 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
     d1: ["DB"],
     r2: ["WORLD_BUCKET"],
     durable: ["SECTOR_DO"],
-    queueProducers: ["WAKE_QUEUE"],
+    queueProducers: [],
     unsafe: ["AUTH_LIMITER"],
-    ai: ["AI"],
+    ai: [""],
     version: ["CF_VERSION_METADATA"],
     assets: ["ASSETS"],
   });
@@ -70,12 +70,6 @@ test("wrangler.jsonc declares identical bindings at top level and env.production
   const firstMigration = isRecord(migrations[0]) ? migrations[0] : {};
   expect(firstMigration["new_sqlite_classes"]).toEqual(["SectorDO"]);
 
-  const queues = isRecord(parsed["queues"]) ? parsed["queues"] : {};
-  const consumers = Array.isArray(queues["consumers"]) ? queues["consumers"] : [];
-  const wakeConsumer = isRecord(consumers[0]) ? consumers[0] : {};
-  expect(wakeConsumer["max_batch_size"]).toBe(1);
-  expect(wakeConsumer["max_concurrency"]).toBe(2);
-  expect(typeof wakeConsumer["dead_letter_queue"]).toBe("string");
 });
 
 test("migrations/shipped.json SHA-256 lock matches 0001_initial.sql exactly", () => {

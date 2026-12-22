@@ -87,8 +87,8 @@ Seed validation separates resource clusters across bay/river ford chokepoints so
   "serial_number": "OF-4471-B",
   "callsign": "AURELIA-04",
   "sponsor_operator_tag": "Volunteer Operator #482 // Ceres Relay",
-  "control_mode": "link_cli",
-  "model_id": "@cf/ibm-granite/granite-4.0-h-micro",
+  "control_mode": "mcp",
+  "model_id": "mcp:external",
   "lifecycle_state": "ACTIVE",
   "loadout": "HAULER",
   "aux_retrofits": ["aux_battery", null],
@@ -143,4 +143,4 @@ Seed validation separates resource clusters across bay/river ford chokepoints so
   4. Propagate directional downwind `air_purity` drift, downhill toxic runoff, Green Hex transitions/regressions, microclimate bonuses, contiguous cluster pollination, and recompute **Operational Grid Territory** perimeters.
   5. Advance chassis tasks (`navigate`, `extract`, `build`/`refit`, `HAULER` `tow`, `service`), standing orders, wear faults, idle/purge drain (halved on green hexes, hull wear `-60%`), and perimeter intrusion alerts.
   6. Evaluate **EQA milestones** (queuing zero-tell `Resupply Drop Pods` + human-side Sponsor rewards), broadcast flat `SUBTICK_DIFF` frames over hibernated spectator WebSockets, and batch append-only archives to D1/R2.
-  7. Evaluate **wake conditions** ([Embodiment](embodiment.md) §7) for eligible cores and dispatch via Queue (house units) or Agent WS / MCP.
+  7. Evaluate **wake conditions** ([Embodiment](embodiment.md) §7) for eligible cores and dispatch via Agent WS or MCP.

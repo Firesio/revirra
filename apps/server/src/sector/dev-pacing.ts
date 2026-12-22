@@ -1,6 +1,6 @@
 /**
  * Localhost dev pacing profiles (`live` | `fast` | `realtime`) controlling DO alarm cadence,
- * in-world subtick speed, wake coalescing/re-wake timers, and realtime MCP task auto-stepping.
+ * in-world subtick speed and realtime MCP task auto-stepping.
  */
 
 import { stepKernel, type CatalogueData, type StepResult, type WorldState } from "@revirra/kernel";
@@ -11,8 +11,6 @@ export interface DevPacingProfile {
   readonly mode: DevPacingMode;
   readonly alarmMs: number;
   readonly deltaRealSec: number;
-  readonly wakeCoalesceMs: number;
-  readonly idleRewakeMs: number;
   readonly autoStepOnMcp: boolean;
 }
 
@@ -21,24 +19,18 @@ export const PACING_PROFILES: Readonly<Record<DevPacingMode, DevPacingProfile>> 
     mode: "live",
     alarmMs: 15_000,
     deltaRealSec: 15,
-    wakeCoalesceMs: 25_000,
-    idleRewakeMs: 90_000,
     autoStepOnMcp: false,
   },
   fast: {
     mode: "fast",
     alarmMs: 2_000,
     deltaRealSec: 75,
-    wakeCoalesceMs: 4_000,
-    idleRewakeMs: 12_000,
     autoStepOnMcp: false,
   },
   realtime: {
     mode: "realtime",
     alarmMs: 1_000,
     deltaRealSec: 150,
-    wakeCoalesceMs: 1_500,
-    idleRewakeMs: 4_000,
     autoStepOnMcp: true,
   },
 };
@@ -52,18 +44,6 @@ export function parseDevPacingMode(raw: unknown): DevPacingMode | null {
 
 export function getDevPacingProfile(mode: DevPacingMode | null): DevPacingProfile | null {
   return mode ? PACING_PROFILES[mode] : null;
-}
-
-export function applyPacingToWorldState(state: WorldState, mode: DevPacingMode | null): void {
-  const profile = getDevPacingProfile(mode);
-  if (!profile) {
-    delete state.pacingOverrides;
-    return;
-  }
-  state.pacingOverrides = {
-    wakeCoalesceMs: profile.wakeCoalesceMs,
-    idleRewakeMs: profile.idleRewakeMs,
-  };
 }
 
 /**
@@ -84,21 +64,27 @@ export function stepRealtimeMcpTask(
   if (!initialAgent || initialAgent.taskQueue.length === 0) {
     return null;
   }
+  const steps: StepResult[] = [];
   let current = state;
-  let last: StepResult | null = null;
   let nextMs = nowMs;
   for (let i = 0; i < 6; i += 1) {
     nextMs += profile.alarmMs;
-    last = stepKernel(
-      current,
-      { type: "SUBTICK", nowMs: nextMs, deltaRealSec: profile.deltaRealSec },
-      catalogue,
-    );
-    current = last.state;
+    const step = stepKernel(current, { type: "SUBTICK", nowMs: nextMs, deltaRealSec: profile.deltaRealSec }, catalogue);
+    steps.push(step);
+    current = step.state;
     const agent = current.agents[unitId];
     if (!agent || agent.taskQueue.length === 0 || agent.pendingEvents.length > 0) {
       break;
     }
   }
-  return last;
+  return foldSteps(steps);
+}
+
+function foldSteps(steps: readonly StepResult[]): StepResult | null {
+  const last = steps.at(-1);
+  if (!last) return null;
+  last.state.dirtyCells = [...new Set(steps.flatMap((s) => s.state.dirtyCells))];
+  last.state.dirtyAgents = [...new Set(steps.flatMap((s) => s.state.dirtyAgents))];
+  last.state.dirtyStructures = [...new Set(steps.flatMap((s) => s.state.dirtyStructures))];
+  return { ...last, events: steps.flatMap((s) => s.events), wakes: steps.flatMap((s) => s.wakes) };
 }

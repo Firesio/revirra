@@ -36,7 +36,7 @@ export interface EvalToolsReport {
 
 const DEFAULT_MAX_TOKENS = 512;
 const HARD_MAX_TOKENS_CEILING = 1024;
-const STRIPPED_RESPONSE_FORMAT_PREFIXES = ["@cf/mistralai/", "mistralai/"];
+const STRIPPED_RESPONSE_FORMAT_PREFIXES = ["mistralai/"];
 
 function buildOpenAiTools(schemas: readonly ToolSchema[]): readonly Record<string, unknown>[] {
   return schemas.slice(0, 4).map((s) => ({
@@ -93,22 +93,22 @@ function classifyHttpError(
   const lower = bodyText.toLowerCase();
   const base = { modelId, httpStatus, maxTokensSent };
   const snippet = bodyText.slice(0, 180);
-  if (httpStatus === 410 || bodyText.includes("5028") || lower.includes("deprecated")) {
+  if (httpStatus === 410 || lower.includes("deprecated")) {
     return buildReport(base, {
       ok: false,
       status: "DEPRECATED_MODEL",
       toolCallCount: 0,
       completionTokens: 0,
-      detail: `Model deprecated or retired (HTTP ${String(httpStatus)} / 5028): ${snippet}`,
+      detail: `Model deprecated or retired (HTTP ${String(httpStatus)}): ${snippet}`,
     });
   }
-  if (httpStatus === 429 || bodyText.includes("3040") || lower.includes("capacity temporarily exceeded")) {
+  if (httpStatus === 429 || lower.includes("capacity temporarily exceeded")) {
     return buildReport(base, {
       ok: false,
       status: "CAPACITY_EXCEEDED",
       toolCallCount: 0,
       completionTokens: 0,
-      detail: `Capacity or RPM cap hit (HTTP ${String(httpStatus)} / 3040): ${snippet}`,
+      detail: `Capacity or RPM cap hit (HTTP ${String(httpStatus)}): ${snippet}`,
     });
   }
   return buildReport(base, {
@@ -201,10 +201,7 @@ function validateParsedCompletion(
 }
 
 function buildProbeHeaders(apiKey: string | undefined): Record<string, string> {
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-    "cf-aig-collect-log": "false",
-  };
+  const headers: Record<string, string> = { "content-type": "application/json" };
   if (apiKey !== undefined && apiKey.length > 0) {
     headers["authorization"] = `Bearer ${apiKey}`;
   }

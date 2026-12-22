@@ -1,7 +1,7 @@
 /**
  * MCP OAuth 2.1 server (DCR, mandatory PKCE S256, `iss` & `resource`, single-use
  * `UPDATE ... RETURNING` code/refresh claiming, reuse revokes entire grant,
- * `Cache-Control: no-store`) plus SHA-256 `rvr_live_` PAT verification.
+ * `Cache-Control: no-store`). A token stands for one sponsor, never a single chassis.
  */
 
 import type { D1DatabaseLike, JsonRecord } from "../cf-types.ts";
@@ -11,17 +11,26 @@ const NO_STORE_HEADERS = { "cache-control": "no-store", pragma: "no-cache" } as 
 const CODE_TTL_MS = 300_000;
 const ACCESS_TTL_MS = 3_600_000;
 const REFRESH_TTL_MS = 30 * 86_400_000;
+const SCOPE = "node:operate";
 
 export interface VerifiedAuth {
   sponsor_id: string;
-  unit_id: string;
   scope: string;
   resource: string;
-  token_kind: "oauth" | "pat";
 }
 
 function oauthError(error: string, description: string, status = 400): Response {
   return jsonResponse({ error, error_description: description }, status, NO_STORE_HEADERS);
+}
+
+const BLOCKED_SCHEMES = new Set(["javascript:", "data:", "file:", "vbscript:", "blob:"]);
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function isSafeRedirectUri(raw: string): boolean {
+  if (!URL.canParse(raw)) return false;
+  const url = new URL(raw);
+  if (url.protocol === "http:") return LOOPBACK_HOSTS.has(url.hostname);
+  return !BLOCKED_SCHEMES.has(url.protocol);
 }
 
 export class OAuthServer {
@@ -44,7 +53,7 @@ export class OAuthServer {
       resource: this.mcpResourceUrl,
       authorization_servers: [this.publicOrigin],
       bearer_methods_supported: ["header"],
-      scopes_supported: ["unit:operate"],
+      scopes_supported: [SCOPE],
     });
   }
 
@@ -68,8 +77,8 @@ export class OAuthServer {
     }
     const clientName = readString(parsed, "client_name") ?? "MCP Client";
     const redirectUris = readStringArray(parsed, "redirect_uris");
-    if (!redirectUris || redirectUris.length === 0) {
-      return oauthError("invalid_redirect_uri", "redirect_uris must be a non-empty array");
+    if (!redirectUris || redirectUris.length === 0 || !redirectUris.every(isSafeRedirectUri)) {
+      return oauthError("invalid_redirect_uri", "redirect_uris must be https, loopback http, or an app scheme");
     }
     const clientId = `rvr_cli_${randomToken(12)}`;
     await this.db
@@ -85,7 +94,12 @@ export class OAuthServer {
     );
   }
 
-  private async validateAuthCodeRequest(input: {
+  async clientName(clientId: string): Promise<string> {
+    const row = await this.db.prepare("SELECT client_name FROM oauth_clients WHERE client_id = ?").bind(clientId).first();
+    return (row ? readString(row, "client_name") : undefined) ?? "MCP Client";
+  }
+
+  async validateAuthCodeRequest(input: {
     clientId: string;
     redirectUri: string;
     codeChallenge: string;
@@ -120,8 +134,6 @@ export class OAuthServer {
     codeChallengeMethod: string;
     resource: string;
     sponsorId: string;
-    unitId: string;
-    scope?: string;
   }): Promise<{ ok: true; code: string; redirectTo: string } | { ok: false; response: Response }> {
     const errorResponse = await this.validateAuthCodeRequest(input);
     if (errorResponse) {
@@ -134,9 +146,9 @@ export class OAuthServer {
     await this.db.batch([
       this.db
         .prepare(
-          "INSERT INTO oauth_grants (grant_id, client_id, sponsor_id, unit_id, scope, resource, revoked_at_ms, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
+          "INSERT INTO oauth_grants (grant_id, client_id, sponsor_id, scope, resource, revoked_at_ms, created_at_ms) VALUES (?, ?, ?, ?, ?, NULL, ?)",
         )
-        .bind(grantId, input.clientId, input.sponsorId, input.unitId, input.scope ?? "unit:operate", input.resource, nowMs),
+        .bind(grantId, input.clientId, input.sponsorId, SCOPE, input.resource, nowMs),
       this.db
         .prepare(
           "INSERT INTO oauth_codes (code_hash, grant_id, client_id, redirect_uri, code_challenge, code_challenge_method, resource, expires_at_ms, used_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)",
@@ -246,7 +258,7 @@ export class OAuthServer {
 
   private async issueTokensForGrant(grantId: string): Promise<Response> {
     const grant = await this.db
-      .prepare("SELECT grant_id, client_id, sponsor_id, unit_id, scope, resource, revoked_at_ms FROM oauth_grants WHERE grant_id = ?")
+      .prepare("SELECT grant_id, client_id, sponsor_id, scope, resource, revoked_at_ms FROM oauth_grants WHERE grant_id = ?")
       .bind(grantId)
       .first();
     if (!grant || grant["revoked_at_ms"] !== null) {
@@ -255,13 +267,13 @@ export class OAuthServer {
     const nowMs = this.now();
     const accessToken = `rvr_oa_${randomToken(24)}`;
     const refreshToken = `rvr_rt_${randomToken(24)}`;
-    const scope = readString(grant, "scope") ?? "unit:operate";
+    const scope = readString(grant, "scope") ?? SCOPE;
     await this.db.batch([
       this.db
         .prepare(
-          "INSERT INTO access_tokens (token_hash, token_kind, grant_id, sponsor_id, unit_id, scope, resource, expires_at_ms, revoked_at_ms, created_at_ms) VALUES (?, 'oauth', ?, ?, ?, ?, ?, ?, NULL, ?)",
+          "INSERT INTO access_tokens (token_hash, grant_id, sponsor_id, scope, resource, expires_at_ms, revoked_at_ms, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
         )
-        .bind(await sha256Hex(accessToken), grantId, readString(grant, "sponsor_id") ?? "", readString(grant, "unit_id") ?? "", scope, readString(grant, "resource") ?? this.mcpResourceUrl, nowMs + ACCESS_TTL_MS, nowMs),
+        .bind(await sha256Hex(accessToken), grantId, readString(grant, "sponsor_id") ?? "", scope, readString(grant, "resource") ?? this.mcpResourceUrl, nowMs + ACCESS_TTL_MS, nowMs),
       this.db
         .prepare(
           "INSERT INTO oauth_refresh_tokens (token_hash, grant_id, client_id, expires_at_ms, used_at_ms, revoked_at_ms) VALUES (?, ?, ?, ?, NULL, NULL)",
@@ -284,43 +296,21 @@ export class OAuthServer {
     ]);
   }
 
-  async issuePersonalAccessToken(sponsorId: string, unitId: string, scope = "unit:operate"): Promise<string> {
-    const token = `rvr_live_${randomToken(24)}`;
-    await this.db
-      .prepare(
-        "INSERT INTO access_tokens (token_hash, token_kind, grant_id, sponsor_id, unit_id, scope, resource, expires_at_ms, revoked_at_ms, created_at_ms) VALUES (?, 'pat', NULL, ?, ?, ?, ?, NULL, NULL, ?)",
-      )
-      .bind(await sha256Hex(token), sponsorId, unitId, scope, this.mcpResourceUrl, this.now())
-      .run();
-    return token;
-  }
-
   async verifyBearerToken(authHeader: string | null): Promise<VerifiedAuth | null> {
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return null;
-    }
-    const raw = authHeader.slice(7).trim();
-    if (!raw.startsWith("rvr_live_") && !raw.startsWith("rvr_oa_")) {
+    const raw = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    if (!raw.startsWith("rvr_oa_")) {
       return null;
     }
     const row = await this.db
-      .prepare("SELECT sponsor_id, unit_id, scope, resource, token_kind, expires_at_ms, revoked_at_ms FROM access_tokens WHERE token_hash = ?")
+      .prepare("SELECT sponsor_id, scope, resource, expires_at_ms, revoked_at_ms FROM access_tokens WHERE token_hash = ?")
       .bind(await sha256Hex(raw))
       .first();
-    if (!row || row["revoked_at_ms"] !== null) {
-      return null;
-    }
-    const expires = readNumber(row, "expires_at_ms");
-    if (expires !== undefined && expires < this.now()) {
+    if (!row || row["revoked_at_ms"] !== null || (readNumber(row, "expires_at_ms") ?? 0) < this.now()) {
       return null;
     }
     const sponsorId = readString(row, "sponsor_id");
-    const unitId = readString(row, "unit_id");
     const scope = readString(row, "scope");
     const resource = readString(row, "resource");
-    if (!sponsorId || !unitId || !scope || !resource) {
-      return null;
-    }
-    return { sponsor_id: sponsorId, unit_id: unitId, scope, resource, token_kind: readString(row, "token_kind") === "pat" ? "pat" : "oauth" };
+    return sponsorId && scope && resource ? { sponsor_id: sponsorId, scope, resource } : null;
   }
 }

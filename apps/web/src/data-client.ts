@@ -42,7 +42,7 @@ function isHighlights(value: unknown): value is HighlightsSnapshot {
 }
 
 function isChronicle(value: unknown): value is ChronicleSnapshot {
-  return isObject(value) && typeof value["headline"] === "string" && Array.isArray(value["modelStandings"]);
+  return isObject(value) && typeof value["headline"] === "string" && Array.isArray(value["nodeStandings"]);
 }
 
 function isPlanetOverview(value: unknown): value is PlanetOverview {
@@ -100,40 +100,6 @@ async function postJson(url: string, body: Record<string, unknown>): Promise<{ o
   } catch {
     return { ok: false, status: 0, data: {} };
   }
-}
-
-export function postSponsorDirective(sectorId: string, unitId: string, text: string) {
-  return postJson("/api/sponsor/directive", { sector_id: sectorId, payload: { unit_id: unitId, text, light_delay_min: 1 } });
-}
-
-export function postSponsorPing(sectorId: string, targetH3: string, unitId: string, note: string) {
-  return postJson("/api/sponsor/ping", { sector_id: sectorId, payload: { unit_id: unitId, target_h3: targetH3, note } });
-}
-
-export interface DeployResponse {
-  readonly ok: boolean;
-  readonly status: number;
-  readonly unitId?: string;
-  readonly callsign?: string;
-  readonly token?: string;
-  readonly mcpUrl?: string;
-  readonly wsUrl?: string;
-}
-
-export async function postSponsorDeploy(
-  sectorId: string,
-  payload: { loadout: string; rank0: string; rank1: string; callsign?: string; hosting_mode?: "mcp" | "house"; mcp_mode?: "multi_core" | "unified_detachment" },
-): Promise<DeployResponse> {
-  const res = await postJson("/api/sponsor/deploy", { sector_id: sectorId, payload });
-  return {
-    ok: res.ok,
-    status: res.status,
-    ...(typeof res.data["unit_id"] === "string" ? { unitId: res.data["unit_id"] } : {}),
-    ...(typeof res.data["callsign"] === "string" ? { callsign: res.data["callsign"] } : {}),
-    ...(typeof res.data["token"] === "string" ? { token: res.data["token"] } : {}),
-    ...(typeof res.data["mcp_url"] === "string" ? { mcpUrl: res.data["mcp_url"] } : {}),
-    ...(typeof res.data["ws_url"] === "string" ? { wsUrl: res.data["ws_url"] } : {}),
-  };
 }
 
 export function postDevAdvance(count: number) {

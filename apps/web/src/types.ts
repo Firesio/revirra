@@ -13,7 +13,6 @@ export interface UnitBeliefView {
   readonly status: "IMMERSIVE" | "DRIFTING" | "AWAKENED";
   readonly shadowMuted: boolean;
   readonly flags: readonly string[];
-  readonly lastJudgeNote?: string;
 }
 
 export interface PlanetSeedhead {
@@ -278,11 +277,14 @@ export interface NodeMilestoneView {
   readonly epochLabel: string;
 }
 
-export interface SponsorRewardsView {
+/** The signed-in sponsor's own node (`/api/sponsor/me`), never part of public snapshots. */
+export interface SponsorNodeView {
+  readonly sponsorId: string;
+  readonly nodeId: string;
+  readonly maxUnits: number;
   readonly relayCharges: number;
   readonly foundryPriorityPct: number;
-  readonly activeUnits: number;
-  readonly maxUnits: number;
+  readonly unitIds: readonly string[];
 }
 
 export interface GlobalFeedItem {
@@ -306,7 +308,6 @@ export interface SectorBootstrap {
   readonly habitableKm2?: number;
   readonly compacts?: readonly CompactView[];
   readonly nodeMilestones?: readonly NodeMilestoneView[];
-  readonly sponsorRewards?: SponsorRewardsView;
   readonly globalFeed?: readonly GlobalFeedItem[];
   readonly cells: readonly MapHexCell[];
   readonly units: readonly UnitView[];
@@ -326,8 +327,8 @@ export interface ChronicleSnapshot {
   readonly dayNumber: number;
   readonly headline: string;
   readonly summaryParagraph: string;
-  readonly modelStandings: readonly {
-    readonly modelShort: string;
+  readonly nodeStandings: readonly {
+    readonly nodeLabel: string;
     readonly greenHexes: number;
     readonly cleanSurvivals: number;
     readonly refusals: number;

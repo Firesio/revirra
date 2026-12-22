@@ -11,6 +11,7 @@ import {
 } from "./helpers/state-utils";
 import {
   resetDailyQuotas,
+  rolloverIfNewUtcDay,
   runChassisTaskAndFirmwareSystem,
   runClockAndEventSystem,
   runPowerAndStructureSystem,
@@ -21,7 +22,6 @@ import {
   runWakeEvaluationSystem,
 } from "./systems/index";
 import type {
-  AgentId,
   AgentUnit,
   CatalogueData,
   CommandExecutionResult,
@@ -47,6 +47,7 @@ export function stepKernel(
   state.dirtyAgents = [];
   state.dirtyStructures = [];
   const events: DomainEvent[] = [];
+  rolloverIfNewUtcDay(state, envelope.nowMs, events);
 
   if (envelope.type === "SUBTICK") {
     const wakes = handleSubtick(
@@ -131,11 +132,8 @@ function dispatchLifecycleOrSponsorEnvelope(
     case "ORBITAL_PING":
       handleOrbitalPing(state, env, events);
       return;
-    case "CLIENT_DISCONNECTED":
-      handleClientDisconnected(state, env.agentId, env.nowMs, events);
-      return;
-    case "CLIENT_RECONNECTED":
-      handleClientReconnected(state, env.agentId, env.nowMs, events);
+    case "CLIENT_HEARTBEAT":
+      handleClientHeartbeat(state, env.nodeId, env.nowMs, events);
       return;
     case "UTC_ROLLOVER":
       resetDailyQuotas(state, events);
@@ -226,17 +224,27 @@ function handleOrbitalPing(
   });
 }
 
-function handleClientDisconnected(
+function handleClientHeartbeat(
   state: WorldState,
-  agentId: AgentId,
+  nodeId: string,
   nowMs: number,
   events: DomainEvent[],
 ): void {
-  const agent = state.agents[agentId];
-  if (!agent) {
-    return;
+  for (const agent of Object.values(state.agents)) {
+    if (agent.nodeId === nodeId && agent.lifecycleState !== "DESTROYED") {
+      relinkChassis(state, agent, nowMs, events);
+    }
   }
-  agent.uplinkLost = true;
+}
+
+function relinkChassis(state: WorldState, agent: AgentUnit, nowMs: number, events: DomainEvent[]): void {
+  const agentId = agent.agentId;
+  const wasLost = agent.uplinkLost;
+  agent.uplinkLost = false;
+  agent.lastClientSeenMs = nowMs;
+  state.timers = state.timers.filter(
+    (t) => !(t.kind === "DISCONNECT_GRACE" && t.agentId === agentId),
+  );
   state.timers.push({
     timerId: allocateId(state, "tmr"),
     kind: "DISCONNECT_GRACE",
@@ -244,35 +252,15 @@ function handleClientDisconnected(
     agentId,
   });
   markDirtyAgent(state, agentId);
-  emitEvent(state, events, {
-    type: "UPLINK_DISCONNECTED",
-    agentId,
-    h3Index: agent.h3Index,
-    summary: `${agent.callsign} vertical link dropped — 10 min grace window started`,
-  });
-}
-
-function handleClientReconnected(
-  state: WorldState,
-  agentId: AgentId,
-  nowMs: number,
-  events: DomainEvent[],
-): void {
-  const agent = state.agents[agentId];
-  if (!agent) {
+  if (!wasLost) {
     return;
   }
-  agent.uplinkLost = false;
-  agent.lastClientSeenMs = nowMs;
-  state.timers = state.timers.filter(
-    (t) => !(t.kind === "DISCONNECT_GRACE" && t.agentId === agentId),
-  );
+  // Only a seal caused by silence is lifted; a commanded sealed standby stays.
   if (agent.lifecycleState === "SEALED_STANDBY") {
     agent.lifecycleState = "ACTIVE";
     agent.standbyMode = "none";
     pushWakeTrigger(agent, "W1_BOOT_OR_TOUCHDOWN");
   }
-  markDirtyAgent(state, agentId);
   emitEvent(state, events, {
     type: "UPLINK_RECONNECTED",
     agentId,

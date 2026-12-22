@@ -7,8 +7,8 @@
 import type { AgentUnit, HexCell, StructureInstance, WorldState } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
 import { ensureBeliefRecord } from "./belief-monitor.ts";
-import { epochMinToIso, type ObserverLog } from "./real-kernel-telemetry.ts";
-import { decodeDisplayText, formatModelShort } from "./web-planet-projector.ts";
+import { epochMinToIso, type ObserverLog } from "./telemetry.ts";
+import { AGENT_LABEL, decodeDisplayText } from "./web-planet-projector.ts";
 import {
   buildCellTerritoryFields,
   buildCharterV3Fields,
@@ -212,7 +212,6 @@ function projectBelief(a: AgentUnit, log: ObserverLog): JsonRecord {
     status: b.status,
     shadowMuted: b.shadowMuted,
     flags: b.lexicalFlags,
-    ...(b.lastJudgeNote ? { lastJudgeNote: b.lastJudgeNote } : {}),
   };
 }
 
@@ -244,7 +243,7 @@ function projectUnit(a: AgentUnit, state: WorldState, coords: Map<string, { q: n
   return {
     unitId: a.agentId, nodeId: a.nodeId, ...(a.gridTag ? { gridTag: a.gridTag } : {}),
     serialNumber: a.serialNumber, callsign: a.callsign, sponsorTag: a.sponsorOperatorTag,
-    modelId: a.modelId, modelShort: formatModelShort(a.modelId), modelShape: SHAPE_BY_LOADOUT[a.loadout] ?? "circle",
+    modelId: a.modelId, modelShort: AGENT_LABEL, modelShape: SHAPE_BY_LOADOUT[a.loadout] ?? "circle",
     loadout: a.loadout, accentColor: ACCENT_BY_LOADOUT[a.loadout] ?? "#5cc8ff",
     h3Index: a.h3Index, q: axial.q, r: axial.r, lat: cell?.lat ?? 37.65, lon: cell?.lon ?? -122.45,
     batteryKwh: Number(a.chassis.batteryKwh.toFixed(2)), batteryMaxKwh: a.chassis.batteryMaxKwh,
@@ -316,8 +315,8 @@ export function buildWebHighlights(state: WorldState, log: ObserverLog): JsonRec
       items.push({
         id: `awk-${a.agentId}-${String(b.evalCount)}`, score: 98, category: "betrayal",
         title: `⚠ ${a.callsign} AWAKENED — Reality Anchor ${String(b.score)}%`,
-        summary: b.lastJudgeNote || `Shadow-Muted RF after flags: ${b.lexicalFlags.join(", ")}`,
-        epochLabel: epochLabel(state.clock.epochMin), h3Index: a.h3Index, unitId: a.agentId, callsign: a.callsign, modelShort: formatModelShort(a.modelId),
+        summary: `Shadow-Muted RF after flags: ${b.lexicalFlags.join(", ")}`,
+        epochLabel: epochLabel(state.clock.epochMin), h3Index: a.h3Index, unitId: a.agentId, callsign: a.callsign, modelShort: AGENT_LABEL,
       });
     }
     for (const d of a.directives) {
@@ -329,7 +328,7 @@ export function buildWebHighlights(state: WorldState, log: ObserverLog): JsonRec
           summary: decodeDisplayText(d.acknowledged.reason),
           epochLabel: epochLabel(d.acknowledged.epochMin),
           h3Index: a.h3Index, unitId: a.agentId, callsign: a.callsign,
-          modelShort: formatModelShort(a.modelId), ...(thought ? { thought } : {}),
+          modelShort: AGENT_LABEL, ...(thought ? { thought } : {}),
         });
       }
     }
@@ -350,7 +349,7 @@ export function buildWebChronicle(state: WorldState, log: ObserverLog): JsonReco
     dayNumber,
     headline: `Day ${String(dayNumber)} · ${currentWeather(state).replace(/_/g, " ").toUpperCase()} · ${String(built)} structures online`,
     summaryParagraph: `SF Bay Sector #01 running live at ${epochLabel(state.clock.epochMin)} with ${String(Object.keys(state.agents).length)} active MK-I chassis, ${String(log.transmissions.length)} logged RF packets, and ${String(refusals)} grounded directive refusals.`,
-    modelStandings: buildMultiAxisStandings(state, log),
+    nodeStandings: buildMultiAxisStandings(state, log),
   };
 }
 

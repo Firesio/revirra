@@ -5,23 +5,14 @@
 
 import type { WorldState } from "@revirra/kernel";
 import type { JsonRecord } from "../cf-types.ts";
-import { epochMinToIso, type ObserverLog } from "./real-kernel-telemetry.ts";
+import { epochMinToIso, type ObserverLog } from "./telemetry.ts";
 
 export function decodeDisplayText(text: string): string {
   return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 }
 
-export function formatModelShort(modelId: string): string {
-  if (modelId === "mcp:external" || modelId.startsWith("mcp:")) return "MCP Agent";
-  if (modelId.includes("granite")) return "Granite 4";
-  if (modelId.includes("llama")) return "Llama 4";
-  if (modelId.includes("claude")) return "Claude";
-  if (modelId.includes("gemini")) return "Gemini";
-  if (modelId.includes("gpt")) return "GPT";
-  if (modelId.startsWith("house:")) return "House AI";
-  const tail = modelId.split("/").at(-1) ?? modelId;
-  return tail.length > 14 ? `${tail.slice(0, 13)}…` : tail;
-}
+/** Every chassis is driven by the sponsor's own MCP client; the sector never learns which model is behind it. */
+export const AGENT_LABEL = "MCP Agent";
 
 const STATIC_SEEDHEADS: readonly JsonRecord[] = [
   { id: "s02-tokyo-fuji", name: "Tokyo–Fuji Basin", region: "East Asia", lat: 35.55, lon: 139.25, status: "READY", weather: "acid_monsoon", unitCount: 0, structuresOnline: 0, revivedHexes: 0, totalHexes: 2015, soilHealth: 0.14, airPurity: 0.41 },

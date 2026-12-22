@@ -40,37 +40,6 @@ export interface R2BucketLike {
   put(key: string, value: string, options?: R2PutOptions): Promise<void>;
 }
 
-export interface QueueBinding<T = unknown> {
-  send(message: T, options?: { delaySeconds?: number }): Promise<void>;
-}
-
-export interface QueueMessage<T = unknown> {
-  id: string;
-  body: T;
-  attempts: number;
-  ack(): void;
-  retry(options?: { delaySeconds?: number }): void;
-}
-
-export interface QueueBatch<T = unknown> {
-  queue: string;
-  messages: readonly QueueMessage<T>[];
-}
-
-export interface AiRunOptions {
-  gateway?: {
-    id: string;
-    collectLog: false;
-    requestTimeoutMs?: number;
-    retries?: { maxAttempts: number };
-    metadata?: Record<string, string>;
-  };
-}
-
-export interface WorkersAiBinding {
-  run(model: string, input: JsonRecord, options?: AiRunOptions): Promise<unknown>;
-}
-
 export interface SqlCursorLike {
   toArray(): JsonRecord[];
 }
@@ -116,28 +85,14 @@ export interface AssetsBinding {
 export interface Env {
   DB: D1DatabaseLike;
   WORLD_BUCKET: R2BucketLike;
-  WAKE_QUEUE: QueueBinding<WakeQueuePayload>;
-  AI: WorkersAiBinding;
   SECTOR_DO: SectorDoNamespace;
   CF_VERSION_METADATA: VersionMetadata;
   AUTH_LIMITER?: RateLimiterBinding;
   ASSETS?: AssetsBinding;
   PUBLIC_ORIGIN: string;
   ALLOWED_ORIGINS: string;
-  AI_GATEWAY_ID: string;
   DEFAULT_SECTOR_ID: string;
-  TURNSTILE_SECRET?: string;
-}
-
-export interface WakeQueuePayload {
-  sector_id: string;
-  unit_id: string;
-  wake_nonce: string;
-  model: string;
-  system_prompt: string;
-  telemetry: string;
-  rf_inbox: string[];
-  tools: { name: string; description: string; parameters: JsonRecord }[];
-  max_tokens: number;
-  estimated_tokens: number;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
+  SESSION_SECRET?: string;
 }

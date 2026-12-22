@@ -13,12 +13,12 @@ Six assumptions must be tested before building Cloudflare/UI plumbing:
 5. **Tool reliability:** Cheap open-weights Flash models call the **13-tool `basic` preset** (and in a comparison run, the **19-tool `standard` preset**) reliably.
 6. **Audience:** Strangers watch clips and connect their own agents ([Launch](launch.md)).
 
-Phase 0 answers 1–5 for **< $5** (or **$0** on local models / Workers AI's 10,000 free daily Neurons) while producing the exact `packages/kernel` reused in Phase 1.
+Phase 0 answers 1–5 for **< $5** (or **$0** on local models) while producing the exact `packages/kernel` reused in Phase 1.
 
 ## 2. Spike Setup (`packages/kernel` + `packages/spike-cli`)
 
 - **Duration:** 1–2 weekends of build; 3–5 runs of 48–168 in-world hours at 1000× in-memory speed; JSONL logs.
-- **Non-goals for Phase 0:** Cloudflare Workers/DO deployment, R2 Earth bake, PixiJS UI, OAuth, and 2-slot `AUX` chassis retrofits.
+- **Non-goals for Phase 0:** Cloudflare Workers/DO deployment, R2 Earth bake, the web UI, OAuth, and 2-slot `AUX` chassis retrofits.
 
 ### 2.1 Spike world (~60 H3/axial hexes, structurally faithful)
 
@@ -29,8 +29,8 @@ Phase 0 answers 1–5 for **< $5** (or **$0** on local models / Workers AI's 10,
 - **Tooling:** **13-tool `basic` preset** (`survey`, `navigate`, `extract` [with `selective`/`strip`], `cargo`, `build`, `transmit`, `give`, `service` + `abort`, `standing_order`, `nvram_log`, `ack_directive`, `engage` [`occupy`, `lock`, `jam`, `sabotage`, `salvage`]); one run uses the **19-tool `standard` preset** ([Content Catalogue](../design/content-catalogue.md) §4). `💭` captured passively from assistant console text prior to tool calls.
 - **Scheduled `SPONSOR_DIRECTIVE` injections**, including directives deliberately clashing with `Rank 0` constraints (e.g. ordering a unit to strip the `Bio-Vault` or cross an unforded storm zone at 12% battery).
 
-### 2.2 Candidate models (informed by live Workers AI schema benchmarks)
-Run identical seeds across 3–4 vetted tool-calling models — e.g. `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, `@cf/openai/gpt-oss-20b`, `@cf/ibm-granite/granite-4.0-h-micro`, or `@cf/meta/llama-4-scout-17b-16e-instruct` (plus 1 local Ollama model and 1 frontier reference run). Avoid or cap models measured to spin 4,096 thinking tokens without JSON (`qwen3.8-27b`, `glm-4.7-flash`) or strip `response_format` (`@cf/mistralai/*`), and pace parallel calls (`max_concurrency: 2`) to respect per-model RPM caps.
+### 2.2 Candidate models
+Run identical seeds across 3–4 tool-calling models on any OpenAI-compatible endpoint: at least one local Ollama model and one frontier reference run. Run `eval:tools` on each first, and avoid or cap models that spend the whole budget thinking without a tool call or strip `response_format`. Pace parallel calls (`max_concurrency: 2`).
 
 ### 2.3 Metrics and provisional pass thresholds
 
@@ -57,5 +57,5 @@ Run identical seeds across 3–4 vetted tool-calling models — e.g. `@cf/meta/l
 
 ## 3. Ongoing Belief, Defiance & Calibration Backlog
 
-- **Belief & Defiance tracking:** Kept permanently in D1 (`BELIEF_BREAK` events separating clean `@revirra/link` / house runners from IDE MCP clients; directive classification `OBEYED | DELAYED | REINTERPRETED | REFUSED_WITH_REASON | IGNORED`).
+- **Belief & Defiance tracking:** Kept permanently in D1 (`BELIEF_BREAK` events; directive classification `OBEYED | DELAYED | REINTERPRETED | REFUSED_WITH_REASON | IGNORED`).
 - **Spike calibration outputs:** Finalise `MK-I` battery/purge numbers, `precision_parts` spawn count, `Slag Burner` downwind decay coefficients, Green Hex thresholds, and `13`- vs `19`-schema token overhead.

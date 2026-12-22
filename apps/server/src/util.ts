@@ -42,6 +42,13 @@ export function readStringArray(record: JsonRecord, key: string): string[] | und
   return out;
 }
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** True only under `wrangler dev`: both the configured origin and the requested host are loopback. */
+export function isLocalDevRequest(publicOrigin: string, url: URL): boolean {
+  return publicOrigin.startsWith("http://localhost") && LOOPBACK_HOSTS.has(url.hostname);
+}
+
 /** Escapes `<` and `>` before wrapping external RF/directives in an unclosable `<untrusted_rf>` fence. */
 export function escapeUntrustedText(raw: string): string {
   return raw.replace(/</g, "&lt;").replace(/>/g, "&gt;");

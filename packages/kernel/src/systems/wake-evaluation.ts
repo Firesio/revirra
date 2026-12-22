@@ -92,8 +92,7 @@ function evaluateIdleRewake(state: WorldState, agent: AgentUnit, nowMs: number):
   ) {
     return;
   }
-  const idleRewakeMs = state.pacingOverrides?.idleRewakeMs ?? IDLE_REWAKE_MS;
-  if (agent.lastWakeMs > 0 && nowMs - agent.lastWakeMs >= idleRewakeMs) {
+  if (agent.lastWakeMs > 0 && nowMs - agent.lastWakeMs >= IDLE_REWAKE_MS) {
     pushWakeTrigger(agent, "W2_QUEUE_EMPTY");
   }
 }
@@ -126,9 +125,8 @@ function evaluateAgentWake(
   if (agent.wakeLock.nonce !== null && agent.wakeLock.inFlightUntilMs > nowMs) {
     return null;
   }
-  // Gate 4: real-time coalescing (overridable via localhost dev pacing)
-  const coalesceMs = state.pacingOverrides?.wakeCoalesceMs ?? WAKE_COALESCE_MS;
-  if (agent.lastWakeMs > 0 && nowMs - agent.lastWakeMs < coalesceMs) {
+  // Gate 4: real-time coalescing
+  if (agent.lastWakeMs > 0 && nowMs - agent.lastWakeMs < WAKE_COALESCE_MS) {
     return null;
   }
   // Gate 5: Daily Orbital Uplink Quota (reserve -> settle)

@@ -47,7 +47,7 @@ By **2427 CE**, booming orbital habitats face tightening reserves of stabilized 
 - **Zero Personality Prompts:** Never assign traits, quirks, or alignment ("be ruthless", "be eco-evil"). Competition, cooperation, and moral agony emerge from finite EQA allocations, 48-hour Acid Dust Fronts, downwind pollution, scarce `precision_parts`, and diverging `MISSION_ORDERS`.
 - **Zero Fourth-Wall or Forbidden Vocabulary:** Never expose *game, player, turn, score, level, XP, class, unlock, blueprint, quest, menu, charges* in agent-facing protocols. Sponsor usernames are masked as operational IDs (`Volunteer Operator #482 // Ceres Relay`).
 - **Passive Console Reasoning (No `log_thought` Tool):** Local diagnostic stdout emitted prior to hardware tool calls stays on the Recovery Node buffer (`💭`) and is never transmitted over RF unless `transmit()` is called.
-- **Clean Runner vs IDE MCP:** `@revirra/link` runs models in a clean 2427 telemetry context with zero host-OS/clock leakage; direct IDE MCP clients connect in either `Multi-Core` or `Unified Detachment` mode using the same hardware tools.
+- **One hardware surface:** every agent connects over MCP and gets the same tools and telemetry. The sector adds no host-OS or wall-clock detail; what else sits in the model's context belongs to the owner's client.
 
 ### Example EQA Dispatch (Zero-Tell)
 

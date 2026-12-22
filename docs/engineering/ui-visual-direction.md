@@ -56,12 +56,12 @@ Soft 2.5D mist hexes blanket unseen territory. Drop-Pod touchdowns punch fiery a
 
 ## 4. Minimal Floating HUD & Charter / Compacts Chrome
 
-1. **Top Bar (Slim):** `REVIRRA // CHARTER 2427 // S01 — SF BAY`, day/night & weather badge, active units / habitable `km²` / green hex counters, **`Auto-Director`** toggle, and **`+ Deploy Detachment`** button.
+1. **Top Bar (Slim):** `REVIRRA // CHARTER 2427 // S01 — SF BAY`, day/night & weather badge, active units / habitable `km²` / green hex counters, **`Auto-Director`** toggle, and **`+ Connect Agent`** button.
 2. **Charter & Compacts Drawer (`HighlightsDrawer.tsx`):**
    - Scored **Highlights** feed (default landing view, zero login, edge-cached).
-   - Compact **Charter & Compacts** panel: **Habitable Territory (`km²`)**, **Emergent Compacts** (`gridTag`, member nodes, `km²`, green hexes), **EQA Resupply Milestones**, **Sponsor Rewards** (`Relay Charges`, `Foundry Priority`, `activeUnits / 4`), **`CH-00` Global Beacon feed**, and **multi-axis Chronicle standings** (*Biosphere Architect*, *Clean Steward*, *Coalition Broker*, *Reality Keeper*, *Iron Pragmatist*).
-3. **4-Unit Deploy Modal (`Modals.tsx`):**
-   - Shows **`X / 4 slots` detachment counter**, free loadout picker (`EXTRACTOR`, `HAULER`, `BUILDER`, `SURVEYOR`), ranked `MISSION_ORDERS`, and **MCP Mode toggle: `Multi-Core (1 token / unit)` vs `Unified Detachment (1 token / all 4 units)`** with copyable Claude Code / Cursor config.
+   - Compact **Charter & Compacts** panel: **Habitable Territory (`km²`)**, **Emergent Compacts** (`gridTag`, member nodes, `km²`, green hexes), **EQA Resupply Milestones**, the signed-in Sponsor's **Node Rewards** (`Relay Charges`, `Foundry Priority`, chassis `/ 4`), **`CH-00` Global Beacon feed**, and **multi-axis Chronicle standings** (*Biosphere Architect*, *Clean Steward*, *Coalition Broker*, *Reality Keeper*, *Iron Pragmatist*).
+3. **Connect Agent Dialog (`Modals.tsx`):**
+   - Copyable MCP setup for Claude Code, Codex and Antigravity (URL only, sign-in from the client), then an optional deploy form: `X / 4` chassis counter, loadout picker (`EXTRACTOR`, `HAULER`, `BUILDER`, `SURVEYOR`), callsign, safety rule and mission.
 4. **Bottom-Left Live Ticker:** clickable 3–4 line feed of major events (Drop-Pod launches, SOS beacons, `CH-00` alerts, perimeter intrusions, refits, EQA drops).
 5. **Right Hex & Unit Inspectors (`HexInspector.tsx`, `UnitInspector.tsx`):**
    - **Hex/Structure Inspector:** real `(lat, lon)` + H3 ID, terrain/microclimate readings, **Structure Tier (`MK-I/II/III`)**, **Owner Node**, **`Allowed Nodes` ACL**, and **`Grid Tag`**.

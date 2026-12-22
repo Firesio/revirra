@@ -5,8 +5,6 @@ const ELEMENT_DESCRIPTORS = [
   { type: "kernel-test", pattern: "packages/kernel/test", partialMatch: false },
   { type: "spike-cli-src", pattern: "packages/spike-cli/src", partialMatch: false },
   { type: "spike-cli-test", pattern: "packages/spike-cli/test", partialMatch: false },
-  { type: "link-cli-src", pattern: "packages/link-cli/src", partialMatch: false },
-  { type: "link-cli-test", pattern: "packages/link-cli/test", partialMatch: false },
   { type: "server-src", pattern: "apps/server/src", partialMatch: false },
   { type: "server-test", pattern: "apps/server/test", partialMatch: false },
   { type: "web-src", pattern: "apps/web/src", partialMatch: false },
@@ -66,25 +64,9 @@ const BOUNDARY_POLICIES = [
     disallow: [{ to: { module: { source: NON_UI_FORBIDDEN_EXTERNALS } } }],
   },
   {
-    from: { element: { type: "link-cli-src" } },
-    allow: [
-      { to: { element: { types: ["link-cli-src", "kernel-src"] } } },
-      { to: { module: { origin: ["core", "external"] } } },
-    ],
-    disallow: [{ to: { module: { source: NON_UI_FORBIDDEN_EXTERNALS } } }],
-  },
-  {
-    from: { element: { type: "link-cli-test" } },
-    allow: [
-      { to: { element: { types: ["link-cli-src", "link-cli-test", "kernel-src"] } } },
-      { to: { module: { origin: ["core", "external"] } } },
-    ],
-    disallow: [{ to: { module: { source: NON_UI_FORBIDDEN_EXTERNALS } } }],
-  },
-  {
     from: { element: { type: "server-src" } },
     allow: [
-      { to: { element: { types: ["server-src", "kernel-src", "link-cli-src", "world-data"] } } },
+      { to: { element: { types: ["server-src", "kernel-src", "world-data"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["react", "react-*", "react/*"] } } }],
@@ -94,7 +76,7 @@ const BOUNDARY_POLICIES = [
     allow: [
       {
         to: {
-          element: { types: ["server-src", "server-test", "kernel-src", "link-cli-src", "world-data"] },
+          element: { types: ["server-src", "server-test", "kernel-src", "world-data"] },
         },
       },
       { to: { module: { origin: ["core", "external"] } } },

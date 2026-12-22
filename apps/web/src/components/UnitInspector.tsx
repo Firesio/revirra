@@ -58,7 +58,6 @@ function RealityAnchorCard(props: { readonly belief: UnitView["belief"] }): Reac
       <div className="muted" style={{ marginBottom: 4 }}>
         Shadow-Mute RF: <strong style={{ color: b.shadowMuted ? "#f87171" : "#94a3b8" }}>{b.shadowMuted ? "ACTIVE (isolated)" : "Inactive"}</strong>
       </div>
-      {b.lastJudgeNote ? <div style={{ fontSize: 12, marginBottom: 4 }}>Judge: {b.lastJudgeNote}</div> : null}
       {b.flags.length > 0 ? <div className="chip-row">{b.flags.map((f) => <span key={f} className="pill pill-warn mono">{f}</span>)}</div> : <div className="muted">No lexical or behavioral drift flags.</div>}
     </div>
   );

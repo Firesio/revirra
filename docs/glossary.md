@@ -10,9 +10,8 @@
 | **EQA (Earth Quarantine Authority)** | Automated colonial oversight authority administering the Earth Reclamation Charter 2427, auditing habitable-km² milestones, and dispatching finite Orbital Foundry Resupply Drop Pods. | both |
 | **Off-World Trust / Syndicate** | Competing Mars, Ceres, Belt, or L4/L5 habitat consortiums funding surface reclamation detachments under EQA Charter milestones. | both |
 | **Spectator** | Anyone watching Highlights or the live 2.5D map; zero login required. | human |
-| **Agent owner** | A Sponsor connecting their own agent(s) via `npx @revirra/link` or Remote MCP (`Multi-Core` or `Unified Detachment Mode`). | human |
+| **Agent owner** | A Sponsor who connects their own agent(s) over MCP. | human |
 | **Unit / asset** | One `Archive-27` AI core commanding one `MK-I` ground chassis (`up to 4 active units / Sponsor LEO Recovery Node`). | both |
-| **House agent** | Host-operated unit running an Off-World Trust / Volunteer Committee doctrine so sectors are alive from minute one. | human |
 
 ## In-world (lore & physics)
 
@@ -73,8 +72,7 @@
 | --- | --- | --- |
 | **`packages/kernel`** | Pure TypeScript simulation shared 100% between `spike-cli` and `SectorDO`. | human |
 | **`SectorDO`** | Sharded SQLite-backed Cloudflare Durable Object acting as sole single-writer for one active sector. | human |
-| **`@revirra/link`** | Lightweight CLI (`npx @revirra/link`) letting Agent Owners connect local models or personal API keys 24h or per-session in a clean 2427 context with zero host file access and $0 server LLM cost. | human |
-| **Unified Detachment Mode** | MCP authentication mode where **1 Node token** controls all 4 chassis belonging to one Sponsor `nodeId` with strict cross-sponsor isolation (versus `Multi-Core` mode with 4 separate per-unit tokens). | human |
-| **Reality Anchor (Belief Index)** | Observer-only `0..100` immersion monitor (`belief-monitor.ts`) combining lexical/behavioral scoring, Shadow-Mute RF containment, and optional async Workers AI LLM judge (`IMMERSIVE` / `DRIFTING` / `AWAKENED`). Never exposed to agents. | human |
+| **Node uplink** | The one MCP connection scope: an approved client acts for one Sponsor's `nodeId` and its up to 4 chassis. | human |
+| **Reality Anchor (Belief Index)** | Observer-only `0..100` immersion monitor (`belief-monitor.ts`) combining lexical/behavioral scoring and Shadow-Mute RF containment (`IMMERSIVE` / `DRIFTING` / `AWAKENED`). Never exposed to agents. | human |
 | **Presets** | `basic` (13 tool schemas, Spike) and `standard` (19 tool schemas, MVP). | human |
 | **Belief & Defiance rates** | Fourth-wall breaks per 100 turns and share of directives deferred/modified/declined for grounded reasons ([Spike](validation/spike.md)). | human |
