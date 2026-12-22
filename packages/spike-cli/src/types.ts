@@ -147,7 +147,7 @@ export interface RfPacket {
   readonly id: string;
   readonly senderUnitId: string;
   readonly senderCallsign: string;
-  readonly scope: "local" | "regional";
+  readonly scope: "local" | "regional" | "node" | "orbital_beacon";
   readonly channel: string;
   readonly text: string;
   readonly sentAtHour: number;

@@ -10,14 +10,17 @@ import {
   MCP_HARDWARE_TOOLS,
   MCP_INITIALIZE_INSTRUCTIONS,
   buildColdBootMessages,
+  buildUnifiedColdBootMessages,
   type ColdBootContext,
   type McpToolDefinition,
+  type NodeUnitBootSummary,
 } from "./catalog-tools.ts";
 
 export { MCP_HARDWARE_TOOLS, MCP_INITIALIZE_INSTRUCTIONS };
-export type { ColdBootContext, McpToolDefinition };
+export type { ColdBootContext, McpToolDefinition, NodeUnitBootSummary };
 
 export const MAX_AWAIT_TELEMETRY_S = 25;
+export const NODE_TOKEN_PREFIX = "node:";
 
 export interface McpTelemetryDelta {
   telemetry: string;
@@ -26,9 +29,10 @@ export interface McpTelemetryDelta {
 }
 
 export interface McpSectorBridge {
-  executeTool(unitId: string, toolName: string, args: JsonRecord, diagNote?: string): Promise<{ result: string; delta: McpTelemetryDelta }>;
+  executeTool(unitId: string, toolName: string, args: JsonRecord, diagNote?: string, expectedNodeId?: string): Promise<{ result: string; delta: McpTelemetryDelta }>;
   awaitTelemetry(unitId: string, maxWaitS: number): Promise<McpTelemetryDelta>;
   getColdBootContext?(unitId: string): Promise<ColdBootContext>;
+  getNodeUnits?(nodeId: string): Promise<readonly { unit_id: string; callsign: string; loadout: string }[]>;
 }
 
 const KNOWN_TOOL_NAMES = new Set(MCP_HARDWARE_TOOLS.map((t) => t.name));
@@ -54,21 +58,55 @@ function clampWaitSeconds(args: JsonRecord): number {
   return Math.max(1, Math.min(MAX_AWAIT_TELEMETRY_S, Math.floor(raw)));
 }
 
-function splitDiagNote(args: JsonRecord): { cleanArgs: JsonRecord; diagNote: string | undefined } {
+function splitMetaArgs(args: JsonRecord): { cleanArgs: JsonRecord; diagNote: string | undefined; requestedUnitId: string | undefined } {
   const rawDiag = readString(args, "diag_note");
   const diagNote = rawDiag ? rawDiag.trim().slice(0, 180) : undefined;
+  const requestedUnitId = readString(args, "unit_id")?.trim() || undefined;
   const cleanArgs: JsonRecord = {};
   for (const [k, v] of Object.entries(args)) {
-    if (k !== "diag_note") {
+    if (k !== "diag_note" && k !== "unit_id") {
       cleanArgs[k] = v;
     }
   }
-  return { cleanArgs, diagNote };
+  return { cleanArgs, diagNote, requestedUnitId };
+}
+
+async function resolveTargetUnit(
+  authSubject: string,
+  requestedUnitId: string | undefined,
+  bridge: McpSectorBridge,
+): Promise<{ ok: true; targetUnitId: string; expectedNodeId?: string } | { ok: false; message: string }> {
+  if (!authSubject.startsWith(NODE_TOKEN_PREFIX)) {
+    if (requestedUnitId && requestedUnitId !== authSubject) {
+      return { ok: false, message: "[CMD_REJECTED] unauthorized unit outside node" };
+    }
+    return { ok: true, targetUnitId: authSubject };
+  }
+  const nodeId = authSubject.slice(NODE_TOKEN_PREFIX.length);
+  if (!bridge.getNodeUnits) {
+    if (!requestedUnitId) {
+      return { ok: false, message: "[CMD_REJECTED] unit_id required for node controller" };
+    }
+    return { ok: true, targetUnitId: requestedUnitId, expectedNodeId: nodeId };
+  }
+  const nodeUnits = await bridge.getNodeUnits(nodeId);
+  if (requestedUnitId) {
+    const allowed = nodeUnits.some((u) => u.unit_id === requestedUnitId);
+    if (!allowed) {
+      return { ok: false, message: "[CMD_REJECTED] unauthorized unit outside node" };
+    }
+    return { ok: true, targetUnitId: requestedUnitId, expectedNodeId: nodeId };
+  }
+  const first = nodeUnits[0];
+  if (!first) {
+    return { ok: false, message: "[CMD_REJECTED] unauthorized unit outside node" };
+  }
+  return { ok: true, targetUnitId: first.unit_id, expectedNodeId: nodeId };
 }
 
 async function handleToolCall(
   id: unknown,
-  unitId: string,
+  authSubject: string,
   params: JsonRecord,
   bridge: McpSectorBridge,
 ): Promise<Response> {
@@ -78,27 +116,31 @@ async function handleToolCall(
   if (!KNOWN_TOOL_NAMES.has(toolName)) {
     return rpcError(id, -32602, `[CMD_REJECTED] unknown hardware tool: ${toolName}`);
   }
+  const { cleanArgs, diagNote, requestedUnitId } = splitMetaArgs(args);
+  const resolved = await resolveTargetUnit(authSubject, requestedUnitId, bridge);
+  if (!resolved.ok) {
+    return rpcOk(id, { content: [{ type: "text", text: resolved.message }], isError: true });
+  }
   if (toolName === "await_telemetry") {
-    const waitS = clampWaitSeconds(args);
-    const delta = await bridge.awaitTelemetry(unitId, waitS);
+    const waitS = clampWaitSeconds(cleanArgs);
+    const delta = await bridge.awaitTelemetry(resolved.targetUnitId, waitS);
     return rpcOk(id, {
       content: [{ type: "text", text: formatDeltaBlock(delta) }],
       _meta: { wait_s: waitS, pending_count: delta.pending_count },
     });
   }
-  const { cleanArgs, diagNote } = splitDiagNote(args);
-  const { result, delta } = await bridge.executeTool(unitId, toolName, cleanArgs, diagNote);
+  const { result, delta } = await bridge.executeTool(resolved.targetUnitId, toolName, cleanArgs, diagNote, resolved.expectedNodeId);
   const deltaText = formatDeltaBlock(delta);
   const combined = deltaText ? `${result}\n\n${deltaText}` : result;
   return rpcOk(id, {
     content: [{ type: "text", text: combined }],
-    _meta: { pending_count: delta.pending_count },
+    _meta: { pending_count: delta.pending_count, unit_id: resolved.targetUnitId },
   });
 }
 
 async function handlePromptsGet(
   id: unknown,
-  unitId: string,
+  authSubject: string,
   params: JsonRecord,
   bridge: McpSectorBridge,
 ): Promise<Response> {
@@ -106,10 +148,23 @@ async function handlePromptsGet(
   if (name !== "cold_boot") {
     return rpcError(id, -32602, `[CMD_REJECTED] unknown prompt: ${name}`);
   }
+  if (authSubject.startsWith(NODE_TOKEN_PREFIX)) {
+    const nodeId = authSubject.slice(NODE_TOKEN_PREFIX.length);
+    const roster = bridge.getNodeUnits ? await bridge.getNodeUnits(nodeId) : [];
+    const detailed: NodeUnitBootSummary[] = [];
+    for (const u of roster) {
+      const ctx = bridge.getColdBootContext ? await bridge.getColdBootContext(u.unit_id) : null;
+      detailed.push({ unit_id: u.unit_id, callsign: ctx?.callsign ?? u.callsign, loadout: ctx?.loadout ?? u.loadout, ordersText: ctx?.ordersText, telemetry: ctx?.telemetry });
+    }
+    return rpcOk(id, {
+      description: "Unified Detachment standing baseline orders and surface telemetry.",
+      messages: buildUnifiedColdBootMessages(nodeId, detailed),
+    });
+  }
   const ctx: ColdBootContext = bridge.getColdBootContext
-    ? await bridge.getColdBootContext(unitId)
+    ? await bridge.getColdBootContext(authSubject)
     : {
-        callsign: unitId,
+        callsign: authSubject,
         loadout: "MK-I",
         ordersText: "MISSION_ORDERS (standing baseline — do NOT ack): Preserve chassis.",
         telemetry: "[CARRIER: NOMINAL]",

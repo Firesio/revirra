@@ -259,6 +259,7 @@ export class SectorDO {
       return jsonResponse({ error: "invalid_action" }, 400);
     }
     const step = this.kernel.applySponsorAction(world, { kind, sponsor_id: sponsorId, payload, now_ms: nowMs });
+    if (step.error) return jsonResponse({ ok: false, error: step.error }, step.status ?? 409);
     flushDirtyWorld(this.ctx.storage, world, step); saveKernelSnapshot(this.ctx.storage, this.kernel);
     await this.dispatchSideEffects(world, step, nowMs);
     const deployedId = kind === "deploy" ? step.dirty_units[0] : undefined;

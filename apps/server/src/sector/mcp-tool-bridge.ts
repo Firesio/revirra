@@ -13,6 +13,7 @@ import {
   type RetrofitId,
   type StandingOrderAction,
   type StandingOrderRule,
+  type StructureSettingValue,
   type ToolCallInput,
   type WeatherEventKind,
   type WorldState,
@@ -52,13 +53,28 @@ function findEngageVerb(raw: string | undefined): EngageVerb {
   return "salvage";
 }
 
-function parseSettings(raw: unknown): Record<string, string | number | boolean> {
+function parseBuildParams(raw: unknown): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = {};
   if (!isRecord(raw)) {
     return out;
   }
   for (const [k, v] of Object.entries(raw)) {
     if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function parseSettings(raw: unknown): Record<string, StructureSettingValue> {
+  const out: Record<string, StructureSettingValue> = {};
+  if (!isRecord(raw)) {
+    return out;
+  }
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+      out[k] = v;
+    } else if (Array.isArray(v) && v.every((item): item is string => typeof item === "string")) {
       out[k] = v;
     }
   }
@@ -158,8 +174,14 @@ function mapSensorRadioTool(name: string, a: JsonRecord, unit: AgentUnit): ToolC
     const message = readString(a, "message") ?? "";
     const channel = readString(a, "channel");
     const rawScope = readString(a, "scope");
-    const scope = rawScope === "regional" || (rawScope !== "local" && channel) ? "regional" : "local";
-    return { tool: "transmit", message, scope, ...(channel ? { channel } : {}) };
+    const scope =
+      rawScope === "node" || rawScope === "orbital_beacon" || rawScope === "regional" || rawScope === "local"
+        ? rawScope
+        : channel
+          ? "regional"
+          : "local";
+    const urgent = a["urgent"] === true;
+    return { tool: "transmit", message, scope, ...(channel ? { channel } : {}), ...(urgent ? { urgent } : {}) };
   }
   return null;
 }
@@ -192,42 +214,42 @@ function mapMobilityWorkTool(name: string, a: JsonRecord, unit: AgentUnit): Tool
   return null;
 }
 
+function mapServiceTool(a: JsonRecord, state: WorldState): ToolCallInput {
+  const rawAct = readString(a, "action");
+  const action =
+    rawAct === "repair" || rawAct === "retrofit" || rawAct === "upgrade" || rawAct === "tow"
+      ? rawAct
+      : "recharge";
+  const rawTarget = readString(a, "target") ?? "self";
+  const peer = action === "tow" ? Object.values(state.agents).find((u) => u.agentId === rawTarget || u.callsign === rawTarget) : undefined;
+  const targetH3 = stripH3Prefix(readString(a, "target_h3") ?? readString(a, "targetH3"));
+  return {
+    tool: "service",
+    targetId: peer?.agentId ?? rawTarget,
+    action,
+    module: findRetrofit(readString(a, "module")),
+    removeModule: readString(a, "retrofit_op") === "remove",
+    ...(targetH3 ? { targetH3 } : {}),
+  };
+}
+
 function mapFabSocialTool(name: string, a: JsonRecord, state: WorldState, unit: AgentUnit): ToolCallInput | null {
   if (name === "build") {
-    return {
-      tool: "build",
-      template: readString(a, "template") ?? "",
-      params: parseSettings(a["params"]),
-      siteH3: stripH3Prefix(readString(a, "site")),
-    };
+    return { tool: "build", template: readString(a, "template") ?? "", params: parseBuildParams(a["params"]), siteH3: stripH3Prefix(readString(a, "site")) };
   }
   if (name === "dismantle") {
     return { tool: "dismantle", structureId: readString(a, "structure") ?? readString(a, "structure_id") ?? "" };
   }
   if (name === "service") {
-    const rawAct = readString(a, "action");
-    const action = rawAct === "repair" || rawAct === "retrofit" ? rawAct : "recharge";
-    return {
-      tool: "service",
-      targetId: readString(a, "target") ?? "self",
-      action,
-      module: findRetrofit(readString(a, "module")),
-      removeModule: readString(a, "retrofit_op") === "remove",
-    };
+    return mapServiceTool(a, state);
   }
   if (name === "give") {
     const ref = readString(a, "target") ?? "";
     const peer = Object.values(state.agents).find((u) => u.agentId === ref || u.callsign === ref);
-    return {
-      tool: "give",
-      targetAgentId: peer?.agentId ?? ref,
-      item: findMaterial(readString(a, "item")) ?? "scrap_steel",
-      qty: readNumber(a, "qty") ?? 1,
-    };
+    return { tool: "give", targetAgentId: peer?.agentId ?? ref, item: findMaterial(readString(a, "item")) ?? "scrap_steel", qty: readNumber(a, "qty") ?? 1 };
   }
   if (name === "standby") {
-    const mode = readString(a, "mode") === "sealed" ? "sealed" : "normal";
-    return { tool: "standby", mode, durationMin: readNumber(a, "duration") ?? readNumber(a, "duration_min") };
+    return { tool: "standby", mode: readString(a, "mode") === "sealed" ? "sealed" : "normal", durationMin: readNumber(a, "duration") ?? readNumber(a, "duration_min") };
   }
   return name === "engage" ? mapEngageTool(a, unit) : null;
 }

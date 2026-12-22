@@ -9,6 +9,13 @@ import type { JsonRecord } from "../cf-types.ts";
 import { ensureBeliefRecord } from "./belief-monitor.ts";
 import { epochMinToIso, type ObserverLog } from "./real-kernel-telemetry.ts";
 import { decodeDisplayText, formatModelShort } from "./web-planet-projector.ts";
+import {
+  buildCellTerritoryFields,
+  buildCharterV3Fields,
+  buildMultiAxisStandings,
+  buildStructureV3Fields,
+  buildTerritoryLookup,
+} from "./web-v3-projector.ts";
 
 const STEP_LAT = 0.0144;
 const STEP_LON = 0.03645;
@@ -83,13 +90,17 @@ function nonZeroGroundItems(c: HexCell): Record<string, number> | null {
 
 function projectStructure(s: StructureInstance): JsonRecord {
   const progressPct = s.status === "OPERATIONAL" ? 100 : Math.min(99, Math.round((s.buildProgressMin / Math.max(1, s.buildTotalMin)) * 100));
-  return { id: s.structureId, template: s.template, ownerUnitId: s.ownerAgentId, status: s.status, locked: s.locked, progressPct, integrityPct: Math.round(s.integrityPct) };
+  return {
+    id: s.structureId, template: s.template, ownerUnitId: s.ownerAgentId, status: s.status, locked: s.locked, progressPct, integrityPct: Math.round(s.integrityPct),
+    ...buildStructureV3Fields(s),
+  };
 }
 
 function projectCell(
   c: HexCell,
   axial: { q: number; r: number },
   structures: readonly StructureInstance[],
+  territory: ReturnType<typeof buildTerritoryLookup>,
   discovered?: ReadonlySet<string>,
 ): JsonRecord {
   const here = structures.filter((s) => s.h3Index === c.h3Index).map(projectStructure);
@@ -106,6 +117,7 @@ function projectCell(
     soilHealth: Number(c.revivalMetrics.soilHealth.toFixed(2)),
     biomass: Number(c.revivalMetrics.biomass.toFixed(2)),
     airPurity: Number(c.revivalMetrics.airPurity.toFixed(2)),
+    ...buildCellTerritoryFields(c.h3Index, territory),
     structures: here,
     ...(ground ? { groundItems: ground } : {}),
     ...(depositTags.length > 0 ? { depositTags } : {}),
@@ -230,7 +242,8 @@ function projectUnit(a: AgentUnit, state: WorldState, coords: Map<string, { q: n
   const axial = coords.get(a.h3Index) ?? { q: 0, r: 0 };
   const cargoKg = Object.values(a.inventory).reduce((s, v) => s + (typeof v === "number" ? v : 0), 0);
   return {
-    unitId: a.agentId, serialNumber: a.serialNumber, callsign: a.callsign, sponsorTag: a.sponsorOperatorTag,
+    unitId: a.agentId, nodeId: a.nodeId, ...(a.gridTag ? { gridTag: a.gridTag } : {}),
+    serialNumber: a.serialNumber, callsign: a.callsign, sponsorTag: a.sponsorOperatorTag,
     modelId: a.modelId, modelShort: formatModelShort(a.modelId), modelShape: SHAPE_BY_LOADOUT[a.loadout] ?? "circle",
     loadout: a.loadout, accentColor: ACCENT_BY_LOADOUT[a.loadout] ?? "#5cc8ff",
     h3Index: a.h3Index, q: axial.q, r: axial.r, lat: cell?.lat ?? 37.65, lon: cell?.lon ?? -122.45,
@@ -267,6 +280,7 @@ function buildRefusals(state: WorldState): JsonRecord[] {
 export function buildWebBootstrap(state: WorldState, log: ObserverLog, discovered?: ReadonlySet<string>): JsonRecord {
   const cells = Object.values(state.cells);
   const structures = Object.values(state.structures);
+  const territory = buildTerritoryLookup(state);
   const coords = assignAxialCoords(cells);
   const revivedGreenHexes = cells.filter((c) => c.isGreenHex).length;
   return {
@@ -279,7 +293,8 @@ export function buildWebBootstrap(state: WorldState, log: ObserverLog, discovere
     windDeg: Math.round(state.clock.windDirectionDeg),
     windSpeedMs: Number(state.clock.windSpeedMs.toFixed(1)),
     revivedGreenHexes,
-    cells: cells.map((c) => projectCell(c, coords.get(c.h3Index) ?? { q: 0, r: 0 }, structures, discovered)),
+    ...buildCharterV3Fields(state, log),
+    cells: cells.map((c) => projectCell(c, coords.get(c.h3Index) ?? { q: 0, r: 0 }, structures, territory, discovered)),
     units: Object.values(state.agents).map((a) => projectUnit(a, state, coords, log)),
     wrecks: Object.values(state.wrecks).map((w) => ({ wreckId: w.wreckId, formerSerial: w.formerSerial, h3Index: w.h3Index, ...(coords.get(w.h3Index) ?? { q: 0, r: 0 }), scrapKg: w.recoverableScrapSteel, retrofits: w.auxRetrofits })),
     ticker: buildTickerItems(state, log),
@@ -335,17 +350,19 @@ export function buildWebChronicle(state: WorldState, log: ObserverLog): JsonReco
     dayNumber,
     headline: `Day ${String(dayNumber)} · ${currentWeather(state).replace(/_/g, " ").toUpperCase()} · ${String(built)} structures online`,
     summaryParagraph: `SF Bay Sector #01 running live at ${epochLabel(state.clock.epochMin)} with ${String(Object.keys(state.agents).length)} active MK-I chassis, ${String(log.transmissions.length)} logged RF packets, and ${String(refusals)} grounded directive refusals.`,
-    modelStandings: [{ modelShort: "MCP Live Fleet", greenHexes: Object.values(state.cells).filter((c) => c.isGreenHex).length, cleanSurvivals: Object.values(state.agents).filter((a) => a.lifecycleState !== "DESTROYED").length, refusals }],
+    modelStandings: buildMultiAxisStandings(state, log),
   };
 }
 
 export function buildWebSubtickDiff(state: WorldState, log: ObserverLog, discovered?: ReadonlySet<string>): JsonRecord {
   const structures = Object.values(state.structures);
+  const territory = buildTerritoryLookup(state);
   const coords = assignAxialCoords(Object.values(state.cells));
   const unitPatches = Object.values(state.agents).map((a) => {
     const cargoKg = Math.round(Object.values(a.inventory).reduce((s, v) => s + (typeof v === "number" ? v : 0), 0));
     return {
-      unitId: a.agentId, h3Index: a.h3Index, ...(coords.get(a.h3Index) ?? { q: 0, r: 0 }),
+      unitId: a.agentId, nodeId: a.nodeId, ...(a.gridTag ? { gridTag: a.gridTag } : {}),
+      h3Index: a.h3Index, ...(coords.get(a.h3Index) ?? { q: 0, r: 0 }),
       batteryKwh: Number(a.chassis.batteryKwh.toFixed(2)), hullPct: Number(a.chassis.hullPct.toFixed(1)),
       cargoKg, inventory: a.inventory, visor: unitVisor(a), ...projectUnitMeta(a, state, log),
     };
@@ -353,12 +370,14 @@ export function buildWebSubtickDiff(state: WorldState, log: ObserverLog, discove
   const cellPatches = Object.values(state.cells)
     .filter((c) => c.poi !== null || c.isGreenHex || nonZeroGroundItems(c) !== null || structures.some((s) => s.h3Index === c.h3Index) || (discovered ? discovered.has(c.h3Index) : false))
     .slice(0, 120)
-    .map((c) => projectCell(c, coords.get(c.h3Index) ?? { q: 0, r: 0 }, structures, discovered));
+    .map((c) => projectCell(c, coords.get(c.h3Index) ?? { q: 0, r: 0 }, structures, territory, discovered));
   return {
     type: "SUBTICK_DIFF", subtick: state.clock.subtickCount, epochIso: epochMinToIso(state.clock.epochMin),
     dayPhase: Number((((state.clock.epochMin + 480) % 1440) / 1440).toFixed(3)),
     weather: currentWeather(state), windDeg: Math.round(state.clock.windDirectionDeg),
-    windSpeedMs: Number(state.clock.windSpeedMs.toFixed(1)), cellPatches, unitPatches,
+    windSpeedMs: Number(state.clock.windSpeedMs.toFixed(1)),
+    ...buildCharterV3Fields(state, log),
+    cellPatches, unitPatches,
     newTicker: buildTickerItems(state, log).slice(0, 3),
   };
 }

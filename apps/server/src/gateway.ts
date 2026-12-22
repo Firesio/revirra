@@ -9,11 +9,12 @@
  * - `/ws/spectator` (Origin-checked) and `/ws/agent` (Bearer-checked)
  */
 
+import { sanitizeNodeId } from "@revirra/kernel";
 import type { Env, JsonRecord } from "./cf-types.ts";
 import { OAuthServer } from "./auth/oauth.ts";
 import { handleDevAiChatCompletions } from "./dev-ai-proxy.ts";
 import { handleDevSectorRoute } from "./dev-sector-routes.ts";
-import { handleMcpRequest, type ColdBootContext, type McpSectorBridge, type McpTelemetryDelta } from "./mcp/handler.ts";
+import { NODE_TOKEN_PREFIX, handleMcpRequest, type ColdBootContext, type McpSectorBridge, type McpTelemetryDelta } from "./mcp/handler.ts";
 import { SNAPSHOT_CACHE_CONTROL, snapshotKey } from "./sector/snapshots.ts";
 import { formatStructuredLog, isRecord, jsonResponse, parseJson, readString } from "./util.ts";
 
@@ -79,34 +80,45 @@ async function pollMcpAwait(stub: { fetch(req: Request): Promise<Response> }, un
   }
 }
 
+async function fetchNodeUnits(stub: { fetch(req: Request): Promise<Response> }, nodeId: string) {
+  const res = await stub.fetch(new Request(`https://sector.internal/rpc/mcp-node-units?node=${encodeURIComponent(nodeId)}`));
+  const body = parseJson(await res.text());
+  if (!res.ok || !isRecord(body) || !Array.isArray(body["units"])) return [];
+  const units: { unit_id: string; callsign: string; loadout: string }[] = [];
+  for (const item of body["units"]) {
+    if (!isRecord(item)) continue;
+    const unit_id = readString(item, "unit_id");
+    if (unit_id) units.push({ unit_id, callsign: readString(item, "callsign") ?? unit_id, loadout: readString(item, "loadout") ?? "MK-I" });
+  }
+  return units;
+}
+
 function defaultMcpBridge(env: Env, sectorId: string): McpSectorBridge {
   const stub = env.SECTOR_DO.getByName(sectorId);
   return {
-    async executeTool(unitId, toolName, args, diagNote) {
+    async executeTool(unitId, toolName, args, diagNote, expectedNodeId) {
       const res = await stub.fetch(
         new Request("https://sector.internal/rpc/mcp-call", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ unit_id: unitId, tool_name: toolName, args, diag_note: diagNote }),
+          body: JSON.stringify({ unit_id: unitId, tool_name: toolName, args, diag_note: diagNote, ...(expectedNodeId ? { expected_node_id: expectedNodeId } : {}) }),
         }),
       );
       const body = parseJson(await res.text());
       if (!res.ok || !isRecord(body)) {
-        return { result: `[CMD_REJECTED] status=${String(res.status)}`, delta: { telemetry: "", rf_messages: [], pending_count: 0 } };
+        const errResult = isRecord(body) ? readString(body, "result") : undefined;
+        return { result: errResult ?? `[CMD_REJECTED] status=${String(res.status)}`, delta: { telemetry: "", rf_messages: [], pending_count: 0 } };
       }
       return { result: readString(body, "result") ?? `[CMD_ACCEPTED] ${toolName}`, delta: decodeDelta(body["delta"]) };
     },
-    async awaitTelemetry(unitId, maxWaitS) {
-      return pollMcpAwait(stub, unitId, maxWaitS);
-    },
+    awaitTelemetry: (unitId, maxWaitS) => pollMcpAwait(stub, unitId, maxWaitS),
     async getColdBootContext(unitId): Promise<ColdBootContext> {
       const res = await stub.fetch(new Request(`https://sector.internal/rpc/mcp-boot?unit=${encodeURIComponent(unitId)}`));
       const body = parseJson(await res.text());
-      if (!res.ok || !isRecord(body)) {
-        return fallbackBootContext(unitId);
-      }
+      if (!res.ok || !isRecord(body)) return fallbackBootContext(unitId);
       return { callsign: readString(body, "callsign") ?? unitId, loadout: readString(body, "loadout") ?? "MK-I", ordersText: readString(body, "ordersText") ?? "", telemetry: readString(body, "telemetry") ?? "" };
     },
+    getNodeUnits: (nodeId) => fetchNodeUnits(stub, nodeId),
   };
 }
 
@@ -153,8 +165,19 @@ async function handleSponsorRoute(request: Request, url: URL, env: Env, oauth: O
   const body = parseJson(await res.text());
   const unitId = isRecord(body) ? readString(body, "unit_id") : undefined;
   if (!isRecord(body) || !unitId) return jsonResponse(isRecord(body) ? body : { ok: true }, res.status);
-  const token = await oauth.issuePersonalAccessToken(sponsor.sponsor_id, unitId);
-  return jsonResponse({ ...body, token, mcp_url: `${env.PUBLIC_ORIGIN}/mcp`, ws_url: `${env.PUBLIC_ORIGIN.replace(/^http/, "ws")}/ws/agent?unit=${encodeURIComponent(unitId)}` });
+  const mcpMode = (readString(parsed, "mcp_mode") ?? readString(payload, "mcp_mode")) === "unified" ? "unified" : "multi";
+  const nodeId = sanitizeNodeId(sponsor.sponsor_id) || "node-local";
+  const token = mcpMode === "unified"
+    ? await oauth.issuePersonalAccessToken(sponsor.sponsor_id, `${NODE_TOKEN_PREFIX}${nodeId}`)
+    : await oauth.issuePersonalAccessToken(sponsor.sponsor_id, unitId);
+  return jsonResponse({
+    ...body,
+    token,
+    ...(mcpMode === "unified" ? { node_token: token, node_id: nodeId } : {}),
+    mcp_mode: mcpMode,
+    mcp_url: `${env.PUBLIC_ORIGIN}/mcp`,
+    ws_url: `${env.PUBLIC_ORIGIN.replace(/^http/, "ws")}/ws/agent?unit=${encodeURIComponent(unitId)}`,
+  });
 }
 
 async function handleWsRoute(request: Request, url: URL, env: Env, oauth: OAuthServer): Promise<Response> {

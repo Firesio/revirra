@@ -2,6 +2,7 @@
 
 import {
   createAgentUnit,
+  sanitizeNodeId,
   type AgentUnit,
   type CatalogueData,
   type HexCell,
@@ -17,6 +18,7 @@ export interface RealKernelUnitConfig {
   hostingMode: "house" | "link" | "mcp";
   h3Index: string;
   sponsorTag: string;
+  nodeId?: string;
   orders?: { hardConstraints: string[]; priorities: string[] };
   inventory?: MaterialRecord;
   batteryKwh?: number;
@@ -60,8 +62,10 @@ export function toSectorUnit(agent: AgentUnit): SectorUnitRecord {
 }
 
 export function createInitialAgent(u: RealKernelUnitConfig, idx: number, catalogue: CatalogueData): AgentUnit {
+  const resolvedNode = u.nodeId ?? (sanitizeNodeId(u.sponsorTag) || undefined);
   const agent = createAgentUnit({
     agentId: u.unitId,
+    ...(resolvedNode ? { nodeId: resolvedNode } : {}),
     serialNumber: `SN-MK1-${String(idx + 1).padStart(4, "0")}`,
     callsign: u.callsign,
     sponsorOperatorTag: u.sponsorTag,

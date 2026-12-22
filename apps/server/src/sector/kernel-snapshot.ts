@@ -3,6 +3,7 @@
  * `SectorDO`'s existing `sector_meta` table (zero schema migration required).
  */
 
+import { sanitizeNodeId, type WorldState } from "@revirra/kernel";
 import type { DoStorageLike, JsonRecord } from "../cf-types.ts";
 import { isRecord, parseJson, readString } from "../util.ts";
 import { parseBeliefMap } from "./belief-monitor.ts";
@@ -100,4 +101,23 @@ export function parseObserverLog(raw: unknown): ObserverLog {
 export function parseSnapshotEnvelope(rawJson: string): JsonRecord | null {
   const parsed = parseJson(rawJson);
   return isRecord(parsed) ? parsed : null;
+}
+
+export function hydrateLegacyV3State(state: WorldState): void {
+  for (const agent of Object.values(state.agents)) {
+    if (!agent.nodeId) {
+      agent.nodeId = sanitizeNodeId(agent.sponsorOperatorTag) || `node-${agent.agentId}`;
+    }
+  }
+  for (const s of Object.values(state.structures)) {
+    if (!s.ownerNodeId) {
+      s.ownerNodeId = state.agents[s.ownerAgentId]?.nodeId ?? (sanitizeNodeId(s.ownerAgentId) || "node-legacy");
+    }
+    if (s.tier !== 1 && s.tier !== 2 && s.tier !== 3) {
+      s.tier = 1;
+    }
+    if (!Array.isArray(s.allowedNodes)) {
+      s.allowedNodes = [];
+    }
+  }
 }

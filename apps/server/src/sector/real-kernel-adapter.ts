@@ -40,7 +40,8 @@ import {
 } from "./real-kernel-telemetry.ts";
 import { applySetHostingMode, recordTurnThoughtsAndBelief, spawnSponsorUnit } from "./dev-actions.ts";
 import { applyBeliefJudgeVerdict, applyBeliefSignalAndShadowMute, collectPendingBeliefJudge, type BeliefJudgeJob, type BeliefJudgeResult } from "./belief-monitor.ts";
-import { parseDiscoveredMap, parseObserverLog, parseSnapshotEnvelope } from "./kernel-snapshot.ts";
+import { hydrateLegacyV3State, parseDiscoveredMap, parseObserverLog, parseSnapshotEnvelope } from "./kernel-snapshot.ts";
+import { getUnitDiscoveredSet, mergeNodeDiscovered, syncAllNodesFog } from "./node-fog.ts";
 import { buildPlanetOverview } from "./web-planet-projector.ts";
 import { buildWebBootstrap, buildWebChronicle, buildWebHighlights, buildWebSubtickDiff } from "./web-snapshot-projector.ts";
 
@@ -114,12 +115,14 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       catalogue,
     });
     const parsedState: WorldState = JSON.parse(JSON.stringify(rawState));
+    hydrateLegacyV3State(parsedState);
     stub.kernelState = parsedState;
     const discovered = parseDiscoveredMap(env["discovered"]);
     stub.discoveredByUnit.clear();
     for (const [k, v] of discovered.entries()) {
       stub.discoveredByUnit.set(k, v);
     }
+    syncAllNodesFog(stub.discoveredByUnit, stub.kernelState);
     const restoredLog = parseObserverLog(env["observerLog"]);
     stub.observerLog.thoughts = restoredLog.thoughts;
     stub.observerLog.transmissions = restoredLog.transmissions;
@@ -137,22 +140,12 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
   }
 
   private seedUnitFog(agent: AgentUnit): void {
-    const known = new Set<string>([agent.h3Index]);
-    const home = this.kernelState.cells[agent.h3Index];
-    if (home) {
-      for (const nb of home.neighbors) {
-        known.add(nb);
-      }
-    }
-    this.discoveredByUnit.set(agent.agentId, known);
+    const list = [agent.h3Index, ...(this.kernelState.cells[agent.h3Index]?.neighbors ?? [])];
+    mergeNodeDiscovered(this.discoveredByUnit, this.kernelState, agent.agentId, list);
   }
 
   private recordDiscovered(unitId: string, h3List: readonly string[]): void {
-    const known = this.discoveredByUnit.get(unitId) ?? new Set<string>();
-    for (const h3 of h3List) {
-      known.add(h3);
-    }
-    this.discoveredByUnit.set(unitId, known);
+    mergeNodeDiscovered(this.discoveredByUnit, this.kernelState, unitId, h3List);
   }
 
   stepSubtick(world: SectorWorldSnapshot, nowMs: number): SectorStepOutput {
@@ -234,21 +227,21 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
 
   readMcpTelemetry(unitId: string, drain = true): McpTelemetryDelta {
     const agent = this.kernelState.agents[unitId];
-    if (!agent) {
-      return { telemetry: "[CARRIER: UNKNOWN_UNIT]", rf_messages: [], pending_count: 0 };
-    }
-    const known = this.discoveredByUnit.get(unitId) ?? new Set<string>([agent.h3Index]);
-    return buildMcpTelemetryDelta(this.kernelState, agent, this.catalogue, known, drain);
+    if (!agent) return { telemetry: "[CARRIER: UNKNOWN_UNIT]", rf_messages: [], pending_count: 0 };
+    return buildMcpTelemetryDelta(this.kernelState, agent, this.catalogue, getUnitDiscoveredSet(this.discoveredByUnit, this.kernelState, unitId), drain);
   }
 
   getColdBootContext(unitId: string): ColdBootContext | null {
     const agent = this.kernelState.agents[unitId];
-    if (!agent) {
-      return null;
-    }
-    const known = this.discoveredByUnit.get(unitId) ?? new Set<string>([agent.h3Index]);
-    const delta = buildMcpTelemetryDelta(this.kernelState, agent, this.catalogue, known, false);
+    if (!agent) return null;
+    const delta = buildMcpTelemetryDelta(this.kernelState, agent, this.catalogue, getUnitDiscoveredSet(this.discoveredByUnit, this.kernelState, unitId), false);
     return { callsign: agent.callsign, loadout: agent.loadout, ordersText: buildUnitOrdersText(agent), telemetry: delta.telemetry };
+  }
+
+  getNodeUnits(nodeId: string) {
+    return Object.values(this.kernelState.agents)
+      .filter((a) => a.nodeId === nodeId && a.lifecycleState !== "DESTROYED")
+      .map((a) => ({ unit_id: a.agentId, callsign: a.callsign, loadout: a.loadout, h3_index: a.h3Index, lifecycle: a.lifecycleState, node_id: a.nodeId }));
   }
 
   applySponsorAction(
@@ -256,10 +249,11 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
     input: { kind: "deploy" | "directive" | "ping"; sponsor_id: string; payload: JsonRecord; now_ms: number },
   ): SectorStepOutput {
     if (input.kind === "deploy") {
-      const spawned = spawnSponsorUnit(this.kernelState, this.catalogue, input.sponsor_id, input.payload);
-      this.seedUnitFog(spawned);
-      world.units.set(spawned.agentId, toSectorUnit(spawned));
-      return { ...this.emptyOutput(), dirty_units: [spawned.agentId], spectator_diff: buildWebSubtickDiff(this.kernelState, this.observerLog, this.discoveredUnion()) };
+      const result = spawnSponsorUnit(this.kernelState, this.catalogue, input.sponsor_id, input.payload);
+      if (!result.ok) return { ...this.emptyOutput(), error: result.error, status: 409 };
+      this.seedUnitFog(result.agent);
+      world.units.set(result.agent.agentId, toSectorUnit(result.agent));
+      return { ...this.emptyOutput(), dirty_units: [result.agent.agentId], spectator_diff: buildWebSubtickDiff(this.kernelState, this.observerLog, this.discoveredUnion()) };
     }
     const unitId = readString(input.payload, "unit_id") ?? Object.keys(this.kernelState.agents)[0] ?? "";
     if (input.kind === "ping") {
@@ -379,8 +373,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       const agent = res.state.agents[decision.agentId];
       const view = agent ? projectAgentTelemetry(res.state, agent.agentId, this.catalogue) : null;
       if (!agent || !view) continue;
-      const known = this.discoveredByUnit.get(agent.agentId) ?? new Set<string>([agent.h3Index]);
-      const delta = buildMcpTelemetryDelta(res.state, agent, this.catalogue, known, false);
+      const delta = buildMcpTelemetryDelta(res.state, agent, this.catalogue, getUnitDiscoveredSet(this.discoveredByUnit, res.state, agent.agentId), false);
       const telemetry = [`ASSET: Autonomous Chassis MK-I | CALLSIGN ${agent.callsign} | PAYLOAD ${agent.loadout}`, buildUnitOrdersText(agent), delta.telemetry].filter((s) => s.length > 0).join("\n\n");
       out.push({ unit_id: agent.agentId, wake_nonce: decision.wakeNonce, hosting_mode: agent.controlMode === "link_cli" ? "link" : agent.controlMode, telemetry, rf_inbox: [...view.untrustedRfBlocks, ...view.untrustedDirectiveBlocks], estimated_tokens: decision.reservedTokens });
     }

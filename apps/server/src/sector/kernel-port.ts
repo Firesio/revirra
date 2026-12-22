@@ -79,6 +79,17 @@ export interface SectorStepOutput {
   wakes: SectorWakeRequest[];
   highlights: { highlight_id: string; score: number; category: string; unit_id: string | null; summary: string }[];
   should_idle_sleep: boolean;
+  error?: string;
+  status?: number;
+}
+
+export interface NodeUnitSummary {
+  unit_id: string;
+  callsign: string;
+  loadout: string;
+  h3_index: string;
+  lifecycle: string;
+  node_id: string;
 }
 
 export interface SectorKernelPort {
@@ -103,6 +114,7 @@ export interface SectorKernelPort {
   applyBeliefJudgeResult?(unitId: string, verdict: { readonly score: number; readonly note: string; readonly flags: readonly string[] }): void;
   readMcpTelemetry?(unitId: string, drain?: boolean): McpTelemetryDelta;
   getColdBootContext?(unitId: string): ColdBootContext | null;
+  getNodeUnits?(nodeId: string): NodeUnitSummary[];
   advanceSubticks?(world: SectorWorldSnapshot, count: number, nowMs: number): SectorStepOutput;
   triggerDevEvent?(world: SectorWorldSnapshot, event: JsonRecord, nowMs: number): SectorStepOutput;
   getObserverSnapshot?(): JsonRecord;

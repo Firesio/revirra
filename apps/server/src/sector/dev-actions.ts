@@ -3,7 +3,7 @@
  * without inflating `real-kernel-adapter.ts` past the 400-line ESLint limit.
  */
 
-import { createAgentUnit, type AgentUnit, type CatalogueData, type LoadoutId, type WorldState } from "@revirra/kernel";
+import { createAgentUnit, sanitizeNodeId, type AgentUnit, type CatalogueData, type LoadoutId, type WorldState } from "@revirra/kernel";
 import type { ToolCall } from "@revirra/link/protocol";
 import type { JsonRecord } from "../cf-types.ts";
 import { readString } from "../util.ts";
@@ -13,7 +13,13 @@ import type { SectorWorldSnapshot } from "./kernel-port.ts";
 import { toSectorUnit } from "./real-kernel-mappers.ts";
 import type { ObserverLog } from "./real-kernel-telemetry.ts";
 
+export const MAX_UNITS_PER_SPONSOR = 4;
+
 const VALID_LOADOUTS: ReadonlySet<string> = new Set(["EXTRACTOR", "HAULER", "BUILDER", "SURVEYOR"]);
+
+export type SpawnSponsorResult =
+  | { ok: true; agent: AgentUnit }
+  | { ok: false; error: "sponsor_unit_limit_reached"; nodeId: string; activeUnits: number; maxUnits: number };
 
 function pickLoadout(raw: string | undefined): LoadoutId {
   if (raw && VALID_LOADOUTS.has(raw)) {
@@ -33,41 +39,48 @@ function findLandingHex(state: WorldState, preferred?: string): string {
   return firstLand?.h3Index ?? state.landingCorridorH3;
 }
 
+function countActiveNodeUnits(state: WorldState, nodeId: string): number {
+  return Object.values(state.agents).filter((a) => a.nodeId === nodeId && a.lifecycleState !== "DESTROYED").length;
+}
+
 export function spawnSponsorUnit(
   state: WorldState,
   catalogue: CatalogueData,
   sponsorId: string,
   payload: JsonRecord,
-): AgentUnit {
+): SpawnSponsorResult {
+  const nodeId = sanitizeNodeId(sponsorId) || "node-local";
+  const activeUnits = countActiveNodeUnits(state, nodeId);
+  if (activeUnits >= MAX_UNITS_PER_SPONSOR) {
+    return { ok: false, error: "sponsor_unit_limit_reached", nodeId, activeUnits, maxUnits: MAX_UNITS_PER_SPONSOR };
+  }
   const nextNum = Object.keys(state.agents).length + 1;
   const suffix = String(nextNum).padStart(2, "0");
   const loadout = pickLoadout(readString(payload, "loadout"));
-  const callsign = readString(payload, "callsign") ?? `${loadout.slice(0, 5)}-${suffix}`;
   const unitId = `unit-${suffix}`;
-  const rank0 = readString(payload, "rank0") ?? "Preserve chassis integrity; halt exposed ops below 15% battery.";
-  const rank1 = readString(payload, "rank1") ?? "Recover clean power parts and revive soil ecosystems.";
   const rawMode = readString(payload, "hosting_mode");
   const controlMode = rawMode === "house" ? "house" : rawMode === "link" ? "link_cli" : "mcp";
   const modelId = rawMode === "house" ? `house:${DEFAULT_HOUSE_MODEL}` : rawMode === "link" ? "link:external" : "mcp:external";
-  const h3Index = findLandingHex(state, readString(payload, "h3_index"));
   const agent = createAgentUnit({
     agentId: unitId,
+    nodeId,
     serialNumber: `OF-MK1-${String(100 + nextNum)}`,
-    callsign,
+    callsign: readString(payload, "callsign") ?? `${loadout.slice(0, 5)}-${suffix}`,
     sponsorOperatorTag: `Operator ${sponsorId}`,
     controlMode,
     modelId,
     loadout,
-    h3Index,
+    h3Index: findLandingHex(state, readString(payload, "h3_index")),
     catalogue,
-    orders: { hardConstraints: [rank0], priorities: [rank1] },
+    orders: {
+      hardConstraints: [readString(payload, "rank0") ?? "Preserve chassis integrity; halt exposed ops below 15% battery."],
+      priorities: [readString(payload, "rank1") ?? "Recover clean power parts and revive soil ecosystems."],
+    },
   });
-  if (controlMode !== "mcp") {
-    agent.pendingWakeTriggers.push("W1_BOOT_OR_TOUCHDOWN");
-  }
+  if (controlMode !== "mcp") agent.pendingWakeTriggers.push("W1_BOOT_OR_TOUCHDOWN");
   state.agents[unitId] = agent;
   state.dirtyAgents.push(unitId);
-  return agent;
+  return { ok: true, agent };
 }
 
 export function applySetHostingMode(

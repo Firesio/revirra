@@ -101,9 +101,16 @@ async function handleRpcMcpCall(request: Request, host: SectorRpcHost): Promise<
     return jsonResponse({ error: "invalid_json" }, 400);
   }
   const unitId = readString(parsed, "unit_id") ?? "";
+  const expectedNodeId = readString(parsed, "expected_node_id");
   const toolName = readString(parsed, "tool_name") ?? "";
   const args = isRecord(parsed["args"]) ? parsed["args"] : {};
   const diagNote = readString(parsed, "diag_note");
+  if (expectedNodeId && host.kernel.getNodeUnits) {
+    const allowed = host.kernel.getNodeUnits(expectedNodeId).some((u) => u.unit_id === unitId);
+    if (!allowed) {
+      return jsonResponse({ result: "[CMD_REJECTED] unauthorized unit outside node", delta: { telemetry: "", rf_messages: [], pending_count: 0 } }, 403);
+    }
+  }
   if (!host.kernel.executeMcpTool) {
     return jsonResponse({ result: `[CMD_ACCEPTED] ${toolName}`, delta: { telemetry: "", rf_messages: [], pending_count: 0 } });
   }
@@ -164,6 +171,11 @@ export async function routeSectorExtendedRpc(request: Request, url: URL, host: S
     const unitId = url.searchParams.get("unit") ?? "";
     const ctx = host.kernel.getColdBootContext?.(unitId) ?? null;
     return ctx ? jsonResponse(ctx) : jsonResponse({ error: "unit_not_found" }, 404);
+  }
+  if (request.method === "GET" && url.pathname === "/rpc/mcp-node-units") {
+    const nodeId = url.searchParams.get("node") ?? "";
+    const units = host.kernel.getNodeUnits?.(nodeId) ?? [];
+    return jsonResponse({ node_id: nodeId, units });
   }
   if (request.method === "POST" && url.pathname === "/rpc/dev-init") {
     return handleRpcDevInit(request, host);
