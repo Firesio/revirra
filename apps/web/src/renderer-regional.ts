@@ -4,11 +4,7 @@ import { axialToWorld, type CameraState, HEX_RADIUS, ISO_Y_SCALE, worldToScreen 
 import { hexPalette } from "./renderer-hex.js";
 import { biomeSpriteKey, getSprite, poiSpriteKey, structureSpriteKey, unitSpriteKey } from "./sprite-atlas.js";
 import type { MapHexCell, SectorBootstrap, StructureView, UnitView } from "./types.js";
-import { drawOverheadStatusEmblem, formatRegionalJobShort, resolveUnitStatusEmblem } from "./unit-status-badge.js";
-
-const LABEL_ANCHORS: readonly (readonly [number, number])[] = [
-  [-112, -38], [112, -38], [-112, 36], [112, 36], [0, -56], [0, 56],
-];
+import { drawOverheadStatusEmblem, formatRegionalJobShort, highestSquadEmblem, pickSquadLead, resolveUnitStatusEmblem, type UnitStatusEmblem } from "./unit-status-badge.js";
 
 const MINI_STRUCT_TAG: Readonly<Record<StructureView["template"], string>> = {
   solar_pad: "⚡ SOLAR", storage_depot: "📦 DEPOT", shelter_repair_bay: "🛡 SHELTER", wind_turbine: "💨 WIND",
@@ -43,8 +39,7 @@ function drawHexTileFlat(ctx: Canvas2DSink, c: MapHexCell, camera: CameraState, 
 
 function drawRegionalPoiAndStructures(ctx: Canvas2DSink, state: SectorBootstrap, camera: CameraState, width: number, height: number, showLabels: boolean): void {
   for (const c of state.cells) {
-    if (!c.explored) continue;
-    if (!c.poi && c.structures.length === 0) continue;
+    if (!c.explored || (!c.poi && c.structures.length === 0)) continue;
     const p = worldToScreen(axialToWorld(c.q, c.r).x, axialToWorld(c.q, c.r).y, camera, width, height);
     if (c.poi) {
       const key = poiSpriteKey(c.poi.kind);
@@ -74,46 +69,61 @@ function drawMiniTag(ctx: Canvas2DSink, x: number, y: number, text: string, colo
   ctx.setFill(color); ctx.fillText(text, x - tw / 2, y + 3.2);
 }
 
-function drawRegionalUnitLabel(ctx: Canvas2DSink, u: UnitView, sx: number, sy: number, idx: number, count: number): void {
-  const anchor = count > 1 ? LABEL_ANCHORS[idx % LABEL_ANCHORS.length] ?? [0, 34] : [0, 34];
-  const lx = sx + anchor[0]; const ly = sy + anchor[1];
-  const emblem = resolveUnitStatusEmblem(u);
-  const job = formatRegionalJobShort(u);
+function drawCalloutCard(ctx: Canvas2DSink, sx: number, sy: number, lx: number, ly: number, title: string, sub: string, border: string, subColor: string): void {
   ctx.setStroke("rgba(148, 163, 184, 0.55)", 1.1);
   ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(lx, ly); ctx.stroke();
   ctx.setFont("bold 9.5px ui-monospace, SFMono-Regular, monospace");
-  const w1 = ctx.measureTextWidth(u.callsign);
+  const w1 = ctx.measureTextWidth(title);
   ctx.setFont("600 9px ui-sans-serif, system-ui, sans-serif");
-  const w2 = ctx.measureTextWidth(job);
+  const w2 = ctx.measureTextWidth(sub);
   const bw = Math.max(w1, w2) + 12; const bh = 27;
   ctx.setFill("rgba(7, 10, 15, 0.94)");
   ctx.beginPath(); ctx.roundRect(lx - bw / 2, ly - bh / 2, bw, bh, 5); ctx.fill();
-  ctx.setStroke(emblem.alertBanner ? emblem.border : u.accentColor, 1.1); ctx.stroke();
+  ctx.setStroke(border, 1.1); ctx.stroke();
   ctx.setFont("bold 9.5px ui-monospace, SFMono-Regular, monospace");
-  ctx.setFill("#f8fafc"); ctx.fillText(u.callsign, lx - w1 / 2, ly - 2);
+  ctx.setFill("#f8fafc"); ctx.fillText(title, lx - w1 / 2, ly - 2);
   ctx.setFont("600 9px ui-sans-serif, system-ui, sans-serif");
-  ctx.setFill(emblem.alertBanner ? emblem.border : u.activeTask !== "idle" ? "#5eead4" : "#94a3b8");
-  ctx.fillText(job, lx - w2 / 2, ly + 9.5);
+  ctx.setFill(subColor); ctx.fillText(sub, lx - w2 / 2, ly + 9.5);
+}
+
+function squadSummaryLine(group: readonly UnitView[]): { readonly text: string; readonly color: string; readonly border: string } {
+  const awake = group.filter((u) => u.belief?.status === "AWAKENED").length;
+  const active = group.filter((u) => u.activeTask !== "idle").length;
+  const idle = group.length - active;
+  if (awake > 0) return { text: `! ${String(awake)} AWAKENED · ${String(active)} ACTIVE`, color: "#fca5a5", border: "#ef4444" };
+  if (active > 0) return { text: `${String(active)} ACTIVE · ${String(idle)} IDLE`, color: "#5eead4", border: "#2dd4bf" };
+  return { text: `${String(idle)} IDLE`, color: "#94a3b8", border: "#2dd4bf" };
+}
+
+function drawGroupBeacon(ctx: Canvas2DSink, group: readonly UnitView[], lead: UnitView, emblem: UnitStatusEmblem | null, px: number, py: number, timeMs: number, reducedMotion: boolean, showLabels: boolean): void {
+  const stacked = group.length >= 2;
+  const rad = stacked ? 16 : 14;
+  const pulse = reducedMotion ? rad + 5 : rad + 3 + ((timeMs / 90) % 8);
+  const border = emblem?.alertBanner ? emblem.border : lead.accentColor;
+  ctx.setStroke(border, 1.3); ctx.beginPath(); ctx.arc(px, py, pulse, 0, Math.PI * 2); ctx.stroke();
+  ctx.setFill("rgba(7, 10, 15, 0.94)"); ctx.beginPath(); ctx.arc(px, py, rad, 0, Math.PI * 2); ctx.fill();
+  ctx.setStroke(stacked ? "#2dd4bf" : lead.accentColor, 2); ctx.stroke();
+  const sprite = getSprite(unitSpriteKey(lead.loadout));
+  if (sprite && ctx.drawCanvasImage) ctx.drawCanvasImage(sprite, px - (rad - 2), py - (rad - 2), (rad - 2) * 2, (rad - 2) * 2);
+  if (stacked) drawMiniTag(ctx, px + rad - 1, py + rad - 2, `×${String(group.length)}`, "#2dd4bf");
+  if (emblem) drawOverheadStatusEmblem(ctx, emblem, px + rad - 2, py - rad + 2, 8.5, timeMs, reducedMotion);
+  if (!showLabels) return;
+  if (stacked) {
+    const sum = squadSummaryLine(group);
+    drawCalloutCard(ctx, px, py, px + 102, py - 16, `×${String(group.length)} SQUAD`, sum.text, sum.border, sum.color);
+  } else {
+    drawCalloutCard(ctx, px, py, px, py + 34, lead.callsign, formatRegionalJobShort(lead), border, emblem?.alertBanner ? emblem.border : lead.activeTask !== "idle" ? "#5eead4" : "#94a3b8");
+  }
 }
 
 function drawUnitPins(ctx: Canvas2DSink, units: readonly UnitView[], camera: CameraState, width: number, height: number, timeMs: number, reducedMotion: boolean, showLabels: boolean): void {
-  const pulse = reducedMotion ? 19 : 17 + ((timeMs / 90) % 8);
-  for (let i = 0; i < units.length; i += 1) {
-    const u = units[i]; if (!u) continue;
-    const s = worldToScreen(axialToWorld(u.q, u.r).x, axialToWorld(u.q, u.r).y, camera, width, height);
-    const ox = units.length > 1 ? ((i % 2) * 2 - 1) * 18 : 0;
-    const oy = units.length > 1 ? (Math.floor(i / 2) * 2 - 1) * 15 : 0;
-    const px = s.x + ox; const py = s.y + oy;
-    const emblem = resolveUnitStatusEmblem(u);
-    ctx.setStroke(emblem.alertBanner ? emblem.border : u.accentColor, 1.3);
-    ctx.beginPath(); ctx.arc(px, py, pulse, 0, Math.PI * 2); ctx.stroke();
-    ctx.setFill("rgba(7, 10, 15, 0.94)");
-    ctx.beginPath(); ctx.arc(px, py, 15, 0, Math.PI * 2); ctx.fill();
-    ctx.setStroke(u.accentColor, 2); ctx.stroke();
-    const sprite = getSprite(unitSpriteKey(u.loadout));
-    if (sprite && ctx.drawCanvasImage) ctx.drawCanvasImage(sprite, px - 13, py - 13, 26, 26);
-    drawOverheadStatusEmblem(ctx, emblem, px + 11, py - 11, 8.5, timeMs, reducedMotion);
-    if (showLabels) drawRegionalUnitLabel(ctx, u, px, py, i, units.length);
+  const groups = new Map<string, UnitView[]>();
+  for (const u of units) { const list = groups.get(u.h3Index) ?? []; list.push(u); groups.set(u.h3Index, list); }
+  for (const group of groups.values()) {
+    const lead = pickSquadLead(group, null);
+    const s = worldToScreen(axialToWorld(lead.q, lead.r).x, axialToWorld(lead.q, lead.r).y, camera, width, height);
+    const emblem = group.length >= 2 ? highestSquadEmblem(group) : resolveUnitStatusEmblem(lead);
+    drawGroupBeacon(ctx, group, lead, emblem, s.x, s.y, timeMs, reducedMotion, showLabels);
   }
 }
 

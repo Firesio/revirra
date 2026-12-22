@@ -177,7 +177,7 @@ const STRUCT_TAG: Readonly<Record<StructureView["template"], string>> = {
   slag_burner: "🔥 SLAG",
 };
 
-const STRUCT_SLOTS: readonly (readonly [number, number])[] = [[28, -11], [2, -22], [38, 6]];
+const STRUCT_SLOTS: readonly (readonly [number, number])[] = [[26, -10], [0, -20], [36, 4]];
 
 function queuePoiPin(labels: FloatingLabelItem[] | undefined, poi: NonNullable<MapHexCell["poi"]>, px: number, py: number, z: number, sz: number): void {
   if (!labels || z < 0.56) return;
@@ -188,7 +188,7 @@ function queuePoiPin(labels: FloatingLabelItem[] | undefined, poi: NonNullable<M
 
 function drawPoiGlyph(ctx: Canvas2DSink, cell: MapHexCell, cx: number, cy: number, z: number, timeMs: number, reducedMotion: boolean, labels?: FloatingLabelItem[]): void {
   const poi = cell.poi; if (!poi) return;
-  const px = cx - 26 * z; const py = cy - 12 * z;
+  const px = cx - 24 * z; const py = cy - 10 * z;
   const key = poiSpriteKey(poi.kind);
   const img = key ? getSprite(key) : null;
   const sz = poi.kind === "fordable_ruin" ? Math.max(54, Math.min(104, 72 * z)) : Math.max(48, Math.min(92, 62 * z));

@@ -196,7 +196,15 @@ export function applyBeliefJudgeVerdict(log: ObserverLog, unitId: string, subtic
 
 function extractJudgeText(raw: unknown): string {
   if (typeof raw === "string") return raw;
-  if (isRecord(raw) && typeof raw["response"] === "string") return raw["response"];
+  if (!isRecord(raw)) return "";
+  if (typeof raw["response"] === "string") return raw["response"];
+  const nested = raw["result"];
+  if (isRecord(nested) && typeof nested["response"] === "string") return nested["response"];
+  const choices = raw["choices"];
+  if (Array.isArray(choices) && isRecord(choices[0])) {
+    const msg = choices[0]["message"];
+    if (isRecord(msg) && typeof msg["content"] === "string") return msg["content"];
+  }
   return "";
 }
 
