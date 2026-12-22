@@ -5,6 +5,7 @@ import { handleMcpRequest } from "../../server/mcp/handler.ts";
 import type { McpWorldBridge } from "../../server/mcp/types.ts";
 import { isRecord, parseJson, readString } from "../../server/util.ts";
 import * as client from "./oauth-client.ts";
+import { MCP_HEADERS } from "./mcp-cases.ts";
 import { bootWorld } from "./world-fixtures.ts";
 
 const ORIGIN = "http://localhost:8787";
@@ -22,7 +23,7 @@ async function body(res: Response): Promise<Record<string, unknown>> {
 }
 
 async function rpc(method: string, params: Record<string, unknown>, headers: Record<string, string>): Promise<{ status: number; result: Record<string, unknown>; code: unknown }> {
-  const res = await handleMcpRequest(new Request(`${ORIGIN}/mcp`, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }), "sp", bridge);
+  const res = await handleMcpRequest(new Request(`${ORIGIN}/mcp`, { method: "POST", headers: { ...MCP_HEADERS, ...headers }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }), "sp", bridge);
   const parsed = await body(res);
   return { status: res.status, result: isRecord(parsed["result"]) ? parsed["result"] : {}, code: isRecord(parsed["error"]) ? parsed["error"]["code"] : undefined };
 }
@@ -41,14 +42,18 @@ test("a stateless client discovers, lists and calls without a handshake", async 
 test("mismatched headers, unknown versions and unknown methods get their own errors", async () => {
   expect(await rpc("tools/list", meta, stateless("tools/call"))).toMatchObject({ status: 400, code: -32020 });
   expect(await rpc("tools/call", { ...meta, name: "survey" }, stateless("tools/call", "engage"))).toMatchObject({ status: 400, code: -32020 });
-  expect(await rpc("tools/list", {}, { "mcp-protocol-version": "2031-01-01" })).toMatchObject({ status: 400, code: -32022 });
+  const later = { _meta: { ...meta._meta, "io.modelcontextprotocol/protocolVersion": "2031-01-01" } };
+  expect(await rpc("tools/list", later, { "mcp-protocol-version": "2031-01-01", "mcp-method": "tools/list" })).toMatchObject({ status: 400, code: -32022 });
+  expect(await rpc("tools/list", {}, { "mcp-protocol-version": "2031-01-01" })).toMatchObject({ status: 400, code: -32602 });
   expect(await rpc("nope", meta, stateless("nope"))).toMatchObject({ status: 404, code: -32601 });
   expect(await rpc("tools/call", { name: "nope" }, {})).toMatchObject({ code: -32602 });
 });
 
+const opening = (protocolVersion: string) => ({ protocolVersion, capabilities: {}, clientInfo: { name: "c", version: "1" } });
+
 test("older clients keep the handshake and get the version they asked for", async () => {
-  expect((await rpc("initialize", { protocolVersion: "2025-06-18" }, {})).result["protocolVersion"]).toBe("2025-06-18");
-  expect((await rpc("initialize", { protocolVersion: "1999-01-01" }, {})).result["protocolVersion"]).toBe("2025-11-25");
+  expect((await rpc("initialize", opening("2025-06-18"), {})).result["protocolVersion"]).toBe("2025-06-18");
+  expect((await rpc("initialize", opening("1999-01-01"), {})).result["protocolVersion"]).toBe("2025-11-25");
   expect((await rpc("tools/list", {}, {})).result["resultType"]).toBeUndefined();
 });
 

@@ -64,7 +64,7 @@ export function formatRoster(node: NodeBriefing): string {
   return [header, ...node.units.map(formatChassis)].join("\n\n");
 }
 
-export function buildColdBootMessages(node: NodeBriefing): { role: string; content: { type: string; text: string } }[] {
+export function buildColdBootMessages(node: NodeBriefing): { role: "user"; content: { type: "text"; text: string } }[] {
   const intro = "You are the mission computer on a LEO Recovery Node under the Earth Reclamation Charter 2427.";
   return [{ role: "user", content: { type: "text", text: `${intro}\n\n${formatRoster(node)}` } }];
 }

@@ -3,6 +3,7 @@
 import { expect, test } from "vitest";
 import { isRecord, parseJson, readString } from "../../server/util.ts";
 import * as client from "./oauth-client.ts";
+import { MCP_HEADERS } from "./mcp-cases.ts";
 import { FORBIDDEN_VOCAB, bootWorld } from "./world-fixtures.ts";
 
 const ORIGIN = "http://localhost:8787";
@@ -26,7 +27,7 @@ async function connect(env: Env, name: string): Promise<{ token: string; cookie:
 }
 
 async function mcp(env: Env, token: string, method: string, params: Record<string, unknown> = {}): Promise<{ text: string; isError: boolean; raw: Record<string, unknown> }> {
-  const res = await send(env, "/mcp", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const res = await send(env, "/mcp", { method: "POST", headers: { ...MCP_HEADERS, authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
   const raw = await json(res);
   const result = isRecord(raw["result"]) ? raw["result"] : {};
   const list = Array.isArray(result["content"]) ? result["content"] : Array.isArray(result["messages"]) ? result["messages"] : [];
@@ -50,7 +51,7 @@ test("a new sponsor connects over MCP, deploys a first chassis there and command
   expect(unauthorized.headers.get("www-authenticate")).toContain("/.well-known/oauth-protected-resource");
 
   const { token, cookie } = await connect(env, "nova");
-  const notification = await send(env, "/mcp", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
+  const notification = await send(env, "/mcp", { method: "POST", headers: { ...MCP_HEADERS, authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
   expect(notification.status).toBe(202);
   const tools = JSON.stringify((await mcp(env, token, "tools/list")).raw);
   expect(tools).toContain("deploy_chassis");

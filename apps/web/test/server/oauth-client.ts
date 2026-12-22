@@ -3,6 +3,7 @@
 import { createExecutionContext } from "cloudflare:test";
 import { handleGatewayRequest, type GatewayDeps } from "../../server/gateway.ts";
 import { isRecord, parseJson, readString, sha256Base64Url } from "../../server/util.ts";
+import { MCP_HEADERS } from "./mcp-cases.ts";
 
 const REDIRECT = "http://127.0.0.1:9999/cb";
 const VERIFIER = "pkce_verifier_secret_value_at_least_43_characters_long_012345";
@@ -80,5 +81,5 @@ export async function connect(send: Send, origin: string, cookie: string, metada
 }
 
 export function listTools(send: Send, access: string, headers: Record<string, string> = {}): Promise<Response> {
-  return send("/mcp", { method: "POST", headers: { authorization: `Bearer ${access}`, ...headers }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+  return send("/mcp", { method: "POST", headers: { ...MCP_HEADERS, authorization: `Bearer ${access}`, ...headers }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
 }
