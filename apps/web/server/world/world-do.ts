@@ -1,22 +1,27 @@
 /**
  * `WorldDO`: the one Durable Object holding the Earth. It runs the 15 s sub-tick loop while
  * somebody is active, sleeps otherwise, and keeps only the ground near chassis and structures
- * in memory.
+ * in memory. The Worker calls its methods over RPC; `fetch` only opens a viewer's socket.
  */
 
 import { DurableObject } from "cloudflare:workers";
+import type { DeployRequest, DevEvent, GroundRegion, NodeOverview, UnitDetail } from "@revirra/contract";
+import type { McpReply, NodeBriefing } from "../mcp/types.ts";
 import { jsonResponse } from "../util.ts";
 import { armNextAlarm, ensureAlarmWatchdog } from "./alarm-mux.ts";
 import { GroundLoader } from "./ground-loader.ts";
 import { PlaceNames } from "./place-names.ts";
-import { readPublicDetail } from "./public-detail.ts";
+import { regionOf } from "./earth-grid.ts";
 import { publishWorldSnapshot } from "./snapshots.ts";
 import { TelemetryWaiters } from "./telemetry-waiters.ts";
 import { TerrainTiles } from "./terrain-tiles.ts";
+import { sponsorNodeId, type SignalPayload } from "./sponsor-actions.ts";
+import { projectGround } from "./web-ground.ts";
+import { detailUnit } from "./web-units.ts";
 import { WorldDiffFeed, buildWorldSnapshot } from "./web-world.ts";
-import { routeWorldDevRpc } from "./world-dev-rpc.ts";
+import { advanceWorld, changePacing, raiseWorldEvent } from "./world-dev.ts";
 import { WorldKernel } from "./world-kernel.ts";
-import { routeWorldRpc, type WorldRpcHost } from "./world-rpc.ts";
+import * as orders from "./world-orders.ts";
 import { WorldStore } from "./world-store.ts";
 import type { WorldMode } from "./world-types.ts";
 import { acceptSpectatorSocket, broadcastToSpectators, countSpectators } from "./ws-hub.ts";
@@ -30,6 +35,15 @@ const SNAPSHOT_MIN_INTERVAL_MS = 30_000;
 interface World {
   readonly kernel: WorldKernel;
   readonly names: PlaceNames;
+}
+
+interface OpenWorld extends World {
+  readonly nowMs: number;
+}
+
+/** There is one Earth, so there is one Durable Object. */
+export function earthOf(env: Env): DurableObjectStub<WorldDO> {
+  return env.WORLD_DO.getByName("earth");
 }
 
 export class WorldDO extends DurableObject<Env> {
@@ -121,9 +135,17 @@ export class WorldDO extends DurableObject<Env> {
     ws.send(JSON.stringify(this.diffs.catchUp(kernel.viewer(), Number.isFinite(since) ? since : -1, this.now())));
   }
 
-  private rpcHost({ kernel, names }: World, nowMs: number): WorldRpcHost {
+  /** Every call starts here: the world is in memory and, if it is running, its alarm is armed. */
+  private async open(): Promise<OpenWorld> {
+    const world = await this.wakeWorld();
+    const nowMs = this.now();
+    await ensureAlarmWatchdog(this.ctx.storage, this.mode, nowMs, world.kernel.getAlarmIntervalMs());
+    return { ...world, nowMs };
+  }
+
+  private async host(): Promise<orders.WorldHost> {
+    const { kernel, names, nowMs } = await this.open();
     return {
-      storage: this.ctx.storage,
       kernel,
       nowMs,
       names,
@@ -137,22 +159,70 @@ export class WorldDO extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    const world = await this.wakeWorld();
-    const { kernel } = world;
-    const nowMs = this.now();
-    await ensureAlarmWatchdog(this.ctx.storage, this.mode, nowMs, kernel.getAlarmIntervalMs());
-    const url = new URL(request.url);
-    if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
-      return createWebSocketUpgradeResponse((ws) => this.acceptViewer(kernel, ws, Number(url.searchParams.get("since") ?? -1)));
-    }
-    if (request.method === "GET" && url.pathname === "/status") {
-      return jsonResponse({ mode: this.mode, subtick: kernel.state.clock.subtickCount, units: Object.keys(kernel.state.agents).length });
-    }
-    const host = this.rpcHost(world, nowMs);
-    const res =
-      (await routeWorldRpc(request, url, host)) ??
-      (await readPublicDetail(request, url, kernel.viewer(), (cells) => this.ground.read(kernel.state, cells))) ??
-      (await routeWorldDevRpc(request, url, host));
-    return res ?? jsonResponse({ error: "not_found" }, 404);
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return jsonResponse({ error: "not_found" }, 404);
+    const { kernel } = await this.open();
+    const since = Number(new URL(request.url).searchParams.get("since") ?? -1);
+    return createWebSocketUpgradeResponse((ws) => this.acceptViewer(kernel, ws, since));
+  }
+
+  /** Also how the first visitor starts the world, which publishes the snapshot. */
+  async status(): Promise<{ mode: WorldMode; subtick: number; units: number }> {
+    const { kernel } = await this.open();
+    return { mode: this.mode, subtick: kernel.state.clock.subtickCount, units: Object.keys(kernel.state.agents).length };
+  }
+
+  async deploy(sponsorId: string, request: DeployRequest): Promise<orders.DeployOrder> {
+    return orders.deployChassis(await this.host(), sponsorId, request);
+  }
+
+  async signal(kind: "directive" | "ping", sponsorId: string, payload: SignalPayload): Promise<orders.OrderOutcome> {
+    return orders.signalChassis(await this.host(), kind, sponsorId, payload);
+  }
+
+  /** The web console's view of its own node; it is no sign of life from an agent. */
+  async sponsorNode(sponsorId: string): Promise<NodeOverview> {
+    const { kernel } = await this.open();
+    return kernel.nodeOverview(sponsorNodeId(sponsorId));
+  }
+
+  async node(sponsorId: string): Promise<NodeBriefing> {
+    return orders.readRoster(await this.host(), sponsorId);
+  }
+
+  async execute(sponsorId: string, command: orders.HardwareCommand): Promise<McpReply> {
+    return orders.executeCommand(await this.host(), sponsorId, command);
+  }
+
+  async awaitTelemetry(sponsorId: string, unitId: string | undefined, maxWaitS: number): Promise<McpReply> {
+    return orders.awaitNews(await this.host(), sponsorId, unitId, maxWaitS);
+  }
+
+  async groundRegion(region: string): Promise<GroundRegion> {
+    const { kernel } = await this.open();
+    const cells = [...kernel.viewer().charted].filter((h3) => regionOf(h3) === region);
+    return { region, ground: projectGround(kernel.state, await this.ground.read(kernel.state, cells)) };
+  }
+
+  async unitDetail(unitId: string): Promise<UnitDetail | null> {
+    const { kernel } = await this.open();
+    const unit = kernel.state.agents[unitId];
+    return unit ? detailUnit(unit, kernel.viewer()) : null;
+  }
+
+  async devAdvance(count: number) {
+    return advanceWorld(await this.host(), count);
+  }
+
+  async devEvent(event: DevEvent) {
+    return raiseWorldEvent(await this.host(), event);
+  }
+
+  async devPacing(mode: string) {
+    return changePacing(await this.host(), this.ctx.storage, mode);
+  }
+
+  async devInspect() {
+    const { kernel } = await this.open();
+    return { ...kernel.observerSnapshot(), devPacing: kernel.getDevPacing(), alarmIntervalMs: kernel.getAlarmIntervalMs() };
   }
 }

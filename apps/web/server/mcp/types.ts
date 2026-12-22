@@ -1,5 +1,7 @@
 /** Shapes shared by the MCP endpoint and the world it drives. */
 
+import type { DeployRequest } from "@revirra/contract";
+import type { HardwareCommand } from "../world/world-orders.ts";
 import type { JsonRecord } from "../util.ts";
 import type { ChassisBriefing } from "../world/world-types.ts";
 
@@ -20,13 +22,6 @@ export interface NodeBriefing {
   units: ChassisBriefing[];
 }
 
-interface McpCommand {
-  unitId: string | undefined;
-  toolName: string;
-  args: JsonRecord;
-  diagNote: string | undefined;
-}
-
 export interface McpReply {
   ok: boolean;
   result: string;
@@ -34,10 +29,12 @@ export interface McpReply {
   unitId: string | undefined;
 }
 
-/** Every call is scoped to the signed-in sponsor; the world enforces chassis ownership. */
+type DeployAnswer = { ok: true; unit_id: string; h3_index: string; place: string; surroundings: string } | { ok: false; error: string };
+
+/** What `WorldDO` offers the endpoint. Every call is scoped to the signed-in sponsor; the world enforces chassis ownership. */
 export interface McpWorldBridge {
   node(sponsorId: string): Promise<NodeBriefing | null>;
-  deploy(sponsorId: string, args: JsonRecord): Promise<{ ok: true; unitId: string; h3Index: string; place: string; surroundings: string } | { ok: false; error: string }>;
-  execute(sponsorId: string, command: McpCommand): Promise<McpReply>;
+  deploy(sponsorId: string, request: DeployRequest): Promise<DeployAnswer>;
+  execute(sponsorId: string, command: HardwareCommand): Promise<McpReply>;
   awaitTelemetry(sponsorId: string, unitId: string | undefined, maxWaitS: number): Promise<McpReply>;
 }

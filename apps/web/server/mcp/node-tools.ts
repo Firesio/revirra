@@ -1,6 +1,6 @@
 /** Node-level tools (deploy and roster) plus the `cold_boot` briefing text. Zero game tells. */
 
-import { LOADOUTS } from "../world/chassis.ts";
+import { LOADOUTS } from "@revirra/contract";
 import type { ChassisBriefing, ChassisSummary } from "../world/world-types.ts";
 import type { McpToolDefinition, NodeBriefing } from "./types.ts";
 

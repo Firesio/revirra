@@ -5,8 +5,8 @@
  */
 
 import { CATALOGUE } from "@revirra/catalogue";
+import type { UnitDetail, UnitView } from "@revirra/contract";
 import { computeMaterialMassKg, hasActiveWeather, minutesToFinish, platesHeldBy, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../util.ts";
 import { cellCentre } from "./earth-grid.ts";
 import { publicChannel, publicText } from "./public-text.ts";
 import type { ViewerContext } from "./viewer.ts";
@@ -17,18 +17,18 @@ import { buildUnitStory } from "./web-story.ts";
 
 const WEATHER_KINDS = ["acid_monsoon", "acid_dust_front", "thermal_inversion"] as const;
 
-function weatherAt(state: WorldState, cell: Pick<HexCell, "lat" | "lon"> | undefined): string {
+function weatherAt(state: WorldState, cell: Pick<HexCell, "lat" | "lon"> | undefined): UnitView["weather"] {
   return WEATHER_KINDS.find((kind) => hasActiveWeather(state, kind, cell)) ?? "clear";
 }
 
-function unitVisor(a: AgentUnit): string {
+function unitVisor(a: AgentUnit): UnitView["visor"] {
   if (a.lifecycleState === "SEALED_STANDBY") return "sealed-standby";
   if (a.lifecycleState === "SHUTDOWN" || a.lifecycleState === "DESTROYED") return "blackout";
   if (a.chassis.batteryKwh / a.chassis.batteryMaxKwh < 0.25) return "low-power";
   return a.taskQueue.length > 0 ? "analyzing" : "active";
 }
 
-function projectTask(a: AgentUnit, ctx: ViewerContext): JsonRecord {
+function projectTask(a: AgentUnit, ctx: ViewerContext): Pick<UnitView, "taskProgress"> {
   const task = a.taskQueue[0];
   if (!task) return {};
   const detail = describeAction(task.input, ctx.state, ctx.charted);
@@ -49,13 +49,13 @@ function projectTask(a: AgentUnit, ctx: ViewerContext): JsonRecord {
 }
 
 /** Whoever rides a pod is drawn on its arc, not on the ground it left. */
-function projectTransit({ transit }: AgentUnit): JsonRecord {
+function projectTransit({ transit }: AgentUnit): Pick<UnitView, "transit"> {
   if (!transit) return {};
   const { fromH3, toH3, launchedAtEpochMin, landsAtEpochMin } = transit;
   return { transit: { from: cellCentre(fromH3), to: cellCentre(toH3), launchedAtEpochMin, landsAtEpochMin } };
 }
 
-function projectLatestWords(a: AgentUnit, ctx: ViewerContext): JsonRecord {
+function projectLatestWords(a: AgentUnit, ctx: ViewerContext): Pick<UnitView, "latestThought" | "latestRadio" | "latestRadioChannel" | "latestRadioAtMin"> {
   const thought = ctx.log.thoughts.findLast((t) => t.unitId === a.agentId)?.diagNote;
   const radio = ctx.log.transmissions.findLast((t) => t.fromUnitId === a.agentId);
   return {
@@ -64,7 +64,7 @@ function projectLatestWords(a: AgentUnit, ctx: ViewerContext): JsonRecord {
   };
 }
 
-export function summarizeUnit(a: AgentUnit, ctx: ViewerContext): JsonRecord {
+export function summarizeUnit(a: AgentUnit, ctx: ViewerContext): UnitView {
   const at = cellCentre(a.h3Index);
   const cargoKg = computeMaterialMassKg(a.inventory, CATALOGUE);
   return {
@@ -79,7 +79,7 @@ export function summarizeUnit(a: AgentUnit, ctx: ViewerContext): JsonRecord {
   };
 }
 
-export function detailUnit(a: AgentUnit, ctx: ViewerContext): JsonRecord {
+export function detailUnit(a: AgentUnit, ctx: ViewerContext): UnitDetail {
   return {
     unitId: a.agentId,
     plates: projectPlates(ctx.state, platesHeldBy(ctx.state, { kind: "unit", unitId: a.agentId })),
@@ -94,6 +94,6 @@ export function detailUnit(a: AgentUnit, ctx: ViewerContext): JsonRecord {
   };
 }
 
-export function projectWrecks(state: WorldState): JsonRecord[] {
+export function projectWrecks(state: WorldState): { lat: number; lon: number }[] {
   return Object.values(state.wrecks).map((w) => ({ ...cellCentre(w.h3Index) }));
 }

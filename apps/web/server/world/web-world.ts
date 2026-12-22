@@ -1,7 +1,8 @@
 /** The public snapshot of the whole Earth and the small updates sent to viewers. */
 
+import { frontKindName, type WorldDiff, type WorldView } from "@revirra/contract";
+import * as z from "zod/mini";
 import { computeHabitableStats, type StructureInstance, type WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../util.ts";
 import { cellCentre, regionOf } from "./earth-grid.ts";
 import { publicText } from "./public-text.ts";
 import type { ViewerContext } from "./viewer.ts";
@@ -15,7 +16,7 @@ const MAX_TICKER = 8;
 /** Changed ground is repeated this long: a viewer may have loaded it from the cache a moment earlier. */
 const GROUND_REPEAT_MS = 60_000;
 
-function buildTicker({ log }: ViewerContext): JsonRecord[] {
+function buildTicker({ log }: ViewerContext): WorldView["ticker"] {
   return log.transmissions.slice(-MAX_TICKER).reverse().map((t) => ({
     id: `tx-${String(t.subtick)}-${t.fromUnitId}`,
     epochLabel: epochLabel(t.epochMin),
@@ -25,21 +26,21 @@ function buildTicker({ log }: ViewerContext): JsonRecord[] {
   }));
 }
 
-function projectFronts(state: WorldState): JsonRecord[] {
+function projectFronts(state: WorldState): WorldView["fronts"] {
   return state.activeEvents
     .filter((e) => (e.activeEmitted || e.precursorEmitted) && !e.endedEmitted)
-    .map((e) => ({ id: e.eventId, kind: e.kind, ...e.area, isActive: e.activeEmitted }));
+    .map((e) => ({ id: e.eventId, kind: z.parse(frontKindName, e.kind), ...e.area, isActive: e.activeEmitted }));
 }
 
 /** `null` once the pod is picked up or while none is announced. */
-function projectSupplyDrop({ state, placeOf }: ViewerContext): JsonRecord | null {
+function projectSupplyDrop({ state, placeOf }: ViewerContext): WorldView["supplyDrop"] {
   if (!state.supplyDrop) return null;
   const { h3Index, landsAtEpochMin } = state.supplyDrop;
   return { ...cellCentre(h3Index), landsAtEpochMin, place: placeOf(h3Index) };
 }
 
 /** Where on Earth something is going on, for the globe and for loading charted ground. */
-function projectRegions({ state, charted, placeOf }: ViewerContext): JsonRecord[] {
+function projectRegions({ state, charted, placeOf }: ViewerContext): WorldView["regions"] {
   const regions = new Map<string, { chartedCells: number; units: number; structures: number; living: number; at: string }>();
   const entry = (h3: string) => {
     const id = regionOf(h3);
@@ -60,11 +61,11 @@ function countByTemplate(structures: readonly StructureInstance[]): string[] {
   return [...totals].map(([template, n]) => (n > 1 ? `${template} ×${String(n)}` : template));
 }
 
-function buildClock(state: WorldState): JsonRecord {
+function buildClock(state: WorldState): Pick<WorldView, "epochMin" | "subtick"> {
   return { epochMin: state.clock.epochMin, subtick: state.clock.subtickCount };
 }
 
-export function buildWorldSnapshot(ctx: ViewerContext): JsonRecord {
+export function buildWorldSnapshot(ctx: ViewerContext): WorldView {
   const { state, log } = ctx;
   const stats = computeHabitableStats(state);
   return {
@@ -84,8 +85,10 @@ export function buildWorldSnapshot(ctx: ViewerContext): JsonRecord {
   };
 }
 
+type LiveLists = Pick<WorldDiff, "unitIds" | "wrecks" | "fronts" | "supplyDrop" | "ticker" | "highlights">;
+
 /** Short lists, sent again as a whole when anything in them changed. */
-function liveLists(ctx: ViewerContext): JsonRecord {
+function liveLists(ctx: ViewerContext): LiveLists {
   return {
     unitIds: Object.keys(ctx.state.agents),
     wrecks: projectWrecks(ctx.state),
@@ -111,7 +114,7 @@ export class WorldDiffFeed {
   }
 
   /** Chassis that differ from what was sent after sub-tick `since`. */
-  private changedUnits(ctx: ViewerContext, since: number): JsonRecord[] {
+  private changedUnits(ctx: ViewerContext, since: number): WorldView["units"] {
     const { subtickCount } = ctx.state.clock;
     return Object.values(ctx.state.agents).flatMap((a) => {
       const unit = summarizeUnit(a, ctx);
@@ -122,7 +125,7 @@ export class WorldDiffFeed {
     });
   }
 
-  private changedGround(ctx: ViewerContext, nowMs: number): JsonRecord[] {
+  private changedGround(ctx: ViewerContext, nowMs: number): NonNullable<WorldDiff["ground"]> {
     for (const [h3, changedAtMs] of this.ground) if (nowMs - changedAtMs >= GROUND_REPEAT_MS) this.ground.delete(h3);
     return projectGround(ctx.state, [...this.ground.keys()].flatMap((h3) => {
       const cell = ctx.charted.has(h3) ? ctx.state.cells[h3] : undefined;
@@ -131,7 +134,7 @@ export class WorldDiffFeed {
   }
 
   /** For everybody watching, after a step. */
-  build(ctx: ViewerContext, nowMs: number): JsonRecord {
+  build(ctx: ViewerContext, nowMs: number): WorldDiff {
     const units = this.changedUnits(ctx, Number.POSITIVE_INFINITY);
     const ground = this.changedGround(ctx, nowMs);
     const lists = Object.entries(liveLists(ctx)).filter(([name, value]) => {
@@ -144,7 +147,7 @@ export class WorldDiffFeed {
   }
 
   /** For one viewer who holds the snapshot of sub-tick `since`. */
-  catchUp(ctx: ViewerContext, since: number, nowMs: number): JsonRecord {
+  catchUp(ctx: ViewerContext, since: number, nowMs: number): WorldDiff {
     return { type: "WORLD_DIFF", ...buildClock(ctx.state), units: this.changedUnits(ctx, since), ground: this.changedGround(ctx, nowMs), ...liveLists(ctx) };
   }
 }

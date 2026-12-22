@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { backoffMs, fetchWorld, type SocketLike, WorldStream } from "../../app/game/world-client.js";
+import { fetchWorld, reconnectDelays, WorldStream } from "../../app/game/world-client.js";
 import { applyDiff, groundAt, mergeGround, regionsToLoad } from "../../app/game/world-state.js";
 import type { WorldDiff } from "../../app/game/types.js";
 import { cell, highlight, unit, world } from "./samples.js";
@@ -7,6 +7,18 @@ import { cell, highlight, unit, world } from "./samples.js";
 const diff = (more: Partial<WorldDiff> = {}): WorldDiff => ({ type: "WORLD_DIFF", epochMin: 603, subtick: 201, ...more });
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+/** Stands in for the browser's socket under the reconnecting one. */
+class FakeSocket extends EventTarget {
+  static readonly opened: FakeSocket[] = [];
+  readyState = 0;
+  binaryType = "blob";
+  constructor(readonly url: string) { super(); FakeSocket.opened.push(this); }
+  send(): void {}
+  close(): void { this.readyState = 3; }
+  say(type: "open" | "close"): void { this.readyState = type === "open" ? 1 : 3; this.dispatchEvent(new Event(type)); }
+  deliver(data: string): void { this.dispatchEvent(new MessageEvent("message", { data })); }
+}
 
 describe("live changes", () => {
   test("a list that is missing did not change; a `null` supply drop did", () => {
@@ -38,32 +50,51 @@ describe("live changes", () => {
 });
 
 describe("connection", () => {
-  test("every attempt says how much the page already knows, and stops when told to", () => {
+  test("every attempt says how much the page already knows, and stops when told to", async () => {
     vi.useFakeTimers();
-    const urls: string[] = []; const sockets: SocketLike[] = []; const seen: number[] = [];
+    FakeSocket.opened.length = 0;
+    const seen: number[] = []; const statuses: string[] = [];
     let since = 7;
     const stream = new WorldStream({
-      url: () => `/ws?since=${String(since)}`, onDiff: (d) => { since = d.subtick; seen.push(d.subtick); }, onStatus: () => undefined, random: () => 0.5,
-      openSocket: (url) => { urls.push(url); const s: SocketLike = { onopen: null, onmessage: null, onclose: null, close: () => undefined }; sockets.push(s); return s; },
+      url: () => `/ws?since=${String(since)}`, onDiff: (d) => { since = d.subtick; seen.push(d.subtick); }, onStatus: (s) => statuses.push(s), random: () => 0.5,
+      WebSocket: FakeSocket,
     });
     stream.start();
-    sockets[0]?.onmessage?.({ data: JSON.stringify(diff({ subtick: 9 })) });
-    sockets[0]?.onmessage?.({ data: "{broken" });
-    sockets[0]?.onclose?.();
-    vi.advanceTimersByTime(1100);
-    expect(urls).toEqual(["/ws?since=7", "/ws?since=9"]);
+    await vi.advanceTimersByTimeAsync(1);
+    const [first] = FakeSocket.opened;
+    first?.say("open");
+    first?.deliver(JSON.stringify(diff({ subtick: 9 })));
+    first?.deliver("{broken");
+    first?.deliver(JSON.stringify({ type: "WORLD_DIFF" }));
+    first?.say("close");
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(FakeSocket.opened.map((s) => s.url)).toEqual(["/ws?since=7", "/ws?since=9"]);
     expect(seen).toEqual([9]);
+    expect(statuses).toContain("live");
+    expect(statuses).toContain("offline");
     stream.stop();
-    sockets[1]?.onclose?.();
-    vi.advanceTimersByTime(120_000);
-    expect(urls).toHaveLength(2);
-    expect(backoffMs(20, 1)).toBeLessThanOrEqual(84_000);
+    FakeSocket.opened[1]?.say("close");
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(FakeSocket.opened).toHaveLength(2);
+    expect(reconnectDelays(1).maxReconnectionDelay).toBeLessThanOrEqual(84_000);
+    expect(reconnectDelays(0).minReconnectionDelay).toBeGreaterThanOrEqual(600);
   });
 
   test("an unreachable or foreign answer is not a world", async () => {
     vi.stubGlobal("fetch", () => Promise.resolve(new Response("{}")));
     expect(await fetchWorld()).toBeNull();
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    expect(await fetchWorld()).toBeNull();
+  });
+
+});
+
+describe("an open page", () => {
+  test("a newer server's extra fields and names do not break an open page", async () => {
+    const newer = { ...world({ units: [unit("a")] }), moons: 2, units: [{ ...unit("a"), mood: "calm", weather: "ash_fall" }] };
+    vi.stubGlobal("fetch", () => Promise.resolve(Response.json(newer)));
+    expect((await fetchWorld())?.units).toMatchObject([{ unitId: "a", weather: "ash_fall" }]);
+    vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ ...newer, units: [{ unitId: "a" }] })));
     expect(await fetchWorld()).toBeNull();
   });
 });

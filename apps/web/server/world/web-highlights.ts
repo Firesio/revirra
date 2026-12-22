@@ -1,15 +1,15 @@
 /** Observer highlights reel, directive refusals and the daily chronicle for `apps/web`. */
 
+import type { ChronicleView, HighlightItem, WorldView } from "@revirra/contract";
 import type { ScoredHighlight, WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../util.ts";
 import { cellCentre } from "./earth-grid.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import { publicText } from "./public-text.ts";
 import { dayNumber, epochLabel, highlightSentence } from "./viewer-text.ts";
 import { buildMultiAxisStandings, type HabitableStats } from "./web-charter.ts";
 
-export function buildRefusals(state: WorldState): JsonRecord[] {
-  const out: JsonRecord[] = [];
+export function buildRefusals(state: WorldState): WorldView["recap"]["refusals"][number][] {
+  const out: WorldView["recap"]["refusals"][number][] = [];
   for (const a of Object.values(state.agents)) {
     for (const d of a.directives) {
       if (d.acknowledged && (d.acknowledged.status === "DECLINE" || d.acknowledged.status === "MODIFY")) {
@@ -22,7 +22,7 @@ export function buildRefusals(state: WorldState): JsonRecord[] {
 
 interface Highlight {
   readonly epochMin: number;
-  readonly item: JsonRecord;
+  readonly item: Omit<HighlightItem, "epochMin" | "epochLabel">;
 }
 
 function refusedOrders(state: WorldState, log: ObserverLog): Highlight[] {
@@ -39,7 +39,7 @@ function refusedOrders(state: WorldState, log: ObserverLog): Highlight[] {
 }
 
 /** A front is told from its middle, with its size, so a viewer can be shown all of it. */
-function whereOf(h: ScoredHighlight): JsonRecord {
+function whereOf(h: ScoredHighlight): Pick<HighlightItem, "lat" | "lon" | "radiusKm"> {
   if (h.h3Index) return { ...cellCentre(h.h3Index) };
   return h.area ? { lat: Number(h.area.lat.toFixed(3)), lon: Number(h.area.lon.toFixed(3)), radiusKm: Math.round(h.area.radiusKm) } : {};
 }
@@ -63,7 +63,7 @@ function turningPoints(state: WorldState): Highlight[] {
 }
 
 /** Newest first. */
-export function buildHighlights(state: WorldState, log: ObserverLog): JsonRecord[] {
+export function buildHighlights(state: WorldState, log: ObserverLog): HighlightItem[] {
   return [...refusedOrders(state, log), ...turningPoints(state)]
     .sort((a, b) => b.epochMin - a.epochMin)
     .slice(0, 20)
@@ -74,7 +74,7 @@ function count(n: number, one: string, many = `${one}s`): string {
   return `${String(n)} ${n === 1 ? one : many}`;
 }
 
-export function buildChronicle(state: WorldState, log: ObserverLog, stats: HabitableStats): JsonRecord {
+export function buildChronicle(state: WorldState, log: ObserverLog, stats: HabitableStats): ChronicleView {
   const day = dayNumber(state.clock.epochMin);
   const refusals = buildRefusals(state).length;
   const built = Object.values(state.structures).filter((s) => s.status === "OPERATIONAL").length;

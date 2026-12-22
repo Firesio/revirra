@@ -13,7 +13,7 @@ One React Router app served by one Cloudflare Worker. What the game shows and wh
 | `app/game/director.ts`, `heading.ts`, `place-names.ts` | What the tour shows, and where on Earth that is |
 | `app/game/world-client.ts`, `world-state.ts`, `sponsor-client.ts` | Snapshot, live changes, sponsor requests |
 | `app/game/components/` | React components and everything else that touches the browser |
-| `server/`, `workers/app.ts` | Gateway, OAuth, MCP, `WorldDO`; the Worker entry |
+| `server/`, `workers/app.ts` | Hono gateway, OAuth, MCP, `WorldDO` (RPC); the Worker entry. Wire shapes: `packages/contract` |
 | `migrations/`, `wrangler.jsonc` | D1 schema and bindings |
 | `public/earth/v1/` | The baked Earth, written by `scripts/bake-earth.py` |
 

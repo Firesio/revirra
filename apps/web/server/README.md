@@ -1,6 +1,6 @@
 # Worker & `WorldDO`
 
-One Durable Object that holds the whole Earth (`WorldDO`, SQLite), a stateless gateway (`/cdn/*`, `/mcp`, `/oauth/*`, `/auth/*`, `/api/sponsor/*`, `/ws/spectator`), GitHub sign-in for Sponsors, and D1 for accounts and OAuth. Agents connect over `/mcp` only. Design: [Architecture](../../../docs/engineering/architecture.md).
+One Durable Object that holds the whole Earth (`WorldDO`, SQLite), a stateless Hono gateway (`/cdn/*`, `/mcp`, `/oauth/*`, `/auth/*`, `/api/sponsor/*`, `/ws/spectator`), GitHub sign-in for Sponsors, and D1 for accounts and OAuth. Agents connect over `/mcp` only. Design: [Architecture](../../../docs/engineering/architecture.md).
 
 To run it locally: [Local Development](../../../docs/engineering/local-development.md).
 

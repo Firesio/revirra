@@ -1,34 +1,12 @@
 /** Types shared by `WorldDO`, the kernel adapter and the MCP/web surfaces. */
 
-import type { MaterialRecord } from "@revirra/kernel";
+import type { NodeOverview } from "@revirra/contract";
 
 export type WorldMode = "UNINITIALIZED" | "ACTIVE_PACING" | "IDLE_SLEEP";
 
-export interface ChassisSummary {
-  unit_id: string;
-  callsign: string;
-  loadout: string;
-  lifecycle: string;
-  battery_pct: number;
-  hull_pct: number;
-}
+export type ChassisSummary = Pick<NodeOverview["units"][number], "unit_id" | "callsign" | "loadout" | "lifecycle" | "battery_pct" | "hull_pct">;
 
 export interface ChassisBriefing extends ChassisSummary {
   ordersText: string;
   statusText: string;
-}
-
-/** What only the owner may see of a chassis on the web console. */
-interface OwnedChassis extends ChassisSummary {
-  hard_constraints: readonly string[];
-  priorities: readonly string[];
-  inventory: MaterialRecord;
-}
-
-/** One sponsor's LEO Recovery Node: its chassis and earned rewards. */
-export interface NodeOverview {
-  node_id: string;
-  max_units: number;
-  foundry_priority_pct: number;
-  units: OwnedChassis[];
 }

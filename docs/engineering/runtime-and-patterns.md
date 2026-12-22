@@ -95,9 +95,22 @@ Coordinates on this wire are `{lat, lon}`; the browser carries no H3 library ([d
 - **A list that is missing did not change.** `units` holds only the units that differ; `unitIds` is present when somebody arrived or left.
 - **`ground` is repeated for a minute,** because a viewer may have read the cached region a moment before the change.
 - The socket checks `Origin` and keeps its state in `ws.serializeAttachment()` (`apps/web/server/world/ws-hub.ts`).
+- **A lost socket comes back by itself** (`partysocket`): from about 1 s, doubling to about 60 s, each page with its own spread, resuming from the last sub-tick seen. A hidden tab closes it after 60 s and nothing reconnects until it is seen again.
 
 ### 4.3 Sponsors
 `POST /api/sponsor/deploy | directive | ping | disconnect` (session cookie + `Origin` check, own chassis only) call the same kernel paths as the MCP tools. `deploy` takes `landing: {lat, lon}`, `ping` takes `target: {lat, lon}`. A Sponsor's own cargo, orders and rewards come from `GET /api/sponsor/me`, never from public data.
+
+---
+
+### 4.4 Inside the Worker
+The gateway calls `WorldDO` over typed RPC; the object's `fetch` only opens a spectator socket. One call is one Durable Object request.
+
+| Caller | `WorldDO` methods |
+| --- | --- |
+| `/mcp` | `node`, `deploy`, `execute`, `awaitTelemetry` |
+| `/api/sponsor/*` | `sponsorNode`, `deploy`, `signal` |
+| `/cdn/*`, `/api/world/status` | `groundRegion`, `unitDetail`, `status` |
+| `/api/dev/world/*` (loopback only) | `devAdvance`, `devEvent`, `devPacing`, `devInspect` |
 
 ---
 
@@ -114,4 +127,5 @@ Coordinates on this wire are `{lat, lon}`; the browser carries no H3 library ([d
 | **Add structure or `AUX` retrofit** | JSON entry composing existing `EffectChannels` in `packages/catalogue/src/data/designs/` |
 | **Change what lies where** | `packages/kernel/src/terrain/ground-cell.ts` (deposits, points of interest) |
 | **Re-bake the Earth** | `scripts/bake-earth.py` ([Architecture](architecture.md) §5) |
+| **Change what the browser and Worker exchange** | the schema in `packages/contract/src/`; types and both sides follow |
 | **Add or change a hardware tool** | `packages/catalogue/src/data/skills.json` (server and evals both read it) + `mcp-tool-bridge.ts` |

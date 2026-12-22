@@ -1,6 +1,6 @@
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { expect, test } from "vitest";
-import { NEAR_H3, START_MS, alarmOf, bootWorld, makeKernel, post, savedKernel, setClock } from "./world-fixtures.ts";
+import { NEAR_H3, START_MS, alarmOf, bootWorld, command, makeKernel, savedKernel, setClock } from "./world-fixtures.ts";
 
 test("sponsors may only signal chassis on their own node", () => {
   const kernel = makeKernel();
@@ -16,15 +16,15 @@ test("sponsors may only signal chassis on their own node", () => {
 test("a silent node seals after the grace window and the next MCP command wakes it", async () => {
   const { world } = await bootWorld(makeKernel());
   const lifecycle = async (unitId: string) => (await savedKernel(world)).state.agents[unitId]?.lifecycleState;
-  await post(world, "/rpc/mcp-node", { sponsor_id: "mars-trust" });
+  await world.node("mars-trust");
   setClock(START_MS + 11 * 60_000);
-  await post(world, "/rpc/mcp-node", { sponsor_id: "ceres-bloc" });
+  await world.node("ceres-bloc");
   await runDurableObjectAlarm(world);
   expect(await lifecycle("unit-01")).toBe("SEALED_STANDBY");
   expect(await lifecycle("unit-02")).toBe("ACTIVE");
   expect((await alarmOf(world)) ?? 0).toBeGreaterThan(START_MS + 11 * 60_000);
 
-  await post(world, "/rpc/mcp-call", { sponsor_id: "mars-trust", tool_name: "survey", args: {} });
+  await command(world, "mars-trust", "survey");
   expect((await savedKernel(world)).state.agents["unit-01"]).toMatchObject({ uplinkLost: false, lifecycleState: "ACTIVE" });
 });
 

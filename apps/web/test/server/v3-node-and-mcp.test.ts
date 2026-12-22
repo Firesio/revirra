@@ -96,7 +96,7 @@ test("projects v3 web snapshot fields, multi-axis standings, and zero forbidden 
   expect(snapshot["habitableKm2"]).toBeGreaterThan(0);
   expect(Array.isArray(snapshot["compacts"])).toBe(true);
   expect(Array.isArray(snapshot["nodeMilestones"])).toBe(true);
-  expect(snapshot["sponsorRewards"]).toBeUndefined();
+  expect(snapshot).not.toHaveProperty("sponsorRewards");
   expect(adapter.nodeOverview("trust-alpha")).toMatchObject({ max_units: 4, units: [{ unit_id: "unit-01" }, { unit_id: "unit-02" }] });
   expect((Array.isArray(snapshot["globalFeed"]) ? snapshot["globalFeed"] : []).length).toBeGreaterThan(0);
   const home = adapter.state.cells[HOME_H3];

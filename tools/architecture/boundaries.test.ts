@@ -31,6 +31,10 @@ const PROBE_FILES = [
     rel: "packages/catalogue/src/__boundary_probe__/entry.ts",
     content: "export const catalogueProbe = 1;\n",
   },
+  {
+    rel: "packages/contract/src/__boundary_probe__/entry.ts",
+    content: "export const contractProbe = 1;\n",
+  },
 ] as const;
 
 const createdDirs: string[] = [];
@@ -111,6 +115,19 @@ test("lets the catalogue import only itself and zod", async () => {
   );
   expect(zod).toEqual([]);
   expect(kernel.some((m) => m.ruleId === "boundaries/dependencies")).toBe(true);
+});
+
+test("lets the contract import only itself and zod, and both sides of the wire import it", async () => {
+  const entry = "packages/contract/src/__boundary_probe__/entry";
+  const zod = await lintVirtual("packages/contract/src/__boundary_probe__/good.ts", 'import * as z from "zod/mini";\nexport const ref = z;\n');
+  expect(zod).toEqual([]);
+  for (const [file, specifier] of [["apps/web/app/game/__boundary_probe__/c.ts", `../../../../../${entry}`], ["apps/web/server/__boundary_probe__/c.ts", `../../../../${entry}`]]) {
+    expect(await lintVirtual(file ?? "", `import * as target from "${specifier ?? ""}";\nexport const ref = target;\n`), file).toEqual([]);
+  }
+  for (const specifier of ["../../../kernel/src/__boundary_probe__/helper", "node:fs", "react"]) {
+    const messages = await lintVirtual("packages/contract/src/__boundary_probe__/bad.ts", `import * as target from "${specifier}";\nexport const ref = target;\n`);
+    expect(messages.map((m) => m.ruleId), specifier).toContain("boundaries/dependencies");
+  }
 });
 
 test("blocks packages/kernel/src from importing the server, the game, the catalogue and packages/evals", async () => {

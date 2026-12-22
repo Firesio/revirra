@@ -4,6 +4,7 @@
  */
 
 import { CATALOGUE } from "@revirra/catalogue";
+import type { DeployRequest, DevEvent, NodeOverview } from "@revirra/contract";
 import {
   createInitialWorld,
   stepKernel,
@@ -15,7 +16,7 @@ import {
   type WorldState,
 } from "@revirra/kernel";
 import type { McpTelemetryDelta } from "../mcp/types.ts";
-import { readString, type JsonRecord } from "../util.ts";
+import type { JsonRecord } from "../util.ts";
 import { SUBTICK_INTERVAL_MS } from "./alarm-mux.ts";
 import { buildNodeOverview, prepareChassis, summarizeChassis, type DeployError } from "./chassis.ts";
 import { getDevPacingProfile, parseDevPacingMode, stepRealtimeMcpTask, type DevPacingMode } from "./dev-pacing.ts";
@@ -23,8 +24,8 @@ import { translateMcpToolCall } from "./mcp-tool-bridge.ts";
 import { NodeCharts, type ChartEntry } from "./node-charts.ts";
 import { parseObserverLog, recordOutcomes, recordThought, recordTransmissions, stringsOf, type ObserverLog } from "./observer-log.ts";
 import { buildObserverSnapshot } from "./observer-snapshot.ts";
-import type { ChassisBriefing, NodeOverview } from "./world-types.ts";
-import { buildSponsorEnvelope, resolveOwnedUnit, type OwnedUnitResult } from "./sponsor-actions.ts";
+import type { ChassisBriefing } from "./world-types.ts";
+import { buildSponsorEnvelope, resolveOwnedUnit, type OwnedUnitResult, type SignalPayload } from "./sponsor-actions.ts";
 import { DeliveryMemo, buildRosterStatus, buildUnitOrdersText, deliverTelemetry, epochMinToIso, quietNote } from "./telemetry.ts";
 import { formatScan } from "./telemetry-terrain.ts";
 import type { ViewerContext } from "./viewer.ts";
@@ -143,8 +144,8 @@ export class WorldKernel {
     this.apply({ type: "CLIENT_HEARTBEAT", nodeId, nowMs });
   }
 
-  deploy(sponsorId: string, payload: JsonRecord, landingH3: string, nowMs: number): DeployOutcome {
-    const result = prepareChassis(this.kernelState, this.catalogue, sponsorId, payload, landingH3);
+  deploy(sponsorId: string, request: DeployRequest, landingH3: string, nowMs: number): DeployOutcome {
+    const result = prepareChassis(this.kernelState, this.catalogue, sponsorId, request, landingH3);
     if (!result.ok) return result;
     const { agentId, callsign } = result.agent;
     this.apply({ type: "DEPLOY_UNIT", agent: result.agent, nowMs });
@@ -158,8 +159,8 @@ export class WorldKernel {
     return resolveOwnedUnit(this.kernelState, sponsorId, requested);
   }
 
-  signal(kind: "directive" | "ping", sponsorId: string, payload: JsonRecord, nowMs: number): SignalOutcome {
-    const owned = this.ownedChassis(sponsorId, readString(payload, "unit_id"));
+  signal(kind: "directive" | "ping", sponsorId: string, payload: SignalPayload, nowMs: number): SignalOutcome {
+    const owned = this.ownedChassis(sponsorId, payload.unit_id);
     if (!owned.ok) return owned;
     this.apply(buildSponsorEnvelope(this.kernelState, { kind, unitId: owned.unitId, sponsorId, payload, nowMs }));
     return { ok: true, unitId: owned.unitId };
@@ -218,7 +219,7 @@ export class WorldKernel {
   }
 
   /** Localhost world controls. Returns false for an event it cannot place. */
-  triggerWorldEvent(event: JsonRecord, nowMs: number): boolean {
+  triggerWorldEvent(event: DevEvent, nowMs: number): boolean {
     const worldEvent = buildWorldEvent(this.kernelState, event, nowMs);
     if (!worldEvent) return false;
     this.kernelState.activeEvents.push(worldEvent);
@@ -226,7 +227,7 @@ export class WorldKernel {
     return true;
   }
 
-  observerSnapshot(): JsonRecord { return buildObserverSnapshot(this.kernelState, this.observerLog); }
+  observerSnapshot(): ReturnType<typeof buildObserverSnapshot> { return buildObserverSnapshot(this.kernelState, this.observerLog); }
 
   private recordCommandSideEffects(unitId: string, res: StepResult, action: string): void {
     recordOutcomes(this.observerLog, unitId, res, action);

@@ -1,5 +1,6 @@
 /** Shared worlds for kernel, `WorldDO` and MCP tests. */
 
+import type { DeployRequest } from "@revirra/contract";
 import { buildGroundCell, type GroundSample, type HexCell } from "@revirra/kernel";
 import { runInDurableObject } from "cloudflare:test";
 import { vi } from "vitest";
@@ -7,7 +8,6 @@ import { cellAt, cellsWithin, siteOf } from "../../server/world/earth-grid.ts";
 import { WorldKernel, type WorldKernelConfig } from "../../server/world/world-kernel.ts";
 import { WorldStore } from "../../server/world/world-store.ts";
 import type { WorldDO } from "../../server/world/world-do.ts";
-import { isRecord } from "../../server/util.ts";
 import { createTestEnv } from "./test-env.ts";
 
 /** Dry upland outside Nairobi, far from any coast. */
@@ -39,7 +39,7 @@ export function emptyKernel(cells: HexCell[] = makeCells()): WorldKernel {
 }
 
 /** Puts a chassis exactly on `h3`, without the drift of a real descent. */
-export function deploy(kernel: WorldKernel, sponsorId: string, payload: Record<string, unknown>, h3: string = HOME_H3): string {
+export function deploy(kernel: WorldKernel, sponsorId: string, payload: DeployRequest, h3: string = HOME_H3): string {
   const outcome = kernel.deploy(sponsorId, payload, h3, START_MS);
   if (!outcome.ok) throw new Error(`deploy refused: ${outcome.error}`);
   const unit = kernel.state.agents[outcome.unitId];
@@ -85,8 +85,6 @@ export async function bootWorld(kernel: WorldKernel | null = null, envOverrides:
 export const alarmOf = (world: DurableObjectStub<WorldDO>): Promise<number | null> =>
   runInDurableObject(world, (_, state) => state.storage.getAlarm());
 
-export async function post(world: DurableObjectStub<WorldDO>, route: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const res = await world.fetch(new Request(`https://world.internal${route}`, { method: "POST", body: JSON.stringify(body) }));
-  const parsed: unknown = await res.json();
-  return isRecord(parsed) ? parsed : {};
-}
+/** A hardware command as the MCP endpoint hands it to the world. */
+export const command = (world: DurableObjectStub<WorldDO>, sponsorId: string, toolName: string, args: Record<string, unknown> = {}, unitId?: string) =>
+  world.execute(sponsorId, { unitId, toolName, args, diagNote: undefined });

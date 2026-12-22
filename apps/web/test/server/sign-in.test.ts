@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { resolveSponsor } from "../../server/auth/identity.ts";
 import { OAuthServer } from "../../server/auth/oauth.ts";
 import { handleGatewayRequest, type GatewayDeps } from "../../server/gateway.ts";
 import { isRecord, parseJson, readString, sha256Base64Url } from "../../server/util.ts";
@@ -63,8 +62,8 @@ test("an MCP client gets a sponsor token after GitHub sign-in and explicit appro
   const auth = await new OAuthServer(env.DB, ORIGIN).verifyBearerToken(`Bearer ${access}`);
   expect(auth?.sponsor_id).toMatch(/^sp-[0-9a-f]{16}$/);
   const again = await signIn(send, "/");
-  const request = new Request(ORIGIN, { headers: { cookie: again.session } });
-  expect(await resolveSponsor(request, new URL(ORIGIN), env, Date.now())).toEqual({ sponsor_id: auth?.sponsor_id });
+  const me = await send("/api/sponsor/me", { headers: { cookie: again.session } });
+  expect(await me.json()).toMatchObject({ sponsor_id: auth?.sponsor_id });
 });
 
 test("sign-in rejects forged sessions, foreign return paths and script redirect URIs", async () => {

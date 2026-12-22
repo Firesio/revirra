@@ -1,72 +1,76 @@
 /** `/api/sponsor/*` for the signed-in sponsor. The session cookie is the only credential. */
 
+import {
+  agentsReplySchema,
+  orderReplySchema,
+  sponsorNodeReplySchema,
+  type DeployRequest,
+  type DirectiveRequest,
+  type DisconnectRequest,
+  type OrderReply,
+  type PingRequest,
+  type SponsorNodeReply,
+} from "@revirra/contract";
+import * as z from "zod/mini";
 import type { LatLon } from "./geo.js";
-import type { LoadoutId, OwnedUnitView, SponsorNodeView } from "./types.js";
 
 export interface SponsorResult {
   readonly ok: boolean;
   readonly status: number;
-  readonly data: Record<string, unknown>;
+  /** Empty when the reply was none. */
+  readonly data: OrderReply;
 }
 
-export interface DeployPayload {
-  readonly loadout: LoadoutId;
-  readonly callsign?: string | undefined;
-  readonly safety_rule: string;
-  readonly mission: string;
-  /** Left out, the pod comes down near somebody. */
-  readonly landing?: LatLon | undefined;
+/** What only the owner sees of a chassis. */
+export interface OwnedUnitView {
+  readonly unitId: string;
+  readonly hardConstraints: readonly string[];
+  readonly priorities: readonly string[];
+  readonly inventory: Readonly<Record<string, number>>;
+}
+
+/** The signed-in sponsor's own node (`/api/sponsor/me`), never part of public data. */
+export interface SponsorNodeView {
+  readonly sponsorId: string;
+  readonly nodeId: string;
+  readonly maxUnits: number;
+  readonly foundryPriorityPct: number;
+  readonly units: readonly OwnedUnitView[];
 }
 
 export type SponsorSession =
   | { readonly status: "loading" | "anonymous" | "unavailable" }
   | { readonly status: "ready"; readonly node: SponsorNodeView };
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-async function request(url: string, init?: RequestInit): Promise<SponsorResult> {
+async function request(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: unknown }> {
   try {
     const res = await fetch(url, init);
-    const parsed: unknown = await res.json().catch(() => ({}));
-    return { ok: res.ok, status: res.status, data: isObject(parsed) ? parsed : {} };
+    return { ok: res.ok, status: res.status, body: await res.json().catch(() => ({})) };
   } catch {
-    return { ok: false, status: 0, data: {} };
+    return { ok: false, status: 0, body: {} };
   }
 }
 
-function post(action: "deploy" | "directive" | "ping" | "disconnect", body: object): Promise<SponsorResult> {
-  return request(`/api/sponsor/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+async function post(action: "deploy" | "directive" | "ping" | "disconnect", body: DeployRequest | DirectiveRequest | PingRequest | DisconnectRequest): Promise<SponsorResult> {
+  const res = await request(`/api/sponsor/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return { ok: res.ok, status: res.status, data: z.safeParse(orderReplySchema, res.body).data ?? {} };
 }
 
-function strings(value: unknown): readonly string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
-}
-
-function parseOwnedUnit(raw: Record<string, unknown>): OwnedUnitView {
-  const inventory: Record<string, number> = {};
-  if (isObject(raw["inventory"])) for (const [item, qty] of Object.entries(raw["inventory"])) if (typeof qty === "number") inventory[item] = qty;
-  return { unitId: String(raw["unit_id"]), hardConstraints: strings(raw["hard_constraints"]), priorities: strings(raw["priorities"]), inventory };
-}
-
-function parseSponsorNode(data: Record<string, unknown>): SponsorNodeView | null {
-  const { sponsor_id: sponsorId, node_id: nodeId, max_units: maxUnits, units } = data;
-  if (typeof sponsorId !== "string" || typeof nodeId !== "string" || typeof maxUnits !== "number" || !Array.isArray(units)) return null;
+function toNodeView(reply: SponsorNodeReply): SponsorNodeView {
   return {
-    sponsorId,
-    nodeId,
-    maxUnits,
-    foundryPriorityPct: typeof data["foundry_priority_pct"] === "number" ? data["foundry_priority_pct"] : 0,
-    units: units.filter(isObject).map(parseOwnedUnit),
+    sponsorId: reply.sponsor_id,
+    nodeId: reply.node_id,
+    maxUnits: reply.max_units,
+    foundryPriorityPct: reply.foundry_priority_pct,
+    units: reply.units.map((u) => ({ unitId: u.unit_id, hardConstraints: u.hard_constraints, priorities: u.priorities, inventory: u.inventory })),
   };
 }
 
 export async function fetchSponsorSession(): Promise<SponsorSession> {
   const res = await request("/api/sponsor/me");
   if (res.status === 401) return { status: "anonymous" };
-  const node = res.ok ? parseSponsorNode(res.data) : null;
-  return node ? { status: "ready", node } : { status: "unavailable" };
+  const node = res.ok ? z.safeParse(sponsorNodeReplySchema, res.body).data : undefined;
+  return node ? { status: "ready", node: toNodeView(node) } : { status: "unavailable" };
 }
 
 export interface ConnectedAgent {
@@ -77,14 +81,15 @@ export interface ConnectedAgent {
 
 export async function fetchConnectedAgents(): Promise<readonly ConnectedAgent[] | null> {
   const res = await request("/api/sponsor/agents");
-  const agents = res.data["agents"];
-  if (!res.ok || !Array.isArray(agents)) return null;
-  return agents.filter(isObject).map((a) => ({ connectionId: String(a["connection_id"]), clientName: String(a["client_name"]), connectedAtMs: Number(a["connected_at_ms"]) }));
+  const reply = res.ok ? z.safeParse(agentsReplySchema, res.body).data : undefined;
+  return reply?.agents.map((a) => ({ connectionId: a.connection_id, clientName: a.client_name, connectedAtMs: a.connected_at_ms })) ?? null;
 }
 
 export async function disconnectAgent(connectionId: string): Promise<boolean> {
   return (await post("disconnect", { connection_id: connectionId })).ok;
 }
+
+export type DeployPayload = DeployRequest;
 
 const DEPLOY_ERRORS: Readonly<Record<string, string>> = {
   unit_limit_reached: "You already have four robots down there. That is the limit.",
@@ -101,7 +106,7 @@ export function postSponsorDeploy(payload: DeployPayload): Promise<SponsorResult
 }
 
 export function deployErrorText(res: SponsorResult): string {
-  return DEPLOY_ERRORS[String(res.data["error"])] ?? "Could not launch drop-pod.";
+  return DEPLOY_ERRORS[String(res.data.error)] ?? "Could not launch drop-pod.";
 }
 
 export function postSponsorDirective(unitId: string, text: string): Promise<SponsorResult> {
