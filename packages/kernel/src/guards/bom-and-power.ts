@@ -1,5 +1,7 @@
 import { computeChassisStats } from "../helpers/chassis-math";
 import {
+  STRUCTURE_UPGRADE_BOMS,
+  canNodeAccessStructure,
   getMaterialQty,
   markDirtyAgent,
   markDirtyCell,
@@ -32,7 +34,28 @@ export function bomAndPowerGuard(ctx: GuardContext): DiegeticFault | null {
   ) {
     return validateRetrofitBom(ctx, ctx.command.module);
   }
+  if (ctx.command.tool === "service" && ctx.command.action === "upgrade") {
+    return validateUpgradeBom(ctx, ctx.command.targetId);
+  }
   return null;
+}
+
+function validateUpgradeBom(
+  ctx: GuardContext,
+  structureId: string,
+): DiegeticFault | null {
+  const s = ctx.state.structures[structureId];
+  if (!s) {
+    return { code: "INVALID_TARGET", message: "[CMD_REJECTED] structure identifier not found" };
+  }
+  if (s.status !== "OPERATIONAL") {
+    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] structure must be OPERATIONAL for refit" };
+  }
+  if (s.tier >= 3) {
+    return { code: "CMD_REJECTED", message: "[CMD_REJECTED] structure already at maximum MK-III tier" };
+  }
+  const nextTier: 2 | 3 = s.tier === 1 ? 2 : 3;
+  return checkBomShortfall(ctx.state, ctx.agent, STRUCTURE_UPGRADE_BOMS[nextTier]);
 }
 
 function checkMinimumPower(ctx: GuardContext): DiegeticFault | null {
@@ -182,7 +205,7 @@ export function countAvailableMaterial(
     if (
       s.h3Index === agent.h3Index &&
       s.status === "OPERATIONAL" &&
-      (!s.locked || s.ownerAgentId === agent.agentId)
+      canNodeAccessStructure(agent, s)
     ) {
       total += getMaterialQty(s.storageInventory, mat);
     }
@@ -230,7 +253,7 @@ function deductFromHexAndDepots(
     if (
       s.h3Index === agent.h3Index &&
       s.status === "OPERATIONAL" &&
-      (!s.locked || s.ownerAgentId === agent.agentId)
+      canNodeAccessStructure(agent, s)
     ) {
       const fromDepot = removeMaterial(s.storageInventory, mat, remaining);
       remaining -= fromDepot;

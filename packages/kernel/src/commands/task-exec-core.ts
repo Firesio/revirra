@@ -1,6 +1,7 @@
 import { computeChassisStats } from "../helpers/chassis-math";
 import {
   addMaterial,
+  canNodeAccessStructure,
   clamp,
   emitEvent,
   getMaterialQty,
@@ -171,7 +172,7 @@ export function completeCargo(
   }
   const depot = input.targetId ? state.structures[input.targetId] : undefined;
   const externalRecord =
-    depot && depot.h3Index === agent.h3Index && (!depot.locked || depot.ownerAgentId === agent.agentId)
+    depot && depot.h3Index === agent.h3Index && canNodeAccessStructure(agent, depot)
       ? depot.storageInventory
       : cell.groundItems;
   const items = input.item === "all" ? [...ALL_MATERIALS] : [input.item];

@@ -1,5 +1,6 @@
 import {
   addMaterial,
+  canStructureShareWith,
   getMaterialQty,
   hasActiveWeather,
   markDirtyCell,
@@ -23,8 +24,12 @@ export function handlePowerProducer(
     ctx.structure.activeBurnFuel = null;
     return;
   }
-  const kw = computeProducerKw(spec, ctx) * integrityFactor;
+  const tierMult = ctx.structure.tier === 3 ? 1.6 : 1.0;
+  const kw = computeProducerKw(spec, ctx) * integrityFactor * tierMult;
   ctx.hexPool.generatedKw += kw;
+  if (ctx.structure.tier >= 2) {
+    ctx.hexPool.hasTier2Producer = true;
+  }
 }
 
 function computeProducerKw(
@@ -48,12 +53,13 @@ function computeSolarKw(baseKw: number, ctx: ChannelContext): number {
   const daylight = Math.max(0, Math.sin(sunRad));
   let weatherFactor = 1.0;
   if (hasActiveWeather(ctx.state, "acid_dust_front")) {
-    weatherFactor = 0.1;
+    weatherFactor = ctx.structure.tier === 3 ? 0.35 : 0.1;
   } else if (hasActiveWeather(ctx.state, "thermal_inversion")) {
     weatherFactor = 1.3;
   }
+  const cleanAirBonus = ctx.cell.revivalMetrics.airPurity >= 0.7 ? 1.25 : 1.0;
   const sootPenalty = 0.5 + 0.5 * ctx.cell.revivalMetrics.airPurity;
-  return baseKw * ctx.cell.sunlightIndex * daylight * weatherFactor * sootPenalty;
+  return baseKw * ctx.cell.sunlightIndex * daylight * weatherFactor * sootPenalty * cleanAirBonus;
 }
 
 function computeWindKw(baseKw: number, ctx: ChannelContext): number {
@@ -129,7 +135,7 @@ function pullFromUnlockedDepots(
     if (
       s.h3Index !== ctx.cell.h3Index ||
       s.status !== "OPERATIONAL" ||
-      (s.locked && s.ownerAgentId !== ctx.structure.ownerAgentId)
+      !canStructureShareWith(ctx.structure, s)
     ) {
       continue;
     }
@@ -167,11 +173,16 @@ export function handleWaterCondenser(
   const monsoonBoost = hasActiveWeather(ctx.state, "acid_monsoon")
     ? spec.monsoonMultiplier
     : 1.0;
+  const nearGreen =
+    ctx.cell.isGreenHex ||
+    ctx.cell.neighbors.some((nb) => ctx.state.cells[nb]?.isGreenHex === true);
+  const greenBoost = nearGreen ? 1.5 : 1.0;
   const yieldKg =
     spec.waterKgPerHour *
     ctx.dtHours *
     Math.max(0.25, ctx.cell.waterAvailability) *
-    monsoonBoost;
+    monsoonBoost *
+    greenBoost;
   addMaterial(ctx.structure.storageInventory, "fresh_water", yieldKg);
   markDirtyStructure(ctx.state, ctx.structure.structureId);
 }

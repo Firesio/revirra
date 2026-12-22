@@ -133,6 +133,9 @@ function resolveEffectiveSubsystem(
   if (input.tool === "engage" && input.verb === "occupy") {
     return "drive";
   }
+  if (input.tool === "service" && input.action === "tow") {
+    return "drive";
+  }
   return fallback;
 }
 
@@ -164,10 +167,29 @@ function estimateTaskDurationAndEnergy(
     case "dismantle":
       return { minutes: 15, kwh: 0.35 };
     case "service":
-      return { minutes: input.action === "retrofit" ? 15 : 9, kwh: input.action === "recharge" ? 0 : 0.2 };
+      return estimateService(state, agent, input, stats);
     case "engage":
       return { minutes: input.verb === "lock" ? 3 : 15, kwh: input.verb === "jam" ? 0.55 : 0.3 };
   }
+}
+
+function estimateService(
+  state: WorldState,
+  agent: AgentUnit,
+  input: Extract<Class2ToolInput, { tool: "service" }>,
+  stats: ReturnType<typeof computeChassisStats>,
+): { minutes: number; kwh: number } {
+  if (input.action === "tow" && input.targetH3) {
+    const base = estimateNavigate(state, agent, input.targetH3, stats);
+    return {
+      minutes: Math.max(6, Math.round(base.minutes * 1.4)),
+      kwh: Number((base.kwh * 1.4).toFixed(3)),
+    };
+  }
+  if (input.action === "upgrade") {
+    return { minutes: 18, kwh: 0.5 };
+  }
+  return { minutes: input.action === "retrofit" ? 15 : 9, kwh: input.action === "recharge" ? 0 : 0.2 };
 }
 
 function estimateNavigate(
@@ -208,15 +230,17 @@ function stageBuildStructure(
 ): string {
   const design = catalogue.designs[template];
   const structureId = allocateId(state, "str");
-  if (!design) {
-    return structureId;
-  }
+  if (!design) return structureId;
   deductBomMaterials(state, agent, design.bom);
   const instance: StructureInstance = {
     structureId,
     template,
     params: params ? { ...params } : {},
     ownerAgentId: agent.agentId,
+    ownerNodeId: agent.nodeId,
+    tier: 1,
+    allowedNodes: [],
+    ...(agent.gridTag ? { gridTag: agent.gridTag } : {}),
     h3Index: agent.h3Index,
     integrityPct: 100,
     status: "IN_PROGRESS",

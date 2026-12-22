@@ -1,12 +1,15 @@
 import { deductBomMaterials } from "../guards/bom-and-power";
 import { computeChassisStats } from "../helpers/chassis-math";
 import {
+  STRUCTURE_UPGRADE_BOMS,
   addMaterial,
+  canNodeAccessStructure,
   clamp,
   emitEvent,
   markDirtyAgent,
   markDirtyCell,
   markDirtyStructure,
+  mergeMaterialRecords,
   pushWakeTrigger,
   removeMaterial,
 } from "../helpers/state-utils";
@@ -34,6 +37,14 @@ export function completeService(
     executeRetrofit(state, agent, input, catalogue, events);
     return;
   }
+  if (input.action === "upgrade") {
+    executeUpgrade(state, agent, input.targetId, events);
+    return;
+  }
+  if (input.action === "tow") {
+    executeTow(state, agent, input.targetId, input.targetH3, events);
+    return;
+  }
   const targetAgent =
     input.targetId === "self" || input.targetId === agent.agentId
       ? agent
@@ -50,6 +61,64 @@ export function completeService(
     }
     markDirtyStructure(state, structure.structureId);
   }
+}
+
+function executeUpgrade(
+  state: WorldState,
+  agent: AgentUnit,
+  structureId: string,
+  events: DomainEvent[],
+): void {
+  const s = state.structures[structureId];
+  if (!s || s.status !== "OPERATIONAL" || s.tier >= 3) {
+    return;
+  }
+  const nextTier: 2 | 3 = s.tier === 1 ? 2 : 3;
+  const bom = STRUCTURE_UPGRADE_BOMS[nextTier];
+  deductBomMaterials(state, agent, bom);
+  s.tier = nextTier;
+  mergeMaterialRecords(s.materialCostPaid, bom);
+  markDirtyStructure(state, s.structureId);
+  markDirtyAgent(state, agent.agentId);
+  const label = nextTier === 2 ? "MK-II" : "MK-III";
+  emitEvent(state, events, {
+    type: "STRUCTURE_UPGRADED",
+    agentId: agent.agentId,
+    structureId: s.structureId,
+    h3Index: s.h3Index,
+    summary: `${agent.callsign} refitted ${s.template} (${s.structureId}) to ${label}`,
+    data: { tier: nextTier },
+  });
+}
+
+function executeTow(
+  state: WorldState,
+  actor: AgentUnit,
+  targetAgentId: string,
+  targetH3: string | undefined,
+  events: DomainEvent[],
+): void {
+  const peer = state.agents[targetAgentId];
+  const dest = targetH3 ? state.cells[targetH3] : undefined;
+  if (!peer || !dest || actor.loadout !== "HAULER" || peer.h3Index !== actor.h3Index) {
+    return;
+  }
+  const flooded = dest.fordableRuin && dest.fordFloodedUntilEpochMin > state.clock.epochMin;
+  if ((dest.isWater && !dest.fordableRuin) || flooded) {
+    return;
+  }
+  const prevH3 = actor.h3Index;
+  actor.h3Index = dest.h3Index;
+  peer.h3Index = dest.h3Index;
+  markDirtyAgent(state, actor.agentId);
+  markDirtyAgent(state, peer.agentId);
+  emitEvent(state, events, {
+    type: "UNIT_TOWED",
+    agentId: actor.agentId,
+    targetAgentId: peer.agentId,
+    h3Index: dest.h3Index,
+    summary: `${actor.callsign} towed ${peer.callsign} from h3:${prevH3} to h3:${dest.h3Index}`,
+  });
 }
 
 function serviceAgent(
@@ -116,7 +185,7 @@ export function drawLocalBusKwh(
     if (drawn >= wantedKwh) {
       break;
     }
-    const accessible = !s.locked || s.ownerAgentId === requester.agentId;
+    const accessible = canNodeAccessStructure(requester, s);
     if (s.h3Index !== h3Index || s.status !== "OPERATIONAL" || !accessible || s.storedKwh <= 0) {
       continue;
     }

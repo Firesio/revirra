@@ -7,6 +7,7 @@ import type {
   MaterialId,
   MaterialRecord,
   StructureId,
+  StructureInstance,
   WakeTriggerKind,
   WeatherEventKind,
   WorldState,
@@ -158,4 +159,56 @@ export function maskSponsorOperatorTag(raw: string): string {
     hash = (hash * 31 + raw.charCodeAt(i)) % 900;
   }
   return `Volunteer Operator #${100 + Math.abs(hash)} // Ceres Relay`;
+}
+
+export function sanitizeNodeId(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+}
+
+export function isNodeAuthorizedForStructure(
+  agent: AgentUnit,
+  s: StructureInstance,
+): boolean {
+  if (s.ownerAgentId === agent.agentId) {
+    return true;
+  }
+  if (s.ownerNodeId === agent.nodeId) {
+    return true;
+  }
+  if (s.allowedNodes.includes(agent.nodeId)) {
+    return true;
+  }
+  return Boolean(s.gridTag && s.gridTag === agent.gridTag);
+}
+
+export function canNodeAccessStructure(
+  agent: AgentUnit,
+  s: StructureInstance,
+): boolean {
+  return !s.locked || isNodeAuthorizedForStructure(agent, s);
+}
+
+export const STRUCTURE_UPGRADE_BOMS: Readonly<Record<2 | 3, MaterialRecord>> = {
+  2: { scrap_steel: 90, copper: 20, aggregate: 60 },
+  3: { precision_parts: 2, scrap_steel: 140, copper: 35, aggregate: 100 },
+};
+
+export function canStructureShareWith(
+  requester: StructureInstance,
+  target: StructureInstance,
+): boolean {
+  if (!target.locked || target.ownerAgentId === requester.ownerAgentId) {
+    return true;
+  }
+  if (target.ownerNodeId === requester.ownerNodeId) {
+    return true;
+  }
+  if (target.allowedNodes.includes(requester.ownerNodeId)) {
+    return true;
+  }
+  return Boolean(target.gridTag && target.gridTag === requester.gridTag);
 }

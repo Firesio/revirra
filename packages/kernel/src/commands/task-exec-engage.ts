@@ -118,6 +118,12 @@ function displaceOccupant(
     return;
   }
   const displaced = state.agents[targetId];
+  if (
+    displaced?.spawnShieldUntilEpochMin !== undefined &&
+    state.clock.epochMin < displaced.spawnShieldUntilEpochMin
+  ) {
+    return;
+  }
   cell.occupiedByUnitId = null;
   if (displaced) {
     displaced.occupyingH3 = null;

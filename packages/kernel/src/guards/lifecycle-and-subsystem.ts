@@ -70,6 +70,9 @@ function resolveRequiredSubsystem(ctx: GuardContext): SubsystemId | null {
   if (ctx.command.tool === "engage" && ctx.command.verb === "occupy") {
     return "drive";
   }
+  if (ctx.command.tool === "service" && ctx.command.action === "tow") {
+    return "drive";
+  }
   return ctx.meta.subsystem;
 }
 

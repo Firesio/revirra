@@ -16,6 +16,7 @@ import {
   runPowerAndStructureSystem,
   runProjectionAndFlushSystem,
   runSpilloverAndBiosphereSystem,
+  runTerritoryAndCharterSystem,
   runTimerSystem,
   runWakeEvaluationSystem,
 } from "./systems/index";
@@ -85,6 +86,7 @@ function handleSubtick(
   );
   runSpilloverAndBiosphereSystem(state, dtHours, powerOut.emissions, catalogue, events);
   runChassisTaskAndFirmwareSystem(state, stepMin, nowMs, powerOut.hexPools, catalogue, events);
+  runTerritoryAndCharterSystem(state, events);
   runProjectionAndFlushSystem(state, events, ports);
   return runWakeEvaluationSystem(state, nowMs, catalogue, events, ports);
 }

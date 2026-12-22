@@ -66,12 +66,31 @@ export function handleSoilRemediation(
   }
   ctx.hexPool.demandKw += spec.powerKw;
   ctx.cell.tailingsLoad = clamp(ctx.cell.tailingsLoad - 0.1 * eff, 0, 1);
+  const soilGain = spec.soilGainPerHour * ctx.dtHours * eff;
   ctx.cell.revivalMetrics.soilHealth = clamp(
-    ctx.cell.revivalMetrics.soilHealth + spec.soilGainPerHour * ctx.dtHours * eff,
+    ctx.cell.revivalMetrics.soilHealth + soilGain,
     0,
     1,
   );
+  ctx.cell.revivedByNodeId = ctx.structure.ownerNodeId;
   markDirtyCell(ctx.state, ctx.cell.h3Index);
+  if (ctx.structure.tier >= 2) {
+    splashSoilToNeighbors(ctx, soilGain * 0.25);
+  }
+}
+
+function splashSoilToNeighbors(ctx: ChannelContext, delta: number): void {
+  for (const nbH3 of ctx.cell.neighbors) {
+    const nb = ctx.state.cells[nbH3];
+    if (!nb || nb.isWater) {
+      continue;
+    }
+    nb.revivalMetrics.soilHealth = clamp(nb.revivalMetrics.soilHealth + delta, 0, 1);
+    if (!nb.revivedByNodeId) {
+      nb.revivedByNodeId = ctx.structure.ownerNodeId;
+    }
+    markDirtyCell(ctx.state, nb.h3Index);
+  }
 }
 
 export function handleBiomassGrowth(
@@ -106,8 +125,30 @@ export function handleBiomassGrowth(
   const airFactor = Math.max(0.2, ctx.cell.revivalMetrics.airPurity);
   const gain = spec.biomassGainPerHour * ctx.dtHours * airFactor * (waterPulled / waterNeed);
   ctx.cell.revivalMetrics.biomass = clamp(ctx.cell.revivalMetrics.biomass + gain, 0, 1);
+  ctx.cell.revivedByNodeId = ctx.structure.ownerNodeId;
   markDirtyCell(ctx.state, ctx.cell.h3Index);
+  if (ctx.structure.tier >= 2) {
+    splashBiomassToNeighbors(ctx, spec.minSoilHealth, gain * 0.25);
+  }
   advanceBioSampleOffshoot(spec, ctx);
+}
+
+function splashBiomassToNeighbors(
+  ctx: ChannelContext,
+  minSoilHealth: number,
+  delta: number,
+): void {
+  for (const nbH3 of ctx.cell.neighbors) {
+    const nb = ctx.state.cells[nbH3];
+    if (!nb || nb.isWater || nb.revivalMetrics.soilHealth < minSoilHealth) {
+      continue;
+    }
+    nb.revivalMetrics.biomass = clamp(nb.revivalMetrics.biomass + delta, 0, 1);
+    if (!nb.revivedByNodeId) {
+      nb.revivedByNodeId = ctx.structure.ownerNodeId;
+    }
+    markDirtyCell(ctx.state, nb.h3Index);
+  }
 }
 
 function ensureSeedBedSeeded(ctx: ChannelContext): boolean {

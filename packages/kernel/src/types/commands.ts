@@ -20,6 +20,7 @@ export type FaultCode =
   | "LIFECYCLE_BLOCKED"
   | "CONFIRMATION_REQUIRED"
   | "QUOTA_EXHAUSTED"
+  | "RF_COOLDOWN"
   | "INVALID_TARGET";
 
 export interface DiegeticFault {
@@ -76,17 +77,24 @@ export interface AbortInput {
   readonly taskId?: string;
 }
 
+export type StructureSettingValue =
+  | string
+  | number
+  | boolean
+  | readonly string[];
+
 export interface ConfigureInput {
   readonly tool: "configure";
   readonly structureId: string;
-  readonly settings: Readonly<Record<string, string | number | boolean>>;
+  readonly settings: Readonly<Record<string, StructureSettingValue>>;
 }
 
 export interface TransmitInput {
   readonly tool: "transmit";
   readonly message: string;
-  readonly scope: "local" | "regional";
+  readonly scope: "local" | "regional" | "node" | "orbital_beacon";
   readonly channel?: string;
+  readonly urgent?: boolean;
 }
 
 export interface ListenInput {
@@ -144,9 +152,10 @@ export interface DismantleInput {
 export interface ServiceInput {
   readonly tool: "service";
   readonly targetId: string;
-  readonly action: "recharge" | "repair" | "retrofit";
+  readonly action: "recharge" | "repair" | "retrofit" | "upgrade" | "tow";
   readonly module?: RetrofitId;
   readonly removeModule?: boolean;
+  readonly targetH3?: string;
 }
 
 export interface GiveInput {

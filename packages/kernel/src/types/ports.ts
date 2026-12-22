@@ -55,7 +55,7 @@ export interface AgentTelemetryView {
 export interface SpectatorRfEntry {
   readonly packetId: string;
   readonly fromCallsign: string;
-  readonly scope: "local" | "regional";
+  readonly scope: "local" | "regional" | "node" | "orbital_beacon";
   readonly channelDisplay: string;
   readonly message: string;
   readonly epochMin: number;

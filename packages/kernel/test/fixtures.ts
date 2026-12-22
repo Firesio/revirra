@@ -90,9 +90,11 @@ export function makeUnit(
   callsign: string,
   h3Index = H3_CENTER,
   loadout: "EXTRACTOR" | "HAULER" | "BUILDER" | "SURVEYOR" = "BUILDER",
+  nodeId?: string,
 ): AgentUnit {
   return createAgentUnit({
     agentId,
+    nodeId: nodeId ?? `node-${agentId}`,
     serialNumber: `OF-${agentId.toUpperCase()}`,
     callsign,
     sponsorOperatorTag: "Volunteer Operator #482 // Ceres Relay",
