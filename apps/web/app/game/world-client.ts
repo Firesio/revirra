@@ -1,65 +1,39 @@
 /** Reads the public world: one cached snapshot, then a live stream of changes, and details on demand. */
 
+import { groundRegionSchema, unitDetailSchema, worldDiffSchema, worldSchema, type DevAdvance, type DevEvent } from "@revirra/contract";
+import ReconnectingWebSocket, { type Options } from "partysocket/ws";
+import * as z from "zod/mini";
 import type { GroundView, UnitDetail, WorldDiff, WorldView } from "./types.js";
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isWorld(value: unknown): value is WorldView {
-  return isObject(value) && typeof value["subtick"] === "number" && Array.isArray(value["units"]) && Array.isArray(value["regions"]);
-}
-
-function isGroundReply(value: unknown): value is { readonly ground: readonly GroundView[] } {
-  return isObject(value) && Array.isArray(value["ground"]);
-}
-
-function isUnitDetail(value: unknown): value is UnitDetail {
-  return isObject(value) && typeof value["unitId"] === "string" && Array.isArray(value["timeline"]);
-}
-
-function isDiff(value: unknown): value is WorldDiff {
-  return isObject(value) && value["type"] === "WORLD_DIFF" && typeof value["subtick"] === "number";
-}
-
-async function readJson(url: string): Promise<unknown> {
+/** The reply as its schema describes it, or `null` when it cannot be had or is something else. */
+async function read<T>(url: string, schema: z.ZodMiniType<T>): Promise<T | null> {
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
-    const parsed: unknown = await res.json();
-    return parsed;
+    const parsed = z.safeParse(schema, await res.json());
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
 }
 
 /** `null` when the world cannot be reached: the page then says so. */
-export async function fetchWorld(): Promise<WorldView | null> {
-  const world = await readJson("/cdn/world.json");
-  return isWorld(world) ? world : null;
+export function fetchWorld(): Promise<WorldView | null> {
+  return read("/cdn/world.json", worldSchema);
 }
 
 export async function fetchGround(region: string): Promise<readonly GroundView[] | null> {
-  const reply = await readJson(`/cdn/ground/${region}.json`);
-  return isGroundReply(reply) ? reply.ground : null;
+  return (await read(`/cdn/ground/${region}.json`, groundRegionSchema))?.ground ?? null;
 }
 
-export async function fetchUnitDetail(unitId: string): Promise<UnitDetail | null> {
-  const detail = await readJson(`/cdn/units/${unitId}.json`);
-  return isUnitDetail(detail) ? detail : null;
+export function fetchUnitDetail(unitId: string): Promise<UnitDetail | null> {
+  return read(`/cdn/units/${unitId}.json`, unitDetailSchema);
 }
 
 /** Test controls of a world on this machine; the server refuses them anywhere else. */
-export async function postDevWorld(action: "advance" | "event", body: object): Promise<boolean> {
+export async function postDevWorld(...[action, body]: ["advance", DevAdvance] | ["event", DevEvent]): Promise<boolean> {
   const res = await fetch(`/api/dev/world/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   return res?.ok === true;
-}
-
-export interface SocketLike {
-  onopen: (() => void) | null;
-  onmessage: ((event: { readonly data: unknown }) => void) | null;
-  onclose: (() => void) | null;
-  close(): void;
 }
 
 export type StreamStatus = "connecting" | "live" | "offline";
@@ -69,47 +43,47 @@ export interface StreamOptions {
   readonly url: () => string;
   readonly onDiff: (diff: WorldDiff) => void;
   readonly onStatus: (status: StreamStatus) => void;
-  readonly openSocket?: (url: string) => SocketLike;
+  /** Another socket class than the browser's, for tests. */
+  readonly WebSocket?: Options["WebSocket"];
   readonly random?: () => number;
 }
 
-/** Doubles from 1 s to 60 s. The spread keeps viewers from all coming back in the same second. */
-export function backoffMs(attempt: number, random: number): number {
-  return Math.min(60_000, 1000 * 2 ** attempt) * (0.6 + 0.8 * random);
+/**
+ * Doubles from about 1 s to about 60 s. Each page draws its own spread, so viewers do not all
+ * come back in the same second.
+ */
+export function reconnectDelays(random: number): { readonly minReconnectionDelay: number; readonly maxReconnectionDelay: number; readonly reconnectionDelayGrowFactor: number } {
+  const spread = 0.6 + 0.8 * random;
+  return { minReconnectionDelay: 1000 * spread, maxReconnectionDelay: 60_000 * spread, reconnectionDelayGrowFactor: 2 };
 }
 
-function openBrowserSocket(url: string): SocketLike {
-  const ws = new WebSocket(url);
-  const socket: SocketLike = { onopen: null, onmessage: null, onclose: null, close: () => ws.close() };
-  ws.addEventListener("open", () => socket.onopen?.());
-  ws.addEventListener("message", (e) => socket.onmessage?.({ data: e.data }));
-  ws.addEventListener("close", () => socket.onclose?.());
-  return socket;
-}
+const CONNECT_TIMEOUT_MS = 10_000;
 
 export class WorldStream {
   private readonly opts: StreamOptions;
-  private socket: SocketLike | null = null;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private attempt = 0;
+  private socket: ReconnectingWebSocket | null = null;
 
   constructor(opts: StreamOptions) {
     this.opts = opts;
   }
 
   start(): void {
-    if (this.socket || this.timer !== null) return;
+    if (this.socket) return;
     this.opts.onStatus("connecting");
-    const socket = (this.opts.openSocket ?? openBrowserSocket)(this.opts.url());
+    const nextUrl = (): string => { this.opts.onStatus("connecting"); return this.opts.url(); };
+    const socket = new ReconnectingWebSocket(nextUrl, undefined, {
+      ...reconnectDelays((this.opts.random ?? Math.random)()),
+      connectionTimeout: CONNECT_TIMEOUT_MS,
+      ...(this.opts.WebSocket ? { WebSocket: this.opts.WebSocket } : {}),
+    });
     this.socket = socket;
     socket.onopen = () => { this.opts.onStatus("live"); };
     socket.onmessage = ({ data }) => { this.receive(data); };
-    socket.onclose = () => { if (this.socket === socket) this.retry(); };
+    socket.onclose = () => { if (this.socket === socket) this.opts.onStatus("offline"); };
   }
 
+  /** Closes for good: nothing reconnects until `start` is called again. */
   stop(): void {
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = null;
     const socket = this.socket;
     this.socket = null;
     socket?.close();
@@ -118,19 +92,10 @@ export class WorldStream {
   private receive(data: unknown): void {
     if (typeof data !== "string") return;
     try {
-      const message: unknown = JSON.parse(data);
-      if (!isDiff(message)) return;
-      this.attempt = 0;
-      this.opts.onDiff(message);
+      const message = z.safeParse(worldDiffSchema, JSON.parse(data));
+      if (message.success) this.opts.onDiff(message.data);
     } catch {
       // A damaged frame is made good by the next one.
     }
-  }
-
-  private retry(): void {
-    this.socket = null;
-    this.opts.onStatus("offline");
-    this.timer = setTimeout(() => { this.timer = null; this.start(); }, backoffMs(this.attempt, (this.opts.random ?? Math.random)()));
-    this.attempt += 1;
   }
 }
