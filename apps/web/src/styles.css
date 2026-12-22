@@ -46,17 +46,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .badge-count { background: var(--amber); color: #090b0f; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px; }
 
 .roster-dock { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 18; display: flex; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 12px; backdrop-filter: blur(14px); box-shadow: var(--shadow); max-width: calc(100vw - 24px); overflow-x: auto; }
-.roster-chip { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.2); background: rgba(16, 22, 31, 0.85); cursor: pointer; min-width: 126px; }
+.roster-chip { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.2); background: rgba(16, 22, 31, 0.85); cursor: pointer; min-width: 118px; }
 .roster-chip:hover { border-color: var(--teal); }
 .roster-chip.selected { border-color: var(--amber); background: rgba(34, 28, 18, 0.94); box-shadow: 0 0 12px rgba(245, 158, 11, 0.25); }
 .roster-portrait { width: 34px; height: 34px; object-fit: contain; border-radius: 6px; background: radial-gradient(circle, rgba(45, 212, 191, 0.16), rgba(4, 6, 10, 0.85)); border: 1px solid rgba(148, 163, 184, 0.26); padding: 2px; flex-shrink: 0; }
 .inspector-portrait { width: 58px; height: 58px; object-fit: contain; border-radius: 10px; background: radial-gradient(circle, rgba(245, 158, 11, 0.2), rgba(4, 6, 10, 0.92)); border: 1px solid var(--accent-line); padding: 3px; flex-shrink: 0; }
 .roster-glyph { width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #020617; flex-shrink: 0; }
 .roster-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.18; }
-.roster-name { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; font-family: ui-monospace, SFMono-Regular, monospace; }
-.roster-sub { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.roster-name { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; font-family: ui-monospace, SFMono-Regular, monospace; white-space: nowrap; }
+.roster-sub { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.whisper-box { position: fixed; left: 12px; bottom: 14px; z-index: 16; width: min(330px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--panel-border); border-left: 2px solid var(--teal); border-radius: 8px; padding: 7px 10px; backdrop-filter: blur(12px); box-shadow: var(--shadow); }
+.whisper-box { position: fixed; left: 12px; bottom: 14px; z-index: 16; width: min(290px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--panel-border); border-left: 2px solid var(--teal); border-radius: 8px; padding: 7px 10px; backdrop-filter: blur(12px); box-shadow: var(--shadow); }
 .whisper-row { display: flex; gap: 7px; width: 100%; text-align: left; background: transparent; border: 0; padding: 3px 4px; border-radius: 5px; cursor: pointer; font-size: 11.5px; line-height: 1.3; }
 .whisper-row:hover { background: rgba(45, 212, 191, 0.12); }
 .whisper-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

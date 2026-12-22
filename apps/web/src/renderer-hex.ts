@@ -140,7 +140,8 @@ function drawNaturalPoi(ctx: Canvas2DSink, kind: string, px: number, py: number,
     ctx.setFill("rgba(15, 20, 28, 0.65)"); ctx.beginPath(); ctx.ellipse(px, py, 9 * z, 4.5 * z, 0, 0, Math.PI * 2); ctx.fill();
     ctx.setStroke("#f59e0b", 1.5 * z); ctx.stroke();
   } else if (kind === "alkaline_ridge") {
-    ctx.setFill("#e2e8f0"); ctx.fillRect(px - 4 * z, py - 8 * z, 8 * z, 8 * z);
+    drawPolygon(ctx, [{ x: px - 6 * z, y: py + 1 * z }, { x: px - 2 * z, y: py - 9 * z }, { x: px + 2 * z, y: py - 5 * z }, { x: px + 5 * z, y: py + 2 * z }], "#c8c9b8", "#6f7162", 0.9 * z);
+    drawPolygon(ctx, [{ x: px + 1 * z, y: py + 2 * z }, { x: px + 5 * z, y: py - 7 * z }, { x: px + 8 * z, y: py + 1 * z }], "#9b9d8b", "#595b4e", 0.8 * z);
   }
 }
 

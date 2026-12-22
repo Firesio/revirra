@@ -72,6 +72,7 @@ const TASK_LABEL: Readonly<Record<string, string>> = {
   give: "Transferring",
   dismantle: "Dismantling",
   engage: "Engaging",
+  configure: "Configuring",
 };
 
 export const LOADOUT_LABEL: Readonly<Record<LoadoutId, string>> = {
@@ -110,7 +111,7 @@ export function formatWeather(weather: WeatherKind, dayPhase?: number): string {
 }
 
 export function formatTaskShort(activeTask: string): string {
-  const tool = activeTask.split(" ")[0] ?? "idle";
+  const tool = (activeTask.split(/[\s(]/)[0] ?? "idle").trim();
   return TASK_LABEL[tool] ?? tool.replace(/_/g, " ");
 }
 
