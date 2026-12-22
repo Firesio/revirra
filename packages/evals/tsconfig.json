@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["node", "../../apps/web/node_modules/vite/client"]
+  },
+  "include": [
+    "src",
+    "test",
+    "../../apps/web/worker-configuration.d.ts",
+    "../../apps/web/server/env.d.ts",
+    "../../apps/web/.react-router/types/+server-build.d.ts"
+  ]
+}

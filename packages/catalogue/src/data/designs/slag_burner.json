@@ -1,0 +1,11 @@
+{
+  "id": "slag_burner",
+  "name": "Slag Burner",
+  "bom": { "scrap_steel": 60, "copper": 12 },
+  "buildMinutes": 24,
+  "buildStages": 2,
+  "channels": [
+    { "type": "PowerProducer", "kind": "fuel_burn", "baseKw": 4.5, "fuelMaterial": "carbon_slag", "fallbackFuelMaterial": "bio_sample", "fuelKgPerHour": 12 },
+    { "type": "Emission", "pollutantRatePerHour": 0.08, "downwindMultiplier": 3, "biomassDecayPerHour": 0.04 }
+  ]
+}

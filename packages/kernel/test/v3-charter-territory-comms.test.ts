@@ -1,6 +1,6 @@
+import { CATALOGUE } from "@revirra/catalogue";
 import { expect, test } from "vitest";
 import {
-  DEFAULT_CATALOGUE,
   FOUNDRY_REBUILD_COOLDOWN_MS,
   STRUCTURE_UPGRADE_BOMS,
   canNodeAccessStructure,
@@ -117,12 +117,12 @@ test("territory & perimeter: radii, tier boost, intrusion alert throttle, and co
   const terr = computeOperationalTerritory(world);
   expect(terr[H3_WEST]?.ownerNodeId).toBe("node-a");
 
-  const t1 = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const t1 = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   expect(t1.events.some((e) => e.type === "PERIMETER_INTRUSION")).toBe(true);
   expect(t1.state.agents.o1!.pendingEvents.some((e) => e.type === "PERIMETER_INTRUSION")).toBe(true);
   expect(t1.state.agents.g1!.pendingEvents.some((e) => e.type === "PERIMETER_INTRUSION")).toBe(false);
 
-  const t2 = stepKernel(t1.state, { type: "SUBTICK", nowMs: 1_030_000 }, DEFAULT_CATALOGUE);
+  const t2 = stepKernel(t1.state, { type: "SUBTICK", nowMs: 1_030_000 }, CATALOGUE);
   expect(t2.events.some((e) => e.type === "PERIMETER_INTRUSION")).toBe(false);
 
   const allow = runBatch(t2.state, "o1", 1_035_000, [
@@ -142,7 +142,7 @@ test("green microclimate: storm wear/purge cut, clean air solar +25%, green-adja
   world.cells[H3_EAST]!.revivalMetrics = { soilHealth: 0.8, biomass: 0.8, airPurity: 0.85 };
   world.cells[H3_WEST]!.revivalMetrics = { soilHealth: 0.2, biomass: 0.0, airPurity: 0.4 };
 
-  const tick = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const tick = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   const bareLoss = 100 - tick.state.agents.b1!.chassis.hullPct;
   const greenLoss = 100 - tick.state.agents.g1!.chassis.hullPct;
   expect(greenLoss).toBeCloseTo(bareLoss * 0.4, 3);
@@ -163,9 +163,9 @@ test("green microclimate: storm wear/purge cut, clean air solar +25%, green-adja
     ownerNodeId: "n1",
     h3Index: H3_CENTER,
   });
-  const dryTick = stepKernel(w2, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const dryTick = stepKernel(w2, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   w2.cells[H3_EAST]!.isGreenHex = true;
-  const greenAdjTick = stepKernel(w2, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const greenAdjTick = stepKernel(w2, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   expect(greenAdjTick.state.structures.c1!.storageInventory.fresh_water ?? 0).toBeCloseTo(
     (dryTick.state.structures.c1!.storageInventory.fresh_water ?? 0) * 1.5,
     3,
@@ -193,7 +193,7 @@ test("EQA milestones: green_1, cluster_3, relay_online, vault_stabilized, joint_
   const stats = computeHabitableStats(world);
   expect(stats.byNode["node-a"]?.largestCluster).toBe(3);
 
-  const tick = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const tick = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   const dispatches = tick.events.filter((e) => e.type === "EQA_DISPATCH");
   expect(dispatches.length).toBeGreaterThanOrEqual(5);
   for (const evt of dispatches) {
@@ -231,7 +231,7 @@ test("structure refits MK-I -> MK-II -> MK-III apply tier effects cleanly", () =
   expect(mk2.state.cells[H3_EAST]!.busBufferKwh).toBeGreaterThan(0);
   expect(mk2.state.agents.u1!.chassis.hullPct).toBeGreaterThan(80);
   const battBeforeIdle = mk2.state.agents.u1!.chassis.batteryKwh;
-  const idleAfter = stepKernel(mk2.state, { type: "SUBTICK", nowMs: mk2.nowMs + 15_000 }, DEFAULT_CATALOGUE);
+  const idleAfter = stepKernel(mk2.state, { type: "SUBTICK", nowMs: mk2.nowMs + 15_000 }, CATALOGUE);
   expect(idleAfter.state.agents.u1!.chassis.batteryKwh).toBeGreaterThan(battBeforeIdle);
 
   const up3 = runBatch(mk2.state, "u1", mk2.nowMs + 1000, [{ tool: "service", targetId: "sol1", action: "upgrade" }]);
@@ -240,9 +240,9 @@ test("structure refits MK-I -> MK-II -> MK-III apply tier effects cleanly", () =
 
   const stormWorld = createFixtureWorld([makeUnit("s1", "S1", H3_CENTER, "BUILDER", "node-a")], [makeStormEvent()]);
   makeOperationalStructure(stormWorld, { structureId: "sol_t1", template: "solar_pad", ownerAgentId: "s1", ownerNodeId: "node-a", h3Index: H3_CENTER, tier: 1 });
-  const t1Storm = stepKernel(stormWorld, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const t1Storm = stepKernel(stormWorld, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   stormWorld.structures.sol_t1!.tier = 3;
-  const t3Storm = stepKernel(stormWorld, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const t3Storm = stepKernel(stormWorld, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   expect(t3Storm.state.cells[H3_CENTER]!.busBufferKwh).toBeGreaterThan(t1Storm.state.cells[H3_CENTER]!.busBufferKwh * 4);
 });
 
@@ -251,7 +251,7 @@ test("SOS beacon, HAULER tow, and 60m shelter-accelerated respawn with spawn shi
   const stranded = makeUnit("s1", "LOW-1", H3_CENTER, "BUILDER", "node-a");
   stranded.chassis.batteryKwh = 0.8;
   const world = createFixtureWorld([hauler, stranded]);
-  const sosTick = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const sosTick = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   expect(sosTick.events.some((e) => e.type === "NODE_SOS_BEACON")).toBe(true);
   expect(sosTick.state.agents.h1!.rfInboxBuffer.some((p) => p.urgent && p.message.includes("[SOS]"))).toBe(true);
 
@@ -274,10 +274,10 @@ test("SOS beacon, HAULER tow, and 60m shelter-accelerated respawn with spawn shi
     h3Index: H3_EAST,
     tier: 3,
   });
-  const wrecked = stepKernel(deathWorld, { type: "SUBTICK", nowMs: 2_000_000 }, DEFAULT_CATALOGUE);
+  const wrecked = stepKernel(deathWorld, { type: "SUBTICK", nowMs: 2_000_000 }, CATALOGUE);
   const tmr = wrecked.state.timers.find((t) => t.kind === "FOUNDRY_REBUILD");
   expect(tmr?.dueRealMs).toBe(2_000_000 + Math.round(FOUNDRY_REBUILD_COOLDOWN_MS * 0.4));
-  const reborn = stepKernel(wrecked.state, { type: "SUBTICK", nowMs: tmr!.dueRealMs + 1000 }, DEFAULT_CATALOGUE);
+  const reborn = stepKernel(wrecked.state, { type: "SUBTICK", nowMs: tmr!.dueRealMs + 1000 }, CATALOGUE);
   expect(reborn.state.agents.d1!.h3Index).toBe(H3_EAST);
   expect((reborn.state.agents.d1!.spawnShieldUntilEpochMin ?? 0)).toBeGreaterThan(reborn.state.clock.epochMin);
 });
@@ -294,7 +294,7 @@ test("tier-2 soil_neutralizer and seed_bed splash 25% effect to eligible neighbo
   makeOperationalStructure(world, { structureId: "sn", template: "soil_neutralizer", ownerAgentId: "u1", ownerNodeId: "node-a", h3Index: H3_CENTER, tier: 2 });
   makeOperationalStructure(world, { structureId: "sb", template: "seed_bed", ownerAgentId: "u1", ownerNodeId: "node-a", h3Index: H3_CENTER, tier: 2 });
 
-  const tick = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const tick = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   expect(tick.state.cells[H3_EAST]!.revivalMetrics.soilHealth).toBeGreaterThan(0.55);
   expect(tick.state.cells[H3_EAST]!.revivalMetrics.biomass).toBeGreaterThan(0.1);
 });

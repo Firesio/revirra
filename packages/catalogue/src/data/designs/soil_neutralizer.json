@@ -1,0 +1,10 @@
+{
+  "id": "soil_neutralizer",
+  "name": "Soil Neutralizer",
+  "bom": { "scrap_steel": 70, "copper": 18 },
+  "buildMinutes": 36,
+  "buildStages": 3,
+  "channels": [
+    { "type": "SoilRemediation", "soilGainPerHour": 0.06, "chemKgPerHour": 8, "waterKgPerHour": 10, "powerKw": 1 }
+  ]
+}

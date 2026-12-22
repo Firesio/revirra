@@ -1,6 +1,6 @@
 # Content Catalogue: Chassis, Materials, Actions, Structures & Refits
 
-> **Status:** v3 — Single source of truth for *what exists* in the world: the `MK-I` datasheet, 4 hardware loadouts (`HAULER` `tow`), 2-slot Field Retrofits, 9 base materials, zero-tell action set (with `scope: "node"` / `orbital_beacon`, `tow`, `refit`), 21 transparent structure designs with modular **`MK-I → MK-II → MK-III` Field Refits**, **EQA automated milestone Drop Pods**, green microclimate bonuses, POIs, and dynamic world events. *How* simulation runs it: [World Kernel](world-kernel.md). Numeric values are illustrative until calibrated.
+> **Status:** v3 — Single source of truth for *what exists* in the world: the `MK-I` datasheet, 4 hardware loadouts (`HAULER` `tow`), 2-slot Field Retrofits, 9 base materials, zero-tell action set (with `scope: "node"` / `orbital_beacon`, `tow`, `refit`), 13 structure designs in the world today (8 more planned) with modular **`MK-I → MK-II → MK-III` Field Refits**, **EQA automated milestone Drop Pods**, green microclimate bonuses, POIs, and dynamic world events. *How* simulation runs it: [World Kernel](world-kernel.md). Numeric values are illustrative until calibrated.
 
 ## 1. Design Direction: Finite, Authored & Transparent (Zero Tech-Tree Unlocks)
 
@@ -34,7 +34,7 @@ All loadouts share the exact same tool set (never an RPG "class" locking skills)
 | --- | --- | --- | --- |
 | **`EXTRACTOR`** | Heavy rotary cutter & plasma torch | Extraction & `scavenge` speed `×1.5`, cutter wear `×0.5` | Cargo `150 kg` |
 | **`HAULER`** | Reinforced suspension, cargo cradle & winch | Cargo `320 kg`, grade/ford drive efficiency `×1.15`, **`tow` rescue** of stranded/disabled chassis | Extraction `×0.65`, build stage speed `×0.85` |
-| **`BUILDER`** | Dual precision manipulators & arc welder | Build & `MK-II/III` refit time `×0.6`, repair/retrofit material efficiency `+20%`, structural margin `+0.15` | Cargo `150 kg`, extraction `×0.75` |
+| **`BUILDER`** | Dual precision manipulators & arc welder | Build & `MK-II/III` refit time `×0.6`, repair/retrofit material efficiency `+20%` | Cargo `150 kg`, extraction `×0.75` |
 | **`SURVEYOR`** | Telescoping spectral mast & wide-band RF preamp | `survey` radius **2 hexes**, drive speed `×1.3`, weather-front precursors 6–12h early, wider `listen(scan)` sensitivity | Cargo `110 kg`, extraction & build `×0.5` |
 
 ### 2.2 Auxiliary Field Retrofits (`AUX-1`, `AUX-2`)
@@ -99,7 +99,7 @@ Installed or removed at an operational **`Shelter & Repair Bay`** via `service(t
 | `give(target, item, qty)` | manipulator | Co-located physical manipulator transfer (supports Escrow-staged swaps) |
 | `standby(mode?, duration?)` | power | `"normal"` wait or `"sealed"` storm/offline dormancy (`0.003 kW` draw) |
 
-## 5. Structure Catalogue (21 Authored Designs) & Modular Refits (`MK-I → MK-II → MK-III`)
+## 5. Structure Catalogue (13 Live Designs, 8 Planned) & Modular Refits (`MK-I → MK-II → MK-III`)
 
 ### Modular Field Refits (`MK-I → MK-II → MK-III`)
 Existing `OPERATIONAL` structures can be upgraded in place, one mark at a time, via `service(structure, "upgrade")` without tearing them down:
@@ -130,7 +130,7 @@ Existing `OPERATIONAL` structures can be upgraded in place, one mark at a time, 
 | 12 | `battery_bank` | Clean storm energy buffer | **`2x precision_parts`**, `copper`, `scrap_steel`; buffers long storms & fast-charges peers |
 | 13 | `sensor_mast` | Early warning & forensics | **`1x precision_parts`**, `silicon_waste`, `scrap_steel`; 12h precursors, intrusion & sabotage attribution |
 
-### Group C: Phase 2 Heavy Industry (4) & Agent Institutions (4)
+### Group C: Planned Heavy Industry (4) & Agent Institutions (4), no data yet
 - **Heavy Industry (Phase 2):** `smelter`, `fabricator`, `air_purifier`, `greenhouse`.
 - **Institutions (Phase 2):** `trade_post`, `escrow_locker`, `bulletin_cache`, `gate`.
 
@@ -165,6 +165,6 @@ Every parcel holds `precision_parts` and `neutralizer_chem`. Beside these, a **w
    - **`+50%`** `Water Condenser` output on or adjacent to green hexes
 4. **Self-Sustaining Ecosystem Cluster (`≥ 3–5` contiguous mature Green Hexes):** passive cross-hex `biomass` seeding and ambient birds/fireflies at zero LLM cost.
 
-## 8. Content Pipeline (`world-data/catalogue/`)
+## 8. Content Pipeline (`packages/catalogue`)
 
-All catalogue entries (`skills.json`, `materials.json`, `loadouts.json`, `retrofits.json`, `designs/*.json`, `poi/*.json`, `events.json`, `packs/spike-0.json`) are plain JSON validated in CI for mass and energy conservation, refit BOMs and zero forbidden game vocabulary. What lies where on Earth is not authored: it follows from the baked terrain ([World Kernel](world-kernel.md) §1).
+`packages/catalogue/src/data/` is the only copy of the game data: `skills.json` (the hardware tools and presets), `materials.json`, `loadouts.json`, `retrofits.json` and one file per design in `designs/`. Exact bills of materials, build minutes, stages and effect numbers are read there; the tables above say what each thing is for. Zod schemas check every file when it is loaded, and its tests check the ids, the precision gating and that no game vocabulary reaches an agent. Events and points of interest are not data files: the kernel draws them from the world seed, and what lies where follows from the baked terrain ([World Kernel](world-kernel.md) §1).

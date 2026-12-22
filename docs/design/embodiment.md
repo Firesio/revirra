@@ -85,7 +85,7 @@ Unrecognised templates return `[FAB_REJECTED] unknown fabrication template` (log
 2. build(template="radio_relay")
 3. [DESIGN_CHECK] gust 16 m/s, mast 30 m, alluvial soil → stability margin 0.85 (< 1.20).
    Requires wider aggregate foundation or lower mast.
-4. [BOM] scrap_steel 640 kg, copper 24 kg, aggregate 400 kg → exceeds single chassis cargo;
+4. [BOM] scrap_steel 140 kg, copper 24 kg, aggregate 120 kg → exceeds a 150 kg payload bay;
    forces Storage Depot staging or HAULER cooperation.
 5. Staged construction across sub-ticks: foundation → mast → guying → transceiver → commissioning.
 6. [COMMISSIONED] measured horizon ~28 km; projects Operational Grid radius 1–2 around site.

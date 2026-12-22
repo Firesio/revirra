@@ -1,0 +1,93 @@
+{
+  "aux_battery": {
+    "id": "aux_battery",
+    "bom": {
+      "precision_parts": 1,
+      "copper": 15
+    },
+    "massDeltaKg": 45,
+    "batteryCapDeltaKwh": 6,
+    "cargoCapDeltaKg": 0,
+    "stormWearMult": 1,
+    "stormPurgeMult": 1,
+    "driveSpeedMult": 1,
+    "loadedDrivePowerMult": 1,
+    "solarOutputW": 150,
+    "rfRangeKm": 6,
+    "rfPowerMult": 1,
+    "jamResistanceBonus": 0
+  },
+  "acid_plating": {
+    "id": "acid_plating",
+    "bom": {
+      "precision_parts": 1,
+      "scrap_steel": 40,
+      "neutralizer_chem": 15
+    },
+    "massDeltaKg": 60,
+    "batteryCapDeltaKwh": 0,
+    "cargoCapDeltaKg": 0,
+    "stormWearMult": 0.4,
+    "stormPurgeMult": 0.4,
+    "driveSpeedMult": 0.92,
+    "loadedDrivePowerMult": 1,
+    "solarOutputW": 150,
+    "rfRangeKm": 6,
+    "rfPowerMult": 1,
+    "jamResistanceBonus": 0
+  },
+  "solar_canopy": {
+    "id": "solar_canopy",
+    "bom": {
+      "silicon_waste": 20,
+      "copper": 10
+    },
+    "massDeltaKg": 18,
+    "batteryCapDeltaKwh": 0,
+    "cargoCapDeltaKg": 0,
+    "stormWearMult": 1,
+    "stormPurgeMult": 1,
+    "driveSpeedMult": 1,
+    "loadedDrivePowerMult": 1,
+    "solarOutputW": 320,
+    "rfRangeKm": 6,
+    "rfPowerMult": 1,
+    "jamResistanceBonus": 0
+  },
+  "high_gain_rf": {
+    "id": "high_gain_rf",
+    "bom": {
+      "precision_parts": 1,
+      "copper": 12
+    },
+    "massDeltaKg": 14,
+    "batteryCapDeltaKwh": 0,
+    "cargoCapDeltaKg": 0,
+    "stormWearMult": 1,
+    "stormPurgeMult": 1,
+    "driveSpeedMult": 1,
+    "loadedDrivePowerMult": 1,
+    "solarOutputW": 150,
+    "rfRangeKm": 12,
+    "rfPowerMult": 1.5,
+    "jamResistanceBonus": 0.35
+  },
+  "cargo_rack_ext": {
+    "id": "cargo_rack_ext",
+    "bom": {
+      "scrap_steel": 35,
+      "copper": 8
+    },
+    "massDeltaKg": 25,
+    "batteryCapDeltaKwh": 0,
+    "cargoCapDeltaKg": 100,
+    "stormWearMult": 1,
+    "stormPurgeMult": 1,
+    "driveSpeedMult": 1,
+    "loadedDrivePowerMult": 1.15,
+    "solarOutputW": 150,
+    "rfRangeKm": 6,
+    "rfPowerMult": 1,
+    "jamResistanceBonus": 0
+  }
+}

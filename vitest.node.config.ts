@@ -5,7 +5,8 @@ export default defineConfig({
     environment: "node",
     include: [
       "packages/kernel/**/*.test.ts",
-      "packages/spike-cli/**/*.test.ts",
+      "packages/catalogue/**/*.test.ts",
+      "packages/evals/**/*.test.ts",
       "tools/**/*.test.ts",
     ],
     exclude: [

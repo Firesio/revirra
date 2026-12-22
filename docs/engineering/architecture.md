@@ -5,16 +5,16 @@
 ## 1. Repository & System Architecture
 
 Two rules hold everywhere:
-1. **One pure kernel:** `packages/kernel` has no Cloudflare or network imports and takes clock, random state and ids as arguments. `packages/spike-cli` runs it in memory; `apps/web/server` runs the same package inside `WorldDO`; the map uses its terrain reader.
+1. **One pure kernel:** `packages/kernel` has no Cloudflare or network imports and takes clock, random state and ids as arguments. `packages/evals` runs it in memory; `apps/web/server` runs the same package inside `WorldDO`; the map uses its terrain reader.
 2. **The server never calls a model:** all reasoning happens in the owner's MCP client ([decisions](../decisions.md) D-32, D-33).
 
 ```text
 revirra/
-├── world-data/          # Versioned JSON catalogue: materials, designs, tools, events
 ├── scripts/bake-earth.py# Public geodata -> terrain tiles, globe images, place names
 ├── packages/
 │   ├── kernel/          # Pure TS state machine + terrain tile reader
-│   └── spike-cli/       # Text-only runner + eval:tools + Belief/Defiance/Dilemma evaluator
+│   ├── catalogue/       # Materials, designs, loadouts, retrofits and tools: JSON + schemas
+│   └── evals/           # Model runs on the real kernel + eval:tools + Belief/Defiance/Dilemma metrics
 └── apps/
     └── web/             # One app, one Worker
         ├── app/         # React Router pages; app/game/ is the WebGL globe

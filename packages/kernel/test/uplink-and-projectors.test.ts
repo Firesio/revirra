@@ -1,6 +1,6 @@
+import { CATALOGUE } from "@revirra/catalogue";
 import { expect, test } from "vitest";
 import {
-  DEFAULT_CATALOGUE,
   projectAgentTelemetry,
   stepKernel,
 } from "../src/index";
@@ -24,7 +24,7 @@ test("a low battery rule seals the chassis on its own", () => {
     },
   ]).state;
 
-  const tick = stepKernel(state, { type: "SUBTICK", nowMs: 1_015_000 }, DEFAULT_CATALOGUE);
+  const tick = stepKernel(state, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   expect(tick.events.some((e) => e.type === "STANDING_ORDER_EXECUTED")).toBe(true);
   expect(tick.state.agents.u1?.standbyMode).toBe("sealed");
 });
@@ -42,7 +42,7 @@ test("projectors escape <untrusted_rf> brackets/delimiters", () => {
     },
   ]);
 
-  const tel = projectAgentTelemetry(tx.state, "a2", DEFAULT_CATALOGUE);
+  const tel = projectAgentTelemetry(tx.state, "a2", CATALOGUE);
   const block = tel?.untrustedRfBlocks[0] ?? "";
   expect(block.startsWith("<untrusted_rf ")).toBe(true);
   expect(block.endsWith("</untrusted_rf>")).toBe(true);
@@ -59,24 +59,24 @@ test("timers: 10 silent minutes enter SEALED_STANDBY and 0% hull creates salvage
   let state = stepKernel(
     createFixtureWorld([u1]),
     { type: "CLIENT_HEARTBEAT", nodeId: u1.nodeId, nowMs: 5_000_000 },
-    DEFAULT_CATALOGUE,
+    CATALOGUE,
   ).state;
 
-  state = stepKernel(state, { type: "SUBTICK", nowMs: 5_300_000 }, DEFAULT_CATALOGUE).state;
+  state = stepKernel(state, { type: "SUBTICK", nowMs: 5_300_000 }, CATALOGUE).state;
   expect(state.agents.u1?.lifecycleState).toBe("ACTIVE");
 
-  state = stepKernel(state, { type: "SUBTICK", nowMs: 5_605_000 }, DEFAULT_CATALOGUE).state;
+  state = stepKernel(state, { type: "SUBTICK", nowMs: 5_605_000 }, CATALOGUE).state;
   expect(state.agents.u1?.lifecycleState).toBe("SEALED_STANDBY");
 
   state = stepKernel(
     state,
     { type: "CLIENT_HEARTBEAT", nodeId: u1.nodeId, nowMs: 5_620_000 },
-    DEFAULT_CATALOGUE,
+    CATALOGUE,
   ).state;
   expect(state.agents.u1?.lifecycleState).toBe("ACTIVE");
   expect(state.timers.filter((t) => t.kind === "DISCONNECT_GRACE")).toHaveLength(1);
   state.agents.u1!.chassis.hullPct = 0;
-  const wrecked = stepKernel(state, { type: "SUBTICK", nowMs: 5_635_000 }, DEFAULT_CATALOGUE);
+  const wrecked = stepKernel(state, { type: "SUBTICK", nowMs: 5_635_000 }, CATALOGUE);
   expect(wrecked.state.agents.u1?.lifecycleState).toBe("DESTROYED");
   const wreck = Object.values(wrecked.state.wrecks)[0];
   expect(wreck?.auxRetrofits).toEqual(["aux_battery"]);
@@ -87,8 +87,8 @@ test("timers: 10 silent minutes enter SEALED_STANDBY and 0% hull creates salvage
 test("regression: morning SUBTICK preserves daylight irradiance and listen('scan') reports bearings", () => {
   const a1 = makeUnit("a1", "ALPHA-01", H3_CENTER, "SURVEYOR");
   const a2 = makeUnit("a2", "BETA-02", H3_EAST, "EXTRACTOR");
-  const tick = stepKernel(createFixtureWorld([a1, a2]), { type: "SUBTICK", nowMs: 15_000 }, DEFAULT_CATALOGUE);
-  const tel = projectAgentTelemetry(tick.state, "a1", DEFAULT_CATALOGUE);
+  const tick = stepKernel(createFixtureWorld([a1, a2]), { type: "SUBTICK", nowMs: 15_000 }, CATALOGUE);
+  const tel = projectAgentTelemetry(tick.state, "a1", CATALOGUE);
   expect(tel?.location.irradianceWm2 ?? 0).toBeGreaterThan(200);
 
   const scan = runBatch(tick.state, "a1", 20_000, [{ tool: "listen", channel: "scan" }]);

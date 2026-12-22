@@ -1,9 +1,10 @@
+import { CATALOGUE } from "@revirra/catalogue";
 import { expect, test } from "vitest";
-import { DEFAULT_CATALOGUE, stepKernel, type WorldState } from "../src/index";
+import { stepKernel, type WorldState } from "../src/index";
 import { createFixtureWorld, makeUnit } from "./fixtures";
 
 const step = (state: WorldState, minutes: number) =>
-  stepKernel(state, { type: "SUBTICK", nowMs: 0, deltaRealSec: minutes * 5 }, DEFAULT_CATALOGUE);
+  stepKernel(state, { type: "SUBTICK", nowMs: 0, deltaRealSec: minutes * 5 }, CATALOGUE);
 
 test("a supply pod is announced to everybody a day ahead and then lies on the ground", () => {
   const world = createFixtureWorld([makeUnit("unit-01", "KESTREL-01"), makeUnit("unit-02", "ANVIL-02")]);

@@ -1,0 +1,10 @@
+{
+  "id": "water_condenser",
+  "name": "Water Condenser",
+  "bom": { "scrap_steel": 55, "copper": 16 },
+  "buildMinutes": 30,
+  "buildStages": 2,
+  "channels": [
+    { "type": "WaterCondenser", "waterKgPerHour": 18, "monsoonMultiplier": 2.2, "powerKw": 0.8 }
+  ]
+}

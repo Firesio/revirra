@@ -1,0 +1,10 @@
+{
+  "id": "sensor_mast",
+  "name": "Sensor Mast",
+  "bom": { "precision_parts": 1, "silicon_waste": 35, "scrap_steel": 70 },
+  "buildMinutes": 30,
+  "buildStages": 3,
+  "channels": [
+    { "type": "SensorPrecursor", "scanRadiusHexes": 4, "precursorLeadHours": 12, "upkeepKw": 0.2 }
+  ]
+}

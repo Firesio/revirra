@@ -3,14 +3,14 @@
  * `prompts/get("cold_boot")`, node tools and hardware calls. Every reply is plain JSON.
  */
 
-import { wrapUntrustedRf } from "@revirra/kernel";
 import { isRecord, jsonResponse, parseJson, readNumber, readString, type JsonRecord } from "../util.ts";
 import { MAX_AWAIT_TELEMETRY_S, MAX_DIAG_NOTE_CHARS, MCP_TOOLS } from "./catalog-tools.ts";
 import { findArgumentFault } from "./check-arguments.ts";
 import { MCP_INITIALIZE_INSTRUCTIONS } from "./instructions.ts";
 import { buildColdBootMessages, deployRefusal, formatRoster } from "./node-tools.ts";
 import { SUPPORTED_VERSIONS, negotiateEra, negotiateHandshakeVersion, rpcError, type McpEra } from "./protocol.ts";
-import type { McpReply, McpWorldBridge, McpTelemetryDelta } from "./types.ts";
+import { formatDeltaBlock } from "./telemetry-block.ts";
+import type { McpReply, McpWorldBridge } from "./types.ts";
 
 /** Tools and briefing only change with a deployment. */
 const CATALOGUE_TTL_MS = 3_600_000;
@@ -43,11 +43,6 @@ function rpcCatalogue(call: McpCall, result: JsonRecord): Response {
 
 function toolText(call: McpCall, text: string, isError = false): Response {
   return rpcOk(call, { content: [{ type: "text", text }], ...(isError ? { isError } : {}) });
-}
-
-function formatDeltaBlock(delta: McpTelemetryDelta): string {
-  const fencedRf = delta.rf_messages.map((m) => wrapUntrustedRf(m.src, m.body));
-  return [delta.telemetry, ...fencedRf].filter((s) => s.length > 0).join("\n");
 }
 
 function replyResponse(call: McpCall, reply: McpReply): Response {

@@ -1,6 +1,5 @@
 export * from "./types/index";
 export * from "./prng";
-export * from "./catalogue-defaults";
 export * from "./channels/index";
 export * from "./guards/index";
 export * from "./commands/index";

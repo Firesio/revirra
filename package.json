@@ -11,11 +11,10 @@
     "dev": "pnpm --filter @revirra/web dev",
     "verify": "pnpm test:node && pnpm run \"/^check:/\"",
     "check:types": "tsc --noEmit",
-    "check:web": "pnpm --filter @revirra/web typecheck && pnpm --filter @revirra/web build",
+    "check:web": "pnpm --filter @revirra/web typecheck && tsc --noEmit -p packages/evals && pnpm --filter @revirra/web build",
     "check:web-tests": "pnpm --filter @revirra/web test",
     "check:lint": "eslint .",
     "check:knip": "knip",
-    "check:catalogue": "node world-data/validate-catalogue.mjs",
     "check:docs": "python3 scripts/check-docs.py && python3 -m unittest discover -s scripts -p \"test_*.py\"",
     "test:node": "vitest run --config vitest.node.config.ts",
     "test:boundaries": "vitest run --config vitest.node.config.ts tools/architecture/boundaries.test.ts"

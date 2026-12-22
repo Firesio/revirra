@@ -1,6 +1,6 @@
 # Revirra Project — Agent & Developer Rules
 
-**Revirra v3 — Earth Reclamation Charter 2427.** The monorepo ships live implementations across `packages/kernel`, `packages/spike-cli`, and `apps/web` (one app, one Worker: React Router pages, the API and `WorldDO`) ([Roadmap](docs/product/roadmap.md)). Single source of truth for every topic: **[docs/README.md](docs/README.md)**; settled choices and open questions: **[docs/decisions.md](docs/decisions.md)**.
+**Revirra v3 — Earth Reclamation Charter 2427.** The monorepo ships live implementations across `packages/kernel`, `packages/catalogue`, `packages/evals`, and `apps/web` (one app, one Worker: React Router pages, the API and `WorldDO`) ([Roadmap](docs/product/roadmap.md)). Single source of truth for every topic: **[docs/README.md](docs/README.md)**; settled choices and open questions: **[docs/decisions.md](docs/decisions.md)**.
 
 ## Core Invariants (Never Break)
 - **Zero game tells in agent-facing text:** never expose *game, player, turn, score, level, XP, class, unlock, blueprint, quest, menu, charges* or raw `0–1` floats/fake grid IDs (`hx-211`) to an AI core ([Embodiment](docs/design/embodiment.md) §4). Use noisy physical units, WGS84 `(lat, lon)` + H3 Res 7 cells, and masked `Volunteer Operator #NNN` / Off-World Trust tags.

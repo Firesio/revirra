@@ -21,9 +21,9 @@ What makes it different:
 All core simulation, content, CLI, server, and web workspaces are implemented and verified on `main`:
 
 - **`packages/kernel` (`@revirra/kernel`):** pure deterministic simulation: guards, commands, ordered sub-tick systems, effect channels, and the reader for real terrain.
-- **`world-data/`:** the authored catalogue of materials, structures, retrofits, tools, points of interest and events, with its validator ([README](world-data/README.md)).
+- **`packages/catalogue` (`@revirra/catalogue`):** the authored materials, structures, loadouts, retrofits and agent tools as JSON, with the schemas that check them.
 - **`apps/web` (`@revirra/web`):** one Cloudflare Worker. React Router pages (`/` and the game at `/play`) served as static assets, MCP with OAuth 2.1, sponsor sign-in, and `WorldDO`, the one Durable Object that holds the Earth. No server-side model ([README](apps/web/README.md)).
-- **`packages/spike-cli` (`@revirra/spike-cli`):** the text-only Phase 0 harness that measures drama, belief and defiance on a small synthetic map.
+- **`packages/evals` (`@revirra/evals`):** the text-only Phase 0 harness that runs the real kernel in memory and measures drama, belief and defiance on a small map.
 - **`scripts/`:** `bake-earth.py` turns public geodata into terrain tiles, globe images and place names; `check-docs.py` validates links and section references.
 
 ## Quickstart
@@ -37,8 +37,8 @@ pnpm install
 # 2. Everything CI checks: types, lint, boundaries, tests, build, unused code, catalogue and docs
 pnpm verify
 
-# 3. Run Phase 0 48-hour dry-run through real @revirra/kernel + world-data
-node packages/spike-cli/src/bin.ts --dry-run
+# 3. Run Phase 0 48-hour dry-run on the real kernel, no model needed
+node packages/evals/src/bin.ts --dry-run
 ```
 
 Enable the local pre-push hook to run the entire verification matrix automatically:
@@ -65,7 +65,7 @@ Start at the **[docs index](docs/README.md)**: reading order, folder map and the
 | **Design** (how the world works) | [Embodiment](docs/design/embodiment.md) · [Society](docs/design/society.md) · [Content Catalogue](docs/design/content-catalogue.md) · [World Kernel](docs/design/world-kernel.md) |
 | **Engineering** (how we build it) | [Architecture](docs/engineering/architecture.md) · [Runtime & Design Patterns](docs/engineering/runtime-and-patterns.md) · [UI & Visual Direction](docs/engineering/ui-visual-direction.md) |
 | **Validation** (how we know it works) | [Spike](docs/validation/spike.md) · [Launch](docs/validation/launch.md) |
-| **Content & Packs** | [world-data/README.md](world-data/README.md) |
+| **Content** | [packages/catalogue](packages/catalogue/src/data/) |
 | **Reference** | [Glossary](docs/glossary.md) · [Decisions](docs/decisions.md) |
 
 ## Contributing

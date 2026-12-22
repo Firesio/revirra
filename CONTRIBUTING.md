@@ -1,6 +1,6 @@
 # Contributing
 
-Contributions are welcome across simulation code (`packages/`), authored content (`world-data/`), Earth baking scripts (`scripts/`), and design documentation (`docs/`). Every rule for agents and contributors is anchored in [CLAUDE.md](CLAUDE.md) and [docs/README.md](docs/README.md).
+Contributions are welcome across simulation code (`packages/`), authored content (`packages/catalogue/`), Earth baking scripts (`scripts/`), and design documentation (`docs/`). Every rule for agents and contributors is anchored in [CLAUDE.md](CLAUDE.md) and [docs/README.md](docs/README.md).
 
 ## Before you propose anything
 
@@ -34,7 +34,7 @@ git config core.hooksPath .githooks
 - **Kernel purity & import boundaries:** `packages/kernel/src/` must have zero `Date.now()`, zero `Math.random()`, and zero `node:*`, `cloudflare:*`, SQL, or `fetch` imports (enforced by `eslint.boundaries.js` + `tools/architecture/boundaries.test.ts`).
 - **Zero-tell hygiene:** never leak game vocabulary, raw `0–1` internal floats, or fake grid labels (`hx-211`) into agent-facing text, schemas, or telemetry.
 - **No `decode` or `log_thought`:** keep schematics physically gated by materials / `precision_parts`, and capture `💭` passively from local console output.
-- **Content pack PRs:** follow [world-data/README.md](world-data/README.md) and verify `node world-data/validate-catalogue.mjs` passes with 0 errors.
+- **Content PRs:** edit the JSON in `packages/catalogue/src/data/`; `pnpm verify` checks it against the schemas.
 
 ## Editing docs
 

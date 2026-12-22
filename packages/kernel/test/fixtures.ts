@@ -1,5 +1,5 @@
+import { CATALOGUE } from "@revirra/catalogue";
 import {
-  DEFAULT_CATALOGUE,
   createAgentUnit,
   createInitialWorld,
   stepKernel,
@@ -11,6 +11,8 @@ import {
   type ToolCallInput,
   type WorldState,
 } from "../src/index";
+
+export { CATALOGUE };
 
 export const H3_WEST = "8828308281fffff";
 export const H3_CENTER = "8828308283fffff";
@@ -54,7 +56,7 @@ export function makeCell(h3Index: string, overrides: Partial<HexCell> = {}): Hex
   };
 }
 
-export function buildStandardFixtureCells(): HexCell[] {
+function buildStandardFixtureCells(): HexCell[] {
   const land: HexCell[] = [
     makeCell(H3_WEST, { lat: 37.8, lon: -0.42, elevationM: 60, neighbors: [H3_CENTER] }),
     makeCell(H3_CENTER, {
@@ -108,7 +110,7 @@ export function makeUnit(
     modelId: "link:test",
     loadout,
     h3Index,
-    catalogue: DEFAULT_CATALOGUE,
+    catalogue: CATALOGUE,
     orders: {
       hardConstraints: ["Preserve chassis above 15% battery."],
       priorities: ["Establish green biosphere corridor."],
@@ -167,7 +169,7 @@ export function runBatch(
   return stepKernel(
     state,
     { type: "COMMAND_BATCH", agentId, nowMs, toolCalls },
-    DEFAULT_CATALOGUE,
+    CATALOGUE,
   );
 }
 
@@ -180,7 +182,7 @@ export function advanceSubticks(
   let nowMs = startNowMs;
   for (let i = 0; i < count; i += 1) {
     nowMs += 15_000;
-    state = stepKernel(state, { type: "SUBTICK", nowMs }, DEFAULT_CATALOGUE).state;
+    state = stepKernel(state, { type: "SUBTICK", nowMs }, CATALOGUE).state;
   }
   return { state, nowMs };
 }

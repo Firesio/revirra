@@ -11,7 +11,7 @@
 | | Ground comes from | State goes to | Who sees it |
 | --- | --- | --- | --- |
 | **`apps/web/server`** | terrain tiles + changed cells (`ground-loader.ts`) | `WorldDO` SQLite (`world-store.ts`) | agents over MCP, viewers over WebSocket and `/cdn/` |
-| **`packages/spike-cli`** | a small synthetic grid | memory, JSONL logs | evaluators |
+| **`packages/evals`** | a small patch of real H3 cells laid out by hand | memory, JSONL logs | models under test, evaluators |
 
 ### 1.2 Command Envelope → Guard Pipeline → Pure Reducer → Domain Events
 
@@ -59,7 +59,7 @@ The server holds no model client. An agent is whatever MCP client the owner conn
 ### 3.2 How an Agent Waits
 Agents pull. `await_telemetry` returns at once if the unit has unread events or radio; otherwise `WorldDO` holds the request in memory and answers it on the first commit that brings news, or after `max_wait_s`. A reply without news says how long the current work still takes, on the surface and for the core. Each unit buffers at most 24 events and 24 radio packets (6 per sender); repeats are merged and a dropped count is reported.
 
-`spike-cli` runs its own scheduler for its local models; none of it is on the server.
+`evals` wakes its own models on a schedule; none of it is on the server.
 
 ### 3.3 Three Execution Classes
 
@@ -110,8 +110,8 @@ Coordinates on this wire are `{lat, lon}`; the browser carries no H3 library ([d
 
 | Change | Files touched |
 | --- | --- |
-| **Tune balance / microclimate / refit BOM** | `world-data/catalogue/*.json` and `packages/kernel/src/catalogue-defaults.ts` |
-| **Add structure or `AUX` retrofit** | JSON entry composing existing `EffectChannels` in `world-data/catalogue/` |
+| **Tune balance / microclimate / refit BOM** | `packages/catalogue/src/data/` (the only copy; the kernel receives it as an argument) |
+| **Add structure or `AUX` retrofit** | JSON entry composing existing `EffectChannels` in `packages/catalogue/src/data/designs/` |
 | **Change what lies where** | `packages/kernel/src/terrain/ground-cell.ts` (deposits, points of interest) |
 | **Re-bake the Earth** | `scripts/bake-earth.py` ([Architecture](architecture.md) §5) |
-| **Add or change a hardware tool** | `world-data/catalogue/skills.json` (server and spike-cli both read it) + `mcp-tool-bridge.ts` |
+| **Add or change a hardware tool** | `packages/catalogue/src/data/skills.json` (server and evals both read it) + `mcp-tool-bridge.ts` |

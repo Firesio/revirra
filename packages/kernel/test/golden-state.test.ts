@@ -1,0 +1,133 @@
+/**
+ * Long scripted runs whose full world history is pinned by hash: a change to catalogue numbers,
+ * their order or the kernel's rules shows up here. Update the hashes only for an intended change.
+ */
+
+import { createHash } from "node:crypto";
+import { expect, test } from "vitest";
+import { nextInt, stepKernel, type KernelEnvelope, type ToolCallInput, type WorldState } from "../src/index";
+import { CATALOGUE, createFixtureWorld, makeCell, makeUnit } from "./fixtures";
+
+const SUBTICKS = 2400;
+const DESIGNS = [
+  "solar_pad", "slag_burner", "geothermal_tap", "water_condenser", "storage_depot", "landing_pad", "radio_relay",
+  "soil_neutralizer", "seed_bed", "shelter_repair_bay", "wind_turbine", "battery_bank", "sensor_mast",
+];
+const SITES = DESIGNS.map((_, i) => `88283082${String(i).padStart(2, "0")}fffff`);
+const STOCK = {
+  scrap_steel: 4000, copper: 900, silicon_waste: 500, aggregate: 4000, carbon_slag: 800,
+  precision_parts: 40, neutralizer_chem: 600, fresh_water: 600, bio_sample: 20,
+};
+const RETROFITS = ["aux_battery", "acid_plating", "solar_canopy", "high_gain_rf", "cargo_rack_ext"] as const;
+
+function sites() {
+  return SITES.map((h3, i) =>
+    makeCell(h3, {
+      lon: -0.4 + i * 0.004,
+      elevationM: 60 - i * 2,
+      geothermalIndex: 0.9,
+      neighbors: [SITES[i - 1], SITES[i + 1]].filter((n): n is string => n !== undefined),
+      resources: { scrap_steel: 900, copper: 300, silicon_waste: 200, carbon_slag: 300 },
+      groundItems: { ...STOCK },
+    }),
+  );
+}
+
+function startWorld(seed: number): WorldState {
+  const crew = [
+    makeUnit("u1", "ONE-1", SITES[0], "BUILDER", "node-a"),
+    makeUnit("u2", "TWO-1", SITES[4], "EXTRACTOR", "node-a"),
+    makeUnit("u3", "THREE-1", SITES[8], "HAULER", "node-a"),
+    makeUnit("u4", "FOUR-1", SITES[12], "SURVEYOR", "node-b"),
+  ];
+  return { ...createFixtureWorld(crew, [], seed), cells: Object.fromEntries(sites().map((c) => [c.h3Index, c])) };
+}
+
+interface Driver {
+  rng: number;
+  built: number;
+}
+
+function roll(driver: Driver, max: number): number {
+  const drawn = nextInt(driver.rng, 0, max);
+  driver.rng = drawn.nextState;
+  return drawn.value;
+}
+
+/** The builder raises every design in turn, each on a cell of its own. */
+function buildOrders(driver: Driver): ToolCallInput[] {
+  const index = driver.built % DESIGNS.length;
+  driver.built += 1;
+  return [
+    { tool: "navigate", targetH3: SITES[index] ?? "" },
+    { tool: "build", template: DESIGNS[index] ?? "" },
+    { tool: "service", targetId: "self", action: "recharge" },
+  ];
+}
+
+function fieldOrders(state: WorldState, driver: Driver, unitId: string): ToolCallInput[] {
+  const here = state.cells[state.agents[unitId]?.h3Index ?? ""];
+  const local = Object.values(state.structures).find((s) => s.h3Index === here?.h3Index);
+  const target = local?.structureId ?? "self";
+  const next = here?.neighbors[roll(driver, here.neighbors.length - 1)] ?? "";
+  const menu: ToolCallInput[] = [
+    { tool: "extract", material: "scrap_steel", targetKg: 40 + roll(driver, 80) },
+    { tool: "extract", material: "copper", targetKg: 30, mode: "strip" },
+    { tool: "navigate", targetH3: next },
+    { tool: "service", targetId: target, action: "repair" },
+    { tool: "service", targetId: target, action: "upgrade" },
+    { tool: "service", targetId: "self", action: "recharge" },
+    { tool: "service", targetId: "self", action: "retrofit", module: RETROFITS[roll(driver, 4)] },
+    { tool: "cargo", op: "drop", item: "all" },
+    { tool: "cargo", op: "pickup", item: "precision_parts", qty: 3 },
+    { tool: "survey", radius: 2 },
+    { tool: "inspect", targetId: target },
+    { tool: "transmit", message: "status", scope: "regional" },
+  ];
+  return [menu[roll(driver, menu.length - 1)] ?? { tool: "scavenge" }];
+}
+
+function orders(state: WorldState, driver: Driver, unitId: string, nowMs: number): KernelEnvelope {
+  const toolCalls = unitId === "u1" ? buildOrders(driver) : fieldOrders(state, driver, unitId);
+  return { type: "COMMAND_BATCH", agentId: unitId, nowMs, toolCalls };
+}
+
+function run(seed: number): { hash: string; templates: number; history: string } {
+  const hash = createHash("sha256");
+  const driver: Driver = { rng: seed, built: 0 };
+  let state = startWorld(seed);
+  const seen = new Set<string>();
+  const feed = (envelope: KernelEnvelope): void => {
+    const step = stepKernel(state, envelope, CATALOGUE);
+    state = step.state;
+    hash.update(JSON.stringify([step.events, step.commandResults]));
+    for (const e of step.events) seen.add(e.type);
+  };
+  for (let i = 1; i <= SUBTICKS; i += 1) {
+    const nowMs = 1_000_000 + i * 15_000;
+    for (const unit of Object.values(state.agents)) {
+      if (unit.taskQueue.length === 0 && i % 5 === 0) feed(orders(state, driver, unit.agentId, nowMs));
+    }
+    if (i % 100 === 0) feed({ type: "CLIENT_HEARTBEAT", nodeId: "node-a", nowMs });
+    feed({ type: "SUBTICK", nowMs });
+    if (i % 40 === 0) hash.update(JSON.stringify(state));
+  }
+  hash.update(JSON.stringify(state));
+  const templates = new Set(Object.values(state.structures).filter((s) => s.status !== "IN_PROGRESS").map((s) => s.template));
+  return { hash: hash.digest("hex"), templates: templates.size, history: [...seen].sort().join(" ") };
+}
+
+const PINNED = [
+  [7, "85127e94be845ed460b7840a5461ed031b9c5308e4e941b57f56689a9489dc79"],
+  [42, "3c676cb9ec94160efc5eb4a56a132817b84f78de8b4e23a91ee75331c91b1094"],
+  [2427, "2a37fb42c2bf3f932c186780fddd72c584b5cba0107e9a48a7fc498cf5579f7d"],
+] as const;
+
+test.each(PINNED)("seed %i replays to the pinned world history", (seed, pinned) => {
+  const result = run(seed);
+  expect(result.templates).toBe(DESIGNS.length);
+  expect(result.history).toContain("WEATHER_STARTED");
+  expect(result.history).toContain("STRIP_MINED");
+  expect(result.history).toContain("UNIT_SERVICED");
+  expect(result.hash).toBe(pinned);
+});

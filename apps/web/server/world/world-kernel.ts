@@ -3,8 +3,8 @@
  * dispatch, sponsor signals and observer logs. Loading ground and saving are up to `WorldDO`.
  */
 
+import { CATALOGUE } from "@revirra/catalogue";
 import {
-  DEFAULT_CATALOGUE,
   createInitialWorld,
   stepKernel,
   type AgentUnit,
@@ -74,7 +74,7 @@ function formatToolResult(toolName: string, res: StepResult): string {
 }
 
 export class WorldKernel {
-  private readonly catalogue: CatalogueData = DEFAULT_CATALOGUE;
+  private readonly catalogue: CatalogueData = CATALOGUE;
   private readonly describePlace: PlaceDescriber;
   private readonly memo = new DeliveryMemo();
   private charts = new NodeCharts();

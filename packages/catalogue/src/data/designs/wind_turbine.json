@@ -1,0 +1,10 @@
+{
+  "id": "wind_turbine",
+  "name": "Wind Turbine",
+  "bom": { "precision_parts": 2, "scrap_steel": 140, "copper": 26, "aggregate": 100 },
+  "buildMinutes": 48,
+  "buildStages": 4,
+  "channels": [
+    { "type": "PowerProducer", "kind": "wind", "baseKw": 5 }
+  ]
+}

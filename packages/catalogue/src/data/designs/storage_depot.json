@@ -1,0 +1,10 @@
+{
+  "id": "storage_depot",
+  "name": "Storage Depot",
+  "bom": { "scrap_steel": 90, "aggregate": 80 },
+  "buildMinutes": 30,
+  "buildStages": 2,
+  "channels": [
+    { "type": "DepotStorage", "capacityKg": 3000 }
+  ]
+}

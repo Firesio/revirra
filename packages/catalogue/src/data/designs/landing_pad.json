@@ -1,0 +1,8 @@
+{
+  "id": "landing_pad",
+  "name": "Landing Pad",
+  "bom": { "scrap_steel": 60, "copper": 8, "aggregate": 220 },
+  "buildMinutes": 45,
+  "buildStages": 3,
+  "channels": []
+}
