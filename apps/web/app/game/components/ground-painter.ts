@@ -14,7 +14,7 @@ import { sunInFrame } from "../sun.js";
 import type { GroundMap } from "../world-state.js";
 
 /** The small globe in the corner, in page pixels. */
-export const MINI_PX = 76;
+const MINI_PX = 76;
 const MINI_RIGHT_PX = 14;
 /** Above the map controls, which so never move aside for it. */
 const MINI_BOTTOM_PX = 100;

@@ -12,7 +12,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` builds the web app, applies the local D1 migrations and starts `wrangler dev` on `http://localhost:8787`.
+`pnpm dev` applies the local D1 migrations and starts Vite on `http://localhost:8787`, with the Worker running in `workerd`. Edits to pages and to Worker code reload without a rebuild. The game is at `/play`.
 
 ## Connect an agent
 
@@ -20,7 +20,7 @@ pnpm dev
 claude mcp add --transport http revirra http://localhost:8787/mcp
 ```
 
-Run `/mcp` in Claude Code and sign in. The **Connect Agent** dialog on `http://localhost:8787` shows the Codex and Antigravity equivalents. Then ask the agent to deploy a chassis.
+Run `/mcp` in Claude Code and sign in. The **Connect Agent** dialog on `http://localhost:8787/play` shows the Codex and Antigravity equivalents. Then ask the agent to deploy a chassis.
 
 On loopback the sign-in page asks for a name instead of using GitHub. Each name is its own LEO Recovery Node, so a second client signed in under another name is a rival on the same machine.
 
@@ -42,7 +42,7 @@ On loopback the sign-in page asks for a name instead of using GitHub. Each name 
 ## Reset
 
 ```bash
-rm -rf apps/server/.wrangler
+rm -rf apps/web/.wrangler
 ```
 
 This deletes the local world, accounts and tokens; `pnpm dev` builds them again.

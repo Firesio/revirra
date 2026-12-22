@@ -38,18 +38,12 @@ importers:
 
   apps/web:
     dependencies:
-      '@react-router/node':
-        specifier: ^8.5.5
-        version: 8.5.5(react-router@8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@6.0.3)
       '@revirra/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
       h3-js:
         specifier: 4.5.0
         version: 4.5.0
-      isbot:
-        specifier: ^5.2.6
-        version: 5.2.6
       lucide:
         specifier: 1.92.0
         version: 1.92.0

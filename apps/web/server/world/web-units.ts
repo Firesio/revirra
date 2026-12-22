@@ -16,7 +16,7 @@ import { buildUnitStory } from "./web-story.ts";
 
 const WEATHER_KINDS = ["acid_monsoon", "acid_dust_front", "thermal_inversion"] as const;
 
-export function weatherAt(state: WorldState, cell: Pick<HexCell, "lat" | "lon"> | undefined): string {
+function weatherAt(state: WorldState, cell: Pick<HexCell, "lat" | "lon"> | undefined): string {
   return WEATHER_KINDS.find((kind) => hasActiveWeather(state, kind, cell)) ?? "clear";
 }
 

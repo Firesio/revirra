@@ -85,7 +85,7 @@ export function highlightSight(item: HighlightItem & Sight): Sight {
   return { lat: item.lat, lon: item.lon, ...(item.radiusKm ? { distKm: item.radiusKm * 4 } : {}) };
 }
 
-export function highlightStory(item: HighlightItem, epochMin: number, place: string): Story | null {
+function highlightStory(item: HighlightItem, epochMin: number, place: string): Story | null {
   if (item.lat === undefined || item.lon === undefined) return null;
   const live = epochMin - item.epochMin <= RECENT_MIN;
   return {

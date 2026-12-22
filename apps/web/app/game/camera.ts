@@ -16,7 +16,7 @@ export interface Sight extends LatLon {
 }
 
 export const MIN_DIST_KM = 7;
-export const MAX_DIST_KM = 24_000;
+const MAX_DIST_KM = 24_000;
 export const GLOBE_DIST_KM = 20_500;
 const MAX_LAT = 84;
 const MAX_PITCH = 52 * RAD;

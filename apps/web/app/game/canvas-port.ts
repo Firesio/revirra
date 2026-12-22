@@ -1,11 +1,11 @@
 /** The few drawing calls the map needs, so everything that draws can run without a browser. */
 
-export interface GradientStop {
+interface GradientStop {
   readonly offset: number;
   readonly color: string;
 }
 
-export interface CanvasGradientLike {
+interface CanvasGradientLike {
   addColorStop(offset: number, color: string): void;
 }
 

@@ -28,7 +28,7 @@ export function unitVector({ lat, lon }: LatLon): Vec3 {
   return [c * Math.cos(lon * RAD), c * Math.sin(lon * RAD), Math.sin(lat * RAD)];
 }
 
-export function toLatLon(v: Vec3): LatLon {
+function toLatLon(v: Vec3): LatLon {
   return { lat: Math.atan2(v[2], Math.hypot(v[0], v[1])) / RAD, lon: Math.atan2(v[1], v[0]) / RAD };
 }
 

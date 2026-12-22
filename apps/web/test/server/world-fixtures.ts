@@ -24,7 +24,7 @@ export const FORBIDDEN_VOCAB = [
 const FLAT: GroundSample = { elevationM: 1600, isLand: true, isLake: false, isRiver: false, urbanShare: 0, aridity: 0.4, geothermal: 0 };
 
 /** Bare flat ground with nothing on it, three rings around `HOME_H3`. */
-export function makeCells(): HexCell[] {
+function makeCells(): HexCell[] {
   const resources: Record<string, HexCell["resources"]> = {
     [HOME_H3]: { scrap_steel: 240, copper: 60 },
     [NEAR_H3]: { silicon_waste: 120 },
@@ -32,7 +32,7 @@ export function makeCells(): HexCell[] {
   return cellsWithin(HOME_H3, 3).map((h3) => ({ ...buildGroundCell(11, siteOf(h3), FLAT), poi: null, resources: resources[h3] ?? {} }));
 }
 
-export const describePlace: WorldKernelConfig["describePlace"] = () => "12 km SE of Nairobi, Eastern Africa";
+const describePlace: WorldKernelConfig["describePlace"] = () => "12 km SE of Nairobi, Eastern Africa";
 
 export function emptyKernel(cells: HexCell[] = makeCells()): WorldKernel {
   return new WorldKernel({ seed: 11, startRealTimeMs: START_MS, describePlace, cells });

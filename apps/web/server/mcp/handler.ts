@@ -45,7 +45,7 @@ function toolText(call: McpCall, text: string, isError = false): Response {
   return rpcOk(call, { content: [{ type: "text", text }], ...(isError ? { isError } : {}) });
 }
 
-export function formatDeltaBlock(delta: McpTelemetryDelta): string {
+function formatDeltaBlock(delta: McpTelemetryDelta): string {
   const fencedRf = delta.rf_messages.map((m) => wrapUntrustedRf(m.src, m.body));
   return [delta.telemetry, ...fencedRf].filter((s) => s.length > 0).join("\n");
 }

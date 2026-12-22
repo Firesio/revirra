@@ -19,8 +19,6 @@ Run all checks locally before opening a pull request (also enforced by `.github/
 ```bash
 pnpm install
 pnpm verify
-node world-data/validate-catalogue.mjs
-python3 -m unittest discover -s scripts -p "test_*.py" -v
 ```
 
 Enable the repository pre-push hook once per clone:

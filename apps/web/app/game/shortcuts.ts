@@ -51,7 +51,7 @@ export interface ShortcutHandlers {
   readonly onPan: (dxScreen: number, dyScreen: number) => void;
 }
 
-export const KEYBOARD_PAN_STEP_PX = 96;
+const KEYBOARD_PAN_STEP_PX = 96;
 
 export function dispatchKeyboardShortcut(
   event: ShortcutEventLike,

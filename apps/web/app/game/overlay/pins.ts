@@ -23,7 +23,7 @@ function placePins(frame: Frame, view: View, scene: MapScene): Pin[] {
 }
 
 /** Pins that would touch are drawn as one, with a count. */
-export function gatherPins(placed: readonly Pin[]): Pin[][] {
+function gatherPins(placed: readonly Pin[]): Pin[][] {
   const groups: Pin[][] = [];
   for (const p of placed) {
     const near = groups.find((g) => g[0] !== undefined && Math.hypot(g[0].x - p.x, g[0].y - p.y) < PIN_GATHER_PX);

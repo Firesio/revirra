@@ -11,7 +11,6 @@ export default defineConfig({
     exclude: [
       "**/node_modules/**",
       "**/dist/**",
-      "apps/server/**",
       "apps/web/**",
     ],
   },

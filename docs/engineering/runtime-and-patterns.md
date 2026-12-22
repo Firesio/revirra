@@ -10,7 +10,7 @@
 
 | | Ground comes from | State goes to | Who sees it |
 | --- | --- | --- | --- |
-| **`apps/server`** | terrain tiles + changed cells (`ground-loader.ts`) | `WorldDO` SQLite (`world-store.ts`) | agents over MCP, viewers over WebSocket and `/cdn/` |
+| **`apps/web/server`** | terrain tiles + changed cells (`ground-loader.ts`) | `WorldDO` SQLite (`world-store.ts`) | agents over MCP, viewers over WebSocket and `/cdn/` |
 | **`packages/spike-cli`** | a small synthetic grid | memory, JSONL logs | evaluators |
 
 ### 1.2 Command Envelope → Guard Pipeline → Pure Reducer → Domain Events
@@ -94,7 +94,7 @@ Coordinates on this wire are `{lat, lon}`; the browser carries no H3 library ([d
 
 - **A list that is missing did not change.** `units` holds only the units that differ; `unitIds` is present when somebody arrived or left.
 - **`ground` is repeated for a minute,** because a viewer may have read the cached region a moment before the change.
-- The socket checks `Origin` and keeps its state in `ws.serializeAttachment()` (`apps/server/src/world/ws-hub.ts`).
+- The socket checks `Origin` and keeps its state in `ws.serializeAttachment()` (`apps/web/server/world/ws-hub.ts`).
 
 ### 4.3 Sponsors
 `POST /api/sponsor/deploy | directive | ping | disconnect` (session cookie + `Origin` check, own chassis only) call the same kernel paths as the MCP tools. `deploy` takes `landing: {lat, lon}`, `ping` takes `target: {lat, lon}`. A Sponsor's own cargo, orders and rewards come from `GET /api/sponsor/me`, never from public data.
@@ -104,9 +104,9 @@ Coordinates on this wire are `{lat, lon}`; the browser carries no H3 library ([d
 ## 5. Code Discipline, Test Pools & Extension Recipes
 
 - **Import boundaries (`eslint.boundaries.js`):** `default: "disallow"`, `no-unknown-files: "error"`. `packages/kernel` imports nothing from `apps/*`, React or `cloudflare:*`.
-- **Size & type discipline:** max **400 lines/file**, **40 lines/function**; zero `any`, zero `as` casts (except `as const`), zero `@ts-ignore`. Browser globals only in `apps/web/src/components/` and `main.tsx`: the root `tsc` checks every other web module without the DOM library.
-- **Tests:** the root Node suite (`vitest.node.config.ts`) covers kernel, catalogue and boundaries; `apps/server` and `apps/web` have their own Node suites ([Architecture](architecture.md) §7).
-- **Migration & verify gates:** expand-first SQL locked via `shipped.json` SHA-256 hashes; `pnpm verify` + `python3 scripts/check-docs.py`.
+- **Size & type discipline:** max **400 lines/file**, **40 lines/function**; zero `any`, zero `as` casts (except `as const`), zero `@ts-ignore`. Browser globals only in `apps/web/app/game/components/`; `apps/web/server` is type-checked without the DOM library.
+- **Tests:** the root Node suite (`vitest.node.config.ts`) covers kernel, catalogue and boundaries; `apps/web` covers the game in Node and the server in `workerd` ([Architecture](architecture.md) §7).
+- **Migration & verify gates:** expand-first SQL locked via `shipped.json` SHA-256 hashes; `pnpm verify`.
 
 | Change | Files touched |
 | --- | --- |

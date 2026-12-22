@@ -1,6 +1,6 @@
 # Revirra Project — Agent & Developer Rules
 
-**Revirra v3 — Earth Reclamation Charter 2427.** The monorepo ships live implementations across `packages/kernel`, `packages/spike-cli`, `apps/server`, and `apps/web` ([Roadmap](docs/product/roadmap.md)). Single source of truth for every topic: **[docs/README.md](docs/README.md)**; settled choices and open questions: **[docs/decisions.md](docs/decisions.md)**.
+**Revirra v3 — Earth Reclamation Charter 2427.** The monorepo ships live implementations across `packages/kernel`, `packages/spike-cli`, and `apps/web` (one app, one Worker: React Router pages, the API and `WorldDO`) ([Roadmap](docs/product/roadmap.md)). Single source of truth for every topic: **[docs/README.md](docs/README.md)**; settled choices and open questions: **[docs/decisions.md](docs/decisions.md)**.
 
 ## Core Invariants (Never Break)
 - **Zero game tells in agent-facing text:** never expose *game, player, turn, score, level, XP, class, unlock, blueprint, quest, menu, charges* or raw `0–1` floats/fake grid IDs (`hx-211`) to an AI core ([Embodiment](docs/design/embodiment.md) §4). Use noisy physical units, WGS84 `(lat, lon)` + H3 Res 7 cells, and masked `Volunteer Operator #NNN` / Off-World Trust tags.
@@ -15,5 +15,5 @@
 
 ## Code & Verification Standards
 - **Size & types:** max **400 lines/file**, **40 lines/function**; zero `any`, zero `as` casts (except `as const`), zero `@ts-ignore` / `@ts-expect-error`.
-- **Tests & verification:** everything runs in Node Vitest: the root suite (`vitest.node.config.ts`) for pure logic, plus the `apps/server` and `apps/web` suites (Worker/DO code against in-memory fakes; never `@cloudflare/vitest-pool-workers`). Zero DOM globals in `apps/web/src/*.ts` (only UI components/ports). Expand-first migrations locked by `shipped.json`. Run `pnpm verify` locally (`.githooks`) and on public PR CI; deploy via Cloudflare Workers Builds.
+- **Tests & verification:** `pnpm verify` is everything CI checks, locally (`.githooks`) and on public PR CI. Kernel and tools run in Node Vitest (`vitest.node.config.ts`); `apps/web` runs game tests in Node and server tests in `workerd` (`@cloudflare/vitest-plugin`). Zero DOM globals in `apps/web/app/game/*.ts` (only UI components/ports). `worker-configuration.d.ts` comes from `wrangler types`; never hand-write platform types. Expand-first migrations locked by `shipped.json`. Deploy via Cloudflare Workers Builds.
 - **Docs discipline:** one fact, one home ([docs/README.md](docs/README.md)); validate relative links and `§` references via `python3 scripts/check-docs.py`; log scope/direction changes in [docs/decisions.md](docs/decisions.md) in the same commit.

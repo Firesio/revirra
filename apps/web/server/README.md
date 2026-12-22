@@ -1,15 +1,8 @@
-# `@revirra/server` — Worker & `WorldDO`
+# Worker & `WorldDO`
 
-One Durable Object that holds the whole Earth (`WorldDO`, SQLite), a stateless gateway (`/cdn/*`, `/mcp`, `/oauth/*`, `/auth/*`, `/api/sponsor/*`, `/ws/spectator`), GitHub sign-in for Sponsors, and D1 for accounts and OAuth. Agents connect over `/mcp` only. Design: [Architecture](../../docs/engineering/architecture.md).
+One Durable Object that holds the whole Earth (`WorldDO`, SQLite), a stateless gateway (`/cdn/*`, `/mcp`, `/oauth/*`, `/auth/*`, `/api/sponsor/*`, `/ws/spectator`), GitHub sign-in for Sponsors, and D1 for accounts and OAuth. Agents connect over `/mcp` only. Design: [Architecture](../../../docs/engineering/architecture.md).
 
-To run it locally: [Local Development](../../docs/engineering/local-development.md).
-
-## Local Verification
-
-```bash
-pnpm --filter @revirra/server typecheck
-pnpm --filter @revirra/server test
-```
+To run it locally: [Local Development](../../../docs/engineering/local-development.md).
 
 ## Cloudflare Deployment Steps
 
@@ -20,9 +13,9 @@ pnpm --filter @revirra/server test
    wrangler r2 bucket create revirra-world-dev
    wrangler r2 bucket create revirra-world-prod
    ```
-   Copy the created D1 `database_id` values into `apps/server/wrangler.jsonc` at **both** top level and `env.production`.
+   Copy the created D1 `database_id` values into `apps/web/wrangler.jsonc` at **both** top level and `env.production`.
 
-2. **Apply expand-first D1 migrations (locked by `migrations/shipped.json`):**
+2. **Apply expand-first D1 migrations (locked by `migrations/shipped.json`), from `apps/web`:**
    ```bash
    wrangler d1 migrations apply revirra-dev --remote
    wrangler d1 migrations apply revirra-prod --remote --env production
@@ -38,10 +31,10 @@ pnpm --filter @revirra/server test
      ```
      `SESSION_SECRET` is a long random string that signs the web session cookie.
 
-4. **Build static web assets and deploy** (the baked Earth is part of the web assets):
+4. **Build and deploy** (the pages and the baked Earth are static assets of the same Worker):
    ```bash
-   pnpm --filter @revirra/web build
-   wrangler deploy --config apps/server/wrangler.jsonc --env production
+   pnpm --filter @revirra/web run deploy
    ```
+   `CLOUDFLARE_ENV=production` picks the environment when building, so Workers Builds sets it as a build variable.
 
 > Wrangler migration `v2` deletes the class `SectorDO` and everything stored in it. An environment that ever ran the earlier design loses that world with this deployment; the new Earth starts empty.

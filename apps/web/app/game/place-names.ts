@@ -9,7 +9,7 @@ export interface Settlement extends LatLon {
   readonly population: number;
 }
 
-export interface Landscape extends LatLon {
+interface Landscape extends LatLon {
   readonly name: string;
   readonly kind: string;
   /** 0 is a sea or a continent, 7 a small feature. */

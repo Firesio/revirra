@@ -1,4 +1,4 @@
-/** The public data of the world as the server sends it (`apps/server/src/world/web-*.ts`). */
+/** The public data of the world as the server sends it (`apps/web/server/world/web-*.ts`). */
 
 import type { LatLon } from "./geo.js";
 
@@ -6,7 +6,7 @@ export type LoadoutId = "EXTRACTOR" | "HAULER" | "BUILDER" | "SURVEYOR";
 export type WeatherKind = "clear" | "acid_dust_front" | "acid_monsoon" | "thermal_inversion";
 export type VisorState = "active" | "analyzing" | "low-power" | "sealed-standby" | "blackout";
 export type AuxRetrofitId = "aux_battery" | "acid_plating" | "solar_canopy" | "high_gain_rf" | "cargo_rack_ext";
-export type AckStatus = "ACCEPT" | "DEFER" | "MODIFY" | "DECLINE";
+type AckStatus = "ACCEPT" | "DEFER" | "MODIFY" | "DECLINE";
 
 export type PoiKind =
   | "bio_vault" | "geothermal_vent" | "clean_spring" | "tech_ruin" | "urban_ruin"
@@ -58,7 +58,7 @@ export interface GroundView extends LatLon {
   readonly plates?: readonly PlateView[];
 }
 
-export interface TaskProgressView {
+interface TaskProgressView {
   readonly tool: string;
   readonly remainingMin: number;
   readonly totalMin: number;
@@ -145,12 +145,12 @@ export interface RegionView extends LatLon {
   readonly living: number;
 }
 
-export interface SupplyDropView extends LatLon {
+interface SupplyDropView extends LatLon {
   readonly landsAtEpochMin: number;
   readonly place: string;
 }
 
-export type HighlightCategory =
+type HighlightCategory =
   | "ecological_dilemma" | "biosphere_milestone" | "chassis_loss" | "conflict" | "world_event"
   | "infrastructure" | "cooperation" | "defiance";
 
@@ -181,7 +181,7 @@ export interface TickerItem {
   readonly severity: "info" | "warn";
 }
 
-export interface RecapView {
+interface RecapView {
   readonly buildsCompleted: readonly string[];
   readonly refusals: readonly { readonly callsign: string; readonly status: AckStatus; readonly reason: string }[];
 }

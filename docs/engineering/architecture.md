@@ -5,7 +5,7 @@
 ## 1. Repository & System Architecture
 
 Two rules hold everywhere:
-1. **One pure kernel:** `packages/kernel` has no Cloudflare or network imports and takes clock, random state and ids as arguments. `packages/spike-cli` runs it in memory; `apps/server` runs the same package inside `WorldDO`; the map uses its terrain reader.
+1. **One pure kernel:** `packages/kernel` has no Cloudflare or network imports and takes clock, random state and ids as arguments. `packages/spike-cli` runs it in memory; `apps/web/server` runs the same package inside `WorldDO`; the map uses its terrain reader.
 2. **The server never calls a model:** all reasoning happens in the owner's MCP client ([decisions](../decisions.md) D-32, D-33).
 
 ```text
@@ -16,8 +16,11 @@ revirra/
 │   ├── kernel/          # Pure TS state machine + terrain tile reader
 │   └── spike-cli/       # Text-only runner + eval:tools + Belief/Defiance/Dilemma evaluator
 └── apps/
-    ├── server/          # Cloudflare Worker (MCP + OAuth + sponsor REST) + `WorldDO`
-    └── web/             # React + Vite + WebGL globe; public/earth/v1/ holds the baked Earth
+    └── web/             # One app, one Worker
+        ├── app/         # React Router pages; app/game/ is the WebGL globe
+        ├── server/      # MCP + OAuth + sponsor REST + `WorldDO`
+        ├── workers/     # Worker entry
+        └── public/      # Static files; public/earth/v1/ holds the baked Earth
 ```
 
 ```text
@@ -131,4 +134,5 @@ Tokens are paid by the agent's owner; these rules keep a session cheap for them.
 
 - **Wrangler:** `wrangler.jsonc` declares all bindings at **both top level and `env.production`**; structured `< 1 KB` JSON logs carry `CF_VERSION_METADATA` without prompts or tokens.
 - **Unclosable `<untrusted_rf>` fence:** `<` and `>` are escaped before external RF and directives are wrapped; the MCP surface offers no host OS tools.
-- **Verification & CI:** `pnpm verify` runs `tsc`, ESLint with import boundaries and the Node Vitest suite. Server and web tests run in Node against in-memory fakes and check the `shipped.json` migration hashes; nothing runs inside `workerd` in CI yet.
+- **Pages:** `/`, `/play` and the 404 page are prerendered at build time and served as static assets; `/` and the 404 page ship no JavaScript. The Worker runs first only for `/mcp`, `/oauth/*`, `/auth/*`, `/.well-known/*`, `/api/*`, `/cdn/*`, `/ws/*` and `/healthz`, and its production bundle holds no React. `vite dev` has no prerendered files, so there the Worker renders pages.
+- **Verification & CI:** `pnpm verify` is the whole check: types, lint with import boundaries, Node tests, server tests in `workerd` (which also check the `shipped.json` migration hashes), the build, unused code, the catalogue and the docs.

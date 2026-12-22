@@ -19,7 +19,7 @@ export interface ChassisBriefing extends ChassisSummary {
 }
 
 /** What only the owner may see of a chassis on the web console. */
-export interface OwnedChassis extends ChassisSummary {
+interface OwnedChassis extends ChassisSummary {
   hard_constraints: readonly string[];
   priorities: readonly string[];
   inventory: MaterialRecord;

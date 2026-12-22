@@ -16,7 +16,7 @@ export interface UnitBubble {
 }
 
 /** World minutes a line stays on the map: two real minutes. */
-export const FRESH_MIN = 24;
+const FRESH_MIN = 24;
 const MAX_LINES = 2;
 
 export function isSpeaking(unit: UnitView, epochMin: number): boolean {

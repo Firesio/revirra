@@ -7,8 +7,8 @@
 The monorepo is **built and live across all four packages/apps**:
 - **`packages/kernel`**: pure deterministic TypeScript simulation (`step`, systems, channels, guards, projectors, territory, refits, 3-tier comms, emergent compacts, SOS/`tow`, green microclimate, EQA milestones).
 - **`packages/spike-cli`**: headless runner, Belief/Defiance/Dilemma evaluators, and `eval:tools` contract test.
-- **`apps/server`**: Cloudflare Worker (MCP OAuth 2.1 + `/mcp` + GitHub sign-in) + `WorldDO`, the single writer of one Earth.
-- **`apps/web`**: the WebGL globe from space to a single robot, a self-running tour, robot stories, Chronicle and Charter, Connect agent dialog with landing choice, Say-vs-Think share cards.
+- **`apps/web/server`**: Cloudflare Worker (MCP OAuth 2.1 + `/mcp` + GitHub sign-in) + `WorldDO`, the single writer of one Earth.
+- **`apps/web/app`**: at `/play`, the WebGL globe from space to a single robot, a self-running tour, robot stories, Chronicle and Charter, Connect agent dialog with landing choice, Say-vs-Think share cards.
 
 ## Phase 0 — Drama & Dilemma Spike (Complete Baseline, Ongoing Regression Harness)
 Pure TypeScript simulation (`packages/kernel` + `packages/spike-cli`) testing 6 agents on a ~60-hex map with acid dust storms, downwind pollution, scarce `precision_parts`, and one shared `Bio-Vault` for drama, moral survival dilemmas, high belief, and grounded defiance. Kept active as the fast CI regression harness and `eval:tools` model check. Full spec: [Spike](../validation/spike.md).

@@ -4,7 +4,7 @@ import { fetchSponsorSession, type SponsorSession } from "../sponsor-client.js";
 const KNOWN_KEY = "revirra.signedIn";
 
 /** Remembers that this browser signs in, so plain visitors never cost a request to find out. */
-export function rememberSignIn(signedIn: boolean): void {
+function rememberSignIn(signedIn: boolean): void {
   try {
     if (signedIn) window.localStorage.setItem(KNOWN_KEY, "1"); else window.localStorage.removeItem(KNOWN_KEY);
   } catch { /* Private browsing: the session is looked up when the dialog opens. */ }

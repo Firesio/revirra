@@ -14,7 +14,7 @@ export interface DevPacingProfile {
   readonly autoStepOnMcp: boolean;
 }
 
-export const PACING_PROFILES: Readonly<Record<DevPacingMode, DevPacingProfile>> = {
+const PACING_PROFILES: Readonly<Record<DevPacingMode, DevPacingProfile>> = {
   live: {
     mode: "live",
     alarmMs: 15_000,

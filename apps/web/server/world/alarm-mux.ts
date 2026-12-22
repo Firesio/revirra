@@ -5,7 +5,7 @@ import type { WorldMode } from "./world-types.ts";
 export const SUBTICK_INTERVAL_MS = 15_000;
 
 /** A sleeping world needs no alarm: the next agent, sponsor or spectator wakes it. */
-export function computeNextAlarmMs(mode: WorldMode, nowMs: number, intervalMs: number = SUBTICK_INTERVAL_MS): number | null {
+function computeNextAlarmMs(mode: WorldMode, nowMs: number, intervalMs: number = SUBTICK_INTERVAL_MS): number | null {
   return mode === "ACTIVE_PACING" ? nowMs + Math.max(250, intervalMs) : null;
 }
 

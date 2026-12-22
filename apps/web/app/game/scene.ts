@@ -30,7 +30,7 @@ export interface MapScene {
 }
 
 /** World minutes per real minute. */
-export const TIME_SCALE = 12;
+const TIME_SCALE = 12;
 /** One step of the world. Past it the next update decides, or the world is asleep. */
 const STEP_MIN = 3;
 

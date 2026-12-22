@@ -39,7 +39,7 @@ function holdsSlot(state: WorldState, agent: AgentUnit): boolean {
   return agent.lifecycleState !== "DESTROYED" || state.timers.some((t) => t.kind === "FOUNDRY_REBUILD" && t.agentId === agent.agentId);
 }
 
-export function nodeChassis(state: WorldState, nodeId: string): AgentUnit[] {
+function nodeChassis(state: WorldState, nodeId: string): AgentUnit[] {
   return Object.values(state.agents).filter((a) => a.nodeId === nodeId && holdsSlot(state, a));
 }
 

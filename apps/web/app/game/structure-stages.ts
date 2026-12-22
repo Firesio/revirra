@@ -1,9 +1,9 @@
 import type { Canvas2DSink } from "./canvas-port.js";
 import type { StructureView } from "./types.js";
 
-export type ConstructionStage = 0 | 25 | 50 | 75 | 100;
+type ConstructionStage = 0 | 25 | 50 | 75 | 100;
 
-export function resolveConstructionStage(st: StructureView): ConstructionStage {
+function resolveConstructionStage(st: StructureView): ConstructionStage {
   if (st.status === "OPERATIONAL") return 100;
   const p = st.progressPct;
   if (p < 25) return 0;

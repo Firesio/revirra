@@ -20,7 +20,7 @@ export interface NodeBriefing {
   units: ChassisBriefing[];
 }
 
-export interface McpCommand {
+interface McpCommand {
   unitId: string | undefined;
   toolName: string;
   args: JsonRecord;

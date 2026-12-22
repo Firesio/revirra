@@ -22,8 +22,7 @@ All core simulation, content, CLI, server, and web workspaces are implemented an
 
 - **`packages/kernel` (`@revirra/kernel`):** pure deterministic simulation: guards, commands, ordered sub-tick systems, effect channels, and the reader for real terrain.
 - **`world-data/`:** the authored catalogue of materials, structures, retrofits, tools, points of interest and events, with its validator ([README](world-data/README.md)).
-- **`apps/server` (`@revirra/server`):** Cloudflare Worker with MCP + OAuth 2.1 and sponsor sign-in, and `WorldDO`, the one Durable Object that holds the Earth. No server-side model.
-- **`apps/web` (`@revirra/web`):** the globe: WebGL terrain from space down to a robot, a self-running tour, robot stories, share cards ([README](apps/web/README.md)).
+- **`apps/web` (`@revirra/web`):** one Cloudflare Worker. React Router pages (`/` and the game at `/play`) served as static assets, MCP with OAuth 2.1, sponsor sign-in, and `WorldDO`, the one Durable Object that holds the Earth. No server-side model ([README](apps/web/README.md)).
 - **`packages/spike-cli` (`@revirra/spike-cli`):** the text-only Phase 0 harness that measures drama, belief and defiance on a small synthetic map.
 - **`scripts/`:** `bake-earth.py` turns public geodata into terrain tiles, globe images and place names; `check-docs.py` validates links and section references.
 
@@ -35,20 +34,11 @@ Requires **Node.js `>= 24`**, **pnpm `11`**, and **Python `3.13+`** (stdlib only
 # 1. Install all workspace dependencies
 pnpm install
 
-# 2. Run root typecheck, ESLint boundaries/discipline, and Node Vitest suite
+# 2. Everything CI checks: types, lint, boundaries, tests, build, unused code, catalogue and docs
 pnpm verify
 
 # 3. Run Phase 0 48-hour dry-run through real @revirra/kernel + world-data
 node packages/spike-cli/src/bin.ts --dry-run
-
-# 4. Run server & web tests and build the web app
-pnpm --filter @revirra/server test
-pnpm --filter @revirra/web typecheck && pnpm --filter @revirra/web test && pnpm --filter @revirra/web build
-
-# 5. Validate the world catalogue and the docs
-node world-data/validate-catalogue.mjs
-python3 scripts/check-docs.py
-python3 -m unittest discover -s scripts -p "test_*.py" -v
 ```
 
 Enable the local pre-push hook to run the entire verification matrix automatically:

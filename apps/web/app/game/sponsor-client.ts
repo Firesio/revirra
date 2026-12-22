@@ -50,7 +50,7 @@ function parseOwnedUnit(raw: Record<string, unknown>): OwnedUnitView {
   return { unitId: String(raw["unit_id"]), hardConstraints: strings(raw["hard_constraints"]), priorities: strings(raw["priorities"]), inventory };
 }
 
-export function parseSponsorNode(data: Record<string, unknown>): SponsorNodeView | null {
+function parseSponsorNode(data: Record<string, unknown>): SponsorNodeView | null {
   const { sponsor_id: sponsorId, node_id: nodeId, max_units: maxUnits, units } = data;
   if (typeof sponsorId !== "string" || typeof nodeId !== "string" || typeof maxUnits !== "number" || !Array.isArray(units)) return null;
   return {

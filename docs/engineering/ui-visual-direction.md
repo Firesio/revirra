@@ -9,7 +9,7 @@ A viewer starts at the planet and can go anywhere without changing screens. Coas
 - **Palette:** dead land in ash, rust and ochre by dryness and height, an acid-green sea, slate ruins where cities stood. Green appears only where somebody brought land back to life, so it always means something.
 - **Two layers, two jobs:** WebGL draws everything that belongs to the ground (relief, sea, clouds, storms, sunlight). Canvas 2D draws everything a viewer reads or presses.
 - **Icons come from Lucide** (`icons.ts`), one set for the map and the interface; none are drawn by hand.
-- **Pure logic stays pure:** camera, geometry, overlay and wording modules under `apps/web/src/` know nothing of the browser; anything that touches it lives in `src/components/`.
+- **Pure logic stays pure:** camera, geometry, overlay and wording modules under `apps/web/app/game/` know nothing of the browser; anything that touches it lives in `app/game/components/`.
 
 ---
 

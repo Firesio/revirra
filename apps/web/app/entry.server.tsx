@@ -4,7 +4,7 @@ import { ServerRouter, type EntryContext } from "react-router";
 /** The splat route answers every unknown path; `/404` is where the build prerenders it from. */
 function isMissingPage(request: Request, routerContext: EntryContext): boolean {
   const matches = routerContext.staticHandlerContext.matches;
-  return matches.some((match) => match.route.id === "routes/not-found") && new URL(request.url).pathname !== "/404";
+  return matches.some((match) => match.route.id === "routes/not-found") && !new URL(request.url).pathname.startsWith("/404");
 }
 
 /** Renders for the build's prerender (Node) and for `vite dev` (workerd): web streams run in both. */

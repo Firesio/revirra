@@ -7,7 +7,7 @@ const MAX_THOUGHTS = 120;
 const MAX_TRANSMISSIONS = 120;
 const MAX_OUTCOMES = 200;
 
-export interface ObserverThought {
+interface ObserverThought {
   subtick: number;
   epochMin: number;
   unitId: string;
@@ -16,7 +16,7 @@ export interface ObserverThought {
   diagNote: string;
 }
 
-export interface ObserverTransmission {
+interface ObserverTransmission {
   subtick: number;
   epochMin: number;
   fromUnitId: string;
@@ -27,7 +27,7 @@ export interface ObserverTransmission {
   recipients: number;
 }
 
-export interface ObserverCommandOutcome {
+interface ObserverCommandOutcome {
   subtick: number;
   epochMin: number;
   unitId: string;
