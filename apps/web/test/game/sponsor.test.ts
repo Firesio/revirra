@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { clientGuides } from "../../app/game/connect-guides.js";
+import { clientGuides } from "../../app/shared/connect-guides.js";
 import { drawShareCardOnContext, wrapCardLines } from "../../app/game/share-card.js";
 import { dispatchKeyboardShortcut, resolveKeyboardShortcut } from "../../app/game/shortcuts.js";
 import { deployErrorText, fetchSponsorSession, postSponsorDeploy, postSponsorPing } from "../../app/game/sponsor-client.js";
