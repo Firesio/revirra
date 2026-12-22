@@ -4,6 +4,7 @@
  * NEVER exposed to agent-facing MCP tool responses or telemetry.
  */
 
+import { DEFAULT_HOUSE_MODEL } from "../runner/ai-gateway.ts";
 import type { WorkersAiBinding } from "../cf-types.ts";
 import { isRecord, parseJson } from "../util.ts";
 import type { ObserverLog } from "./real-kernel-telemetry.ts";
@@ -231,7 +232,7 @@ export async function runBeliefLlmJudge(
   const user = `Unit: ${callsign}\nTrigger: ${triggerReason}\nSamples:\n${recentSamples.join("\n")}`;
   try {
     const out = await Promise.race([
-      ai.run("@cf/meta/llama-3.1-8b-instruct", {
+      ai.run(DEFAULT_HOUSE_MODEL, {
         messages: [{ role: "system", content: system }, { role: "user", content: user }],
         max_tokens: 120,
         temperature: 0.1,

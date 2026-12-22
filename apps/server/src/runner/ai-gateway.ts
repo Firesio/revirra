@@ -9,6 +9,8 @@ import { isRecord, parseJson, readNumber, readString } from "../util.ts";
 
 export const AI_GATEWAY_TIMEOUT_MS = 25_000;
 export const AI_GATEWAY_MAX_ATTEMPTS = 2;
+export const DEFAULT_HOUSE_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";
+export const FALLBACK_HOUSE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
 export interface AiTurnOutput {
   thought: string;
@@ -95,7 +97,14 @@ async function invokeWorkersAi(ai: WorkersAiBinding, gatewayId: string, payload:
   try {
     return await ai.run(payload.model, input, buildAiGatewayOptions(gatewayId, payload));
   } catch {
-    return await ai.run(payload.model, input);
+    try {
+      return await ai.run(payload.model, input);
+    } catch (directError) {
+      if (payload.model !== FALLBACK_HOUSE_MODEL) {
+        return await ai.run(FALLBACK_HOUSE_MODEL, input);
+      }
+      throw directError;
+    }
   }
 }
 

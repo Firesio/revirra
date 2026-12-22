@@ -1,7 +1,7 @@
 import { DEFAULT_CATALOGUE, IDLE_REWAKE_MS, runWakeEvaluationSystem, type HexCell } from "@revirra/kernel";
 import { expect, test } from "vitest";
 import type { WakeQueuePayload, WorkersAiBinding } from "../src/cf-types.ts";
-import { runHouseAgentInference } from "../src/runner/ai-gateway.ts";
+import { DEFAULT_HOUSE_MODEL, runHouseAgentInference } from "../src/runner/ai-gateway.ts";
 import { handleWakeQueueBatch } from "../src/runner/queue-consumer.ts";
 import { RealSectorKernelAdapter } from "../src/sector/real-kernel-adapter.ts";
 import { SectorDO } from "../src/sector/sector-do.ts";
@@ -43,7 +43,7 @@ function makePayload(overrides?: Partial<WakeQueuePayload>): WakeQueuePayload {
     sector_id: "s01-sf-bay",
     unit_id: "unit-01",
     wake_nonce: "unit-01:1:100",
-    model: "@cf/meta/llama-3.1-8b-instruct",
+    model: DEFAULT_HOUSE_MODEL,
     system_prompt: "ARCHIVE-27",
     telemetry: "POSITION: 37.77, -122.41",
     rf_inbox: [],

@@ -7,6 +7,7 @@
 import type { ToolCall, TurnSubmit, WakePacket } from "@revirra/link/protocol";
 import type { DoStateLike, Env, HibernatableWebSocketLike, JsonRecord } from "../cf-types.ts";
 import { MCP_HARDWARE_TOOLS, MCP_INITIALIZE_INSTRUCTIONS } from "../mcp/catalog-tools.ts";
+import { DEFAULT_HOUSE_MODEL } from "../runner/ai-gateway.ts";
 import { ArchiveRepository } from "../db/repository.ts";
 import { isRecord, jsonResponse, parseJson, readNumber, readString } from "../util.ts";
 import { armNextAlarm, ensureAlarmWatchdog } from "./alarm-mux.ts";
@@ -334,7 +335,7 @@ export class SectorDO {
     }
     if (wake.hosting_mode === "house") {
       const tools = MCP_HARDWARE_TOOLS.filter((t) => t.name !== "await_telemetry").map((t) => ({ name: t.name, description: t.description, parameters: t.inputSchema }));
-      await this.env.WAKE_QUEUE.send({ sector_id: world.sector_id, unit_id: wake.unit_id, wake_nonce: wake.wake_nonce, model: "@cf/meta/llama-3.1-8b-instruct", system_prompt: MCP_INITIALIZE_INSTRUCTIONS, telemetry: wake.telemetry, rf_inbox: wake.rf_inbox, tools, max_tokens: 512, estimated_tokens: wake.estimated_tokens });
+      await this.env.WAKE_QUEUE.send({ sector_id: world.sector_id, unit_id: wake.unit_id, wake_nonce: wake.wake_nonce, model: DEFAULT_HOUSE_MODEL, system_prompt: MCP_INITIALIZE_INSTRUCTIONS, telemetry: wake.telemetry, rf_inbox: wake.rf_inbox, tools, max_tokens: 512, estimated_tokens: wake.estimated_tokens });
     }
   }
 

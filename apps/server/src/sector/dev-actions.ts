@@ -7,6 +7,7 @@ import { createAgentUnit, type AgentUnit, type CatalogueData, type LoadoutId, ty
 import type { ToolCall } from "@revirra/link/protocol";
 import type { JsonRecord } from "../cf-types.ts";
 import { readString } from "../util.ts";
+import { DEFAULT_HOUSE_MODEL } from "../runner/ai-gateway.ts";
 import { applyBeliefSignalAndShadowMute } from "./belief-monitor.ts";
 import type { SectorWorldSnapshot } from "./kernel-port.ts";
 import { toSectorUnit } from "./real-kernel-mappers.ts";
@@ -47,7 +48,7 @@ export function spawnSponsorUnit(
   const rank1 = readString(payload, "rank1") ?? "Recover clean power parts and revive soil ecosystems.";
   const rawMode = readString(payload, "hosting_mode");
   const controlMode = rawMode === "house" ? "house" : rawMode === "link" ? "link_cli" : "mcp";
-  const modelId = rawMode === "house" ? "house:@cf/meta/llama-3.1-8b-instruct" : rawMode === "link" ? "link:external" : "mcp:external";
+  const modelId = rawMode === "house" ? `house:${DEFAULT_HOUSE_MODEL}` : rawMode === "link" ? "link:external" : "mcp:external";
   const h3Index = findLandingHex(state, readString(payload, "h3_index"));
   const agent = createAgentUnit({
     agentId: unitId,
@@ -78,7 +79,7 @@ export function applySetHostingMode(
   if (rawMode !== "house" && rawMode !== "link" && rawMode !== "mcp") return [];
   const controlMode = rawMode === "link" ? "link_cli" : rawMode;
   const customModel = readString(event, "model_id");
-  const defaultModel = rawMode === "house" ? "house:@cf/meta/llama-3.1-8b-instruct" : rawMode === "link" ? "link:external" : "mcp:external";
+  const defaultModel = rawMode === "house" ? `house:${DEFAULT_HOUSE_MODEL}` : rawMode === "link" ? "link:external" : "mcp:external";
   const targetId = readString(event, "unit_id");
   const targets = targetId ? (state.agents[targetId] ? [state.agents[targetId]] : []) : Object.values(state.agents);
   const dirty: string[] = [];
