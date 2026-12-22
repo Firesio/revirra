@@ -4,8 +4,8 @@
  */
 
 import { MAX_DRIVE_KM, bearingDegrees, formatCompassDirection, type AgentUnit, type WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../util.ts";
-import { cellAt, cellsWithin, distanceKm, pointAway, readGeoPoint, siteOf, type LatLon } from "./earth-grid.ts";
+import type { LandingPoint } from "@revirra/contract";
+import { cellAt, cellsWithin, distanceKm, pointAway, siteOf, type LatLon } from "./earth-grid.ts";
 import type { PlaceNames } from "./place-names.ts";
 import type { TerrainTiles } from "./terrain-tiles.ts";
 
@@ -15,11 +15,10 @@ const OTHERS_KM = [4, 10] as const;
 const TRIES = 16;
 /** A picked point at sea is moved to dry ground at most this many cells away. */
 const SNAP_RINGS = 6;
-const MAX_LANDING_LAT = 85;
 /** The first Trust on an empty planet starts by one of the largest cities, where salvage is thick. */
 const FIRST_LANDING_CITIES = 40;
 
-export type LandingError = "invalid_landing" | "landing_at_sea";
+export type LandingError = "landing_at_sea";
 
 export interface LandingContext {
   state: WorldState;
@@ -28,13 +27,6 @@ export interface LandingContext {
   tiles: TerrainTiles;
   /** A fresh number in 0..1 on every call. */
   random: () => number;
-}
-
-function readPoint(payload: JsonRecord): LatLon | null | "invalid" {
-  const raw = payload["landing"];
-  if (raw === undefined || raw === null) return null;
-  const point = readGeoPoint(raw);
-  return point && Math.abs(point.lat) <= MAX_LANDING_LAT ? point : "invalid";
 }
 
 async function firstDry(tiles: TerrainTiles, cells: readonly string[]): Promise<string | undefined> {
@@ -71,27 +63,25 @@ async function landNearby(ctx: LandingContext): Promise<string | undefined> {
   return (await firstDry(ctx.tiles, cells)) ?? firstDry(ctx.tiles, cellsWithin(cellAt(anchor.at), SNAP_RINGS));
 }
 
-export async function chooseLandingSite(ctx: LandingContext, payload: JsonRecord): Promise<{ h3: string } | { error: LandingError }> {
-  const point = readPoint(payload);
-  if (point === "invalid") return { error: "invalid_landing" };
+export async function chooseLandingSite(ctx: LandingContext, aim: LandingPoint | null | undefined): Promise<{ h3: string } | { error: LandingError }> {
   // `gridDisk` lists the centre first and then outwards, so the nearest dry cell wins.
-  const h3 = point ? await firstDry(ctx.tiles, cellsWithin(cellAt(point), SNAP_RINGS)) : await landNearby(ctx);
+  const h3 = aim ? await firstDry(ctx.tiles, cellsWithin(cellAt(aim), SNAP_RINGS)) : await landNearby(ctx);
   return h3 ? { h3 } : { error: "landing_at_sea" };
 }
 
 /** How far off the pod came down, and who is near enough to meet. */
-export function describeLanding(state: WorldState, unitId: string, payload: JsonRecord): string {
+export function describeLanding(state: WorldState, unitId: string, request: { readonly landing?: LandingPoint | null | undefined }): string {
   const unit = state.agents[unitId];
   if (!unit) return "";
   const here = siteOf(unit.h3Index);
-  const aim = readPoint(payload);
+  const aim = request.landing;
   const nearest = Object.values(state.agents)
     .filter((a) => a.agentId !== unitId && !a.transit && isOnSurface(a))
     .map((a) => ({ callsign: a.callsign, at: siteOf(a.h3Index) }))
     .map((a) => ({ ...a, km: distanceKm(here, a.at) }))
     .reduce<{ callsign: string; at: LatLon; km: number } | null>((best, a) => (a.km <= MAX_DRIVE_KM && (!best || a.km < best.km) ? a : best), null);
   return [
-    ...(aim && aim !== "invalid" ? [`${distanceKm(here, aim).toFixed(1)} km from the point you gave`] : []),
+    ...(aim ? [`${distanceKm(here, aim).toFixed(1)} km from the point you gave`] : []),
     nearest ? `nearest chassis: ${nearest.callsign}, ${nearest.km.toFixed(1)} km ${formatCompassDirection(bearingDegrees(here.lat, here.lon, nearest.at.lat, nearest.at.lon))}` : "no other chassis within one drive",
   ].join("; ");
 }

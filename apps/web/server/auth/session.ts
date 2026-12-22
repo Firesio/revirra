@@ -1,59 +1,60 @@
-/** HMAC-signed, expiring cookies for the Sponsor web session and the GitHub login round trip. */
+/** Signed, expiring cookies for the Sponsor web session and the GitHub login round trip. */
 
-import { isRecord, parseJson, readNumber, readString, toBase64Url } from "../util.ts";
+import { getSignedCookie, setCookie, setSignedCookie } from "hono/cookie";
+import type { CookieOptions } from "hono/utils/cookie";
+import * as z from "zod/mini";
+import type { GatewayContext } from "../context.ts";
+import { parseJson } from "../util.ts";
 
-export const SESSION_COOKIE = "rvr_session";
-export const LOGIN_COOKIE = "rvr_login";
-export const SESSION_TTL_SEC = 7 * 86_400;
+const SESSION_COOKIE = "rvr_session";
+const LOGIN_COOKIE = "rvr_login";
+const SESSION_TTL_SEC = 7 * 86_400;
+const LOGIN_TTL_SEC = 600;
+
+/** The signature covers the cookie's name, so one cookie cannot stand in for another. */
+const sessionSchema = z.object({ sub: z.string().check(z.minLength(1)), exp: z.number() });
+const loginSchema = z.object({ s: z.string(), r: z.string(), exp: z.number() });
 
 export interface Sponsor {
   sponsor_id: string;
 }
 
-async function hmac(secret: string, data: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return toBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data))));
+function cookieOptions(c: GatewayContext, maxAge: number): CookieOptions {
+  return { path: "/", httpOnly: true, sameSite: "Lax", maxAge, secure: c.env.PUBLIC_ORIGIN.startsWith("https:") };
 }
 
-/** Constant-time comparison for equal-length MACs. */
-function sameText(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
+async function readSigned<T extends { exp: number }>(c: GatewayContext, secret: string, name: string, schema: z.ZodMiniType<T>, nowMs: number): Promise<T | null> {
+  const value = await getSignedCookie(c, secret, name);
+  if (!value) return null;
+  const parsed = z.safeParse(schema, parseJson(value));
+  return parsed.success && parsed.data.exp >= nowMs ? parsed.data : null;
 }
 
-export async function sealCookie(secret: string, fields: Record<string, string | number>): Promise<string> {
-  const body = encodeURIComponent(JSON.stringify(fields));
-  return `${body}.${await hmac(secret, body)}`;
+export async function startSession(c: GatewayContext, secret: string, sponsorId: string, nowMs: number): Promise<void> {
+  const value = JSON.stringify({ sub: sponsorId, exp: nowMs + SESSION_TTL_SEC * 1000 });
+  await setSignedCookie(c, SESSION_COOKIE, value, secret, cookieOptions(c, SESSION_TTL_SEC));
 }
 
-export async function openCookie(secret: string, value: string, purpose: string, nowMs: number): Promise<Record<string, unknown> | null> {
-  const cut = value.lastIndexOf(".");
-  const body = value.slice(0, cut);
-  if (cut < 1 || !sameText(value.slice(cut + 1), await hmac(secret, body))) return null;
-  const fields = parseJson(decodeURIComponent(body));
-  if (!isRecord(fields) || readString(fields, "p") !== purpose || (readNumber(fields, "exp") ?? 0) < nowMs) return null;
-  return fields;
+export function endSession(c: GatewayContext): void {
+  setCookie(c, SESSION_COOKIE, "", cookieOptions(c, 0));
 }
 
-export function readCookie(request: Request, name: string): string | null {
-  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
-    const [key, ...rest] = part.trim().split("=");
-    if (key === name) return rest.join("=");
-  }
-  return null;
+export async function readSession(c: GatewayContext, secret: string, nowMs: number): Promise<Sponsor | null> {
+  const session = await readSigned(c, secret, SESSION_COOKIE, sessionSchema, nowMs);
+  return session ? { sponsor_id: session.sub } : null;
 }
 
-export function cookieHeader(name: string, value: string, maxAgeSec: number, publicOrigin: string): string {
-  const secure = publicOrigin.startsWith("https:") ? "; Secure" : "";
-  return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${String(maxAgeSec)}${secure}`;
+/** What has to survive the trip to GitHub and back. */
+export async function startLoginTrip(c: GatewayContext, secret: string, state: string, returnTo: string, nowMs: number): Promise<void> {
+  const value = JSON.stringify({ s: state, r: returnTo, exp: nowMs + LOGIN_TTL_SEC * 1000 });
+  await setSignedCookie(c, LOGIN_COOKIE, value, secret, cookieOptions(c, LOGIN_TTL_SEC));
 }
 
-export async function readSession(request: Request, secret: string | undefined, nowMs: number): Promise<Sponsor | null> {
-  const value = readCookie(request, SESSION_COOKIE);
-  if (!secret || !value) return null;
-  const fields = await openCookie(secret, value, "session", nowMs);
-  const sponsorId = fields ? readString(fields, "sub") : undefined;
-  return sponsorId ? { sponsor_id: sponsorId } : null;
+export function endLoginTrip(c: GatewayContext): void {
+  setCookie(c, LOGIN_COOKIE, "", cookieOptions(c, 0));
+}
+
+export async function readLoginTrip(c: GatewayContext, secret: string, nowMs: number): Promise<{ state: string; returnTo: string } | null> {
+  const trip = await readSigned(c, secret, LOGIN_COOKIE, loginSchema, nowMs);
+  return trip ? { state: trip.s, returnTo: trip.r } : null;
 }

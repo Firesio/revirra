@@ -16,6 +16,10 @@ const PROBE_FILES = [
     content: "export const serverProbe = 1;\n",
   },
   {
+    rel: "apps/web/server/ai/__boundary_probe__/entry.ts",
+    content: "export const aiProbe = 1;\n",
+  },
+  {
     rel: "apps/web/app/game/__boundary_probe__/entry.ts",
     content: "export const webProbe = 1;\n",
   },
@@ -26,6 +30,10 @@ const PROBE_FILES = [
   {
     rel: "packages/catalogue/src/__boundary_probe__/entry.ts",
     content: "export const catalogueProbe = 1;\n",
+  },
+  {
+    rel: "packages/contract/src/__boundary_probe__/entry.ts",
+    content: "export const contractProbe = 1;\n",
   },
 ] as const;
 
@@ -109,6 +117,19 @@ test("lets the catalogue import only itself and zod", async () => {
   expect(kernel.some((m) => m.ruleId === "boundaries/dependencies")).toBe(true);
 });
 
+test("lets the contract import only itself and zod, and both sides of the wire import it", async () => {
+  const entry = "packages/contract/src/__boundary_probe__/entry";
+  const zod = await lintVirtual("packages/contract/src/__boundary_probe__/good.ts", 'import * as z from "zod/mini";\nexport const ref = z;\n');
+  expect(zod).toEqual([]);
+  for (const [file, specifier] of [["apps/web/app/game/__boundary_probe__/c.ts", `../../../../../${entry}`], ["apps/web/server/__boundary_probe__/c.ts", `../../../../${entry}`]]) {
+    expect(await lintVirtual(file ?? "", `import * as target from "${specifier ?? ""}";\nexport const ref = target;\n`), file).toEqual([]);
+  }
+  for (const specifier of ["../../../kernel/src/__boundary_probe__/helper", "node:fs", "react"]) {
+    const messages = await lintVirtual("packages/contract/src/__boundary_probe__/bad.ts", `import * as target from "${specifier}";\nexport const ref = target;\n`);
+    expect(messages.map((m) => m.ruleId), specifier).toContain("boundaries/dependencies");
+  }
+});
+
 test("blocks packages/kernel/src from importing the server, the game, the catalogue and packages/evals", async () => {
   const cases = [
     {
@@ -165,6 +186,26 @@ test("blocks cross-runtime leakage between the server and the game", async () =>
     const messages = await lintVirtual(file, `import * as target from "${specifier}";\nexport const ref = target;\n`);
     expect(messages.map((m) => m.ruleId), file).toContain("boundaries/dependencies");
   }
+});
+
+test("keeps the AI base out of the world, MCP, the kernel and the pages", async () => {
+  const blocked = [
+    ["apps/web/server/world/__boundary_probe__/bad-ai.ts", "../../ai/__boundary_probe__/entry"],
+    ["apps/web/server/mcp/__boundary_probe__/bad-ai.ts", "../../ai/__boundary_probe__/entry"],
+    ["apps/web/app/routes/__boundary_probe__/bad-ai.ts", "../../../server/ai/__boundary_probe__/entry"],
+    ["apps/web/app/game/__boundary_probe__/bad-ai.ts", "../../../server/ai/__boundary_probe__/entry"],
+    ["packages/kernel/src/__boundary_probe__/bad-ai.ts", "../../../../apps/web/server/ai/__boundary_probe__/entry"],
+  ] as const;
+
+  for (const [file, specifier] of blocked) {
+    const messages = await lintVirtual(file, `import * as target from "${specifier}";\nexport const ref = target;\n`);
+    expect(messages.map((m) => m.ruleId), file).toContain("boundaries/dependencies");
+  }
+  const elsewhere = await lintVirtual(
+    "apps/web/server/__boundary_probe__/good-ai.ts",
+    'import { aiProbe } from "../ai/__boundary_probe__/entry";\nexport const x = aiProbe;\n',
+  );
+  expect(elsewhere).toEqual([]);
 });
 
 test("flags files outside declared architecture via boundaries/no-unknown-files", async () => {

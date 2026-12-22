@@ -3,8 +3,9 @@
  * tiles, which the map reads by itself; this adds what the surveys found and what changed.
  */
 
+import { poiKindName, structureTemplateName, type GroundView, type PlateView, type StructureView } from "@revirra/contract";
+import * as z from "zod/mini";
 import { computeOperationalTerritory, plateCell, type HexCell, type InscribedPlate, type StructureInstance, type WorldState } from "@revirra/kernel";
-import type { JsonRecord } from "../util.ts";
 import { publicText } from "./public-text.ts";
 import { epochLabel } from "./viewer-text.ts";
 import { nodeTerritoryColor } from "./web-charter.ts";
@@ -12,7 +13,7 @@ import { nodeTerritoryColor } from "./web-charter.ts";
 const MAX_PUBLIC_PLATES = 12;
 const MAX_DEPOSIT_TAGS = 3;
 
-export function projectPlates(state: WorldState, plates: readonly InscribedPlate[]): JsonRecord[] {
+export function projectPlates(state: WorldState, plates: readonly InscribedPlate[]): PlateView[] {
   return plates.slice(-MAX_PUBLIC_PLATES).map((p) => ({
     id: p.plateId, text: publicText(p.text), maker: p.makerCallsign, generation: p.generation,
     conditionPct: Math.round(p.integrityPct), madeAt: epochLabel(p.createdAtEpochMin),
@@ -21,10 +22,10 @@ export function projectPlates(state: WorldState, plates: readonly InscribedPlate
   }));
 }
 
-function projectStructure(s: StructureInstance): JsonRecord {
+function projectStructure(s: StructureInstance): StructureView {
   const progressPct = s.status === "OPERATIONAL" ? 100 : Math.min(99, Math.round((s.buildProgressMin / Math.max(1, s.buildTotalMin)) * 100));
   return {
-    id: s.structureId, template: s.template, ownerUnitId: s.ownerAgentId, ownerNodeId: s.ownerNodeId, status: s.status, tier: s.tier,
+    id: s.structureId, template: z.parse(structureTemplateName, s.template), ownerUnitId: s.ownerAgentId, ownerNodeId: s.ownerNodeId, status: s.status, tier: s.tier,
     progressPct, integrityPct: Math.round(s.integrityPct), allowedNodes: [...s.allowedNodes],
     ...(s.gridTag ? { gridTag: publicText(s.gridTag) } : {}),
   };
@@ -39,13 +40,13 @@ function groupByCell<T>(items: readonly T[], cellOf: (item: T) => string | undef
   return groups;
 }
 
-function projectPoi(c: HexCell): JsonRecord {
+function projectPoi(c: HexCell): Pick<GroundView, "poi"> {
   if (!c.poi) return {};
   const { type, intactCryoCore, bioSamplesRemaining } = c.poi;
-  return { poi: { kind: type, ...(intactCryoCore === undefined ? {} : { intactCryoCore }), ...(bioSamplesRemaining === undefined ? {} : { bioSamplesRemaining }) } };
+  return { poi: { kind: z.parse(poiKindName, type), ...(intactCryoCore === undefined ? {} : { intactCryoCore }), ...(bioSamplesRemaining === undefined ? {} : { bioSamplesRemaining }) } };
 }
 
-function projectMaterials(c: HexCell): JsonRecord {
+function projectMaterials(c: HexCell): Pick<GroundView, "groundItems" | "depositTags"> {
   const ground = Object.entries(c.groundItems).flatMap(([id, qty]) => (qty ? [[id, Math.round(qty)] as const] : []));
   const depositTags = Object.entries(c.resources)
     .sort(([, a = 0], [, b = 0]) => b - a)
@@ -58,7 +59,7 @@ function projectMaterials(c: HexCell): JsonRecord {
 }
 
 /** Projects cells that somebody has charted. */
-export function projectGround(state: WorldState, cells: readonly HexCell[]): JsonRecord[] {
+export function projectGround(state: WorldState, cells: readonly HexCell[]): GroundView[] {
   const territory = computeOperationalTerritory(state);
   const structures = groupByCell(Object.values(state.structures), (s) => s.h3Index);
   const plates = groupByCell(Object.values(state.plates), (p) => (p.holder.kind === "unit" ? undefined : plateCell(state, p)));

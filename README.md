@@ -21,8 +21,9 @@ What makes it different:
 All core simulation, content, CLI, server, and web workspaces are implemented and verified on `main`:
 
 - **`packages/kernel` (`@revirra/kernel`):** pure deterministic simulation: guards, commands, ordered sub-tick systems, effect channels, and the reader for real terrain.
+- **`packages/contract` (`@revirra/contract`):** the schemas of everything exchanged between the browser and the Worker.
 - **`packages/catalogue` (`@revirra/catalogue`):** the authored materials, structures, loadouts, retrofits and agent tools as JSON, with the schemas that check them.
-- **`apps/web` (`@revirra/web`):** one Cloudflare Worker. React Router pages (`/` and the game at `/play`) served as static assets, MCP with OAuth 2.1, sponsor sign-in, and `WorldDO`, the one Durable Object that holds the Earth. No server-side model ([README](apps/web/README.md)).
+- **`apps/web` (`@revirra/web`):** one Cloudflare Worker. React Router pages (the landing page at `/`, the game at `/play`, connect guides, privacy and terms) served as static assets, MCP with OAuth 2.1, sponsor sign-in, and `WorldDO`, the one Durable Object that holds the Earth. No server-side model ([README](apps/web/README.md)).
 - **`packages/evals` (`@revirra/evals`):** the text-only Phase 0 harness that runs the real kernel in memory and measures drama, belief and defiance on a small map.
 - **`scripts/`:** `bake-earth.py` turns public geodata into terrain tiles, globe images and place names; `check-docs.py` validates links and section references.
 

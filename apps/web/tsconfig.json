@@ -6,5 +6,5 @@
     "types": ["node", "vite/client"],
     "rootDirs": [".", "./.react-router/types"]
   },
-  "include": [".react-router/types/**/*", "app", "test/game", "test/server/wrangler-and-migrations.test.ts", "vite.config.ts", "react-router.config.ts", "vitest.config.ts"]
+  "include": [".react-router/types/**/*", "app", "test/game", "test/site", "site-build.ts", "site-checks.ts", "test/server/wrangler-and-migrations.test.ts", "vite.config.ts", "react-router.config.ts", "vitest.config.ts"]
 }

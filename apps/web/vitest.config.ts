@@ -17,7 +17,7 @@ const workerd = cloudflareTest(async () => ({
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: "node", environment: "node", include: ["test/game/**/*.test.ts", CONFIG_TEST] } },
+      { test: { name: "node", environment: "node", include: ["test/game/**/*.test.ts", "test/site/**/*.test.ts", CONFIG_TEST] } },
       {
         plugins: [workerd],
         // Tests call the gateway themselves; the pages `vite dev` renders are not part of them.

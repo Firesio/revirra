@@ -1,38 +1,27 @@
 /** Chassis deployment and per-node roster: the one path for web and MCP deploys. */
 
+import type { DeployInputError, DeployRequest, NodeOverview } from "@revirra/contract";
 import {
   createAgentUnit,
   findNodeBestShelterTier,
   maskSponsorOperatorTag,
   type AgentUnit,
   type CatalogueData,
-  type LoadoutId,
   type WorldState,
 } from "@revirra/kernel";
-import { readString, type JsonRecord } from "../util.ts";
 import type { LandingError } from "./landing-site.ts";
 import { hasAbuse } from "./public-text.ts";
-import type { ChassisSummary, NodeOverview } from "./world-types.ts";
+import type { ChassisSummary } from "./world-types.ts";
 import { sponsorNodeId } from "./sponsor-actions.ts";
 
 export const MAX_UNITS_PER_NODE = 4;
-export const LOADOUTS = ["SURVEYOR", "EXTRACTOR", "HAULER", "BUILDER"] as const;
 
-const CALLSIGN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,23}$/;
-const MAX_ORDER_CHARS = 200;
 const DEFAULT_SAFETY_RULE = "Preserve chassis integrity; halt exposed ops below 15% battery.";
 const DEFAULT_MISSION = "Recover clean power parts and revive soil ecosystems.";
 
-export type DeployError = LandingError | "unit_limit_reached" | "invalid_loadout" | "invalid_callsign" | "callsign_taken" | "invalid_orders";
+export type DeployError = LandingError | DeployInputError | "unit_limit_reached" | "callsign_taken";
 
 export type DeployResult = { ok: true; agent: AgentUnit } | { ok: false; error: DeployError; status: 400 | 409 };
-
-interface DeployRequest {
-  loadout: LoadoutId;
-  callsign: string | undefined;
-  safetyRule: string;
-  mission: string;
-}
 
 /** A destroyed chassis keeps its slot while the Orbital Foundry still owes a rebuild. */
 function holdsSlot(state: WorldState, agent: AgentUnit): boolean {
@@ -69,22 +58,6 @@ export function buildNodeOverview(state: WorldState, nodeId: string): NodeOvervi
   };
 }
 
-function readOrder(payload: JsonRecord, key: string, fallback: string): string | null {
-  const text = readString(payload, key)?.trim() || fallback;
-  return text.length <= MAX_ORDER_CHARS ? text : null;
-}
-
-function parseDeploy(payload: JsonRecord): DeployRequest | DeployError {
-  const loadout = LOADOUTS.find((l) => l === readString(payload, "loadout"));
-  if (!loadout) return "invalid_loadout";
-  const callsign = readString(payload, "callsign")?.trim() || undefined;
-  if (callsign && (!CALLSIGN_PATTERN.test(callsign) || hasAbuse(callsign))) return "invalid_callsign";
-  const safetyRule = readOrder(payload, "safety_rule", DEFAULT_SAFETY_RULE);
-  const mission = readOrder(payload, "mission", DEFAULT_MISSION);
-  if (safetyRule === null || mission === null) return "invalid_orders";
-  return { loadout, callsign, safetyRule, mission };
-}
-
 function isCallsignTaken(state: WorldState, callsign: string): boolean {
   const wanted = callsign.toLowerCase();
   return Object.values(state.agents).some((a) => a.callsign.toLowerCase() === wanted);
@@ -97,23 +70,22 @@ function createChassis(state: WorldState, catalogue: CatalogueData, sponsorId: s
     agentId: `unit-${suffix}`,
     nodeId: sponsorNodeId(sponsorId),
     serialNumber: `OF-MK1-${String(100 + nextNum)}`,
-    callsign: request.callsign ?? `${request.loadout.slice(0, 5)}-${suffix}`,
+    callsign: request.callsign || `${request.loadout.slice(0, 5)}-${suffix}`,
     sponsorOperatorTag: maskSponsorOperatorTag(sponsorId),
     modelId: "mcp:external",
     loadout: request.loadout,
     h3Index,
     catalogue,
-    orders: { hardConstraints: [request.safetyRule], priorities: [request.mission] },
+    orders: { hardConstraints: [request.safety_rule || DEFAULT_SAFETY_RULE], priorities: [request.mission || DEFAULT_MISSION] },
   });
 }
 
-/** Checks a deploy request and builds the chassis; the kernel puts it on the surface. */
-export function prepareChassis(state: WorldState, catalogue: CatalogueData, sponsorId: string, payload: JsonRecord, landingH3: string): DeployResult {
+/** Checks a deploy request against the world and builds the chassis; the kernel puts it on the surface. */
+export function prepareChassis(state: WorldState, catalogue: CatalogueData, sponsorId: string, request: DeployRequest, landingH3: string): DeployResult {
   if (nodeChassis(state, sponsorNodeId(sponsorId)).length >= MAX_UNITS_PER_NODE) {
     return { ok: false, error: "unit_limit_reached", status: 409 };
   }
-  const request = parseDeploy(payload);
-  if (typeof request === "string") return { ok: false, error: request, status: 400 };
+  if (request.callsign && hasAbuse(request.callsign)) return { ok: false, error: "invalid_callsign", status: 400 };
   if (request.callsign && isCallsignTaken(state, request.callsign)) {
     return { ok: false, error: "callsign_taken", status: 409 };
   }

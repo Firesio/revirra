@@ -1,7 +1,7 @@
 /** The public story of one chassis: what it did or said, and the thought behind it. */
 
+import type { UnitDetail } from "@revirra/contract";
 import type { AgentUnit } from "@revirra/kernel";
-import type { JsonRecord } from "../util.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import { publicChannel, publicText } from "./public-text.ts";
 import { epochLabel } from "./viewer-text.ts";
@@ -36,7 +36,7 @@ function collectMoments(unitId: string, log: ObserverLog): Moment[] {
 }
 
 /** Newest first. A repeated action with nothing said is one moment, dated to when it began. */
-export function buildUnitStory(agent: AgentUnit, log: ObserverLog): JsonRecord[] {
+export function buildUnitStory(agent: AgentUnit, log: ObserverLog): UnitDetail["timeline"] {
   const moments = collectMoments(agent.agentId, log);
   return moments
     .filter((m, i) => m.radio !== undefined || m.action !== moments[i - 1]?.action)

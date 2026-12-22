@@ -1,53 +1,94 @@
 /** `/api/sponsor/*`: the web console, authenticated by the session cookie only. */
 
+import {
+  directiveRequestSchema,
+  disconnectRequestSchema,
+  parseDeployRequest,
+  pingRequestSchema,
+  type AgentsReply,
+  type OrderReply,
+  type SponsorNodeReply,
+} from "@revirra/contract";
+import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
+import * as z from "zod/mini";
 import { disconnectAgent, listConnectedAgents } from "./auth/connected-agents.ts";
 import { resolveSponsor } from "./auth/identity.ts";
-import { worldStub } from "./world-stub.ts";
-import { isLocalDevRequest, isRecord, jsonResponse, parseJson, readString, type JsonRecord } from "./util.ts";
+import { nowOf, type GatewayContext, type GatewayEnv } from "./context.ts";
+import { isSponsorLimited, isWriteAllowed } from "./guards.ts";
+import { jsonResponse } from "./util.ts";
+import type { OrderOutcome } from "./world/world-orders.ts";
+import { earthOf } from "./world/world-do.ts";
 
-const WORLD_ACTIONS = new Set(["deploy", "directive", "ping"]);
-const ROUTES = new Set(["GET me", "GET agents", "POST deploy", "POST directive", "POST ping", "POST disconnect"]);
-
-export function isOriginAllowed(origin: string | null, allowedCsv: string): boolean {
-  if (!origin) return false;
-  return allowedCsv.split(",").map((s) => s.trim()).includes(origin);
-}
-
-/** One budget per sponsor, shared by their agents and the web console. */
-export async function isSponsorLimited(env: Env, sponsorId: string): Promise<boolean> {
-  return env.SPONSOR_LIMITER ? !(await env.SPONSOR_LIMITER.limit({ key: sponsorId })).success : false;
-}
-
-function toWorld(env: Env, path: string, body: JsonRecord): Promise<Response> {
-  return worldStub(env).fetch(
-    new Request(`https://world.internal${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-  );
-}
-
-async function readOwnNode(env: Env, sponsorId: string): Promise<Response> {
-  const res = await toWorld(env, "/rpc/node", { sponsor_id: sponsorId });
-  const node = parseJson(await res.text());
-  return res.ok && isRecord(node) ? jsonResponse({ sponsor_id: sponsorId, ...node }) : jsonResponse({ error: "world_not_ready" }, 503);
-}
-
-async function handleCommand(request: Request, env: Env, action: string, sponsorId: string, nowMs: number): Promise<Response> {
-  const payload = parseJson(await request.text());
-  if (!isRecord(payload)) return jsonResponse({ error: "invalid_json" }, 400);
-  if (WORLD_ACTIONS.has(action)) return toWorld(env, "/rpc/sponsor", { kind: action, sponsor_id: sponsorId, payload });
-  const found = await disconnectAgent(env.DB, sponsorId, readString(payload, "connection_id") ?? "", nowMs);
-  return found ? jsonResponse({ ok: true }) : jsonResponse({ error: "not_found" }, 404);
-}
-
-export async function handleSponsorRoute(request: Request, url: URL, env: Env, nowMs: number): Promise<Response> {
-  const action = url.pathname.slice("/api/sponsor/".length);
-  if (!ROUTES.has(`${request.method} ${action}`)) return jsonResponse({ error: "not_found" }, 404);
-  const sponsor = await resolveSponsor(request, url, env, nowMs);
+const signedIn = createMiddleware<GatewayEnv>(async (c, next) => {
+  const sponsor = await resolveSponsor(c);
   if (!sponsor) return jsonResponse({ error: "unauthorized" }, 401);
-  if (await isSponsorLimited(env, sponsor.sponsor_id)) return jsonResponse({ error: "rate_limited" }, 429, { "retry-after": "60" });
-  if (action === "me") return readOwnNode(env, sponsor.sponsor_id);
-  if (action === "agents") return jsonResponse({ agents: await listConnectedAgents(env.DB, sponsor.sponsor_id, nowMs) });
-  if (!isOriginAllowed(request.headers.get("origin"), env.ALLOWED_ORIGINS) && !isLocalDevRequest(env.PUBLIC_ORIGIN, url)) {
-    return jsonResponse({ error: "forbidden_origin" }, 403);
-  }
-  return handleCommand(request, env, action, sponsor.sponsor_id, nowMs);
+  if (await isSponsorLimited(c.env, sponsor.sponsor_id)) return jsonResponse({ error: "rate_limited" }, 429, { "retry-after": "60" });
+  c.set("sponsorId", sponsor.sponsor_id);
+  await next();
+  return undefined;
+});
+
+const sameOrigin = createMiddleware<GatewayEnv>(async (c, next) => {
+  if (!isWriteAllowed(c)) return jsonResponse({ error: "forbidden_origin" }, 403);
+  await next();
+  return undefined;
+});
+
+/** The body as JSON, or `undefined` when it is none. */
+const readJson = (c: GatewayContext): Promise<unknown> => c.req.json().catch(() => undefined);
+
+const refusal = (error: string, status = 400): Response => jsonResponse({ ok: false, error } satisfies OrderReply, status);
+
+/** A request that fits its schema, or the response that refuses it. */
+async function readInput<T>(c: GatewayContext, schema: z.ZodMiniType<T>): Promise<{ data: T } | { refused: Response }> {
+  const raw = await readJson(c);
+  if (raw === undefined) return { refused: jsonResponse({ error: "invalid_json" }, 400) };
+  const parsed = z.safeParse(schema, raw);
+  return parsed.success ? { data: parsed.data } : { refused: jsonResponse({ error: "invalid_request" }, 400) };
 }
+
+function orderResponse(outcome: OrderOutcome): Response {
+  return outcome.ok ? jsonResponse(outcome satisfies OrderReply) : refusal(outcome.error, outcome.status);
+}
+
+export const sponsorRoutes = new Hono<GatewayEnv>();
+
+sponsorRoutes.get("/api/sponsor/me", signedIn, async (c) => {
+  const overview = await earthOf(c.env).sponsorNode(c.var.sponsorId);
+  return jsonResponse({ sponsor_id: c.var.sponsorId, ...overview } satisfies SponsorNodeReply);
+});
+
+sponsorRoutes.get("/api/sponsor/agents", signedIn, async (c) => {
+  const agents = await listConnectedAgents(c.env.DB, c.var.sponsorId, nowOf(c));
+  return jsonResponse({ agents } satisfies AgentsReply);
+});
+
+sponsorRoutes.post("/api/sponsor/deploy", signedIn, sameOrigin, async (c) => {
+  const raw = await readJson(c);
+  if (raw === undefined) return jsonResponse({ error: "invalid_json" }, 400);
+  const parsed = parseDeployRequest(raw);
+  if (!parsed.ok) return refusal(parsed.error);
+  return orderResponse(await earthOf(c.env).deploy(c.var.sponsorId, parsed.request));
+});
+
+sponsorRoutes.post("/api/sponsor/directive", signedIn, sameOrigin, async (c) => {
+  const input = await readInput(c, directiveRequestSchema);
+  if ("refused" in input) return input.refused;
+  return orderResponse(await earthOf(c.env).signal("directive", c.var.sponsorId, input.data));
+});
+
+sponsorRoutes.post("/api/sponsor/ping", signedIn, sameOrigin, async (c) => {
+  const input = await readInput(c, pingRequestSchema);
+  if ("refused" in input) return input.refused;
+  return orderResponse(await earthOf(c.env).signal("ping", c.var.sponsorId, input.data));
+});
+
+sponsorRoutes.post("/api/sponsor/disconnect", signedIn, sameOrigin, async (c) => {
+  const input = await readInput(c, disconnectRequestSchema);
+  if ("refused" in input) return input.refused;
+  const found = await disconnectAgent(c.env.DB, c.var.sponsorId, input.data.connection_id, nowOf(c));
+  return found ? jsonResponse({ ok: true } satisfies OrderReply) : jsonResponse({ error: "not_found" }, 404);
+});
+
+sponsorRoutes.all("/api/sponsor/*", () => jsonResponse({ error: "not_found" }, 404));

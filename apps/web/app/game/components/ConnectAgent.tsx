@@ -1,7 +1,7 @@
 /** Every client connects the same way: add the MCP URL, then sign in from the client. */
 
 import { useState, type ReactElement } from "react";
-import { type ClientId, clientGuides } from "../connect-guides.js";
+import { type ClientId, clientGuides } from "../../shared/connect-guides.js";
 import { CopySnippetRow } from "./CopySnippetRow.js";
 import { Card, MUTED } from "../../ui/card.tsx";
 import { cn } from "../../ui/cn.ts";

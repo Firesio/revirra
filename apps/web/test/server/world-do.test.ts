@@ -1,53 +1,60 @@
 /** The Durable Object over the real baked Earth: landing, saving, waking up and what viewers get. */
 
+import { parseDeployRequest } from "@revirra/contract";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { expect, test, vi } from "vitest";
 import { handleGatewayRequest } from "../../server/gateway.ts";
-import { isRecord, parseJson, readString } from "../../server/util.ts";
+import { isRecord, parseJson } from "../../server/util.ts";
 import { SUBTICK_INTERVAL_MS } from "../../server/world/alarm-mux.ts";
 import { cellCentre, distanceKm, isGroundCell, regionOf } from "../../server/world/earth-grid.ts";
 import { WorldDiffFeed } from "../../server/world/web-world.ts";
 import { WorldStore } from "../../server/world/world-store.ts";
 import type { WorldDO } from "../../server/world/world-do.ts";
-import { HOME_H3, START_MS, alarmOf, bootWorld, makeKernel, post, savedKernel, setClock } from "./world-fixtures.ts";
+import { HOME_H3, START_MS, alarmOf, bootWorld, command, makeKernel, savedKernel, setClock } from "./world-fixtures.ts";
 
 type Json = Record<string, unknown>;
 const REYKJAVIK = { lat: 64.1, lon: -21.7 };
 const LIMA = { lat: -12.0, lon: -76.9 };
 
 type World = DurableObjectStub<WorldDO>;
-const get = (world: World, path: string) => world.fetch(new Request(`https://world.internal${path}`));
 const readJson = async (res: Response): Promise<Json> => {
   const parsed = parseJson(await res.text());
   return isRecord(parsed) ? parsed : {};
 };
-const status = async (world: World) => readJson(await get(world, "/status"));
-const land = (world: World, sponsor: string, landing?: Json) =>
-  post(world, "/rpc/sponsor", { kind: "deploy", sponsor_id: sponsor, payload: { loadout: "SURVEYOR", ...(landing ? { landing } : {}) } });
+/** A deploy as it arrives from outside: parsed at the edge, then handed to the world. */
+const land = async (world: World, sponsor: string, landing?: Json) => {
+  const parsed = parseDeployRequest({ loadout: "SURVEYOR", ...(landing ? { landing } : {}) });
+  return parsed.ok ? world.deploy(sponsor, parsed.request) : parsed;
+};
+const cellOf = async (reply: ReturnType<typeof land>): Promise<string> => {
+  const landed = await reply;
+  return landed.ok ? landed.h3_index : "";
+};
 const list = (value: unknown): Json[] => (Array.isArray(value) ? value.filter(isRecord) : []);
 
 test("an untouched Earth publishes a snapshot, takes a landing anywhere and says where it is", async () => {
   const { env, world } = await bootWorld();
-  expect(await status(world)).toMatchObject({ mode: "IDLE_SLEEP", units: 0 });
+  expect(await world.status()).toMatchObject({ mode: "IDLE_SLEEP", units: 0 });
   expect(await env.WORLD_BUCKET.head("snapshots/world.json")).not.toBeNull();
 
   const landed = await land(world, "north", REYKJAVIK);
-  const h3 = readString(landed, "h3_index") ?? "";
+  if (!landed.ok) throw new Error(landed.error);
+  const h3 = landed.h3_index;
   expect(isGroundCell(h3)).toBe(true);
   expect(distanceKm(cellCentre(h3), REYKJAVIK)).toBeLessThan(20);
-  expect(readString(landed, "place")).toMatch(/Reykjav.k, Northern Europe$/);
+  expect(landed.place).toMatch(/Reykjav.k, Northern Europe$/);
   expect(await alarmOf(world)).not.toBeNull();
 
-  const call = await post(world, "/rpc/mcp-call", { sponsor_id: "north", tool_name: "survey", args: {} });
-  expect(String(call["result"])).not.toContain("CMD_REJECTED");
-  expect(JSON.stringify(call["delta"])).toContain("Northern Europe");
+  const call = await command(world, "north", "survey");
+  expect(call.result).not.toContain("CMD_REJECTED");
+  expect(JSON.stringify(call.delta)).toContain("Northern Europe");
 });
 
 test("a landing without a point comes down within driving range of somebody", async () => {
   const { world } = await bootWorld();
-  const first = cellCentre(readString(await land(world, "one", LIMA), "h3_index") ?? "");
-  const second = cellCentre(readString(await land(world, "two"), "h3_index") ?? "");
-  const own = cellCentre(readString(await land(world, "one"), "h3_index") ?? "");
+  const first = cellCentre(await cellOf(land(world, "one", LIMA)));
+  const second = cellCentre(await cellOf(land(world, "two")));
+  const own = cellCentre(await cellOf(land(world, "one")));
   expect(distanceKm(first, second)).toBeLessThan(50);
   expect(Math.min(distanceKm(first, own), distanceKm(second, own))).toBeLessThan(25);
 });
@@ -60,9 +67,9 @@ test("open sea and nonsense coordinates are refused", async () => {
 
 test("a lost alarm heals itself and the world sleeps once nobody is linked", async () => {
   const { world } = await bootWorld(makeKernel());
-  await post(world, "/rpc/mcp-node", { sponsor_id: "mars-trust" });
+  await world.node("mars-trust");
   await runInDurableObject(world, (_, state) => state.storage.deleteAlarm());
-  await status(world);
+  await world.status();
   expect(await alarmOf(world)).toBe(START_MS + SUBTICK_INTERVAL_MS);
   const sent = await runInDurableObject(world, (_, state) => {
     const [viewer, server] = Object.values(new WebSocketPair());
@@ -77,7 +84,7 @@ test("a lost alarm heals itself and the world sleeps once nobody is linked", asy
   expect(await runDurableObjectAlarm(world)).toBe(true);
   expect(await alarmOf(world)).toBeNull();
   await vi.waitFor(() => expect(sent).toMatchObject([{ type: "WORLD_DIFF" }]));
-  expect(await status(world)).toMatchObject({ mode: "IDLE_SLEEP" });
+  expect(await world.status()).toMatchObject({ mode: "IDLE_SLEEP" });
 });
 
 test("viewers get only what changed, and a late one only what it missed", async () => {
@@ -105,18 +112,18 @@ test("viewers get only what changed, and a late one only what it missed", async 
 
 test("the world survives eviction and writes only the rows that changed", async () => {
   const { world } = await bootWorld(makeKernel());
-  await post(world, "/rpc/mcp-call", { sponsor_id: "mars-trust", tool_name: "survey", args: { radius: 2 } });
+  await command(world, "mars-trust", "survey", { radius: 2 });
   const charted = (await savedKernel(world)).viewer().charted;
   expect(charted.size).toBeGreaterThan(6);
 
   await evictDurableObject(world);
   const { node, writes } = await runInDurableObject(world, async (instance: WorldDO, state) => {
     const exec = vi.spyOn(state.storage.sql, "exec");
-    const res = await instance.fetch(new Request("https://world.internal/rpc/mcp-node", { method: "POST", body: JSON.stringify({ sponsor_id: "ceres-bloc" }) }));
+    const briefing = await instance.node("ceres-bloc");
     const inserts = exec.mock.calls.filter(([query]) => query.startsWith("INSERT"));
-    return { node: await readJson(res), writes: inserts.map(([query, first]) => `${query.split(" ")[4] ?? ""}:${String(first)}`) };
+    return { node: briefing, writes: inserts.map(([query, first]) => `${query.split(" ")[4] ?? ""}:${String(first)}`) };
   });
-  expect(node["units"]).toMatchObject([{ callsign: "OSPREY-02" }]);
+  expect(node.units).toMatchObject([{ callsign: "OSPREY-02" }]);
   expect(writes.filter((w) => w.startsWith("world_ground") || w.startsWith("world_charted"))).toEqual([]);
 });
 
@@ -131,16 +138,16 @@ test("living ground keeps growing after a restart, even with nobody near", async
     state.storage.sql.exec("DELETE FROM world_meta");
     new WorldStore(state.storage).save({ ...kernel.takeChanges(), ground: [cell] });
   });
-  await status(world);
-  await post(world, "/rpc/dev-advance", { count: 1 });
-  const inspect = await readJson(await get(world, "/rpc/dev-inspect"));
+  await world.status();
+  await world.devAdvance(1);
+  const inspect = await world.devInspect();
   expect(inspect["revived_hex_count"]).toBe(1);
 });
 
 test("public routes serve the snapshot, one region of charted ground and one chassis", async () => {
   const { world, env } = await bootWorld(makeKernel());
-  await post(world, "/rpc/mcp-call", { sponsor_id: "mars-trust", tool_name: "survey", args: {} });
-  await post(world, "/rpc/dev-advance", { count: 1 });
+  await command(world, "mars-trust", "survey");
+  await world.devAdvance(1);
   const cdn = (path: string) => handleGatewayRequest(new Request(`https://revirra.org/cdn/${path}`), env);
 
   const snapshot = await cdn("world.json");

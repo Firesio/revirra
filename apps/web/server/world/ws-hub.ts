@@ -1,6 +1,6 @@
 /** Hibernatable spectator WebSockets: idle viewers do not keep `WorldDO` in memory. */
 
-import type { JsonRecord } from "../util.ts";
+import type { WorldDiff } from "@revirra/contract";
 
 const SPECTATOR_TAG = "spectator";
 
@@ -13,7 +13,7 @@ export function countSpectators(state: DurableObjectState): number {
   return state.getWebSockets(SPECTATOR_TAG).length;
 }
 
-export function broadcastToSpectators(state: DurableObjectState, message: JsonRecord): void {
+export function broadcastToSpectators(state: DurableObjectState, message: WorldDiff): void {
   const payload = JSON.stringify(message);
   for (const ws of state.getWebSockets(SPECTATOR_TAG)) ws.send(payload);
 }

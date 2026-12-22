@@ -5,20 +5,26 @@ const ELEMENT_DESCRIPTORS = [
   { type: "kernel-test", pattern: "packages/kernel/test", partialMatch: false },
   { type: "catalogue-src", pattern: "packages/catalogue/src", partialMatch: false },
   { type: "catalogue-test", pattern: "packages/catalogue/test", partialMatch: false },
+  { type: "contract-src", pattern: "packages/contract/src", partialMatch: false },
   { type: "evals-src", pattern: "packages/evals/src", partialMatch: false },
   { type: "evals-test", pattern: "packages/evals/test", partialMatch: false },
   // The first match wins: the game is listed before the rest of `app`.
   { type: "game", pattern: "apps/web/app/game", partialMatch: false },
   { type: "ui", pattern: "apps/web/app/ui", partialMatch: false },
+  { type: "shared", pattern: "apps/web/app/shared", partialMatch: false },
   { type: "routes", pattern: "apps/web/app", partialMatch: false },
+  { type: "server-ai", pattern: "apps/web/server/ai", partialMatch: false },
   { type: "server", pattern: "apps/web/server", partialMatch: false },
   { type: "workers", pattern: "apps/web/workers", partialMatch: false },
   { type: "game-test", pattern: "apps/web/test/game", partialMatch: false },
   { type: "server-test", pattern: "apps/web/test/server", partialMatch: false },
+  { type: "site-test", pattern: "apps/web/test/site", partialMatch: false },
   { type: "tools", pattern: "tools", partialMatch: false },
 ];
 
 const FILE_DESCRIPTORS = [
+  // The world and the MCP surface never reach a model (decisions D-32).
+  { pattern: ["apps/web/server/world/**", "apps/web/server/mcp/**"], category: "ai-free" },
   {
     pattern: [
       "eslint.config.js",
@@ -32,6 +38,8 @@ const FILE_DESCRIPTORS = [
     ],
     category: "root-config",
   },
+  // Checks the built pages; runs inside React Router's build.
+  { pattern: ["apps/web/site-build.ts", "apps/web/site-checks.ts"], category: "site-build" },
 ];
 
 const REACT = ["react", "react-*", "react/*"];
@@ -67,6 +75,14 @@ const BOUNDARY_POLICIES = [
     ],
   },
   {
+    from: { element: { type: "contract-src" } },
+    allow: [
+      { to: { element: { types: ["contract-src"] } } },
+      { to: { module: { origin: "external", source: ["zod", "zod/*"] } } },
+    ],
+    message: "packages/contract may import only zod and itself (forbidden target: {{ dependency.source }}).",
+  },
+  {
     from: { element: { type: "evals-src" } },
     allow: [
       { to: { element: { types: ["evals-src", "kernel-src", "catalogue-src", "server"] } } },
@@ -91,9 +107,13 @@ const BOUNDARY_POLICIES = [
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
   },
   {
+    from: { element: { type: "shared" } },
+    allow: [{ to: { element: { type: "shared" } } }],
+  },
+  {
     from: { element: { type: "game" } },
     allow: [
-      { to: { element: { types: ["game", "ui", "kernel-src"] } } },
+      { to: { element: { types: ["game", "ui", "shared", "kernel-src", "contract-src"] } } },
       { to: { module: { origin: "external" } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
@@ -101,7 +121,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "routes" } },
     allow: [
-      { to: { element: { types: ["routes", "game", "ui", "kernel-src"] } } },
+      { to: { element: { types: ["routes", "game", "ui", "shared", "kernel-src", "contract-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
@@ -109,10 +129,24 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "server" } },
     allow: [
-      { to: { element: { types: ["server", "kernel-src", "catalogue-src"] } } },
+      { to: { element: { types: ["server", "server-ai", "kernel-src", "catalogue-src", "contract-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: REACT } } }],
+  },
+  {
+    from: { element: { type: "server-ai" } },
+    allow: [
+      { to: { element: { types: ["server-ai"] } } },
+      { to: { module: { origin: ["core", "external"] } } },
+    ],
+    disallow: [{ to: { module: { source: REACT } } }],
+  },
+  // After the server's own policy: the last match wins.
+  {
+    from: { file: { categories: "ai-free" } },
+    disallow: [{ to: { element: { type: "server-ai" } } }],
+    message: "The world and MCP never call a model (decisions D-32): {{ dependency.source }} is off limits here.",
   },
   {
     from: { element: { type: "workers" } },
@@ -126,7 +160,7 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "game-test" } },
     allow: [
-      { to: { element: { types: ["game", "game-test", "kernel-src"] } } },
+      { to: { element: { types: ["game", "game-test", "shared", "kernel-src", "contract-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: ["cloudflare:*"] } } }],
@@ -134,10 +168,26 @@ const BOUNDARY_POLICIES = [
   {
     from: { element: { type: "server-test" } },
     allow: [
-      { to: { element: { types: ["server", "server-test", "kernel-src", "catalogue-src"] } } },
+      { to: { element: { types: ["server", "server-ai", "server-test", "kernel-src", "catalogue-src", "contract-src"] } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
     disallow: [{ to: { module: { source: REACT } } }],
+  },
+  {
+    from: { element: { type: "site-test" } },
+    allow: [
+      { to: { element: { types: ["shared", "site-test"] } } },
+      { to: { file: { categories: "site-build" } } },
+      { to: { module: { origin: ["core", "external"] } } },
+    ],
+  },
+  {
+    from: { file: { categories: "site-build" } },
+    allow: [
+      { to: { element: { type: "shared" } } },
+      { to: { file: { categories: "site-build" } } },
+      { to: { module: { origin: ["core", "external"] } } },
+    ],
   },
   {
     from: { element: { type: "tools" } },
@@ -150,7 +200,8 @@ const BOUNDARY_POLICIES = [
   {
     from: { file: { categories: "root-config" } },
     allow: [
-      { to: { file: { categories: "root-config" } } },
+      { to: { file: { categories: ["root-config", "site-build"] } } },
+      { to: { element: { type: "shared" } } },
       { to: { module: { origin: ["core", "external"] } } },
     ],
   },

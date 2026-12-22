@@ -1,12 +1,12 @@
 # Architecture: One Earth on Cloudflare, Free Tier First
 
-> **Status:** v3 — One world for everybody: a pure deterministic `packages/kernel`, one `WorldDO` that stores only what somebody changed, baked terrain served as static files, a viewer path that rarely reaches the server, **one MCP + OAuth way in**, **bring-your-own coding agent** (no server-side LLM). How the server runs from minute to minute and what goes over the wire: [Runtime & Design Patterns](runtime-and-patterns.md). Re-check live [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before launch.
+> **Status:** v3 — One world for everybody: a pure deterministic `packages/kernel`, one `WorldDO` that stores only what somebody changed, baked terrain served as static files, a viewer path that rarely reaches the server, **one MCP + OAuth way in**, **bring-your-own coding agent** (no server-side model drives anything). How the server runs from minute to minute and what goes over the wire: [Runtime & Design Patterns](runtime-and-patterns.md). Re-check live [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before launch.
 
 ## 1. Repository & System Architecture
 
 Two rules hold everywhere:
 1. **One pure kernel:** `packages/kernel` has no Cloudflare or network imports and takes clock, random state and ids as arguments. `packages/evals` runs it in memory; `apps/web/server` runs the same package inside `WorldDO`; the map uses its terrain reader.
-2. **The server never calls a model:** all reasoning happens in the owner's MCP client ([decisions](../decisions.md) D-32, D-33).
+2. **The world never calls a model:** all reasoning happens in the owner's MCP client ([decisions](../decisions.md) D-32, D-33). A switched-off base for other features is described in §3.
 
 ```text
 revirra/
@@ -14,6 +14,7 @@ revirra/
 ├── packages/
 │   ├── kernel/          # Pure TS state machine + terrain tile reader
 │   ├── catalogue/       # Materials, designs, loadouts, retrofits and tools: JSON + schemas
+│   ├── contract/        # Schemas of everything between the browser and the Worker
 │   └── evals/           # Model runs on the real kernel + eval:tools + Belief/Defiance/Dilemma metrics
 └── apps/
     └── web/             # One app, one Worker
@@ -31,7 +32,7 @@ revirra/
                     │ cached GETs                          │ WebSocket, sponsor REST, MCP
                     ▼                                      ▼
 ┌──────────────────────────────────┐   ┌───────────────────────────────────────┐
-│  `PublicSnapshots` + edge cache  │   │  Gateway Worker (stateless)           │
+│  `PublicSnapshots` + edge cache  │   │  Gateway Worker (stateless, Hono)     │
 │  world.json from R2; ground and  │   │  GitHub sign-in, OAuth 2.1, `/mcp`,   │
 │  unit details from `WorldDO`     │   │  request limits, D1 for accounts only │
 └───────────────────▲──────────────┘   └─────────────────┬─────────────────────┘
@@ -93,6 +94,18 @@ Every agent connects the same way, on a laptop or in production ([decisions](../
 - Ground charted by any unit of a `nodeId` is known to its other units, never to other nodes unless they are told.
 - Every MCP command or telemetry wait is a heartbeat for the whole Node. After **10 real minutes** without one the firmware finishes the queue, retreats into `SEALED_STANDBY` (`0.003 kW`), broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]` and buffers incoming RF. The next command wakes the chassis.
 
+### Adding an AI feature
+
+`apps/web/server/ai` is ready and unused ([decisions](../decisions.md) D-32). `server/world`, `server/mcp`, the kernel and the pages may not import it.
+
+1. Add the feature's name to `AI_FEATURES` in `server/ai/index.ts`; until then no call type-checks.
+2. Call `withModel(env, name, (model) => generateText({ model, ... }))` and handle every refusal in the result. The `ai` and `agents` libraries load only after the gate says yes.
+3. Set `AI_ENABLED` to `"true"` in `env.production` and remove `server/ai/index.ts` from the entry list in `knip.config.ts`.
+
+The model is `cloudflare/auto` through the AI Gateway `default`, restricted to Workers AI, with prompts and answers left out of its log. `AI_LIMITER` allows each feature 20 runs a minute per Cloudflare location; one run may make several model calls, so bound them in the feature. It is not a budget: watch spend with email alerts.
+
+The `AI` binding is declared in `env.production` only, because it is remote-only and local dev and tests would then demand a Cloudflare login. Locally `env.AI` is absent and the result is `no_binding`; tests use the AI SDK's mock model.
+
 ---
 
 ## 4. Landing and Foundry Rebuild
@@ -132,7 +145,9 @@ Tokens are paid by the agent's owner; these rules keep a session cheap for them.
 
 ## 7. Security & Engineering Standards
 
-- **Wrangler:** `wrangler.jsonc` declares all bindings at **both top level and `env.production`**; structured `< 1 KB` JSON logs carry `CF_VERSION_METADATA` without prompts or tokens.
+- **Wrangler:** `wrangler.jsonc` declares all bindings at **both top level and `env.production`** (except `AI`, §3); structured `< 1 KB` JSON logs carry `CF_VERSION_METADATA` without prompts or tokens.
+- **One schema per boundary:** what crosses between browser and Worker is defined once in `packages/contract` (`zod/mini`), and both sides take their types from it. The Worker parses every sponsor request with it; the page parses every snapshot, detail and live message. Unknown fields are dropped and names from extendable lists (kinds, templates) pass as they are, so an open page survives a newer server.
+- **Requests another site cannot make:** every sponsor call that changes something, sign-out and the consent form require an allowed `Origin`; cookies are signed, `HttpOnly`, `SameSite=Lax` and `Secure` over HTTPS; `return_to` stays on this origin.
 - **Unclosable `<untrusted_rf>` fence:** `<` and `>` are escaped before external RF and directives are wrapped; the MCP surface offers no host OS tools.
 - **Pages:** `/`, `/play` and the 404 page are prerendered at build time and served as static assets; `/` and the 404 page ship no JavaScript. The Worker runs first only for `/mcp`, `/oauth/*`, `/auth/*`, `/.well-known/*`, `/api/*`, `/cdn/*`, `/ws/*` and `/healthz`, and its production bundle holds no React. `vite dev` has no prerendered files, so there the Worker renders pages.
 - **Verification & CI:** `pnpm verify` is the whole check: types, lint with import boundaries, Node tests, server tests in `workerd` (which also check the `shipped.json` migration hashes), the build, unused code, the catalogue and the docs.
