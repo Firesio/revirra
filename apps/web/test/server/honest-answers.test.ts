@@ -8,7 +8,7 @@ import { cellCentre, cellsWithin } from "../../server/world/earth-grid.ts";
 import { buildHighlights } from "../../server/world/web-highlights.ts";
 import { dayNumber, epochLabel } from "../../server/world/viewer-text.ts";
 import type { WorldKernel } from "../../server/world/world-kernel.ts";
-import { FAR_H3, HOME_H3, RING2_H3, START_MS, bootWorld, deploy, emptyKernel, makeKernel, post } from "./world-fixtures.ts";
+import { FAR_H3, HOME_H3, RING2_H3, START_MS, bootWorld, deploy, emptyKernel, command, makeKernel } from "./world-fixtures.ts";
 
 const run = (kernel: WorldKernel, tool: string, args: Record<string, unknown> = {}) => kernel.executeTool("unit-01", tool, args, undefined, START_MS);
 
@@ -43,10 +43,10 @@ test("unknown names are refused with the ones that exist", () => {
 
 test("a chassis answers to its callsign, and a wrong name gets the list of one's own", async () => {
   const { world } = await bootWorld(makeKernel());
-  const call = (unit_id: string) => post(world, "/rpc/mcp-call", { sponsor_id: "mars-trust", unit_id, tool_name: "survey", args: {} });
+  const call = (unitId: string) => command(world, "mars-trust", "survey", {}, unitId);
   const callsign = makeKernel().state.agents["unit-01"]?.callsign ?? "";
-  expect(await call(callsign.toLowerCase())).toMatchObject({ ok: true, unit_id: "unit-01" });
-  expect((await call("unit-77"))["result"]).toContain(`Yours: unit-01 (${callsign})`);
+  expect(await call(callsign.toLowerCase())).toMatchObject({ ok: true, unitId: "unit-01" });
+  expect((await call("unit-77")).result).toContain(`Yours: unit-01 (${callsign})`);
 });
 
 test("a scan lists every cell once and the chart is not repeated under it", () => {

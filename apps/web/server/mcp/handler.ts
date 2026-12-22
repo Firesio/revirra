@@ -3,6 +3,7 @@
  * `prompts/get("cold_boot")`, node tools and hardware calls. Every reply is plain JSON.
  */
 
+import { parseDeployRequest } from "@revirra/contract";
 import { isRecord, jsonResponse, parseJson, readNumber, readString, type JsonRecord } from "../util.ts";
 import { MAX_AWAIT_TELEMETRY_S, MAX_DIAG_NOTE_CHARS, MCP_TOOLS } from "./catalog-tools.ts";
 import { findArgumentFault } from "./check-arguments.ts";
@@ -56,9 +57,10 @@ async function handleRoster(call: McpCall): Promise<Response> {
 }
 
 async function handleDeploy(call: McpCall, args: JsonRecord): Promise<Response> {
-  const outcome = await call.bridge.deploy(call.sponsorId, args);
+  const parsed = parseDeployRequest(args);
+  const outcome = parsed.ok ? await call.bridge.deploy(call.sponsorId, parsed.request) : parsed;
   return outcome.ok
-    ? toolText(call, `[CMD_DONE] ${outcome.unitId} touched down at h3:${outcome.h3Index}, ${outcome.place}${outcome.surroundings ? ` (${outcome.surroundings})` : ""}. Its first command returns complete telemetry.`)
+    ? toolText(call, `[CMD_DONE] ${outcome.unit_id} touched down at h3:${outcome.h3_index}, ${outcome.place}${outcome.surroundings ? ` (${outcome.surroundings})` : ""}. Its first command returns complete telemetry.`)
     : toolText(call, deployRefusal(outcome.error), true);
 }
 

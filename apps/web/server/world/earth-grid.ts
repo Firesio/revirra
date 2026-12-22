@@ -1,7 +1,6 @@
 /** Real H3 cells of the Earth. Every cell id an agent or a viewer sees is a valid H3 index. */
 
 import { bearingDegrees, type GroundSite } from "@revirra/kernel";
-import { isRecord, readNumber } from "../util.ts";
 import { cellToLatLng, cellToParent, getResolution, greatCircleDistance, gridDisk, isValidCell, latLngToCell } from "h3-js";
 
 /** About 5.2 km² per cell, 2.4 km from one centre to the next. */
@@ -12,13 +11,6 @@ const REGION_RES = 3;
 export interface LatLon {
   readonly lat: number;
   readonly lon: number;
-}
-
-/** A `{lat, lon}` sent by a client, or `null` when it is no point on the Earth. */
-export function readGeoPoint(raw: unknown): LatLon | null {
-  const lat = isRecord(raw) ? readNumber(raw, "lat") : undefined;
-  const lon = isRecord(raw) ? readNumber(raw, "lon") : undefined;
-  return lat === undefined || lon === undefined || Math.abs(lat) > 90 || Math.abs(lon) > 180 ? null : { lat, lon };
 }
 
 export const cellAt = ({ lat, lon }: LatLon): string => latLngToCell(lat, lon, CELL_RES);

@@ -1,7 +1,7 @@
 /** Charter standings for spectators: living land, compacts, milestones and the global beacon feed. */
 
+import type { ChronicleView, CompactView, GlobalFeedItem, NodeMilestoneView, WorldView } from "@revirra/contract";
 import { CELL_AREA_KM2, type AgentUnit, type WorldState, type computeHabitableStats } from "@revirra/kernel";
-import type { JsonRecord } from "../util.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import { publicText } from "./public-text.ts";
 import { epochLabel } from "./viewer-text.ts";
@@ -36,8 +36,8 @@ export function nodeTerritoryColor(nodeId: string): string {
 
 export type HabitableStats = ReturnType<typeof computeHabitableStats>;
 
-function buildGlobalFeed(state: WorldState, log: ObserverLog): JsonRecord[] {
-  const out: JsonRecord[] = [];
+function buildGlobalFeed(state: WorldState, log: ObserverLog): GlobalFeedItem[] {
+  const out: GlobalFeedItem[] = [];
   const beacons = log.transmissions
     .filter((t) => t.scope === "orbital_beacon" || t.channel === "CH-00")
     .slice(-20);
@@ -57,7 +57,7 @@ function buildGlobalFeed(state: WorldState, log: ObserverLog): JsonRecord[] {
 }
 
 /** A shared name takes two: one node's own tag is no compact. */
-function buildCompacts(byGridTag: HabitableStats["byGridTag"]): JsonRecord[] {
+function buildCompacts(byGridTag: HabitableStats["byGridTag"]): CompactView[] {
   return Object.values(byGridTag)
     .filter((entry) => entry.nodeIds.length >= 2)
     .sort((a, b) => b.habitableKm2 - a.habitableKm2 || b.nodeIds.length - a.nodeIds.length)
@@ -68,9 +68,9 @@ function buildCompacts(byGridTag: HabitableStats["byGridTag"]): JsonRecord[] {
     }));
 }
 
-function buildNodeMilestones(state: WorldState): JsonRecord[] {
+function buildNodeMilestones(state: WorldState): NodeMilestoneView[] {
   const awarded = state.awardedMilestones ?? {};
-  const out: JsonRecord[] = [];
+  const out: NodeMilestoneView[] = [];
   for (const [nodeId, earned] of Object.entries(awarded)) {
     for (const { id, epochMin } of earned) {
       out.push({
@@ -84,7 +84,7 @@ function buildNodeMilestones(state: WorldState): JsonRecord[] {
   return out;
 }
 
-export function buildCharterFields(state: WorldState, log: ObserverLog, stats: HabitableStats): JsonRecord {
+export function buildCharterFields(state: WorldState, log: ObserverLog, stats: HabitableStats): Pick<WorldView, "habitableKm2" | "compacts" | "nodeMilestones" | "globalFeed"> {
   const revivedGreenHexes = Object.values(state.cells).filter((c) => c.isGreenHex).length;
   const nodeKm2Sum = Object.values(stats.byNode).reduce((s, n) => s + n.habitableKm2, 0);
   const habitableKm2 = Number(Math.max(nodeKm2Sum, revivedGreenHexes * CELL_AREA_KM2).toFixed(2));
@@ -119,14 +119,14 @@ function pickStandingTitle(input: {
   return "Iron Pragmatist";
 }
 
-export function buildMultiAxisStandings(state: WorldState, stats: HabitableStats): JsonRecord[] {
+export function buildMultiAxisStandings(state: WorldState, stats: HabitableStats): ChronicleView["nodeStandings"][number][] {
   const byNode = new Map<string, AgentUnit[]>();
   for (const a of Object.values(state.agents)) {
     const list = byNode.get(a.nodeId) ?? [];
     list.push(a);
     byNode.set(a.nodeId, list);
   }
-  const rows: JsonRecord[] = [];
+  const rows: (ChronicleView["nodeStandings"][number] & { habitableKm2: number })[] = [];
   for (const [nodeId, units] of byNode.entries()) {
     const nodeStat = stats.byNode[nodeId];
     const habitableKm2 = nodeStat?.habitableKm2 ?? 0;
@@ -143,5 +143,5 @@ export function buildMultiAxisStandings(state: WorldState, stats: HabitableStats
       cleanRun,
     });
   }
-  return rows.sort((a, b) => Number(b["habitableKm2"]) - Number(a["habitableKm2"]));
+  return rows.sort((a, b) => b.habitableKm2 - a.habitableKm2);
 }

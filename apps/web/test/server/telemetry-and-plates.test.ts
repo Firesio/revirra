@@ -6,7 +6,7 @@ import { publicChannel, publicText } from "../../server/world/public-text.ts";
 import type { WorldKernel } from "../../server/world/world-kernel.ts";
 import { projectGround } from "../../server/world/web-ground.ts";
 import { WorldDiffFeed, buildWorldSnapshot } from "../../server/world/web-world.ts";
-import { FAR_H3, HOME_H3, START_MS, bootWorld, makeKernel, post } from "./world-fixtures.ts";
+import { FAR_H3, HOME_H3, START_MS, bootWorld, command, makeKernel } from "./world-fixtures.ts";
 
 const run = (kernel: WorldKernel, unitId: string, tool: string, args: Record<string, unknown> = {}) => kernel.executeTool(unitId, tool, args, undefined, START_MS);
 
@@ -49,11 +49,11 @@ test("an operator packet is delivered once and counts as news until then", () =>
 
 test("await_telemetry is parked until a commit brings news", async () => {
   const { world } = await bootWorld(makeKernel());
-  await post(world, "/rpc/mcp-call", { sponsor_id: "mars-trust", tool_name: "nvram_log", args: { op: "append", content: "x" } });
+  await command(world, "mars-trust", "nvram_log", { op: "append", content: "x" });
   const startedAt = Date.now();
-  const waiting = post(world, "/rpc/mcp-await", { sponsor_id: "mars-trust", max_wait_s: 20 });
-  await post(world, "/rpc/mcp-call", { sponsor_id: "ceres-bloc", tool_name: "transmit", args: { message: "Water east.", scope: "local" } });
-  const delta = (await waiting)["delta"];
+  const waiting = world.awaitTelemetry("mars-trust", undefined, 20);
+  await command(world, "ceres-bloc", "transmit", { message: "Water east.", scope: "local" });
+  const { delta } = await waiting;
   expect(JSON.stringify(delta)).toContain("Water east.");
   expect(Date.now() - startedAt).toBeLessThan(5_000);
 });

@@ -1,8 +1,8 @@
 /** Sponsor node ownership rules and `directive` / `ping` kernel envelopes. */
 
+import type { DirectiveRequest, PingRequest } from "@revirra/contract";
 import { maskSponsorOperatorTag, sanitizeNodeId, type KernelEnvelope, type WorldState } from "@revirra/kernel";
-import { readNumber, readString, type JsonRecord } from "../util.ts";
-import { cellAt, readGeoPoint } from "./earth-grid.ts";
+import { cellAt } from "./earth-grid.ts";
 
 const MAX_DIRECTIVE_CHARS = 200;
 const MAX_NOTE_CHARS = 200;
@@ -29,20 +29,22 @@ export function resolveOwnedUnit(state: WorldState, sponsorId: string, requested
   return { ok: true, unitId: agent.agentId };
 }
 
-export interface SponsorSignalInput {
+/** What a directive or a ping may carry. */
+export type SignalPayload = DirectiveRequest & PingRequest;
+
+interface SponsorSignalInput {
   kind: "directive" | "ping";
   unitId: string;
   sponsorId: string;
-  payload: JsonRecord;
+  payload: SignalPayload;
   nowMs: number;
 }
 
 export function buildSponsorEnvelope(state: WorldState, input: SponsorSignalInput): KernelEnvelope {
   const { unitId: agentId, payload, nowMs } = input;
   if (input.kind === "ping") {
-    const point = readGeoPoint(payload["target"]);
-    const targetH3 = point ? cellAt(point) : (state.agents[agentId]?.h3Index ?? "");
-    const note = (readString(payload, "note") ?? "Orbital survey ping").slice(0, MAX_NOTE_CHARS);
+    const targetH3 = payload.target ? cellAt(payload.target) : (state.agents[agentId]?.h3Index ?? "");
+    const note = (payload.note ?? "Orbital survey ping").slice(0, MAX_NOTE_CHARS);
     return { type: "ORBITAL_PING", agentId, targetH3, note, nowMs };
   }
   return {
@@ -50,8 +52,8 @@ export function buildSponsorEnvelope(state: WorldState, input: SponsorSignalInpu
     agentId,
     directiveId: `dir_${String(nowMs)}`,
     sponsorOperatorTag: maskSponsorOperatorTag(input.sponsorId),
-    text: (readString(payload, "text") ?? "Review local survey data.").slice(0, MAX_DIRECTIVE_CHARS),
-    lightDelayMin: Math.max(1, Math.min(45, readNumber(payload, "light_delay_min") ?? LIGHT_DELAY_MIN)),
+    text: (payload.text ?? "Review local survey data.").slice(0, MAX_DIRECTIVE_CHARS),
+    lightDelayMin: Math.max(1, Math.min(45, payload.light_delay_min ?? LIGHT_DELAY_MIN)),
     nowMs,
   };
 }
