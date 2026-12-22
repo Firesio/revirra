@@ -31,6 +31,8 @@ const FILE_DESCRIPTORS = [
       "vitest.node.config.ts",
       "vitest.*.config.ts",
       "apps/web/vite.config.ts",
+      "apps/web/drizzle.config.ts",
+      "apps/web/drizzle.world.config.ts",
       "apps/web/vitest.config.ts",
       "apps/web/react-router.config.ts",
       "knip.config.ts",

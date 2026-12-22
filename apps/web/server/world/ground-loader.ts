@@ -6,13 +6,18 @@
 import { MAX_DRIVE_KM, buildGroundCell, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
 import { cellCentre, cellsBetween, cellsWithin, distanceKm, isGroundCell, siteOf } from "./earth-grid.ts";
 import type { TerrainTiles } from "./terrain-tiles.ts";
-import { isAlive, type WorldStore } from "./world-store.ts";
+import type { WorldStore } from "./world-store.ts";
 
 const UNIT_RINGS = 4;
 const STRUCTURE_RINGS = 3;
 const ROUTE_RINGS = 3;
 /** Ground stays loaded this long after it was last needed. */
 const KEEP_MS = 10 * 60_000;
+
+/** Ground that changes by itself keeps being simulated even with nobody there. */
+export function isAlive(cell: HexCell): boolean {
+  return cell.tailingsLoad > 0 || cell.revivalMetrics.biomass > 0;
+}
 
 export function isDrivable(from: string, to: string): boolean {
   return distanceKm(cellCentre(from), cellCentre(to)) <= MAX_DRIVE_KM;
