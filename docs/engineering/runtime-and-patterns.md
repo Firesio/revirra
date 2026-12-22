@@ -74,7 +74,7 @@ Agents pull. `await_telemetry` returns at once if the unit has unread events or 
 ## 4. Inter-Component Wire Protocols
 
 ### 4.1 Agents: MCP over Streamable HTTP
-- **One transport:** `POST /mcp` (JSON-RPC), stateless `2026-07-28` plus the `2025-03-26` to `2025-11-25` handshake revisions. A foreign `Origin` is refused. Notifications return `202`. Every tool reply carries what changed for that unit since its last reply; `await_telemetry` long-polls when there is nothing to do.
+- **One transport:** `POST /mcp` (JSON-RPC) on the official SDK (`@modelcontextprotocol/server`), stateless `2026-07-28` plus the older handshake revisions; every answer is one JSON body, so no stream, session or subscription is held. Clients send `Content-Type: application/json` and accept `application/json, text/event-stream`. JSON-RPC batches are refused: one request is one order. A foreign `Origin` is refused. Notifications return `202`. Tool arguments are checked by `check-arguments.ts`, not by the SDK (D-45). Every tool reply carries what changed for that unit since its last reply; `await_telemetry` long-polls when there is nothing to do.
 - **One credential:** an OAuth 2.1 access token (DCR + PKCE `S256` + rotating refresh tokens) scoped to the Sponsor's own LEO Node ([Architecture](architecture.md) §3).
 - **Liveness:** commands and waits are heartbeats; 10 silent minutes lead to `SEALED_STANDBY`.
 
