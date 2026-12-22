@@ -21,7 +21,7 @@ import {
 import { readKernelSnapshotRaw, saveKernelSnapshot } from "./kernel-snapshot.ts";
 import { RealSectorKernelAdapter } from "./real-kernel-adapter.ts";
 import { publishBootstrapSnapshot, publishHighlightsSnapshot, publishWebSnapshots } from "./snapshots.ts";
-import { routeSectorExtendedRpc } from "./sector-rpc.ts";
+import { routeSectorExtendedRpc, runPendingBeliefJudge } from "./sector-rpc.ts";
 import { ensureSectorSchema, flushDirtyWorld, hydrateSectorWorld } from "./storage.ts";
 import { acceptAgentSocket, acceptSpectatorSocket, broadcastSpectatorDiff, pushAgentWakePacket, readSocketAttachment } from "./ws-hub.ts";
 import { createWebSocketUpgradeResponse } from "./ws-upgrade.ts";
@@ -133,13 +133,13 @@ export class SectorDO {
     if (unit.daily_turns_used >= DAILY_TURN_LIMIT || unit.daily_tokens_used >= DAILY_TOKEN_LIMIT) {
       unit.lifecycle = "BLACKOUT";
     }
-    const step = this.kernel.applyTurnSubmit(world, { ...input, now_ms: nowMs });
-    if (!step.dirty_units.includes(unit.unit_id)) {
-      step.dirty_units.push(unit.unit_id);
-    }
+    const step = this.kernel.applyTurnSubmit(world, { ...input, actual_tokens: settledTokens, now_ms: nowMs });
+    await runPendingBeliefJudge({ env: this.env, kernel: this.kernel }, input.unit_id);
+    if (!step.dirty_units.includes(unit.unit_id)) step.dirty_units.push(unit.unit_id);
     flushDirtyWorld(this.ctx.storage, world, step);
     saveKernelSnapshot(this.ctx.storage, this.kernel);
     await this.dispatchSideEffects(world, step, nowMs);
+    if (this.kernel.buildWebSnapshots) await publishWebSnapshots(this.env.WORLD_BUCKET, world.sector_id, this.kernel.buildWebSnapshots());
     return { accepted: true };
   }
 
@@ -312,26 +312,28 @@ export class SectorDO {
 
   private async dispatchWake(world: SectorWorldSnapshot, wake: SectorWakeRequest, nowMs: number): Promise<void> {
     const unit = world.units.get(wake.unit_id);
-    if (!unit || unit.wake_lock_until_ms > nowMs) {
-      return;
-    }
-    if (unit.daily_turns_used >= DAILY_TURN_LIMIT || unit.daily_tokens_used + wake.estimated_tokens > DAILY_TOKEN_LIMIT) {
-      unit.lifecycle = "BLACKOUT";
+    if (!unit) return;
+    const alreadyLeased = unit.wake_nonce === wake.wake_nonce;
+    if (!alreadyLeased && unit.wake_lock_until_ms > nowMs) return;
+    if (!alreadyLeased) {
+      if (unit.daily_turns_used >= DAILY_TURN_LIMIT || unit.daily_tokens_used + wake.estimated_tokens > DAILY_TOKEN_LIMIT) {
+        unit.lifecycle = "BLACKOUT";
+        flushDirtyWorld(this.ctx.storage, world, this.emptyStep([unit.unit_id]));
+        return;
+      }
+      unit.daily_turns_used += 1;
+      unit.daily_token_hold = wake.estimated_tokens;
+      unit.wake_nonce = wake.wake_nonce;
+      unit.wake_lock_until_ms = nowMs + WAKE_LEASE_MS;
       flushDirtyWorld(this.ctx.storage, world, this.emptyStep([unit.unit_id]));
-      return;
     }
-    unit.daily_turns_used += 1;
-    unit.daily_token_hold = wake.estimated_tokens;
-    unit.wake_nonce = wake.wake_nonce;
-    unit.wake_lock_until_ms = nowMs + WAKE_LEASE_MS;
-    flushDirtyWorld(this.ctx.storage, world, this.emptyStep([unit.unit_id]));
     if (wake.hosting_mode === "link") {
       const packet: WakePacket = { type: "WAKE_PACKET", wake_nonce: wake.wake_nonce, telemetry: wake.telemetry, rf_inbox: wake.rf_inbox };
       pushAgentWakePacket(this.ctx, wake.unit_id, packet);
       return;
     }
     if (wake.hosting_mode === "house") {
-      const tools = MCP_HARDWARE_TOOLS.map((t) => ({ name: t.name, description: t.description, parameters: t.inputSchema }));
+      const tools = MCP_HARDWARE_TOOLS.filter((t) => t.name !== "await_telemetry").map((t) => ({ name: t.name, description: t.description, parameters: t.inputSchema }));
       await this.env.WAKE_QUEUE.send({ sector_id: world.sector_id, unit_id: wake.unit_id, wake_nonce: wake.wake_nonce, model: "@cf/meta/llama-3.1-8b-instruct", system_prompt: MCP_INITIALIZE_INSTRUCTIONS, telemetry: wake.telemetry, rf_inbox: wake.rf_inbox, tools, max_tokens: 512, estimated_tokens: wake.estimated_tokens });
     }
   }

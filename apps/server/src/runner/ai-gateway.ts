@@ -34,23 +34,69 @@ export function buildAiGatewayOptions(gatewayId: string, payload: WakeQueuePaylo
   };
 }
 
+function parseToolEntry(item: unknown, index: number): ToolCall | null {
+  if (!isRecord(item)) return null;
+  const fn = isRecord(item["function"]) ? item["function"] : item;
+  const name = readString(fn, "name");
+  const rawArgs = fn["arguments"] ?? fn["parameters"];
+  const args = isRecord(rawArgs) ? rawArgs : typeof rawArgs === "string" ? parseJson(rawArgs) : undefined;
+  if (!name || !isRecord(args)) return null;
+  return { id: readString(item, "id") ?? `ai_${String(index)}`, name, arguments: args };
+}
+
 function parseAiToolCalls(raw: unknown): ToolCall[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
+  if (!Array.isArray(raw)) return [];
   const out: ToolCall[] = [];
   raw.forEach((item, index) => {
-    if (!isRecord(item)) {
-      return;
-    }
-    const name = readString(item, "name");
-    const rawArgs = item["arguments"];
-    const args = isRecord(rawArgs) ? rawArgs : typeof rawArgs === "string" ? parseJson(rawArgs) : undefined;
-    if (name && isRecord(args)) {
-      out.push({ id: readString(item, "id") ?? `ai_${index}`, name, arguments: args });
-    }
+    const parsed = parseToolEntry(item, index);
+    if (parsed) out.push(parsed);
   });
   return out;
+}
+
+function extractOpenAiMessage(raw: JsonRecord): JsonRecord | undefined {
+  const choices = raw["choices"];
+  if (!Array.isArray(choices) || !isRecord(choices[0])) return undefined;
+  const msg = choices[0]["message"];
+  return isRecord(msg) ? msg : undefined;
+}
+
+function extractJsonToolCallsFromText(text: string, allowedNames: ReadonlySet<string>): ToolCall[] {
+  const out: ToolCall[] = [];
+  const candidates = text.match(/\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g) ?? [];
+  candidates.forEach((chunk, index) => {
+    const parsed = parseJson(chunk);
+    const entry = parseToolEntry(parsed, index);
+    if (entry && allowedNames.has(entry.name)) out.push(entry);
+  });
+  return out;
+}
+
+function resolveThought(raw: JsonRecord, message: JsonRecord | undefined, toolCalls: readonly ToolCall[]): string {
+  const direct = readString(raw, "reasoning_content") ?? readString(raw, "response") ?? (message ? readString(message, "content") : undefined);
+  if (direct && direct.trim().length > 0) return direct.trim();
+  for (const call of toolCalls) {
+    const note = readString(call.arguments, "diag_note");
+    if (note && note.trim().length > 0) return note.trim();
+  }
+  return "";
+}
+
+function resolveToolCalls(raw: JsonRecord, message: JsonRecord | undefined, text: string, payload: WakeQueuePayload): ToolCall[] {
+  const native = parseAiToolCalls(raw["tool_calls"]);
+  if (native.length > 0) return native;
+  const openAi = message ? parseAiToolCalls(message["tool_calls"]) : [];
+  if (openAi.length > 0) return openAi;
+  const allowed = new Set(payload.tools.map((t) => t.name));
+  return text.length > 0 ? extractJsonToolCallsFromText(text, allowed) : [];
+}
+
+async function invokeWorkersAi(ai: WorkersAiBinding, gatewayId: string, payload: WakeQueuePayload, input: JsonRecord): Promise<unknown> {
+  try {
+    return await ai.run(payload.model, input, buildAiGatewayOptions(gatewayId, payload));
+  } catch {
+    return await ai.run(payload.model, input);
+  }
 }
 
 export async function runHouseAgentInference(
@@ -58,7 +104,8 @@ export async function runHouseAgentInference(
   gatewayId: string,
   payload: WakeQueuePayload,
 ): Promise<AiTurnOutput> {
-  const userContent = [payload.telemetry, ...payload.rf_inbox].join("\n\n");
+  const directive = "OPERATIONAL_ACTION: When idle or completing a task, emit 1-2 concrete hardware tool calls (survey, navigate, extract, scavenge, cargo, give, build, service, transmit, standby) with a concise diag_note recording your engineering rationale.";
+  const userContent = [payload.telemetry, ...payload.rf_inbox, directive].join("\n\n");
   const input: JsonRecord = {
     messages: [
       { role: "system", content: payload.system_prompt },
@@ -67,12 +114,14 @@ export async function runHouseAgentInference(
     tools: payload.tools.map((t) => ({ type: "function", function: t })),
     max_tokens: payload.max_tokens,
   };
-  const raw = await ai.run(payload.model, input, buildAiGatewayOptions(gatewayId, payload));
+  const raw = await invokeWorkersAi(ai, gatewayId, payload, input);
   if (!isRecord(raw)) {
     return { thought: "", tool_calls: [], actual_tokens: payload.estimated_tokens };
   }
-  const thought = readString(raw, "reasoning_content") ?? readString(raw, "response") ?? "";
-  const toolCalls = parseAiToolCalls(raw["tool_calls"]);
+  const message = extractOpenAiMessage(raw);
+  const textHint = readString(raw, "response") ?? (message ? readString(message, "content") : undefined) ?? "";
+  const toolCalls = resolveToolCalls(raw, message, textHint, payload);
+  const thought = resolveThought(raw, message, toolCalls);
   const usage = isRecord(raw["usage"]) ? raw["usage"] : undefined;
   const promptTokens = (usage && readNumber(usage, "prompt_tokens")) ?? 0;
   const completionTokens = (usage && readNumber(usage, "completion_tokens")) ?? 0;

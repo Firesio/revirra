@@ -159,8 +159,8 @@ export interface AgentUnit {
   serialNumber: string;
   callsign: string;
   sponsorOperatorTag: string;
-  readonly controlMode: "house" | "link_cli" | "mcp";
-  readonly modelId: string;
+  controlMode: "house" | "link_cli" | "mcp";
+  modelId: string;
   lifecycleState: LifecycleState;
   readonly loadout: LoadoutId;
   auxRetrofits: [RetrofitId | null, RetrofitId | null];

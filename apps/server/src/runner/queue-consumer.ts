@@ -45,7 +45,7 @@ async function processWakeMessage(
         body,
       }),
     );
-    log(formatStructuredLog(env.CF_VERSION_METADATA, "wake_settled", { sector: payload.sector_id, unit: payload.unit_id, nonce: payload.wake_nonce, status: res.status }));
+    log(formatStructuredLog(env.CF_VERSION_METADATA, "wake_settled", { sector: payload.sector_id, unit: payload.unit_id, nonce: payload.wake_nonce, status: res.status, tools: output.tool_calls.length }));
     msg.ack();
   } catch (error) {
     const reason = error instanceof Error ? error.message : "inference_failed";
@@ -62,7 +62,7 @@ export async function handleWakeQueueBatch(
   const sleep = deps.sleep ?? (async () => undefined);
   const random = deps.random ?? (() => Math.random());
   const now = deps.now ?? (() => Date.now());
-  const log = deps.log ?? (() => undefined);
+  const log = deps.log ?? ((line) => console.log(line));
 
   if (batch.queue.includes("dlq")) {
     await recordDeadLetters(batch, env, now, log);

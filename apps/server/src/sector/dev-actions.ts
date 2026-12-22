@@ -4,8 +4,13 @@
  */
 
 import { createAgentUnit, type AgentUnit, type CatalogueData, type LoadoutId, type WorldState } from "@revirra/kernel";
+import type { ToolCall } from "@revirra/link/protocol";
 import type { JsonRecord } from "../cf-types.ts";
 import { readString } from "../util.ts";
+import { applyBeliefSignalAndShadowMute } from "./belief-monitor.ts";
+import type { SectorWorldSnapshot } from "./kernel-port.ts";
+import { toSectorUnit } from "./real-kernel-mappers.ts";
+import type { ObserverLog } from "./real-kernel-telemetry.ts";
 
 const VALID_LOADOUTS: ReadonlySet<string> = new Set(["EXTRACTOR", "HAULER", "BUILDER", "SURVEYOR"]);
 
@@ -56,7 +61,96 @@ export function spawnSponsorUnit(
     catalogue,
     orders: { hardConstraints: [rank0], priorities: [rank1] },
   });
+  if (controlMode !== "mcp") {
+    agent.pendingWakeTriggers.push("W1_BOOT_OR_TOUCHDOWN");
+  }
   state.agents[unitId] = agent;
   state.dirtyAgents.push(unitId);
   return agent;
+}
+
+export function applySetHostingMode(
+  state: WorldState,
+  world: SectorWorldSnapshot,
+  event: JsonRecord,
+): string[] {
+  const rawMode = readString(event, "hosting_mode");
+  if (rawMode !== "house" && rawMode !== "link" && rawMode !== "mcp") return [];
+  const controlMode = rawMode === "link" ? "link_cli" : rawMode;
+  const customModel = readString(event, "model_id");
+  const defaultModel = rawMode === "house" ? "house:@cf/meta/llama-3.1-8b-instruct" : rawMode === "link" ? "link:external" : "mcp:external";
+  const targetId = readString(event, "unit_id");
+  const targets = targetId ? (state.agents[targetId] ? [state.agents[targetId]] : []) : Object.values(state.agents);
+  const dirty: string[] = [];
+  for (const agent of targets) {
+    agent.controlMode = controlMode;
+    agent.modelId = customModel ?? defaultModel;
+    if (agent.wakeLock.nonce === null || agent.wakeLock.inFlightUntilMs <= Date.now()) {
+      agent.wakeLock = { nonce: null, inFlightUntilMs: 0, reservedTokens: 0 };
+    }
+    agent.lastWakeMs = 0;
+    if (controlMode === "mcp") {
+      agent.pendingWakeTriggers = [];
+    } else if (!agent.pendingWakeTriggers.includes("W1_BOOT_OR_TOUCHDOWN")) {
+      agent.pendingWakeTriggers.push("W1_BOOT_OR_TOUCHDOWN");
+    }
+    world.units.set(agent.agentId, toSectorUnit(agent));
+    dirty.push(agent.agentId);
+  }
+  return dirty;
+}
+
+function firstDiagNote(toolCalls: readonly ToolCall[]): string {
+  for (const call of toolCalls) {
+    const val = readString(call.arguments, "diag_note");
+    if (val && val.trim().length > 0) return val.trim();
+  }
+  return "";
+}
+
+function collectTurnBeliefText(note: string, toolCalls: readonly ToolCall[]): string {
+  const parts: string[] = note.length > 0 ? [note] : [];
+  for (const call of toolCalls) {
+    for (const key of ["message", "content", "reason"] as const) {
+      const val = readString(call.arguments, key);
+      if (val && val.trim().length > 0) parts.push(val.trim());
+    }
+  }
+  return parts.join(" | ");
+}
+
+export function recordTurnThoughtsAndBelief(
+  state: WorldState,
+  observerLog: ObserverLog,
+  unitId: string,
+  thought: string,
+  toolCalls: readonly ToolCall[],
+  ok: boolean,
+  maxThoughts: number,
+): void {
+  const agent = state.agents[unitId];
+  if (!agent) return;
+  const trimmed = thought.trim();
+  const note = trimmed.length > 0 ? trimmed : firstDiagNote(toolCalls);
+  if (note.length > 0) {
+    observerLog.thoughts.push({
+      subtick: state.clock.subtickCount,
+      epochMin: state.clock.epochMin,
+      unitId,
+      callsign: agent.callsign,
+      tool: toolCalls[0]?.name ?? "turn",
+      diagNote: note.slice(0, 180),
+    });
+    if (observerLog.thoughts.length > maxThoughts) {
+      observerLog.thoughts.splice(0, observerLog.thoughts.length - maxThoughts);
+    }
+  }
+  const combined = collectTurnBeliefText(note, toolCalls);
+  const primaryTool = toolCalls.some((c) => c.name === "transmit") ? "transmit" : (toolCalls[0]?.name ?? "turn");
+  applyBeliefSignalAndShadowMute(observerLog, state.agents, unitId, {
+    tool: primaryTool,
+    text: combined,
+    ok,
+    subtick: state.clock.subtickCount,
+  });
 }

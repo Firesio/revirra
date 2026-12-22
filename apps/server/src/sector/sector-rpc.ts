@@ -86,6 +86,14 @@ async function wakeIfSleeping(host: SectorRpcHost): Promise<void> {
   }
 }
 
+export async function runPendingBeliefJudge(host: { env: Env; kernel: SectorKernelPort }, unitId: string): Promise<void> {
+  const judgeJob = host.kernel.consumePendingBeliefJudge?.(unitId) ?? null;
+  if (judgeJob && host.kernel.applyBeliefJudgeResult) {
+    const verdict = await runBeliefLlmJudge(host.env.AI, judgeJob.callsign, judgeJob.recentSamples, judgeJob.triggerReason);
+    if (verdict) host.kernel.applyBeliefJudgeResult(unitId, verdict);
+  }
+}
+
 async function handleRpcMcpCall(request: Request, host: SectorRpcHost): Promise<Response> {
   const parsed = parseJson(await request.text());
   if (!isRecord(parsed)) {
@@ -100,11 +108,7 @@ async function handleRpcMcpCall(request: Request, host: SectorRpcHost): Promise<
   }
   await wakeIfSleeping(host);
   const out = host.kernel.executeMcpTool(host.world, unitId, toolName, args, diagNote, host.nowMs);
-  const judgeJob = host.kernel.consumePendingBeliefJudge?.(unitId) ?? null;
-  if (judgeJob && host.kernel.applyBeliefJudgeResult) {
-    const verdict = await runBeliefLlmJudge(host.env.AI, judgeJob.callsign, judgeJob.recentSamples, judgeJob.triggerReason);
-    if (verdict) host.kernel.applyBeliefJudgeResult(unitId, verdict);
-  }
+  await runPendingBeliefJudge(host, unitId);
   flushDirtyWorld(host.storage, host.world, out.step);
   saveKernelSnapshot(host.storage, host.kernel);
   await syncSnapshots(host, out.step.highlights);

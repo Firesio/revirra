@@ -38,7 +38,7 @@ import {
   epochMinToIso,
   type ObserverLog,
 } from "./real-kernel-telemetry.ts";
-import { spawnSponsorUnit } from "./dev-actions.ts";
+import { applySetHostingMode, recordTurnThoughtsAndBelief, spawnSponsorUnit } from "./dev-actions.ts";
 import { applyBeliefJudgeVerdict, applyBeliefSignalAndShadowMute, collectPendingBeliefJudge, type BeliefJudgeJob, type BeliefJudgeResult } from "./belief-monitor.ts";
 import { parseDiscoveredMap, parseObserverLog, parseSnapshotEnvelope } from "./kernel-snapshot.ts";
 import { buildPlanetOverview } from "./web-planet-projector.ts";
@@ -176,7 +176,7 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
 
   applyTurnSubmit(
     world: SectorWorldSnapshot,
-    input: { unit_id: string; wake_nonce: string; thought: string; tool_calls: ToolCall[]; now_ms: number },
+    input: { unit_id: string; wake_nonce: string; thought: string; tool_calls: ToolCall[]; now_ms: number; actual_tokens?: number },
   ): SectorStepOutput {
     const agent = this.kernelState.agents[input.unit_id];
     const mapped = agent
@@ -185,10 +185,12 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
           .filter((c): c is ToolCallInput => c !== null)
       : [];
     const hasMatchingLock = agent && agent.wakeLock.nonce === input.wake_nonce;
+    const tokensUsed = input.actual_tokens ?? 120;
     const envelope = hasMatchingLock
-      ? ({ type: "SUBMIT_TURN_RESULT", agentId: input.unit_id, wakeNonce: input.wake_nonce, nowMs: input.now_ms, thought: input.thought, toolCalls: mapped, tokensUsed: 120 } as const)
+      ? ({ type: "SUBMIT_TURN_RESULT", agentId: input.unit_id, wakeNonce: input.wake_nonce, nowMs: input.now_ms, thought: input.thought, toolCalls: mapped, tokensUsed } as const)
       : ({ type: "COMMAND_BATCH", agentId: input.unit_id, nowMs: input.now_ms, toolCalls: mapped } as const);
     const res = stepKernel(this.kernelState, envelope, this.catalogue);
+    recordTurnThoughtsAndBelief(res.state, this.observerLog, input.unit_id, input.thought, input.tool_calls, res.commandResults.every((c) => c.ok), MAX_OBSERVER_THOUGHTS);
     this.recordCommandSideEffects(input.unit_id, res);
     return this.syncAndProject(world, res);
   }
@@ -274,6 +276,10 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
   triggerDevEvent(world: SectorWorldSnapshot, event: JsonRecord, nowMs: number): SectorStepOutput {
     const kind = readString(event, "kind");
     if (kind === "reset_quota") return this.syncAndProject(world, stepKernel(this.kernelState, { type: "UTC_ROLLOVER", nowMs }, this.catalogue));
+    if (kind === "set_hosting_mode") {
+      const dirty_units = applySetHostingMode(this.kernelState, world, event);
+      return { ...this.emptyOutput(), dirty_units, spectator_diff: buildWebSubtickDiff(this.kernelState, this.observerLog, this.discoveredUnion()) };
+    }
     if (kind === "directive" || kind === "ping" || kind === "deploy") return this.applySponsorAction(world, { kind, sponsor_id: readString(event, "sponsor_id") ?? "operator-dev", payload: event, now_ms: nowMs });
     if (kind === "acid_dust_front" || kind === "acid_monsoon" || kind === "orbital_debris_reentry") {
       const nowEpoch = this.kernelState.clock.epochMin;
@@ -373,14 +379,10 @@ export class RealSectorKernelAdapter implements SectorKernelPort {
       const agent = res.state.agents[decision.agentId];
       const view = agent ? projectAgentTelemetry(res.state, agent.agentId, this.catalogue) : null;
       if (!agent || !view) continue;
-      out.push({
-        unit_id: agent.agentId,
-        wake_nonce: decision.wakeNonce,
-        hosting_mode: agent.controlMode === "link_cli" ? "link" : agent.controlMode,
-        telemetry: `${view.callsign} @ ${view.location.coordinates} · pH ${view.location.soilPh} · power ${view.batteryPct}% (${view.batteryKwh} kWh) · wind ${view.location.windVector}`,
-        rf_inbox: [...view.untrustedRfBlocks, ...view.untrustedDirectiveBlocks],
-        estimated_tokens: decision.reservedTokens,
-      });
+      const known = this.discoveredByUnit.get(agent.agentId) ?? new Set<string>([agent.h3Index]);
+      const delta = buildMcpTelemetryDelta(res.state, agent, this.catalogue, known, false);
+      const telemetry = [`ASSET: Autonomous Chassis MK-I | CALLSIGN ${agent.callsign} | PAYLOAD ${agent.loadout}`, buildUnitOrdersText(agent), delta.telemetry].filter((s) => s.length > 0).join("\n\n");
+      out.push({ unit_id: agent.agentId, wake_nonce: decision.wakeNonce, hosting_mode: agent.controlMode === "link_cli" ? "link" : agent.controlMode, telemetry, rf_inbox: [...view.untrustedRfBlocks, ...view.untrustedDirectiveBlocks], estimated_tokens: decision.reservedTokens });
     }
     return out;
   }

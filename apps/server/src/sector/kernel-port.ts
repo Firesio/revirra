@@ -85,7 +85,7 @@ export interface SectorKernelPort {
   stepSubtick(world: SectorWorldSnapshot, nowMs: number): SectorStepOutput;
   applyTurnSubmit(
     world: SectorWorldSnapshot,
-    input: { unit_id: string; wake_nonce: string; thought: string; tool_calls: ToolCall[]; now_ms: number },
+    input: { unit_id: string; wake_nonce: string; thought: string; tool_calls: ToolCall[]; now_ms: number; actual_tokens?: number },
   ): SectorStepOutput;
   applySponsorAction(
     world: SectorWorldSnapshot,

@@ -15,6 +15,7 @@ import type {
 
 export const WAKE_LEASE_MS = 45_000;
 export const WAKE_COALESCE_MS = 25_000;
+export const IDLE_REWAKE_MS = 90_000;
 export const RF_PUBLIC_THROTTLE_MS = 25 * 60 * 1000;
 export const DEFAULT_RESERVED_TOKENS = 600;
 
@@ -29,6 +30,7 @@ export function runWakeEvaluationSystem(
   for (const agent of Object.values(state.agents)) {
     expireStaleWakeLock(state, agent, nowMs);
     evaluateBufferedRfTriggers(agent, nowMs);
+    evaluateIdleRewake(agent, nowMs);
     const decision = evaluateAgentWake(state, agent, nowMs, events);
     if (!decision) {
       continue;
@@ -76,6 +78,22 @@ function evaluateBufferedRfTriggers(agent: AgentUnit, nowMs: number): void {
       agent.rfSenderThrottleMs[pkt.fromAgentId] = nowMs;
       pushWakeTrigger(agent, "W5_SOCIAL_OR_CONTACT");
     }
+  }
+}
+
+function evaluateIdleRewake(agent: AgentUnit, nowMs: number): void {
+  if (
+    agent.controlMode === "mcp" ||
+    agent.lifecycleState !== "ACTIVE" ||
+    agent.taskQueue.length > 0 ||
+    agent.standbyMode !== "none" ||
+    agent.wakeLock.nonce !== null ||
+    agent.pendingWakeTriggers.length > 0
+  ) {
+    return;
+  }
+  if (agent.lastWakeMs > 0 && nowMs - agent.lastWakeMs >= IDLE_REWAKE_MS) {
+    pushWakeTrigger(agent, "W2_QUEUE_EMPTY");
   }
 }
 
