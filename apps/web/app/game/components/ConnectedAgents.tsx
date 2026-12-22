@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { Button } from "../../ui/button.tsx";
 import { Card, CardTitle, MUTED, Pill } from "../../ui/card.tsx";
+import { cn } from "../../ui/cn.ts";
 import { disconnectAgent, fetchConnectedAgents, type ConnectedAgent } from "../sponsor-client.js";
 
 export function ConnectedAgents(): ReactElement | null {
@@ -24,6 +25,7 @@ export function ConnectedAgents(): ReactElement | null {
           <Button size="mini" aria-label={`Disconnect ${agent.clientName}`} onClick={() => void cutOff(agent.connectionId)}>Disconnect</Button>
         </div>
       ))}
+      <p className={cn("mt-2", MUTED)}>Disconnecting can take up to a minute to reach every location.</p>
       {failed ? <Pill tone="warn" className="mt-2" role="alert">Could not disconnect. Try again.</Pill> : null}
     </Card>
   );

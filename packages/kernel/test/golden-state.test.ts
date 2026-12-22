@@ -1,6 +1,7 @@
 /**
  * Long scripted runs whose full world history is pinned by hash: a change to catalogue numbers,
  * their order or the kernel's rules shows up here. Update the hashes only for an intended change.
+ * Numbers are pinned to six decimals: the last bit of `Math.sin` and its kin differs between processors.
  */
 
 import { createHash } from "node:crypto";
@@ -92,6 +93,11 @@ function orders(state: WorldState, driver: Driver, unitId: string, nowMs: number
   return { type: "COMMAND_BATCH", agentId: unitId, nowMs, toolCalls };
 }
 
+/** The same text on every processor. */
+function portable(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 : v));
+}
+
 function run(seed: number): { hash: string; templates: number; history: string } {
   const hash = createHash("sha256");
   const driver: Driver = { rng: seed, built: 0 };
@@ -100,7 +106,7 @@ function run(seed: number): { hash: string; templates: number; history: string }
   const feed = (envelope: KernelEnvelope): void => {
     const step = stepKernel(state, envelope, CATALOGUE);
     state = step.state;
-    hash.update(JSON.stringify([step.events, step.commandResults]));
+    hash.update(portable([step.events, step.commandResults]));
     for (const e of step.events) seen.add(e.type);
   };
   for (let i = 1; i <= SUBTICKS; i += 1) {
@@ -110,17 +116,17 @@ function run(seed: number): { hash: string; templates: number; history: string }
     }
     if (i % 100 === 0) feed({ type: "CLIENT_HEARTBEAT", nodeId: "node-a", nowMs });
     feed({ type: "SUBTICK", nowMs });
-    if (i % 40 === 0) hash.update(JSON.stringify(state));
+    if (i % 40 === 0) hash.update(portable(state));
   }
-  hash.update(JSON.stringify(state));
+  hash.update(portable(state));
   const templates = new Set(Object.values(state.structures).filter((s) => s.status !== "IN_PROGRESS").map((s) => s.template));
   return { hash: hash.digest("hex"), templates: templates.size, history: [...seen].sort().join(" ") };
 }
 
 const PINNED = [
-  [7, "85127e94be845ed460b7840a5461ed031b9c5308e4e941b57f56689a9489dc79"],
-  [42, "3c676cb9ec94160efc5eb4a56a132817b84f78de8b4e23a91ee75331c91b1094"],
-  [2427, "2a37fb42c2bf3f932c186780fddd72c584b5cba0107e9a48a7fc498cf5579f7d"],
+  [7, "1db88fd77834bd0dd6f7722c1cf54a72b2c782bfed89f6c85529e36b538dbad7"],
+  [42, "0ebfa30ee60cc0b5391b95bc874fba41477fb27652659d9e3aa88b4d40e981a8"],
+  [2427, "c1495a4c9baabe241c7e922d8fe7285d6b342b0ce96d0c334aff7e190afc0b2e"],
 ] as const;
 
 test.each(PINNED)("seed %i replays to the pinned world history", (seed, pinned) => {
