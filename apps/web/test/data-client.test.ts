@@ -64,6 +64,17 @@ it("applies monotonic SUBTICK_DIFF patches, ignores stale subticks, and aliases 
   expect(dupTicker.ticker.filter((t) => t.id === "tx-dup")).toHaveLength(1);
 });
 
+it("applies same-subtick diffs and clears stale taskProgress when a unit becomes idle", () => {
+  const initial = createDemoBootstrap();
+  const sameTick = applySubtickDiff(initial, {
+    type: "SUBTICK_DIFF",
+    subtick: initial.subtick,
+    unitPatches: [{ unitId: "unit-01", activeTask: "idle" }],
+  });
+  expect(sameTick.units.find((u) => u.unitId === "unit-01")?.activeTask).toBe("idle");
+  expect(sameTick.units.find((u) => u.unitId === "unit-01")?.taskProgress).toBeUndefined();
+});
+
 function makeStreamHarness(): {
   sockets: WebSocketLike[];
   delays: number[];
@@ -105,6 +116,8 @@ it("reconnects read-only spectator WebSocket with capped exponential backoff and
   sockets[0]?.onopen?.();
   sockets[0]?.onmessage?.({ data: JSON.stringify({ type: "SUBTICK_DIFF", subtick: 700 }) });
   expect(received).toHaveLength(1);
+  sockets[0]?.onmessage?.({ data: JSON.stringify({ type: "SUBTICK_DIFF", subtick: 701, diff: { type: "SUBTICK_DIFF", subtick: 701, weather: "acid_monsoon" } }) });
+  expect(received[1]?.weather).toBe("acid_monsoon");
   sockets[0]?.onclose?.();
   expect(delays).toEqual([250]);
   timers[0]?.();

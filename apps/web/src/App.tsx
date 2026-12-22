@@ -35,13 +35,15 @@ function useSectorData() {
   }, []);
   useEffect(() => {
     let active = true; let stream: SpectatorDiffStream | null = null;
+    const onVis = (): void => { if (document.visibilityState === "visible") void reload(); };
     void reload().then(() => {
       if (!active || typeof window === "undefined") return;
       const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
       stream = new SpectatorDiffStream({ wsUrl: `${proto}//${window.location.host}/ws/spectator?sector=s01-sf-bay`, onDiff: (diff) => setSector((prev) => applySubtickDiff(prev, diff)), onStatus: setStreamStatus });
       stream.start();
     });
-    return () => { active = false; stream?.stop(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { active = false; document.removeEventListener("visibilitychange", onVis); stream?.stop(); };
   }, [reload]);
   return { loading, sector, highlights, chronicle, planet, usedDemoFallback, streamStatus, reload };
 }

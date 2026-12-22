@@ -69,7 +69,9 @@ export function broadcastSpectatorDiff(state: DoStateLike, diff: Record<string, 
   if (sockets.length === 0) {
     return 0;
   }
-  const payload = JSON.stringify({ type: "SUBTICK_DIFF", subtick, diff });
+  const payload = diff["type"] === "SUBTICK_DIFF"
+    ? JSON.stringify({ ...diff, subtick })
+    : JSON.stringify({ type: "SUBTICK_DIFF", subtick, ...diff });
   let delivered = 0;
   for (const ws of sockets) {
     const meta = readSocketAttachment(ws);

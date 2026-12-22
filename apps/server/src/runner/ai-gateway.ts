@@ -40,8 +40,10 @@ function parseToolEntry(item: unknown, index: number): ToolCall | null {
   if (!isRecord(item)) return null;
   const fn = isRecord(item["function"]) ? item["function"] : item;
   const name = readString(fn, "name");
-  const rawArgs = fn["arguments"] ?? fn["parameters"];
-  const args = isRecord(rawArgs) ? rawArgs : typeof rawArgs === "string" ? parseJson(rawArgs) : undefined;
+  let args: unknown = fn["arguments"] ?? fn["parameters"];
+  for (let depth = 0; depth < 3 && typeof args === "string"; depth += 1) {
+    args = parseJson(args);
+  }
   if (!name || !isRecord(args)) return null;
   return { id: readString(item, "id") ?? `ai_${String(index)}`, name, arguments: args };
 }

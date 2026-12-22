@@ -53,6 +53,13 @@ export function isSubtickDiff(value: unknown): value is SubtickDiff {
   return isObject(value) && value["type"] === "SUBTICK_DIFF" && typeof value["subtick"] === "number";
 }
 
+export function unwrapSubtickDiff(value: unknown): SubtickDiff | null {
+  if (isObject(value) && value["type"] === "SUBTICK_DIFF" && isSubtickDiff(value["diff"])) {
+    return value["diff"];
+  }
+  return isSubtickDiff(value) ? value : null;
+}
+
 export async function fetchSectorSnapshots(
   cdnBaseUrl: string,
   sectorId: string,
@@ -156,12 +163,13 @@ function patchUnits(units: readonly UnitView[], patches: readonly (Partial<UnitV
     if (!patch) return unit;
     const sanitizedChannel = patch.latestRadioChannel !== undefined ? aliasPrivateRadio(patch.latestRadioChannel) : unit.latestRadioChannel;
     const sanitizedRadio = patch.latestRadio !== undefined ? aliasPrivateRadio(patch.latestRadio) : unit.latestRadio;
-    return { ...unit, ...patch, latestRadio: sanitizedRadio, latestRadioChannel: sanitizedChannel };
+    const clearTaskProgress = patch.activeTask === "idle" && patch.taskProgress === undefined;
+    return { ...unit, ...patch, ...(clearTaskProgress ? { taskProgress: undefined } : {}), latestRadio: sanitizedRadio, latestRadioChannel: sanitizedChannel };
   });
 }
 
 export function applySubtickDiff(state: SectorBootstrap, diff: SubtickDiff): SectorBootstrap {
-  if (diff.subtick <= state.subtick) return state;
+  if (diff.subtick < state.subtick) return state;
   const cells = patchCells(state.cells, diff.cellPatches);
   const units = patchUnits(state.units, diff.unitPatches);
   const revivedGreenHexes = cells.filter((c) => c.soilHealth >= 0.65 && c.biomass >= 0.5 && c.airPurity >= 0.55).length;
@@ -246,8 +254,8 @@ export class SpectatorDiffStream {
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") return;
       try {
-        const parsed: unknown = JSON.parse(ev.data);
-        if (isSubtickDiff(parsed)) this.opts.onDiff(parsed);
+        const diff = unwrapSubtickDiff(JSON.parse(ev.data));
+        if (diff) this.opts.onDiff(diff);
       } catch {
         // ignore malformed frames
       }

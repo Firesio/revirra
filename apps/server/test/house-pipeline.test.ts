@@ -113,6 +113,39 @@ test("runHouseAgentInference extracts JSON tool call embedded in text response",
   expect(out.actual_tokens).toBe(600);
 });
 
+test("runHouseAgentInference unwraps double-encoded Granite 4.0 function arguments", async () => {
+  const ai: WorkersAiBinding = {
+    async run() {
+      return {
+        choices: [
+          {
+            message: {
+              content: null,
+              tool_calls: [
+                {
+                  id: "chatcmpl-tool-1",
+                  type: "function",
+                  function: {
+                    name: "survey",
+                    arguments: JSON.stringify(JSON.stringify({ radius: 1, diag_note: "Scan NE bearing." })),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+        usage: { prompt_tokens: 4100, completion_tokens: 47 },
+      };
+    },
+  };
+  const out = await runHouseAgentInference(ai, "revirra-dev", makePayload());
+  expect(out.tool_calls).toEqual([
+    { id: "chatcmpl-tool-1", name: "survey", arguments: { radius: 1, diag_note: "Scan NE bearing." } },
+  ]);
+  expect(out.thought).toBe("Scan NE bearing.");
+  expect(out.actual_tokens).toBe(4147);
+});
+
 function setupHouseSectorTest(clock: number) {
   const doState = new FakeDoState();
   const { env, sentQueue } = createFakeEnv();

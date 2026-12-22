@@ -229,7 +229,7 @@ export class SectorDO {
     if (request.method === "POST" && url.pathname === "/rpc/sponsor") {
       return this.handleRpcSponsor(request, world, nowMs);
     }
-    const ext = await routeSectorExtendedRpc(request, url, { storage: this.ctx.storage, env: this.env, world, kernel: this.kernel, nowMs, setKernel: (next) => { this.kernel = next; }, emptyStep: (dirtyUnits) => this.emptyStep(dirtyUnits) });
+    const ext = await routeSectorExtendedRpc(request, url, { storage: this.ctx.storage, env: this.env, world, kernel: this.kernel, nowMs, setKernel: (next) => { this.kernel = next; }, emptyStep: (dirtyUnits) => this.emptyStep(dirtyUnits), broadcastDiff: (diff, subtick) => broadcastSpectatorDiff(this.ctx, diff, subtick) });
     return ext ?? jsonResponse({ error: "not_found" }, 404);
   }
 

@@ -3,7 +3,7 @@
  * and localhost dev lifecycle hooks on `SectorDO`.
  */
 
-import type { DoStorageLike, Env } from "../cf-types.ts";
+import type { DoStorageLike, Env, JsonRecord } from "../cf-types.ts";
 import { isRecord, jsonResponse, parseJson, readNumber, readString } from "../util.ts";
 import { armNextAlarm } from "./alarm-mux.ts";
 import { runBeliefLlmJudge } from "./belief-monitor.ts";
@@ -21,6 +21,7 @@ export interface SectorRpcHost {
   nowMs: number;
   setKernel: (next: SectorKernelPort) => void;
   emptyStep: (dirtyUnits: string[]) => SectorStepOutput;
+  broadcastDiff?: (diff: JsonRecord, subtick: number) => void;
 }
 
 function resetSqliteEntities(storage: DoStorageLike): void {
@@ -111,6 +112,7 @@ async function handleRpcMcpCall(request: Request, host: SectorRpcHost): Promise<
   await runPendingBeliefJudge(host, unitId);
   flushDirtyWorld(host.storage, host.world, out.step);
   saveKernelSnapshot(host.storage, host.kernel);
+  if (out.step.spectator_diff) host.broadcastDiff?.(out.step.spectator_diff, host.world.subtick);
   await syncSnapshots(host, out.step.highlights);
   return jsonResponse({ result: out.result, delta: out.delta });
 }
@@ -124,6 +126,7 @@ async function handleRpcDevAdvance(request: Request, host: SectorRpcHost): Promi
     : host.kernel.stepSubtick(host.world, host.nowMs);
   flushDirtyWorld(host.storage, host.world, step);
   saveKernelSnapshot(host.storage, host.kernel);
+  if (step.spectator_diff) host.broadcastDiff?.(step.spectator_diff, host.world.subtick);
   await syncSnapshots(host, step.highlights);
   return jsonResponse({ ok: true, subtick: host.world.subtick, epoch_iso: host.world.epoch_iso });
 }
@@ -139,6 +142,7 @@ async function handleRpcDevEvent(request: Request, host: SectorRpcHost): Promise
     : host.emptyStep([]);
   flushDirtyWorld(host.storage, host.world, step);
   saveKernelSnapshot(host.storage, host.kernel);
+  if (step.spectator_diff) host.broadcastDiff?.(step.spectator_diff, host.world.subtick);
   await syncSnapshots(host, step.highlights);
   return jsonResponse({ ok: true, subtick: host.world.subtick });
 }
