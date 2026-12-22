@@ -113,6 +113,7 @@ export interface RfPacket {
   readonly jammed?: boolean;
   readonly piggybackOnly?: boolean;
   readonly urgent?: boolean;
+  readonly sharedH3?: readonly string[];
 }
 
 export interface SponsorDirective {
@@ -205,6 +206,19 @@ export type StructureStatus = "IN_PROGRESS" | "OPERATIONAL" | "FAULTED";
 
 export type StructureTier = 1 | 2 | 3;
 
+export interface EscrowOffer {
+  readonly offerId: string;
+  readonly structureId: StructureId;
+  readonly sellerAgentId: AgentId;
+  readonly sellerNodeId: string;
+  readonly offerItem: MaterialId;
+  readonly offerQty: number;
+  readonly requestItem: MaterialId;
+  readonly requestQty: number;
+  readonly createdAtEpochMin: number;
+  readonly targetNodeId?: string;
+}
+
 export interface StructureInstance {
   readonly structureId: StructureId;
   readonly template: string;
@@ -229,6 +243,7 @@ export interface StructureInstance {
   activeBurnFuel: MaterialId | "biomass" | null;
   seedBedSeeded: boolean;
   offshootProgressHours: number;
+  escrowOffers?: EscrowOffer[];
 }
 
 export interface Wreck {
@@ -299,7 +314,7 @@ export interface DomainEvent {
   readonly targetAgentId?: AgentId;
   readonly structureId?: StructureId;
   readonly summary: string;
-  readonly data?: Readonly<Record<string, string | number | boolean>>;
+  readonly data?: Readonly<Record<string, string | number | boolean | readonly string[]>>;
 }
 
 export interface WorldState {

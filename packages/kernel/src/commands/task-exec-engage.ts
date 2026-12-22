@@ -173,6 +173,7 @@ function executeSalvage(
       h3Index: agent.h3Index,
       summary: `${agent.callsign} salvaged wreck ${wreck.wreckId} (${wreck.formerSerial})`,
     });
+    accelerateNodeFoundryRebuild(state, agent, wreck.formerAgentId, events);
     return;
   }
   const disabled = state.agents[targetId];
@@ -182,6 +183,37 @@ function executeSalvage(
     markDirtyAgent(state, agent.agentId);
     markDirtyAgent(state, disabled.agentId);
   }
+}
+
+function accelerateNodeFoundryRebuild(
+  state: WorldState,
+  salvager: AgentUnit,
+  formerAgentId: string,
+  events: DomainEvent[],
+): void {
+  const former = state.agents[formerAgentId];
+  if (!former || former.agentId === salvager.agentId || former.nodeId !== salvager.nodeId) {
+    return;
+  }
+  const now = state.clock.realTimeMs;
+  const idx = state.timers.findIndex(
+    (t) => t.kind === "FOUNDRY_REBUILD" && t.agentId === formerAgentId,
+  );
+  const timer = idx >= 0 ? state.timers[idx] : undefined;
+  if (!timer) {
+    return;
+  }
+  const remainingMs = Math.max(0, timer.dueRealMs - now);
+  const halved = Math.round(remainingMs / 2);
+  state.timers[idx] = { ...timer, dueRealMs: now + halved };
+  emitEvent(state, events, {
+    type: "FOUNDRY_FAB_ACCELERATED",
+    agentId: salvager.agentId,
+    targetAgentId: formerAgentId,
+    h3Index: salvager.h3Index,
+    summary: `Orbital Foundry fabrication cycle for NODE:${former.nodeId} accelerated by recovered hull material — remaining ${Math.round(halved / 60000)} min`,
+    data: { remainingMin: Math.round(halved / 60000) },
+  });
 }
 
 function stripBioVaultCryoCore(

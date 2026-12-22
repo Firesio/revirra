@@ -28,6 +28,8 @@ export * from "./task-exec-core";
 export * from "./task-exec-build";
 export * from "./task-exec-service";
 export * from "./task-exec-engage";
+export * from "./task-exec-escrow";
+export * from "./rf-share";
 
 function isClass0(c: ToolCallInput): c is Class0ToolInput {
   return CLASS_0_TOOLS.some((t) => t === c.tool);

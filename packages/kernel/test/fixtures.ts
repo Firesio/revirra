@@ -6,6 +6,7 @@ import {
   type ActiveWorldEvent,
   type AgentUnit,
   type HexCell,
+  type StructureInstance,
   type ToolCallInput,
   type WorldState,
 } from "../src/index";
@@ -127,6 +128,35 @@ export function createFixtureWorld(
     agents,
     activeEvents,
   });
+}
+
+export function makeOperationalStructure(
+  state: WorldState,
+  overrides: Partial<StructureInstance> &
+    Pick<StructureInstance, "structureId" | "template" | "ownerAgentId" | "ownerNodeId" | "h3Index">,
+): StructureInstance {
+  const s: StructureInstance = {
+    params: {},
+    tier: 1,
+    allowedNodes: [],
+    integrityPct: 100,
+    status: "OPERATIONAL",
+    buildStagesTotal: 2,
+    buildStagesDone: 2,
+    buildProgressMin: 30,
+    buildTotalMin: 30,
+    materialCostPaid: {},
+    locked: false,
+    storedKwh: 0,
+    storageInventory: {},
+    settings: {},
+    activeBurnFuel: null,
+    seedBedSeeded: false,
+    offshootProgressHours: 0,
+    ...overrides,
+  };
+  state.structures[s.structureId] = s;
+  return s;
 }
 
 export function runBatch(

@@ -11,6 +11,7 @@ import type {
   TransmitInput,
   WorldState,
 } from "../types/index";
+import { buildRfEventData, resolveSharedH3, sharedH3Field } from "./rf-share";
 
 const URGENT_NODE_THROTTLE_MS = 180_000;
 const ORBITAL_BEACON_COST_KWH = 0.15;
@@ -25,6 +26,7 @@ export function handleNodeBackplaneTransmit(
   events: DomainEvent[],
 ): CommandExecutionResult {
   const cleanMsg = sanitizeUntrustedText(input.message, 280);
+  const sharedH3 = resolveSharedH3(state, input.shareH3);
   const canUrgent =
     agent.lastUrgentNodeMsgMs === undefined ||
     nowMs - agent.lastUrgentNodeMsgMs >= URGENT_NODE_THROTTLE_MS;
@@ -32,15 +34,19 @@ export function handleNodeBackplaneTransmit(
   if (urgentWakes) {
     agent.lastUrgentNodeMsgMs = nowMs;
   }
-  const recipients = deliverNodePackets(state, agent, cleanMsg, urgentWakes, nowMs);
+  const recipientIds = deliverNodePackets(state, agent, cleanMsg, urgentWakes, nowMs, sharedH3);
   markDirtyAgent(state, agent.agentId);
   emitEvent(state, events, {
     type: "RF_TRANSMITTED",
     agentId: agent.agentId,
     h3Index: agent.h3Index,
     summary: `${agent.callsign} NODE [node]${urgentWakes ? " URGENT" : ""}: ${cleanMsg}`,
-    data: { scope: "node", channel: "node", message: cleanMsg, recipients, urgent: urgentWakes },
+    data: {
+      ...buildRfEventData({ scope: "node", channel: "node", message: cleanMsg, recipientIds, sharedH3 }),
+      urgent: urgentWakes,
+    },
   });
+  const recipients = recipientIds.length;
   return {
     tool: "transmit",
     ok: true,
@@ -55,8 +61,9 @@ function deliverNodePackets(
   message: string,
   urgentWakes: boolean,
   nowMs: number,
-): number {
-  let count = 0;
+  sharedH3: readonly string[],
+): string[] {
+  const ids: string[] = [];
   for (const peer of Object.values(state.agents)) {
     if (
       peer.agentId === sender.agentId ||
@@ -79,11 +86,12 @@ function deliverNodePackets(
       addressed: urgentWakes,
       piggybackOnly: !urgentWakes,
       urgent: urgentWakes,
+      ...sharedH3Field(sharedH3),
     });
     markDirtyAgent(state, peer.agentId);
-    count += 1;
+    ids.push(peer.agentId);
   }
-  return count;
+  return ids;
 }
 
 export function handleOrbitalBeaconTransmit(
@@ -97,29 +105,34 @@ export function handleOrbitalBeaconTransmit(
   if (gate) {
     return gate;
   }
-  agent.chassis.batteryKwh = Math.max(0, agent.chassis.batteryKwh - ORBITAL_BEACON_COST_KWH);
-  const cooldowns = state.nodeBeaconCooldownEpochMin ?? {};
-  cooldowns[agent.nodeId] = state.clock.epochMin;
-  state.nodeBeaconCooldownEpochMin = cooldowns;
-  agent.lastBeaconEpochMin = state.clock.epochMin;
-
+  commitBeaconCost(state, agent);
   const cleanBody = sanitizeUntrustedText(input.message, ORBITAL_BEACON_MAX_CHARS);
   const formatted = `[CH-00 // NODE:${agent.nodeId} // ${agent.callsign}] ${cleanBody}`;
-  const recipients = broadcastOrbitalBeacon(state, agent, formatted, nowMs);
+  const sharedH3 = resolveSharedH3(state, input.shareH3);
+  const recipientIds = broadcastOrbitalBeacon(state, agent, formatted, nowMs, sharedH3);
   markDirtyAgent(state, agent.agentId);
   emitEvent(state, events, {
     type: "RF_TRANSMITTED",
     agentId: agent.agentId,
     h3Index: agent.h3Index,
     summary: formatted,
-    data: { scope: "orbital_beacon", channel: "CH-00", message: formatted, recipients },
+    data: buildRfEventData({ scope: "orbital_beacon", channel: "CH-00", message: formatted, recipientIds, sharedH3 }),
   });
+  const recipients = recipientIds.length;
   return {
     tool: "transmit",
     ok: true,
     summary: `[RF_TX] CH-00 orbital beacon broadcast (${recipients} units sector-wide)`,
     data: { recipients, channel: "CH-00" },
   };
+}
+
+function commitBeaconCost(state: WorldState, agent: AgentUnit): void {
+  agent.chassis.batteryKwh = Math.max(0, agent.chassis.batteryKwh - ORBITAL_BEACON_COST_KWH);
+  const cooldowns = state.nodeBeaconCooldownEpochMin ?? {};
+  cooldowns[agent.nodeId] = state.clock.epochMin;
+  state.nodeBeaconCooldownEpochMin = cooldowns;
+  agent.lastBeaconEpochMin = state.clock.epochMin;
 }
 
 function checkOrbitalBeaconGates(
@@ -157,8 +170,9 @@ function broadcastOrbitalBeacon(
   sender: AgentUnit,
   formattedMessage: string,
   nowMs: number,
-): number {
-  let count = 0;
+  sharedH3: readonly string[],
+): string[] {
+  const ids: string[] = [];
   for (const peer of Object.values(state.agents)) {
     if (peer.agentId === sender.agentId || peer.lifecycleState === "DESTROYED") {
       continue;
@@ -175,9 +189,10 @@ function broadcastOrbitalBeacon(
       bearingDeg: 0,
       signalStrength: 1.0,
       addressed: true,
+      ...sharedH3Field(sharedH3),
     });
     markDirtyAgent(state, peer.agentId);
-    count += 1;
+    ids.push(peer.agentId);
   }
-  return count;
+  return ids;
 }

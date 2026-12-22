@@ -9,7 +9,6 @@ import {
   stepKernel,
   type ActiveWorldEvent,
   type HexCell,
-  type StructureInstance,
   type WorldState,
 } from "../src/index";
 import {
@@ -20,6 +19,7 @@ import {
   advanceSubticks,
   createFixtureWorld,
   makeCell,
+  makeOperationalStructure,
   makeUnit,
   runBatch,
 } from "./fixtures";
@@ -38,34 +38,6 @@ function makeStormEvent(): ActiveWorldEvent {
     endedEmitted: false,
     severity: 1.0,
   };
-}
-
-function makeOperationalStructure(
-  state: WorldState,
-  overrides: Partial<StructureInstance> & Pick<StructureInstance, "structureId" | "template" | "ownerAgentId" | "ownerNodeId" | "h3Index">,
-): StructureInstance {
-  const s: StructureInstance = {
-    params: {},
-    tier: 1,
-    allowedNodes: [],
-    integrityPct: 100,
-    status: "OPERATIONAL",
-    buildStagesTotal: 2,
-    buildStagesDone: 2,
-    buildProgressMin: 30,
-    buildTotalMin: 30,
-    materialCostPaid: {},
-    locked: false,
-    storedKwh: 0,
-    storageInventory: {},
-    settings: {},
-    activeBurnFuel: null,
-    seedBedSeeded: false,
-    offshootProgressHours: 0,
-    ...overrides,
-  };
-  state.structures[s.structureId] = s;
-  return s;
 }
 
 test("3-tier comms: node backplane is 0 kWh, same-node only, piggyback vs throttled urgent wake", () => {
