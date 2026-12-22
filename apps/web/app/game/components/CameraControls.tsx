@@ -1,16 +1,18 @@
-import type { ReactElement } from "react";
+import { lazy, Suspense, useState, type ReactElement } from "react";
+import { Button } from "../../ui/button.tsx";
+import { Popover } from "../../ui/popover.tsx";
+import { Tooltip } from "../../ui/tooltip.tsx";
 import { scaleBar } from "../heading.js";
-import type { InputMode } from "../input.js";
 import { Icon } from "./Icon.js";
-import { Tabs, type TabOption } from "./Tabs.js";
-import type { TextSize, ViewSettings } from "./view-settings.js";
+import type { IconName } from "../icons.js";
+import type { ViewSettings } from "./view-settings.js";
+
+const SettingsPanel = lazy(() => import("./SettingsPanel.js").then((m) => ({ default: m.SettingsPanel })));
 
 export interface CameraControlsProps {
   readonly touring: boolean;
   readonly kmPerPx: number;
   readonly hasMiniGlobe: boolean;
-  readonly isOpen: boolean;
-  readonly onOpen: (open: boolean) => void;
   readonly settings: ViewSettings;
   readonly onChangeSettings: (patch: Partial<ViewSettings>) => void;
   readonly onZoomIn: () => void;
@@ -20,52 +22,47 @@ export interface CameraControlsProps {
   readonly onToggleTour: () => void;
 }
 
-const INPUT_MODES: readonly TabOption<InputMode>[] = [{ id: "auto", label: "Auto" }, { id: "trackpad", label: "Trackpad" }, { id: "mouse", label: "Mouse" }];
-const TEXT_SIZES: readonly TabOption<TextSize>[] = [{ id: "normal", label: "Normal" }, { id: "large", label: "Large" }, { id: "huge", label: "Largest" }];
-const KEYS: readonly (readonly [string, string])[] = [["Arrows", "Move"], ["R", "Back to the robots"], ["Space", "Guided tour"], ["H", "Chronicle"], ["Esc", "Close"]];
-
-function Switch(props: { readonly label: string; readonly on: boolean; readonly onChange: (next: boolean) => void }): ReactElement {
+function Control(props: { readonly icon: IconName; readonly name: string; readonly hint?: string; readonly on?: boolean; readonly onClick: () => void }): ReactElement {
   return (
-    <button type="button" role="switch" aria-checked={props.on} className="switch-row" onClick={() => props.onChange(!props.on)}>
-      <span>{props.label}</span><span className={props.on ? "switch on" : "switch"} />
-    </button>
+    <Tooltip text={props.hint ?? props.name} place="above">
+      <Button size="icon" variant={props.on === true ? "active" : "default"} aria-label={props.name} aria-pressed={props.on} onClick={props.onClick}><Icon name={props.icon} /></Button>
+    </Tooltip>
   );
 }
 
-function SettingsPopover(props: CameraControlsProps): ReactElement {
-  const { settings: s, onChangeSettings: set } = props;
-  const byTouch = window.matchMedia("(pointer: coarse)").matches;
+const SETTINGS_ID = "view-settings";
+/** Above the row of buttons; beside them where they stand in a column. */
+const SETTINGS_PLACE = "right-3.5 bottom-[66px] max-h-[calc(100vh-78px)] in-data-panel:right-[410px] phone:top-[58px] phone:right-[64px] phone:bottom-auto short:top-[54px] short:right-[70px] short:bottom-auto short:max-h-[calc(100vh-62px)]";
+
+/** What is inside is loaded when it is first opened. */
+function Settings(props: CameraControlsProps): ReactElement {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="popover-panel settings-popover" role="group" aria-label="Settings">
-      <div className="setting-label">Text size</div>
-      <Tabs label="Text size" options={TEXT_SIZES} value={s.textSize} onChange={(textSize) => set({ textSize })} />
-      {byTouch ? null : <><div className="setting-label">Scroll with</div><Tabs label="Scroll with" options={INPUT_MODES} value={s.inputMode} onChange={(inputMode) => set({ inputMode })} /></>}
-      <Switch label="Speech bubbles" on={s.showBubbles} onChange={(showBubbles) => set({ showBubbles })} />
-      <Switch label="Territory borders" on={s.showTerritory} onChange={(showTerritory) => set({ showTerritory })} />
-      <Switch label="Cell outlines" on={s.showCells} onChange={(showCells) => set({ showCells })} />
-      <Switch label="Sound" on={s.sfxEnabled} onChange={(sfxEnabled) => set({ sfxEnabled })} />
-      <Switch label="Reduced motion" on={s.reducedMotion} onChange={(reducedMotion) => set({ reducedMotion })} />
-      {byTouch ? null : <dl className="keys">{KEYS.map(([key, what]) => <div key={key} className="row-between"><dt>{key}</dt><dd>{what}</dd></div>)}</dl>}
-    </div>
+    <>
+      <Tooltip text="Settings" place="above">
+        <Button size="icon" variant={open ? "active" : "default"} aria-label="Settings" popoverTarget={SETTINGS_ID}><Icon name="settings" /></Button>
+      </Tooltip>
+      <Popover id={SETTINGS_ID} label="Settings" className={SETTINGS_PLACE} onToggle={setOpen}>
+        {open ? <Suspense fallback={null}><SettingsPanel settings={props.settings} onChange={props.onChangeSettings} /></Suspense> : null}
+      </Popover>
+    </>
   );
 }
 
 export function CameraControls(props: CameraControlsProps): ReactElement {
-  const { isOpen: open } = props;
-  const active = (on: boolean): string => (on ? "btn btn-icon btn-active" : "btn btn-icon");
   const bar = scaleBar(props.kmPerPx, 110);
   return (
-    <div className="controls">
-      {open ? <SettingsPopover {...props} /> : null}
-      <div className="scale-bar" aria-label={`Scale: ${bar.label}`}><span>{bar.label}</span><span className="scale-line" style={{ width: bar.px }} /></div>
-      <div className="control-strip">
-        <button type="button" className="btn btn-icon" title="Zoom in" aria-label="Zoom in" onClick={props.onZoomIn}><Icon name="plus" /></button>
-        <button type="button" className="btn btn-icon" title="Zoom out" aria-label="Zoom out" onClick={props.onZoomOut}><Icon name="minus" /></button>
-        <button type="button" className="btn btn-icon" title="Back to the robots (R)" aria-label="Back to the robots" onClick={props.onHome}><Icon name="target" /></button>
-        <button type="button" className={active(props.touring)} title="Guided tour (Space)" aria-label="Guided tour" aria-pressed={props.touring} onClick={props.onToggleTour}><Icon name="camera" /></button>
-        <button type="button" className={active(open)} title="Settings" aria-label="Settings" aria-expanded={open} onClick={() => { props.onOpen(!open); }}><Icon name="settings" /></button>
+    <div className="fixed right-3.5 bottom-3.5 z-20 flex flex-col items-end gap-2 select-none in-data-panel:right-[410px] phone:top-[58px] phone:right-2 phone:bottom-auto phone:flex-col-reverse phone:in-data-panel:hidden short:top-[54px] short:bottom-auto">
+      <div className="pointer-events-none flex flex-col items-end gap-0.5 text-f12 font-semibold text-[#e2e8f0] [text-shadow:0_1px_3px_#000] phone:hidden" role="img" aria-label={`Scale: ${bar.label}`}><span>{bar.label}</span><span className="h-[5px] border-[1.5px] border-t-0 border-[#e2e8f0] drop-shadow-[0_1px_2px_#000]" style={{ width: bar.px }} /></div>
+      <div className="flex items-center gap-1 rounded-[10px] border border-edge bg-panel p-1 shadow-hud phone:flex-col short:flex-col short:gap-0">
+        <Control icon="plus" name="Zoom in" onClick={props.onZoomIn} />
+        <Control icon="minus" name="Zoom out" onClick={props.onZoomOut} />
+        <Control icon="target" name="Back to the robots" hint="Back to the robots (R)" onClick={props.onHome} />
+        <Control icon="camera" name="Guided tour" hint="Guided tour (Space)" on={props.touring} onClick={props.onToggleTour} />
+        <Settings {...props} />
       </div>
-      {props.hasMiniGlobe ? <button type="button" className="mini-globe" title="See the whole Earth" aria-label="See the whole Earth" onClick={props.onEarth} /> : null}
+      {/* The globe itself is drawn on the map (`ground-painter.ts`: the MINI constants). */}
+      {props.hasMiniGlobe ? <button type="button" title="See the whole Earth" className="fixed right-3.5 bottom-[100px] size-[76px] cursor-pointer rounded-full in-data-panel:hidden phone:hidden" aria-label="See the whole Earth" onClick={props.onEarth} /> : null}
     </div>
   );
 }

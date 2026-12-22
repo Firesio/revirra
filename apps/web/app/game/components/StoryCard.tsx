@@ -2,25 +2,29 @@
 
 import type { ReactElement } from "react";
 import type { Story } from "../director.js";
+import { Button } from "../../ui/button.tsx";
+import { Chips } from "../../ui/card.tsx";
+import { cn } from "../../ui/cn.ts";
+import { BOTTOM_CARD, STORY_TITLE } from "./bottom-card.js";
 import { Icon } from "./Icon.js";
 import { Speech, Thought } from "./UnitStory.js";
 
 export function StoryCard(props: { readonly story: Story; readonly onOpen: () => void; readonly onNext: () => void; readonly onShare: () => void }): ReactElement {
   const { story } = props;
   return (
-    <section className="story-card" aria-label="What is happening" aria-live="polite">
-      <div className="row-between">
-        <span className={story.live ? "story-when live" : "story-when"}>{story.label}</span>
-        {story.place ? <span className="story-place">{story.place}</span> : null}
+    <section className={cn(BOTTOM_CARD, "w-[min(23rem,calc(100vw-24px))] phone:w-auto short:w-[min(23rem,50vw)] short:[&_[data-thought]]:hidden")} aria-label="What is happening" aria-live="polite">
+      <div className="flex items-center justify-between gap-2">
+        <span className={cn("text-f13 font-bold whitespace-nowrap", story.live ? "text-teal" : "text-muted")}>{story.label}</span>
+        {story.place ? <span className="truncate text-f13 text-muted">{story.place}</span> : null}
       </div>
-      <div className="story-title"><Icon name={story.icon} size={15} /> {story.headline}</div>
+      <div className={cn(STORY_TITLE, "mt-[5px] mb-0.5")}><Icon name={story.icon} size={15} /> {story.headline}</div>
       {story.says ? <Speech text={story.says} channel={story.channel} /> : null}
       <Thought key={story.key} text={story.thinks ?? ""} />
-      <div className="chip-row">
-        {story.unitId ? <button type="button" className="btn" onClick={props.onOpen}>Follow</button> : null}
-        <button type="button" className="btn" onClick={props.onNext}>Next</button>
-        {story.says && story.thinks ? <button type="button" className="btn btn-icon" title="Share what it said and thought" aria-label="Share" onClick={props.onShare}><Icon name="share" size={14} /></button> : null}
-      </div>
+      <Chips className="mt-2.5 select-none">
+        {story.unitId ? <Button onClick={props.onOpen}>Follow</Button> : null}
+        <Button onClick={props.onNext}>Next</Button>
+        {story.says && story.thinks ? <Button size="icon" title="Share what it said and thought" aria-label="Share" onClick={props.onShare}><Icon name="share" size={14} /></Button> : null}
+      </Chips>
     </section>
   );
 }

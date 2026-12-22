@@ -52,5 +52,6 @@ export function useViewSettings() {
     try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...readStored(), ...patch })); } catch { /* Private browsing: the choice lasts for this visit. */ }
   }, []);
   useEffect(() => { document.documentElement.style.fontSize = `${String(SCALE[settings.textSize] * 100)}%`; }, [settings.textSize]);
+  useEffect(() => { document.documentElement.toggleAttribute("data-reduced-motion", settings.reducedMotion); }, [settings.reducedMotion]);
   return { settings, change };
 }

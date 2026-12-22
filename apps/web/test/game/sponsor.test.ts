@@ -42,6 +42,8 @@ describe("sponsor requests", () => {
 describe("keys and the share card", () => {
   test("keys do nothing while somebody types", () => {
     expect(resolveKeyboardShortcut({ key: "h", targetTagName: "input" })).toBeNull();
+    expect(resolveKeyboardShortcut({ key: "h", inDialog: true })).toBeNull();
+    expect(resolveKeyboardShortcut({ key: "Escape", inDialog: true })).toBeNull();
     expect(resolveKeyboardShortcut({ key: "Escape", targetTagName: "input" })).toBe("escape_dismiss");
     const onPan = vi.fn(); const other = vi.fn();
     dispatchKeyboardShortcut({ key: "ArrowLeft" }, { onPan, onToggleAutoDirector: other, onToggleHighlights: other, onEscapeDismiss: other, onResetCamera: other });

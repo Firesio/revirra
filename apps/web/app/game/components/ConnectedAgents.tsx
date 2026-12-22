@@ -1,6 +1,8 @@
 /** Which MCP clients hold access to this sponsor's node, with a way to cut each one off. */
 
 import { useCallback, useEffect, useState, type ReactElement } from "react";
+import { Button } from "../../ui/button.tsx";
+import { Card, CardTitle, MUTED, Pill } from "../../ui/card.tsx";
 import { disconnectAgent, fetchConnectedAgents, type ConnectedAgent } from "../sponsor-client.js";
 
 export function ConnectedAgents(): ReactElement | null {
@@ -14,15 +16,15 @@ export function ConnectedAgents(): ReactElement | null {
   };
   if (!agents || agents.length === 0) return null;
   return (
-    <div className="card">
-      <h4>Connected agents</h4>
+    <Card>
+      <CardTitle>Connected agents</CardTitle>
       {agents.map((agent) => (
-        <div key={agent.connectionId} className="row-between" style={{ marginTop: 6 }}>
-          <span><strong>{agent.clientName}</strong> <span className="muted">since {new Date(agent.connectedAtMs).toLocaleDateString()}</span></span>
-          <button type="button" className="mini-btn" onClick={() => void cutOff(agent.connectionId)}>Disconnect</button>
+        <div key={agent.connectionId} className="mt-1.5 flex items-center justify-between gap-2">
+          <span><strong>{agent.clientName}</strong> <span className={MUTED}>since {new Date(agent.connectedAtMs).toLocaleDateString()}</span></span>
+          <Button size="mini" aria-label={`Disconnect ${agent.clientName}`} onClick={() => void cutOff(agent.connectionId)}>Disconnect</Button>
         </div>
       ))}
-      {failed ? <div className="pill pill-warn" style={{ marginTop: 8 }}>Could not disconnect. Try again.</div> : null}
-    </div>
+      {failed ? <Pill tone="warn" className="mt-2" role="alert">Could not disconnect. Try again.</Pill> : null}
+    </Card>
   );
 }

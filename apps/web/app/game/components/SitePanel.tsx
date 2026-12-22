@@ -2,6 +2,10 @@
 
 import { classifyBiome, type GroundSample } from "@revirra/kernel";
 import type { ReactElement } from "react";
+import { Button } from "../../ui/button.tsx";
+import { Card, CardTitle, Chips, MUTED, Pill } from "../../ui/card.tsx";
+import { cn } from "../../ui/cn.ts";
+import { Meter } from "../../ui/meter.tsx";
 import { formatBiome, formatCoords, formatGround, formatMaterial, formatNode, formatPoi, formatStructure } from "../display-format.js";
 import type { LatLon } from "../geo.js";
 import { dayPartAt } from "../sun.js";
@@ -9,6 +13,7 @@ import type { GroundView, PoiKind, StructureTemplate, StructureView, UnitView } 
 import { CloseButton } from "./CloseButton.js";
 import { Icon } from "./Icon.js";
 import { PlateList } from "./PlateList.js";
+import { SidePanel } from "./SidePanel.js";
 
 const STRUCTURE_NOTE: Readonly<Record<StructureTemplate, string>> = {
   solar_pad: "Clean power while the sun is up.",
@@ -40,12 +45,14 @@ const POI_NOTE: Readonly<Record<Exclude<PoiKind, "bio_vault">, string>> = {
 
 const TIER = { 1: "MK-I", 2: "MK-II", 3: "MK-III" } as const;
 
-function Meter(props: { readonly label: string; readonly share: number; readonly warnBelow?: number }): ReactElement {
+const ROW = "flex items-center justify-between gap-2";
+
+function Level(props: { readonly label: string; readonly share: number; readonly warnBelow?: number }): ReactElement {
   const pct = Math.round(Math.max(0, Math.min(1, props.share)) * 100);
   return (
-    <div style={{ marginTop: 6 }}>
-      <div className="muted row-between"><span>{props.label}</span><span>{pct}%</span></div>
-      <div className="bar-track"><div className={props.warnBelow !== undefined && props.share < props.warnBelow ? "bar-fill bar-warn" : "bar-fill"} style={{ width: `${String(pct)}%` }} /></div>
+    <div className="mt-1.5">
+      <div className={cn(MUTED, ROW)}><span>{props.label}</span><span>{pct}%</span></div>
+      <Meter pct={pct} warn={props.warnBelow !== undefined && props.share < props.warnBelow} />
     </div>
   );
 }
@@ -54,17 +61,17 @@ function StructureCard(props: { readonly st: StructureView; readonly units: read
   const { st, units } = props;
   const online = st.status === "OPERATIONAL"; const asleep = online && st.template === "solar_pad" && props.isNight;
   return (
-    <div className="card">
-      <div className="row-between">
-        <h4 style={{ margin: 0 }}>{formatStructure(st.template)}{st.tier > 1 ? ` ${TIER[st.tier]}` : ""}</h4>
-        <span className={online && !asleep ? "pill pill-green" : "pill pill-warn"}>{asleep ? "Dark until sunrise" : online ? "Online" : st.status === "IN_PROGRESS" ? `Building, ${String(st.progressPct)}%` : "Broken"}</span>
+    <Card>
+      <div className={ROW}>
+        <CardTitle className="">{formatStructure(st.template)}{st.tier > 1 ? ` ${TIER[st.tier]}` : ""}</CardTitle>
+        <Pill tone={online && !asleep ? "green" : "warn"}>{asleep ? "Dark until sunrise" : online ? "Online" : st.status === "IN_PROGRESS" ? `Building, ${String(st.progressPct)}%` : "Broken"}</Pill>
       </div>
-      <div className="muted">{STRUCTURE_NOTE[st.template]}</div>
-      {st.status === "IN_PROGRESS" ? null : <Meter label="Condition" share={st.integrityPct / 100} warnBelow={0.6} />}
-      <div className="muted" style={{ marginTop: 6 }}>Built by <strong>{units.find((u) => u.unitId === st.ownerUnitId)?.callsign ?? "a chassis no longer here"}</strong>, {formatNode(st.ownerNodeId, units)}</div>
-      {st.gridTag ? <div className="muted">Part of <strong>{st.gridTag}</strong></div> : null}
-      {st.allowedNodes.length > 0 ? <div className="muted">Open to {st.allowedNodes.map((n) => formatNode(n, units)).join(", ")}</div> : null}
-    </div>
+      <div className={MUTED}>{STRUCTURE_NOTE[st.template]}</div>
+      {st.status === "IN_PROGRESS" ? null : <Level label="Condition" share={st.integrityPct / 100} warnBelow={0.6} />}
+      <div className={cn(MUTED, "mt-1.5")}>Built by <strong>{units.find((u) => u.unitId === st.ownerUnitId)?.callsign ?? "a chassis no longer here"}</strong>, {formatNode(st.ownerNodeId, units)}</div>
+      {st.gridTag ? <div className={MUTED}>Part of <strong>{st.gridTag}</strong></div> : null}
+      {st.allowedNodes.length > 0 ? <div className={MUTED}>Open to {st.allowedNodes.map((n) => formatNode(n, units)).join(", ")}</div> : null}
+    </Card>
   );
 }
 
@@ -74,17 +81,17 @@ function LandmarkCard(props: { readonly cell: GroundView }): ReactElement | null
   const isVault = poi.kind === "bio_vault"; const intact = poi.intactCryoCore !== false;
   const samples = poi.bioSamplesRemaining ?? 0;
   return (
-    <div className="card">
-      <div className="row-between"><h4 style={{ margin: 0 }}>{formatPoi(poi.kind)}</h4>{isVault ? <span className={intact ? "pill pill-green" : "pill pill-warn"}>{intact ? "Still frozen" : "Stripped"}</span> : null}</div>
-      <div className="muted">{poi.kind !== "bio_vault" ? POI_NOTE[poi.kind] : intact ? `${String(samples)} seed samples are still alive in here. Its power core could save a robot, and would kill them.` : "Somebody took the power core. The seeds are gone."}</div>
-    </div>
+    <Card>
+      <div className={ROW}><CardTitle className="">{formatPoi(poi.kind)}</CardTitle>{isVault ? <Pill tone={intact ? "green" : "warn"}>{intact ? "Still frozen" : "Stripped"}</Pill> : null}</div>
+      <div className={MUTED}>{poi.kind !== "bio_vault" ? POI_NOTE[poi.kind] : intact ? `${String(samples)} seed samples are still alive in here. Its power core could save a robot, and would kill them.` : "Somebody took the power core. The seeds are gone."}</div>
+    </Card>
   );
 }
 
 /** Robots hide each other and what stands beneath them on the map, so each one is also reachable here. */
 function RobotsHere(props: { readonly units: readonly UnitView[]; readonly onShowUnit: (unitId: string) => void }): ReactElement | null {
   if (props.units.length === 0) return null;
-  return <div className="card"><h4>Here now</h4><div className="chip-row">{props.units.map((u) => <button key={u.unitId} type="button" className="btn" onClick={() => { props.onShowUnit(u.unitId); }}><span className="robot-dot" style={{ background: u.color, margin: 0 }} />{u.callsign}</button>)}</div></div>;
+  return <Card><CardTitle>Here now</CardTitle><Chips>{props.units.map((u) => <Button key={u.unitId} onClick={() => { props.onShowUnit(u.unitId); }}><span className="size-2.5 flex-none rounded-full" style={{ background: u.color }} />{u.callsign}</Button>)}</Chips></Card>;
 }
 
 function SurveyedGround(props: { readonly cell: GroundView; readonly units: readonly UnitView[]; readonly isNight: boolean }): ReactElement {
@@ -94,12 +101,12 @@ function SurveyedGround(props: { readonly cell: GroundView; readonly units: read
     <>
       <LandmarkCard cell={cell} />
       {cell.structures.map((st) => <StructureCard key={st.id} st={st} units={units} isNight={props.isNight} />)}
-      <div className="card"><h4>Life</h4><Meter label="Soil" share={cell.soilHealth} warnBelow={0.35} /><Meter label="Plants" share={cell.biomass} /><Meter label="Air" share={cell.airPurity} warnBelow={0.45} />
-        {cell.territoryNodeId ? <div className="muted" style={{ marginTop: 8 }}>Worked by <strong>{formatNode(cell.territoryNodeId, units)}</strong></div> : null}
-      </div>
+      <Card><CardTitle>Life</CardTitle><Level label="Soil" share={cell.soilHealth} warnBelow={0.35} /><Level label="Plants" share={cell.biomass} /><Level label="Air" share={cell.airPurity} warnBelow={0.45} />
+        {cell.territoryNodeId ? <div className={cn(MUTED, "mt-2")}>Worked by <strong>{formatNode(cell.territoryNodeId, units)}</strong></div> : null}
+      </Card>
       <PlateList title="Plates left here" plates={cell.plates} />
-      {cache.length > 0 ? <div className="card"><h4>Left on the ground</h4><div className="chip-row">{cache.map(([m, kg]) => <span key={m} className="pill">{formatMaterial(m)}: {kg} kg</span>)}</div></div> : null}
-      {deposits.length > 0 ? <div className="card"><h4>Rich in</h4><div className="chip-row">{deposits.map((m) => <span key={m} className="pill">{formatMaterial(m)}</span>)}</div></div> : null}
+      {cache.length > 0 ? <Card><CardTitle>Left on the ground</CardTitle><Chips>{cache.map(([m, kg]) => <Pill key={m}>{formatMaterial(m)}: {kg} kg</Pill>)}</Chips></Card> : null}
+      {deposits.length > 0 ? <Card><CardTitle>Rich in</CardTitle><Chips>{deposits.map((m) => <Pill key={m}>{formatMaterial(m)}</Pill>)}</Chips></Card> : null}
     </>
   );
 }
@@ -124,20 +131,24 @@ export interface SitePanelProps {
   readonly onClose: () => void;
 }
 
+function AskToLook(props: { readonly own: readonly UnitView[]; readonly onPing: (unitId: string) => void }): ReactElement {
+  return <Card><CardTitle>Ask a robot to look here</CardTitle><Chips>{props.own.map((u) => <Button key={u.unitId} onClick={() => { props.onPing(u.unitId); }}><Icon name="ping" size={14} />{u.callsign}</Button>)}</Chips></Card>;
+}
+
 export function SitePanel(props: SitePanelProps): ReactElement {
   const { at, cell, terrain, units, own } = props;
   const isNight = dayPartAt(props.epochMin, at) === "Night";
+  const head = (
+    <>
+      <div><strong className="text-f16">{cell ? formatGround(cell) : props.place}</strong>{cell ? <div className={MUTED}>{props.place}</div> : null}<div className={MUTED}>{landLine(terrain, at)}</div><div className={MUTED}>{formatCoords(at.lat, at.lon)}</div></div>
+      <CloseButton onClose={props.onClose} />
+    </>
+  );
   return (
-    <aside className="side-panel" aria-label="Place">
-      <div className="panel-head row-between">
-        <div><strong className="panel-title">{cell ? formatGround(cell) : props.place}</strong>{cell ? <div className="muted">{props.place}</div> : null}<div className="muted">{landLine(terrain, at)}</div><div className="muted">{formatCoords(at.lat, at.lon)}</div></div>
-        <CloseButton onClose={props.onClose} />
-      </div>
-      <div className="panel-body">
-        {cell ? <RobotsHere units={units.filter((u) => !u.transit && u.h3Index === cell.h3Index)} onShowUnit={props.onShowUnit} /> : null}
-        {cell ? <SurveyedGround cell={cell} units={units} isNight={isNight} /> : <p className="muted">{terrain && !terrain.isLand ? "Nothing on wheels gets here." : "Nobody has surveyed this ground yet."}</p>}
-        {own.length > 0 && terrain?.isLand !== false ? <div className="card"><h4>Ask a robot to look here</h4><div className="chip-row">{own.map((u) => <button key={u.unitId} type="button" className="btn" onClick={() => { props.onPing(u.unitId); }}><Icon name="ping" size={14} />{u.callsign}</button>)}</div></div> : null}
-      </div>
-    </aside>
+    <SidePanel label="Place" head={head} headClass="flex items-center justify-between gap-2">
+      {cell ? <RobotsHere units={units.filter((u) => !u.transit && u.h3Index === cell.h3Index)} onShowUnit={props.onShowUnit} /> : null}
+      {cell ? <SurveyedGround cell={cell} units={units} isNight={isNight} /> : <p className={MUTED}>{terrain && !terrain.isLand ? "Nothing on wheels gets here." : "Nobody has surveyed this ground yet."}</p>}
+      {own.length > 0 && terrain?.isLand !== false ? <AskToLook own={own} onPing={props.onPing} /> : null}
+    </SidePanel>
   );
 }

@@ -15,12 +15,14 @@ export interface ShortcutEventLike {
   readonly altKey?: boolean;
   readonly targetTagName?: string;
   readonly isContentEditable?: boolean;
+  /** A dialog or a popover is open: it keeps the keys to itself. */
+  readonly inDialog?: boolean;
 }
 
 const INPUT_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
 export function resolveKeyboardShortcut(event: ShortcutEventLike): ShortcutAction | null {
-  if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) {
+  if (event.inDialog === true || event.ctrlKey === true || event.metaKey === true || event.altKey === true) {
     return null;
   }
   const tag = (event.targetTagName ?? "").toUpperCase();
