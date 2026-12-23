@@ -38,7 +38,7 @@ export function PlaceHeading(props: PlaceHeadingProps): ReactElement {
   return (
     <header className="fixed top-3 left-3 z-20 flex max-w-[calc(100vw-360px)] flex-col items-start gap-1.5 select-none phone:top-2 phone:left-2 phone:max-w-[calc(100vw-128px)]">
       <nav className="inline-flex max-w-full items-center rounded-[10px] border border-edge bg-panel p-[3px] shadow-hud" aria-label="Where you are">
-        <Tooltip text="What is this?" place="below" className="left-0 right-auto!"><button type="button" className={cn(LINK, "shrink-0 font-extrabold text-[#fbbf24]")} onClick={props.onAbout}>Revirra</button></Tooltip>
+        <Tooltip text="What is this?" place="below" className="left-0 right-auto!"><button type="button" className={cn(LINK, "shrink-0")} aria-label="Revirra" onClick={props.onAbout}><img src="/logo.webp" alt="Revirra" width={83} height={24} className="h-[18px] w-auto" /></button></Tooltip>
         <button type="button" className={cn(LINK, region ? UP : HERE)} aria-label="Earth" onClick={props.onEarth}><Icon name="earth" size={15} /><span className={region ? "phone:hidden" : ""}>Earth</span></button>
         {region ? <button type="button" className={cn(LINK, place ? cn(UP, "phone:hidden") : HERE)} onClick={props.onRegion}>{region}</button> : null}
         {place ? <span className={cn(CRUMB, HERE, "block truncate")}>{place}</span> : null}

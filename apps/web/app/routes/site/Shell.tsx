@@ -10,7 +10,7 @@ export const SECONDARY = "inline-block rounded-lg border border-solid !border-[#
 function Header(): ReactElement {
   return (
     <header className={`${WRAP} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4`}>
-      <a href="/" className="text-lg font-extrabold !text-gold no-underline">Revirra</a>
+      <a href="/" aria-label="Revirra" className="inline-flex items-center no-underline"><img src="/logo.webp" alt="Revirra" width={111} height={32} className="h-7 w-auto" /></a>
       <nav aria-label="Main" className="flex gap-5 text-sm font-semibold text-soft">
         <a href="/play" className="py-2 no-underline hover:text-teal">Watch live</a>
         <a href="/connect" className="py-2 no-underline hover:text-teal">Connect</a>

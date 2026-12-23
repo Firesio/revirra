@@ -1,9 +1,8 @@
 import type { ReactElement, ReactNode } from "react";
 import { Links, Meta, Outlet, Scripts, useMatches, type LinksFunction } from "react-router";
 import "./app.css";
-import faviconUrl from "./game/assets/favicon.svg?url";
 
-export const links: LinksFunction = () => [{ rel: "icon", type: "image/svg+xml", href: faviconUrl }];
+export const links: LinksFunction = () => [{ rel: "icon", type: "image/png", href: "/favicon.png" }];
 
 /** A route with `handle.isStatic` ships plain HTML: no JavaScript (dev keeps it, for HMR). */
 function useIsStatic(): boolean {
