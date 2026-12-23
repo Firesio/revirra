@@ -39,7 +39,7 @@ All loadouts share the exact same tool set (never an RPG "class" locking skills)
 
 ### 2.2 Auxiliary Field Retrofits (`AUX-1`, `AUX-2`)
 
-Installed or removed at an operational **`Shelter & Repair Bay`** via `service(target, action="retrofit", module="...")`. A fitted module weighs exactly the materials it was made from, some cost power as well, and each **remains on the physical `WRECK` if the chassis hits `0% hull`**:
+Installed or removed at an operational **`Shelter & Repair Bay`** via `service(target, action="retrofit", module="...")`. A fitted module weighs exactly the materials it was made from and gives them all back when it is removed (what the rack cannot take is set down on the ground), some cost power as well, and each **remains on the physical `WRECK` if the chassis hits `0% hull`**:
 
 | Module ID | BOM at Repair Bay | Capability Gain | Physical Penalty |
 | --- | --- | --- | --- |

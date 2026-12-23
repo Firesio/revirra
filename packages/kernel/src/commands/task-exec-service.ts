@@ -1,4 +1,5 @@
 import { checkBomShortfall, deductBomMaterials } from "../guards/bom-and-power";
+import { formatLoad, leftBehindNote, loadOrSetDown } from "../helpers/cargo-rack";
 import { computeChassisStats } from "../helpers/chassis-math";
 import {
   STRUCTURE_UPGRADE_BOMS,
@@ -183,6 +184,7 @@ function executeRetrofit(
   return done(`${input.module} fitted in AUX-${String(slot + 1)}`);
 }
 
+/** The module comes apart into what it was made from. */
 function removeModule(state: WorldState, agent: AgentUnit, module: RetrofitId, catalogue: CatalogueData): TaskReport {
   const idx = agent.auxRetrofits.indexOf(module);
   if (idx !== 0 && idx !== 1) {
@@ -190,8 +192,9 @@ function removeModule(state: WorldState, agent: AgentUnit, module: RetrofitId, c
   }
   agent.auxRetrofits[idx] = null;
   syncChassisCaps(agent, catalogue);
-  markDirtyAgent(state, agent.agentId);
-  return done(`${module} taken out of AUX-${String(idx + 1)}`);
+  const { bom } = catalogue.retrofits[module];
+  const left = loadOrSetDown(state, agent, catalogue, bom);
+  return done(`${module} taken out of AUX-${String(idx + 1)}, ${formatLoad(bom)} recovered${leftBehindNote(left)}`);
 }
 
 export function syncChassisCaps(agent: AgentUnit, catalogue: CatalogueData): void {

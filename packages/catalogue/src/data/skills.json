@@ -461,7 +461,7 @@
               "install",
               "remove"
             ],
-            "description": "Default 'install'."
+            "description": "Default 'install'; 'remove' gives the materials back."
           },
           "target_h3": {
             "type": "string",

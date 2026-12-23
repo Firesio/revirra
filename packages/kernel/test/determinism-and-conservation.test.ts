@@ -1,6 +1,6 @@
 import { CATALOGUE } from "@revirra/catalogue";
 import { expect, test } from "vitest";
-import { RETROFIT_IDS, stepKernel, type KernelEnvelope } from "../src/index";
+import { RETROFIT_IDS, stepKernel, type KernelEnvelope, type MaterialRecord, type RetrofitId } from "../src/index";
 import { computeChassisStats } from "../src/helpers/chassis-math";
 import {
   H3_CENTER,
@@ -62,11 +62,40 @@ test("conservation: extracted copper and peer transfers conserve exact mass", ()
   expect(state.agents.u2?.inventory.copper ?? 0).toBe(7);
 });
 
-test.each(RETROFIT_IDS)("conservation: fitting %s moves its materials from the rack to the frame", (module) => {
+function besideRepairBay() {
   const u1 = makeUnit("u1", "RIG-01", H3_CENTER, "BUILDER");
   u1.inventory = { scrap_steel: 200, copper: 60, aggregate: 160 };
   const staged = runBatch(createFixtureWorld([u1]), "u1", 1_001_000, [{ tool: "build", template: "shelter_repair_bay" }]).state;
-  const built = advanceSubticks(staged, 15, 1_001_000);
+  return advanceSubticks(staged, 15, 1_001_000);
+}
+
+/** Takes `module` out of a chassis that already carries `cargo`. */
+function takeOut(module: RetrofitId, cargo: MaterialRecord) {
+  const built = besideRepairBay();
+  const unit = built.state.agents.u1!;
+  unit.auxRetrofits = [module, null];
+  unit.inventory = { ...cargo };
+  built.state.cells[H3_CENTER]!.groundItems = {};
+  const order = runBatch(built.state, "u1", built.nowMs + 1000, [{ tool: "service", targetId: "self", action: "retrofit", module, removeModule: true }]);
+  const { agents, cells } = advanceSubticks(order.state, 10, built.nowMs + 1000).state;
+  return { unit: agents.u1!, ground: cells[H3_CENTER]!.groundItems };
+}
+
+test.each(RETROFIT_IDS)("conservation: taking %s out gives back all of its materials", (module) => {
+  const { unit, ground } = takeOut(module, {});
+  expect(unit.auxRetrofits).toEqual([null, null]);
+  expect(unit.inventory).toEqual(CATALOGUE.retrofits[module].bom);
+  expect(ground).toEqual({});
+});
+
+test("conservation: a full rack keeps its load, and the module's materials go to the ground", () => {
+  const { unit, ground } = takeOut("aux_battery", { aggregate: 145 });
+  expect(unit.inventory).toEqual({ aggregate: 145, copper: 5 });
+  expect(ground).toEqual({ copper: 10, precision_parts: 1 });
+});
+
+test.each(RETROFIT_IDS)("conservation: fitting %s moves its materials from the rack to the frame", (module) => {
+  const built = besideRepairBay();
   built.state.agents.u1!.inventory = { ...CATALOGUE.retrofits[module].bom };
   const before = computeChassisStats(built.state.agents.u1!, CATALOGUE);
 
