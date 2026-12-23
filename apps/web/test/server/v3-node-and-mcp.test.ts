@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { MCP_TOOLS } from "../../server/mcp/catalog-tools.ts";
+import { CATALOGUE, SKILLS } from "@revirra/catalogue";
 import { MCP_INITIALIZE_INSTRUCTIONS } from "../../server/mcp/instructions.ts";
 import { MAX_UNITS_PER_NODE } from "../../server/world/chassis.ts";
 import type { WorldKernel } from "../../server/world/world-kernel.ts";
@@ -107,4 +108,11 @@ test("projects v3 web snapshot fields, multi-axis standings, and zero forbidden 
   for (const label of labels) expect(label).toMatch(/^Volunteer Operator #\d{3}\b/);
   expect(isRecord(standings[0]) && typeof standings[0]["title"]).toBe("string");
   assertZeroForbiddenWords(`${JSON.stringify(MCP_TOOLS)}\n${MCP_INITIALIZE_INSTRUCTIONS}`, "v3 MCP surface");
+});
+
+test("the briefing lists every structure with the bill of the catalogue, and build offers the same names", () => {
+  const listed = [...MCP_INITIALIZE_INSTRUCTIONS.matchAll(/^- (\w+) \[([^\]]+)\]/gm)].map((m) => [m[1] ?? "", Object.fromEntries((m[2] ?? "").split(", ").map((part) => { const [id = "", qty] = part.split(":"); return [id, Number(qty)]; }))]);
+  expect(Object.fromEntries(listed)).toEqual(Object.fromEntries(Object.values(CATALOGUE.designs).map((d) => [d.id, d.bom])));
+  const build = SKILLS.find((skill) => skill.name === "build");
+  expect(JSON.stringify(build?.parameters.properties)).toContain(JSON.stringify(listed.map(([id]) => id)));
 });

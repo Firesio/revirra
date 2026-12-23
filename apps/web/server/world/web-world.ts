@@ -17,8 +17,16 @@ const MAX_TICKER = 8;
 const GROUND_REPEAT_MS = 60_000;
 
 function buildTicker({ log }: ViewerContext): WorldView["ticker"] {
-  return log.transmissions.slice(-MAX_TICKER).reverse().map((t) => ({
-    id: `tx-${String(t.subtick)}-${t.fromUnitId}`,
+  // A chassis may speak several times within one sub-tick: each message needs an id of its own.
+  const spoken = new Map<string, number>();
+  const numbered = log.transmissions.map((t) => {
+    const moment = `tx-${String(t.subtick)}-${t.fromUnitId}`;
+    const nth = (spoken.get(moment) ?? 0) + 1;
+    spoken.set(moment, nth);
+    return { t, id: `${moment}-${String(nth)}` };
+  });
+  return numbered.slice(-MAX_TICKER).reverse().map(({ t, id }) => ({
+    id,
     epochLabel: epochLabel(t.epochMin),
     text: `${t.fromCallsign}: ${publicText(t.message)}`,
     unitId: t.fromUnitId,

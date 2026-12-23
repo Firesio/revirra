@@ -27,7 +27,7 @@ test("discovery names /mcp, S256 alone, both ways to register and no implicit fl
   const { send } = await setup();
   const unauthorized = await send("/mcp", { method: "POST", body: "{}" });
   expect(unauthorized.headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp", scope="node:operate"`);
-  const refused = await client.listTools(send, "dev-nova:abcdefgh12345678:nope");
+  const refused = await client.listTools(send, "trust-nova:abcdefgh12345678:nope");
   expect(refused.headers.get("www-authenticate")).toContain('error="invalid_token"');
   for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"]) {
     expect(await client.jsonOf(await send(path))).toMatchObject({ resource: `${ORIGIN}/mcp`, authorization_servers: [ORIGIN] });
@@ -97,7 +97,7 @@ test("a token is good for this /mcp alone", async () => {
   const wrong = await client.exchange(send, query, approved, { resource: "https://other.example/mcp" });
   expect(await client.jsonOf(wrong)).toMatchObject({ error: "invalid_target" });
   const { access } = await client.connect(send, ORIGIN, cookie);
-  expect(await sponsorOfToken(env, access)).toBe("dev-nova");
+  expect(await sponsorOfToken(env, access)).toBe("trust-nova");
   expect(await sponsorOfToken({ ...env, PUBLIC_ORIGIN: "https://revirra.org" }, access)).toBeNull();
 });
 
@@ -106,7 +106,7 @@ test("a code works once, and a second try ends the grant", async () => {
   const query = await client.authorizeQuery(await client.clientIdOf(send));
   const approved = await client.decide(send, ORIGIN, cookie, query);
   const access = readString(await client.jsonOf(await client.exchange(send, query, approved)), "access_token") ?? "";
-  expect(await sponsorOfToken(env, access)).toBe("dev-nova");
+  expect(await sponsorOfToken(env, access)).toBe("trust-nova");
   expect((await client.exchange(send, query, approved)).status).toBe(400);
   expect(await sponsorOfToken(env, access)).toBeNull();
 });
@@ -120,7 +120,7 @@ test("a token without its grant is refused, and an unexchanged approval is not l
   const { access } = await client.connect(send, ORIGIN, cookie);
   expect(await agents()).toHaveLength(1);
   // What a disconnect leaves when the listing of tokens had not yet seen this one.
-  await env.OAUTH_KV.delete(`grant:dev-nova:${access.split(":")[1] ?? ""}`);
+  await env.OAUTH_KV.delete(`grant:trust-nova:${access.split(":")[1] ?? ""}`);
   expect((await client.listTools(send, access)).status).toBe(401);
 });
 
@@ -129,7 +129,7 @@ test("signing in replaces a session planted in the browser, and another site can
   const signIn = (origin: string) => send("/auth/login", { method: "POST", headers: { origin, cookie: planted }, body: "name=rook&return_to=/" });
   const fresh = client.cookieFrom(await signIn(ORIGIN), "rvr_session");
   expect(fresh).not.toBe(planted);
-  expect(await (await send("/api/sponsor/me", { headers: { cookie: fresh } })).json()).toMatchObject({ sponsor_id: "dev-rook" });
+  expect(await (await send("/api/sponsor/me", { headers: { cookie: fresh } })).json()).toMatchObject({ sponsor_id: "trust-rook" });
   const foreign = await signIn("https://evil.example");
   expect([foreign.status, foreign.headers.getSetCookie()]).toEqual([403, []]);
 });

@@ -124,9 +124,9 @@ function run(seed: number): { hash: string; templates: number; history: string }
 }
 
 const PINNED = [
-  [7, "9d3075b72c16b4ff0775a21382f5f3ec8f3dea8ca530437db30d7c4a955b9d80"],
-  [42, "9eec3241aa5a25867c09530523fec85d6c3ac7412f7d098e93c81a3c5a693cf9"],
-  [2427, "6da7ee4881445000acb0ea42e19518897fce1a403b2f86fcb8cf5a520c1b8dfc"],
+  [7, "b6e4fd12fbb18af8a880b1a4fcf97cc7010e072e6fac811ac9a6c85cd28a3109"],
+  [42, "8643ee16e741dc82892be166c64ee7365776b5e482f1c46eea7697baeac312cf"],
+  [2427, "7e67e3b142abd8be676e005e3053aeab662074f8a657e51d87fb6fcda126c4db"],
 ] as const;
 
 test.each(PINNED)("seed %i replays to the pinned world history", (seed, pinned) => {

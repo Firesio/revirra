@@ -123,6 +123,15 @@ test("viewers read an orbital message without the technical header the beacon ad
   expect(log.transmissions.at(-1)?.message).toBe("The air tastes of copper.");
 });
 
+test("two messages of one chassis in the same moment are two lines of the ticker", () => {
+  const kernel = makeKernel();
+  run(kernel, "unit-01", "transmit", { message: "First.", scope: "local" });
+  run(kernel, "unit-01", "transmit", { message: "Second.", scope: "local" });
+  const { ticker } = buildWorldSnapshot(kernel.viewer());
+  expect(ticker).toHaveLength(2);
+  expect(new Set(ticker.map((line) => line.id)).size).toBe(2);
+});
+
 test("public text withholds links, contacts and slurs but keeps cell ids and numbers", () => {
   expect(publicText("visit www.spam.gg or call +1 (415) 555-0199")).toBe("visit [withheld] or call [withheld]");
   const honest = "Cell 8828308281fffff holds 240 kg scrap_steel at 37.7749, -122.4194; ETA 45 min.";

@@ -85,3 +85,11 @@ test("names that other chassis will read are plain names", () => {
   }
   expect(JSON.stringify(call("transmit", { message: "hello", scope: "regional", channel: "[EQA]" }))).toContain("channel must be a plain name");
 });
+
+test("jam needs no target, every other engagement does", () => {
+  const { state } = makeKernel();
+  const unit = state.agents["unit-01"];
+  if (!unit) throw new Error("missing unit");
+  expect(translateMcpToolCall("engage", { verb: "jam", radius_km: 5 }, state, unit)).toMatchObject({ tool: "engage", verb: "jam", radiusKm: 5 });
+  expect(JSON.stringify(translateMcpToolCall("engage", { verb: "sabotage" }, state, unit))).toContain("target is missing");
+});

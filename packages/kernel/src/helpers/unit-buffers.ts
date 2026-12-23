@@ -10,18 +10,31 @@ export const MAX_RF_INBOX = 24;
 export const MAX_RF_PER_SENDER = 6;
 export const MAX_PENDING_EVENTS = 24;
 
-/** Results the acting agent already received as the reply to its own call. */
+/** What the acting agent already reads in the reply to its call or in the `[CMD_DONE]` of its task. */
 const ECHOED_TO_ACTOR = new Set([
+  "CARGO_MOVED",
+  "CARGO_TRANSFERRED",
   "COMMAND_REJECTED",
   "CONFIGURED",
   "DIRECTIVE_ACKED",
+  "ESCROW_CANCELLED",
+  "ESCROW_OFFERED",
+  "ESCROW_SETTLED",
   "INSPECT_COMPLETED",
   "NVRAM_UPDATED",
+  "PLATE_INSCRIBED",
+  "PLATE_MOVED",
   "RF_TRANSMITTED",
+  "SCAVENGE_COMPLETED",
+  "STRUCTURE_COMMISSIONED",
+  "STRUCTURE_DISMANTLED",
+  "STRUCTURE_UPGRADED",
   "SURVEY_COMPLETED",
   "TASK_ABORTED",
   "TASK_ACCEPTED",
   "UNIT_MOVED",
+  "UNIT_SERVICED",
+  "UNIT_TOWED",
 ]);
 
 export function pushRfPacket(state: WorldState, unit: AgentUnit, packet: RfPacket): void {

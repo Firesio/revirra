@@ -20,6 +20,8 @@ import { fail, succeed } from "./results";
 import { formatStandingRule } from "./standing-rule";
 
 const MAX_NVRAM_CHARS = 2000;
+/** As much as the published schema accepts. */
+const MAX_ACK_REASON_CHARS = 400;
 const MAX_STANDING_ORDERS = 5;
 
 export function executeClass0Command(
@@ -124,7 +126,7 @@ function handleAckDirective(
       `[CMD_REJECTED] directive ${input.directiveId} not in buffer`,
     );
   }
-  const reason = input.reason.slice(0, 240);
+  const reason = input.reason.slice(0, MAX_ACK_REASON_CHARS);
   dir.acknowledged = {
     status: input.status,
     reason,

@@ -9,7 +9,8 @@ export const MAX_DIAG_NOTE_CHARS = 180;
 /** Just under the minute after which common clients give up on a call. */
 export const MAX_AWAIT_TELEMETRY_S = 50;
 
-/** Explained once in the connection instructions instead of on every tool. */
+/** Unknown arguments are refused by `check-arguments.ts`, with the known ones named, so no schema repeats it.
+ * Explained once in the connection instructions instead of on every tool. */
 const UNIT_ID_PROP: JsonRecord = { type: "string" };
 const DIAG_NOTE_PROP: JsonRecord = { type: "string", maxLength: MAX_DIAG_NOTE_CHARS };
 
@@ -18,7 +19,6 @@ function toolSchema(properties: JsonRecord, required?: readonly string[]): JsonR
     type: "object",
     properties: { ...properties, unit_id: UNIT_ID_PROP, diag_note: DIAG_NOTE_PROP },
     ...(required && required.length > 0 ? { required: [...required] } : {}),
-    additionalProperties: false,
   };
 }
 

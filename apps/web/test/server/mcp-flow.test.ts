@@ -71,7 +71,7 @@ test("a new sponsor connects over MCP, deploys a first chassis there and command
   for (const text of [deployed.text, surveyed.text, boot.text, tools]) expectNoTells(text);
 
   const me = await json(await send(env, "/api/sponsor/me", { headers: { cookie } }));
-  expect(me).toMatchObject({ sponsor_id: "dev-nova", max_units: 4, units: [{ unit_id: "unit-01", callsign: "LARK" }] });
+  expect(me).toMatchObject({ sponsor_id: "trust-nova", max_units: 4, units: [{ unit_id: "unit-01", callsign: "LARK" }] });
 });
 
 test("a node holds four chassis and nobody can command another node's chassis", async () => {

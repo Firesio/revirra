@@ -212,7 +212,7 @@ export class WorldKernel {
   }
 
   nodeOverview(nodeId: string): NodeOverview {
-    return buildNodeOverview(this.kernelState, nodeId);
+    return buildNodeOverview(this.kernelState, nodeId, this.catalogue);
   }
 
   /** Roster entry. An agent that asks for it may have lost its context: its next reading is complete. */
@@ -220,7 +220,7 @@ export class WorldKernel {
     const agent = this.kernelState.agents[unitId];
     if (!agent) return null;
     this.memo.forget(unitId);
-    return { ...summarizeChassis(agent), ordersText: buildUnitOrdersText(agent), statusText: buildRosterStatus(this.kernelState, agent, this.describePlace(agent.h3Index), this.catalogue) };
+    return { ...summarizeChassis(agent, this.catalogue), ordersText: buildUnitOrdersText(agent), statusText: buildRosterStatus(this.kernelState, agent, this.describePlace(agent.h3Index), this.catalogue) };
   }
 
   /** Localhost world controls. Returns false for an event it cannot place. */

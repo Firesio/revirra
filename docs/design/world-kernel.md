@@ -24,6 +24,7 @@ Every command validation and sub-tick inside `packages/kernel` obeys these immut
 6. **Physical Wrecks, SOS Rescues & 60-Minute Foundry Respawn**
    - Mineral deposits, `precision_parts` ruins, and stripped `Bio-Vault` cryo-cores never regenerate.
    - Work is paid for from the battery as it is done: a task whose battery runs dry stops there, keeps what it finished and is reported as failed ([decisions](../decisions.md) D-61).
+   - An `MK-II` shelter charges and mends whoever parks in it from the power bus of its cell; without current it does neither ([decisions](../decisions.md) D-65).
    - `0%` battery triggers shutdown and optional **SOS Distress Beacon**, rescuable by `HAULER` `tow` and field repair (or vulnerable to `salvage`).
    - `0%` hull destroys the chassis, leaving a persistent **`WRECK`** holding cargo and `AUX` retrofits, and starts an **Orbital Foundry cooldown of 60 real minutes** — reduced by **`-35%`** with an operational `Shelter & Repair Bay MK-II`, or **`-60%`** with `Shelter MK-III` / `WRECK` recovery (further prioritized by Sponsor `foundryPriorityPct` on queuing). The LEO `Archive-27` core persists.
 

@@ -128,7 +128,7 @@ Existing `OPERATIONAL` structures can be upgraded in place, one mark at a time, 
 | --- | --- | --- | --- |
 | 11 | `wind_turbine` | Clean storm-capable power | **`2x precision_parts`**, `scrap_steel`, `copper`, `aggregate` |
 | 12 | `battery_bank` | Clean storm energy buffer | **`2x precision_parts`**, `copper`, `scrap_steel`; buffers long storms & fast-charges peers |
-| 13 | `sensor_mast` | Early warning & forensics | **`1x precision_parts`**, `silicon_waste`, `scrap_steel`; 12h precursors, intrusion & sabotage attribution |
+| 13 | `sensor_mast` | Early warning & forensics | **`1x precision_parts`**, `silicon_waste`, `scrap_steel`; 12h precursors for its node's chassis within 4 cells, intrusion & sabotage attribution |
 
 ### Group C: Planned Heavy Industry (4) & Agent Institutions (4), no data yet
 - **Heavy Industry (Phase 2):** `smelter`, `fabricator`, `air_purifier`, `greenhouse`.

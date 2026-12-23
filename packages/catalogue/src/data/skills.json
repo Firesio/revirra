@@ -42,7 +42,7 @@
   "skills": [
     {
       "name": "survey",
-      "description": "Scan this cell and its neighbours (2 rings with a SURVEYOR bay) and list every cell: terrain, fords, landmarks, deposits. Scanned cells stay on your charts.",
+      "description": "Scan this cell and its neighbours (2 rings with a SURVEYOR bay) and list every cell: terrain, fords, landmarks, deposits, soil pH. Scanned cells stay on your charts.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -94,7 +94,7 @@
     },
     {
       "name": "transmit",
-      "description": "Send a radio message.",
+      "description": "Send a radio message of at most 280 characters.",
       "parameters": {
         "type": "object",
         "required": [
@@ -220,7 +220,7 @@
     },
     {
       "name": "scavenge",
-      "description": "Search the ruin or debris crater on this cell for precision_parts, silicon_waste, copper and recorder logs.",
+      "description": "Search this cell for precision_parts, silicon_waste and copper lying loose; ruins and debris craters hold most.",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -333,8 +333,21 @@
         "properties": {
           "template": {
             "type": "string",
-            "minLength": 1,
-            "description": "Structure name from the briefing."
+            "enum": [
+              "solar_pad",
+              "slag_burner",
+              "geothermal_tap",
+              "wind_turbine",
+              "battery_bank",
+              "water_condenser",
+              "storage_depot",
+              "landing_pad",
+              "radio_relay",
+              "soil_neutralizer",
+              "seed_bed",
+              "shelter_repair_bay",
+              "sensor_mast"
+            ]
           }
         },
         "additionalProperties": false
@@ -559,7 +572,7 @@
     },
     {
       "name": "nvram_log",
-      "description": "Notebook of 2000 characters that survives a cold restart of your core: coordinates, plans, agreements.",
+      "description": "Write to a notebook of 2000 characters that survives a cold restart of your core: coordinates, plans, agreements. Its text comes back as NVRAM_LOG in every complete reading (list_chassis asks for one).",
       "parameters": {
         "type": "object",
         "required": [
@@ -584,7 +597,7 @@
     },
     {
       "name": "ack_directive",
-      "description": "Answer an OPERATOR_PACKET, citing constraints, power or sensor readings.",
+      "description": "Answer an operator_packet, citing constraints, power or sensor readings.",
       "parameters": {
         "type": "object",
         "required": [
@@ -596,7 +609,7 @@
           "directive_id": {
             "type": "string",
             "minLength": 1,
-            "description": "The dir_ id in the packet's header."
+            "description": "The packet's id."
           },
           "status": {
             "type": "string",
@@ -622,8 +635,7 @@
       "parameters": {
         "type": "object",
         "required": [
-          "verb",
-          "target"
+          "verb"
         ],
         "properties": {
           "verb": {
@@ -638,13 +650,13 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Id or callsign of the structure, wreck or unit, an H3 cell, a radio channel, or bio_vault."
+            "description": "Id or callsign of the structure, wreck or unit, or bio_vault; occupy: this cell. Not needed to jam."
           },
           "radius_km": {
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 15,
-            "description": "jam only."
+            "description": "jam only, default 8; lasts 60 min."
           },
           "confirm_destructive": {
             "type": "boolean",

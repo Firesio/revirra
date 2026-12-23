@@ -1,6 +1,6 @@
 /** What a chassis knows about the ground: its own cell, charted cells and the uncharted edge. */
 
-import { MAX_DRIVE_KM, bearingDegrees, formatCompassDirection, formatLoad, haversineKm, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
+import { MAX_DRIVE_KM, bearingDegrees, formatCompassDirection, formatLoad, haversineKm, soilPhOf, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
 
 const MAX_KNOWN_CELLS = 10;
 const MAX_BEARINGS = 4;
@@ -81,7 +81,7 @@ function presenceOn(state: WorldState, unit: AgentUnit, h3Index: string): string
 export function formatScan(state: WorldState, unit: AgentUnit, scanned: readonly string[]): string {
   const cur = state.cells[unit.h3Index];
   if (!cur) return "";
-  return scanned.flatMap((h3) => state.cells[h3] ?? []).map((c) => formatCell(cur, c, presenceOn(state, unit, c.h3Index))).join("\n");
+  return scanned.flatMap((h3) => state.cells[h3] ?? []).map((c) => formatCell(cur, c, [...(c.isWater ? [] : [`soil pH ${soilPhOf(c.revivalMetrics.soilHealth).toFixed(1)}`]), ...presenceOn(state, unit, c.h3Index)])).join("\n");
 }
 
 export function formatUncharted(state: WorldState, unit: AgentUnit, known: ReadonlySet<string>): string {

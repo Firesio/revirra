@@ -2,6 +2,7 @@
 
 import type { DeployInputError, DeployRequest, NodeOverview } from "@revirra/contract";
 import {
+  computeChassisStats,
   createAgentUnit,
   findNodeBestShelterTier,
   maskSponsorOperatorTag,
@@ -32,13 +33,13 @@ function nodeChassis(state: WorldState, nodeId: string): AgentUnit[] {
   return Object.values(state.agents).filter((a) => a.nodeId === nodeId && holdsSlot(state, a));
 }
 
-export function summarizeChassis(agent: AgentUnit): ChassisSummary {
+export function summarizeChassis(agent: AgentUnit, catalogue: CatalogueData): ChassisSummary {
   return {
     unit_id: agent.agentId,
     callsign: agent.callsign,
     loadout: agent.loadout,
     lifecycle: agent.lifecycleState,
-    battery_pct: Math.round((agent.chassis.batteryKwh / agent.chassis.batteryMaxKwh) * 100),
+    battery_pct: Math.round(computeChassisStats(agent, catalogue).batteryPct),
     hull_pct: Math.round(agent.chassis.hullPct),
   };
 }
@@ -48,13 +49,13 @@ function foundryPctForTier(tier: 0 | 1 | 2 | 3): number {
   return tier === 2 ? 35 : 0;
 }
 
-export function buildNodeOverview(state: WorldState, nodeId: string): NodeOverview {
+export function buildNodeOverview(state: WorldState, nodeId: string, catalogue: CatalogueData): NodeOverview {
   const agents = nodeChassis(state, nodeId);
   return {
     node_id: nodeId,
     max_units: MAX_UNITS_PER_NODE,
     foundry_priority_pct: foundryPctForTier(findNodeBestShelterTier(state, nodeId)),
-    units: agents.map((a) => ({ ...summarizeChassis(a), hard_constraints: a.orders.hardConstraints, priorities: a.orders.priorities, inventory: a.inventory })),
+    units: agents.map((a) => ({ ...summarizeChassis(a, catalogue), hard_constraints: a.orders.hardConstraints, priorities: a.orders.priorities, inventory: a.inventory })),
   };
 }
 

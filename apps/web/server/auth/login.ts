@@ -25,6 +25,6 @@ export async function finishDevLogin(c: GatewayContext): Promise<Response> {
   const name = form.get("name")?.trim().toLowerCase() ?? "";
   const secret = sessionSecret(c);
   if (!DEV_NAME.test(name) || !secret) return jsonResponse({ error: "invalid_name" }, 400);
-  await startSession(c, secret, `dev-${name}`, nowOf(c));
+  await startSession(c, secret, `trust-${name}`, nowOf(c));
   return redirect(c, safeReturnPath(form.get("return_to")));
 }

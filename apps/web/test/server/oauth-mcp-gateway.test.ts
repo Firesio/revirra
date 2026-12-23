@@ -29,7 +29,7 @@ async function connected() {
 
 test("OAuth 2.1 answers with no-store, rotates refresh tokens and keeps only the newest pair", async () => {
   const { send, env, clientId, access, refresh } = await connected();
-  expect(await sponsorOfToken(env, access)).toBe("dev-nova");
+  expect(await sponsorOfToken(env, access)).toBe("trust-nova");
   const renew = (refreshToken: string) => client.token(send, { grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId });
 
   const first = await renew(refresh);
@@ -37,7 +37,7 @@ test("OAuth 2.1 answers with no-store, rotates refresh tokens and keeps only the
   expect(first.headers.get("cache-control")).toBe("no-store");
   const second = await client.jsonOf(first);
   expect(second).toMatchObject({ token_type: "bearer", expires_in: ACCESS_TTL_S, scope: "node:operate" });
-  expect(await sponsorOfToken(env, readString(second, "access_token") ?? "")).toBe("dev-nova");
+  expect(await sponsorOfToken(env, readString(second, "access_token") ?? "")).toBe("trust-nova");
 
   // The token before the newest one still works, for a client that lost the reply.
   const third = await client.jsonOf(await renew(readString(second, "refresh_token") ?? ""));

@@ -11,6 +11,7 @@ export * from "./helpers/cargo-rack";
 export * from "./helpers/chassis-math";
 export * from "./helpers/sky";
 export * from "./helpers/state-utils";
+export { soilPhOf } from "./helpers/structure-report";
 export * from "./helpers/plate-store";
 export * from "./helpers/unit-buffers";
 export * from "./helpers/world-interval";

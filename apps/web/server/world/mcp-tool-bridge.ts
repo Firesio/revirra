@@ -186,6 +186,7 @@ function mapGive({ a, state }: CallContext): MappedCall {
 function mapEngage({ a, state }: CallContext): MappedCall {
   const verb = oneOf(["occupy", "jam", "sabotage", "salvage"], text(a, "verb"));
   if (!verb) return refuse("verb must be occupy, jam, sabotage or salvage");
+  if (verb !== "jam" && !text(a, "target")) return refuse("target is missing: only jam works without one");
   return {
     tool: "engage",
     verb,

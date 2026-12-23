@@ -61,7 +61,7 @@ export function enqueueClass2Command(
   }
   const estimate = estimateTask(state, atEndOfQueue(agent), input, catalogue);
   const taskId = allocateId(state, "tsk");
-  const place = agent.taskQueue.length === 0 ? "" : ` · number ${String(agent.taskQueue.length + 1)} in the queue`;
+  const place = agent.taskQueue.length === 0 ? "" : ` · number ${String(agent.taskQueue.length + 1)} in the queue, starts in about ${String(minutesQueued(agent))} min`;
   const summary = `[CMD_ACCEPTED #${taskId}] ${taskName(input)}${place} · est ${String(estimate.minutes)} min · est ${estimate.kwh.toFixed(2)} kWh${cautions(state, agent, input, estimate, outlook)}`;
   agent.taskQueue.push({
     taskId,
@@ -76,6 +76,11 @@ export function enqueueClass2Command(
   markDirtyAgent(state, agent.agentId);
   emitEvent(state, events, { type: "TASK_ACCEPTED", agentId: agent.agentId, h3Index: agent.h3Index, summary });
   return succeed(input.tool, summary, taskId);
+}
+
+/** A hand-over ordered behind a long recharge waits as long as the recharge: the agent has to see that. */
+function minutesQueued(agent: AgentUnit): number {
+  return Math.ceil(agent.taskQueue.reduce((sum, t) => sum + t.remainingMin, 0));
 }
 
 function cautions(state: WorldState, agent: AgentUnit, input: Class2ToolInput, estimate: EffortEstimate, outlook: DiegeticFault | null): string {
