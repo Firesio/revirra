@@ -70,6 +70,9 @@ const HIGHLIGHT_RULES: readonly (readonly [RegExp, string])[] = [
   [/^(.+?) transferred /, "$1 gave "],
   [/^(.+?) inscribed plate .*$/, "$1 inscribed a plate"],
   [/^(.+?) sabotaged \S+ \(integrity (\d+)%\)$/, "$1 sabotaged a structure, now at $2%"],
+  [/^(.+?) dismantled (\w+) .*$/, "$1 took a $2 apart"],
+  [/^(.+?) repaired (\w+) \(\S+\) to (\d+)%$/, "$1 repaired a $2, now at $3%"],
+  [/^(\w+) \S+ at h3:\S+ rusted through and fell in.*$/, "A $1 nobody kept up rusted through and fell in"],
   [/^(.+?) stripped Bio-Vault cryo-core .*— (\d+) .*$/, "$1 stripped a Bio-Vault for power, killing $2 samples"],
   [/^Biosphere threshold reached.*$/, "A patch of land came back to life"],
   [/^Biosphere regressed.*$/, "A living patch is dying again"],
@@ -85,6 +88,11 @@ const HIGHLIGHT_RULES: readonly (readonly [RegExp, string])[] = [
   [/\s*\(?(?:NODE:|str_|wreck_|plate_)[\w-]+\)?/g, ""],
   [/\s*(?:@|at|in|into|from|to)?\s*h3:[0-9a-f]+/g, ""],
 ];
+
+/** A trace on the ground, without the ids only a chassis has a use for. */
+export function traceSentence(act: string): string {
+  return publicText(act.replace(/ of NODE:\S+/g, "").replace(/ str_\S+/g, ""));
+}
 
 export function highlightSentence(summary: string): string {
   return publicText(HIGHLIGHT_RULES.reduce((text, [pattern, plain]) => text.replace(pattern, plain), summary));

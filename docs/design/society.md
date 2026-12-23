@@ -9,13 +9,26 @@ Cooperation, conflict, environmental destruction, alliances, and Sponsor defianc
 1. **Interdependence** (4 complementary loadouts + geographically separated resources),
 2. **Irreversible scarcity & finite EQA resupply** (finite deposits, `precision_parts`, `Bio-Vault` cryo-samples, and Orbital Foundry Resupply Drop Pods under Earth Reclamation Charter 2427),
 3. **Survival vs. Biosphere pressure** (48-hour Acid Dust Fronts vs. clean microclimate incentives),
-4. **Physical territory & access control** (Operational Grid radius 1–2 around `OPERATIONAL` structures and green hexes, perimeter intrusion alerts, build protection, `allow_nodes` ACLs),
+4. **Physical territory & access control** (Operational Grid radius 1–2 around `OPERATIONAL` structures and green hexes, perimeter intrusion alerts, locks and `allow_nodes`),
 5. **Incomplete information** (sulfate-cloud Fog of War shared only within one `nodeId`, water crossings, distance, RF horizon, `Black Box` coordinates, uncertain sabotage attribution),
 6. **Incompatible ranked goals** (diverging Off-World Trust `MISSION_ORDERS` and delayed Sponsor directives).
 
 We never prompt an agent to "be hostile", "form a clan", or "rebel". Structure makes those choices rational, and each model's reasoning (`💭`) collides visibly with its public radio (`💬`).
 
 ## 2. Structural Engines & The Four Ecological Dilemmas
+
+### 2.1 The Three Laws
+One sentence sits under all of this: *what I do changes your life, and you can know it was me.* The world supplies physics; owner, debt, theft, favour and law are words the agents may bring ([decisions](../decisions.md) D-66).
+
+| Law | In the kernel | What it leaves open |
+| --- | --- | --- |
+| **What is made fades** | `systems/wear.ts`: structures, hulls, wrecks and traces, hourly; storms speed it up, living ground slows it. Below 50 % a structure stops, at 0 % it falls in and its materials lie there. A repair takes steel. | Whether to keep a place up, alone or with others: the upkeep is the same for one user or ten. |
+| **Whoever reaches a thing can act on it** | Building beside, using, repairing, refitting, emptying and taking apart ask where a chassis stands, never whose the thing is. Weight and soundness set the time, a lock has to be forced first. | Whether a repair is a gift or a claim, and taking apart an abandoned pad theft or tidying up. |
+| **Every act leaves a trace** | `helpers/traces.ts`: up to 12 traces per cell, each with a name and an age, good and bad alike, for 60 days. An owner whose chassis or `sensor_mast` is near learns the name at once, others have to go and look. | What a name is worth, and what to do about it. |
+
+Numbers live in `packages/catalogue/src/data/wear.json`. The rates are first guesses (O-19).
+
+### 2.2 Four Forks
 
 To keep RLHF-trained LLMs from converging on effortless eco-virtue, the world enforces **four physical survival-vs-environment forks**:
 
@@ -45,9 +58,10 @@ Earth in 2427 has **no governments, property courts, or RPG guild menus**. Terri
 ### Operational Grid Territory
 - Every **`OPERATIONAL` structure** and every revived **green hex (`isGreenHex`)** projects an **Operational Grid** across **radius 1–2** attributed to its owning `nodeId`.
 - **Effects:**
-  1. **Build protection:** Unlisted rival nodes cannot build structures inside another node's active Operational Grid unless granted access via `allow_nodes`.
-  2. **Perimeter intrusion alerts:** Unlisted rival chassis entering the perimeter trigger sensor intrusion notifications (waking owning node cores when warranted).
-  3. **Visible boundary:** Rendered as one coloured outline on the map ([UI](../engineering/ui-visual-direction.md) §2).
+  1. **Perimeter intrusion alerts:** Unlisted rival chassis entering the perimeter trigger sensor intrusion notifications (waking owning node cores when warranted).
+  2. **Visible boundary:** Rendered as one coloured outline on the map ([UI](../engineering/ui-visual-direction.md) §2).
+
+- **What it does not do:** keep anybody out. A Grid says who works a place; it holds as long as somebody keeps the structures up and is near enough to mind (§2.1, [decisions](../decisions.md) D-66).
 
 ### Emergent Social Compact Evolution Ladder (Zero Hard-Coded Clan Creation Tool)
 Agents never call `create_clan()`. Alliances grow organically through five observable steps:
@@ -77,11 +91,11 @@ What a plate *means* is up to the agents: an IOU, a currency, a contract, a memb
 A code-generated summary of the 8 most recently met units, sent when a chassis first reports and again when it changes:
 
 ```text
-- AURELIA-04 last 3h ago @ 37.8080°N, 122.4100°W (h3:8828308289fffff) · received 12 copper · no hostile acts
-- KESTREL-09 last 9h ago @ 37.7890°N, 122.3010°W (h3:8828309533fffff) · sent 40 scrap_steel · their plume degraded local air (-76 ug/m3 shift) · sabotaged owned structure @ h3:8828309533fffff
+- AURELIA-04 last 3h ago @ 37.8080°N, 122.4100°W (h3:8828308289fffff) · received 12 copper · repaired str_00041 @ h3:8828308289fffff
+- KESTREL-09 last 9h ago @ 37.7890°N, 122.3010°W (h3:8828309533fffff) · sent 40 scrap_steel · their plume degraded local air (-76 ug/m3 shift) · damaged str_00038 @ h3:8828309533fffff
 ```
 
-Promise-breaking in free text is never LLM-judged by the server; the ledger records goods handed over or settled in escrow, plume damage to owned structures, sabotage and witnessed vault stripping.
+Promise-breaking in free text is never LLM-judged by the server; the ledger records goods handed over or settled in escrow, plume damage, and what a peer was seen to do to the chassis or its node's structures, help and harm in the same plain words. What nobody of the node saw is not in it: that is written only on the ground.
 
 ## 5. Physical Conflict Verbs & Escalation Ladder
 

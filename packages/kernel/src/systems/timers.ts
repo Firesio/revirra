@@ -1,6 +1,5 @@
-import { allocateId, emitEvent, markDirtyAgent } from "../helpers/state-utils";
+import { emitEvent, markDirtyAgent } from "../helpers/state-utils";
 import type { AgentUnit, DomainEvent, ScheduledTimer, WorldState } from "../types/index";
-import { findNodeAnchorHex } from "./eqa-milestones";
 
 export function runTimerSystem(state: WorldState, nowMs: number, events: DomainEvent[]): void {
   const due = state.timers.filter((t) => t.dueRealMs <= nowMs);
@@ -21,36 +20,18 @@ function resolveTimer(state: WorldState, timer: ScheduledTimer, events: DomainEv
     markDirtyAgent(state, agent.agentId);
     return;
   }
-  resolveFoundryRebuild(state, agent, events);
+  reportFoundryReady(state, agent, events);
 }
 
-function resolveFoundryRebuild(state: WorldState, agent: AgentUnit, events: DomainEvent[]): void {
-  if (agent.lifecycleState !== "DESTROYED") {
+/** The foundry can make another chassis, never the same one: what the lost core knew is gone with it. */
+function reportFoundryReady(state: WorldState, lost: AgentUnit, events: DomainEvent[]): void {
+  if (lost.lifecycleState !== "DESTROYED") {
     return;
   }
-  agent.serialNumber = allocateId(state, "OF").toUpperCase();
-  agent.h3Index = findNodeAnchorHex(state, agent.nodeId) ?? agent.h3Index;
-  agent.spawnShieldUntilEpochMin = state.clock.epochMin + 15;
-  agent.lifecycleState = "ACTIVE";
-  agent.standbyMode = "none";
-  agent.standbyUntilEpochMin = null;
-  agent.chassis.hullPct = 100;
-  agent.chassis.batteryKwh = 12.0;
-  agent.chassis.batteryMaxKwh = 12.0;
-  agent.chassis.subsystems = {
-    power: 1,
-    drive: 1,
-    manipulator: 1,
-    sensors: 1,
-    radio: 1,
-    thermal: 1,
-  };
-  markDirtyAgent(state, agent.agentId);
   emitEvent(state, events, {
-    type: "FOUNDRY_DROP_COMPLETE",
-    agentId: agent.agentId,
-    h3Index: agent.h3Index,
-    summary: `Orbital Foundry dropped replacement ${agent.serialNumber} for ${agent.callsign}`,
+    type: "FOUNDRY_CHASSIS_READY",
+    targetNodeId: lost.nodeId,
+    summary: `Orbital Foundry has a new chassis ready in place of ${lost.callsign} (${lost.serialNumber}), which is lost for good. deploy_chassis sends it down`,
   });
 }
 

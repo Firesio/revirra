@@ -156,3 +156,20 @@ test("charted ground is streamed while it is fresh and uncharted ground never", 
   expect(feed.build(kernel.viewer(), START_MS)["ground"]).toMatchObject([{ h3Index: HOME_H3 }]);
   expect(feed.build(kernel.viewer(), START_MS + 61_000)["ground"]).toBeUndefined();
 });
+
+test("work leaves a trace that the next arrival and the viewers can read (D-66)", () => {
+  const kernel = makeKernel();
+  const worker = kernel.state.agents["unit-02"];
+  if (!worker) throw new Error("missing unit");
+  worker.inventory["scrap_steel"] = 10;
+  expect(run(kernel, "unit-02", "cargo", { op: "drop", item: "scrap_steel", qty: 5 }).result).toContain("CMD_ACCEPTED");
+  finishWork(kernel, "unit-02");
+
+  const reading = kernel.readTelemetry("unit-01").telemetry;
+  expect(reading).toMatch(/GROUND_TRACES: .*OSPREY-02.*scrap_steel/);
+  expect(kernel.readTelemetry("unit-02").telemetry).not.toContain("GROUND_TRACES: OSPREY-02");
+
+  const cell = kernel.state.cells[HOME_H3];
+  if (!cell) throw new Error("missing cell");
+  expect(projectGround(kernel.state, [cell])[0]?.traces?.[0]).toMatchObject({ who: "OSPREY-02", act: expect.stringContaining("scrap") });
+});

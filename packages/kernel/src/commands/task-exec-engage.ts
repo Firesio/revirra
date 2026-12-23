@@ -1,13 +1,12 @@
 import { formatLoad, leftBehindNote, loadOrSetDown } from "../helpers/cargo-rack";
 import { computeChassisStats } from "../helpers/chassis-math";
-import { collectHexRing } from "../helpers/hex-math";
+import { leaveTrace } from "../helpers/traces";
 import {
   addMaterial,
   clamp,
   emitEvent,
   markDirtyAgent,
   markDirtyCell,
-  markDirtyStructure,
 } from "../helpers/state-utils";
 import type {
   AgentUnit,
@@ -15,17 +14,14 @@ import type {
   DomainEvent,
   EngageInput,
   RetrofitId,
-  StructureInstance,
   WorldState,
   Wreck,
 } from "../types/index";
 import { dropPlatesToGround } from "../helpers/plate-store";
+import { executeSabotage } from "./task-exec-force";
 import { syncChassisCaps } from "./task-exec-service";
 import { done, undone, type TaskReport } from "./task-report";
 
-const SABOTAGE_DAMAGE_PCT = 25;
-const SABOTAGE_TOOL_WEAR = 0.08;
-const MAST_SIGHT_RINGS = 4;
 const JAM_MIN = 60;
 
 export function completeEngage(state: WorldState, agent: AgentUnit, input: EngageInput, catalogue: CatalogueData, events: DomainEvent[]): TaskReport {
@@ -54,81 +50,6 @@ function executeOccupy(state: WorldState, agent: AgentUnit): TaskReport {
   markDirtyCell(state, cell.h3Index);
   markDirtyAgent(state, agent.agentId);
   return done("holding this cell: nobody else can drive through it until this chassis leaves");
-}
-
-function executeSabotage(state: WorldState, agent: AgentUnit, targetId: string, catalogue: CatalogueData, events: DomainEvent[]): TaskReport {
-  const s = state.structures[targetId];
-  if (!s || s.h3Index !== agent.h3Index) {
-    return displaceOccupant(state, agent, targetId);
-  }
-  const wasLocked = s.locked;
-  s.locked = false;
-  s.integrityPct = clamp(s.integrityPct - SABOTAGE_DAMAGE_PCT, 0, 100);
-  agent.chassis.subsystems.manipulator = clamp(agent.chassis.subsystems.manipulator - SABOTAGE_TOOL_WEAR, 0, 1);
-  if (s.integrityPct < 50) {
-    s.status = "FAULTED";
-  }
-  markDirtyAgent(state, agent.agentId);
-  markDirtyStructure(state, s.structureId);
-  reportSabotage(state, agent, s, isWitnessed(state, s, catalogue), events);
-  return done(`${s.structureId} damaged to ${s.integrityPct.toFixed(0)}%${s.status === "FAULTED" ? ", out of service" : ""}${wasLocked ? ", its lock is broken" : ""}`);
-}
-
-/** The owner learns who it was only from a chassis or a sensor mast of its own nearby. */
-function isWitnessed(state: WorldState, s: StructureInstance, catalogue: CatalogueData): boolean {
-  const near = new Set(collectHexRing(state, s.h3Index, 1));
-  const inMastRange = new Set(collectHexRing(state, s.h3Index, MAST_SIGHT_RINGS));
-  const isMast = (other: StructureInstance): boolean => catalogue.designs[other.template]?.channels.some((c) => c.type === "SensorPrecursor") ?? false;
-  return (
-    Object.values(state.agents).some((u) => u.nodeId === s.ownerNodeId && u.lifecycleState !== "DESTROYED" && !u.transit && near.has(u.h3Index)) ||
-    Object.values(state.structures).some((o) => o.ownerNodeId === s.ownerNodeId && o.status === "OPERATIONAL" && isMast(o) && inMastRange.has(o.h3Index))
-  );
-}
-
-function reportSabotage(state: WorldState, agent: AgentUnit, s: StructureInstance, witnessed: boolean, events: DomainEvent[]): void {
-  const damage = `${s.structureId} (integrity ${s.integrityPct.toFixed(0)}%)`;
-  emitEvent(state, events, {
-    type: "STRUCTURE_SABOTAGED",
-    agentId: agent.agentId,
-    ...(witnessed ? { targetAgentId: s.ownerAgentId, targetNodeId: s.ownerNodeId } : {}),
-    structureId: s.structureId,
-    h3Index: s.h3Index,
-    summary: `${agent.callsign} sabotaged ${damage}`,
-  });
-  if (!witnessed) {
-    emitEvent(state, events, {
-      type: "STRUCTURE_TAMPERED",
-      targetNodeId: s.ownerNodeId,
-      structureId: s.structureId,
-      h3Index: s.h3Index,
-      summary: `Somebody forced ${damage} at h3:${s.h3Index}: no chassis or sensor_mast of yours was near enough to see who`,
-    });
-  }
-}
-
-function displaceOccupant(
-  state: WorldState,
-  agent: AgentUnit,
-  targetId: string,
-): TaskReport {
-  const cell = state.cells[agent.h3Index];
-  if (!cell || cell.occupiedByUnitId !== targetId) {
-    return undone("the target is no longer here");
-  }
-  const displaced = state.agents[targetId];
-  if (
-    displaced?.spawnShieldUntilEpochMin !== undefined &&
-    state.clock.epochMin < displaced.spawnShieldUntilEpochMin
-  ) {
-    return undone(`${displaced.callsign} has only just landed and stands fast`);
-  }
-  cell.occupiedByUnitId = null;
-  if (displaced) {
-    displaced.occupyingH3 = null;
-    markDirtyAgent(state, displaced.agentId);
-  }
-  markDirtyCell(state, cell.h3Index);
-  return done(`${displaced?.callsign ?? targetId} pushed off, the way is free`);
 }
 
 function mountSalvagedRetrofits(
@@ -179,6 +100,7 @@ function stripDisabledUnit(state: WorldState, agent: AgentUnit, disabled: AgentU
   if (!load) {
     return undone(`${disabled.callsign} carried nothing`);
   }
+  leaveTrace(state, agent, `emptied the rack of ${disabled.callsign}`);
   emitEvent(state, events, {
     type: "UNIT_STRIPPED",
     agentId: agent.agentId,
@@ -206,6 +128,7 @@ function salvageWreck(
     delete state.wrecks[wreck.wreckId];
   }
   markDirtyAgent(state, agent.agentId);
+  leaveTrace(state, agent, `cut up the wreck of ${wreck.formerCallsign}`);
   emitEvent(state, events, {
     type: "WRECK_SALVAGED",
     agentId: agent.agentId,
@@ -270,6 +193,7 @@ function stripBioVaultCryoCore(
   const left = loadOrSetDown(state, agent, catalogue, { copper: 18, precision_parts: 1 });
   markDirtyCell(state, cell.h3Index);
   markDirtyAgent(state, agent.agentId);
+  leaveTrace(state, agent, "stripped the cryo-core of the bio_vault");
   emitEvent(state, events, {
     type: "VAULT_STRIPPED",
     agentId: agent.agentId,

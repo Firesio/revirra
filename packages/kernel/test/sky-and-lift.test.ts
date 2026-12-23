@@ -7,7 +7,7 @@ import {
   type HexCell,
   type WorldState,
 } from "../src/index";
-import { H3_CENTER, H3_EAST, OVERHEAD, advanceSubticks, createFixtureWorld, makeCell, makeOperationalStructure, makeUnit, runBatch } from "./fixtures";
+import { CATALOGUE, H3_CENTER, H3_EAST, OVERHEAD, advanceSubticks, createFixtureWorld, makeCell, makeOperationalStructure, makeUnit, runBatch } from "./fixtures";
 
 const FAR = "87658c4a9ffffff";
 const FAR_NEXT = "87658c4acffffff";
@@ -116,6 +116,7 @@ test("a storm is felt only under it", () => {
   world.agents.u2 = makeUnit("u2", "FAR-1", FAR);
   world.activeEvents = [{ eventId: "wx", kind: "acid_dust_front", precursorAtEpochMin: 0, startedAtEpochMin: 0, endsAtEpochMin: 9999, precursorEmitted: true, activeEmitted: true, endedEmitted: false, warnedUnitIds: [], area: OVERHEAD }];
   const after = advanceSubticks(world, 20).state;
-  expect(after.agents.u1!.chassis.hullPct).toBeLessThan(100);
-  expect(after.agents.u2!.chassis.hullPct).toBe(100);
+  const wearOnly = 100 - CATALOGUE.wear.hullPctPerHour;
+  expect(after.agents.u1!.chassis.hullPct).toBeLessThan(wearOnly);
+  expect(after.agents.u2!.chassis.hullPct).toBeCloseTo(wearOnly, 6);
 });

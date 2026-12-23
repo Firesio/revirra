@@ -5,6 +5,7 @@ import loadouts from "./data/loadouts.json" with { type: "json" };
 import materials from "./data/materials.json" with { type: "json" };
 import retrofits from "./data/retrofits.json" with { type: "json" };
 import tools from "./data/skills.json" with { type: "json" };
+import wear from "./data/wear.json" with { type: "json" };
 import batteryBank from "./data/designs/battery_bank.json" with { type: "json" };
 import geothermalTap from "./data/designs/geothermal_tap.json" with { type: "json" };
 import landingPad from "./data/designs/landing_pad.json" with { type: "json" };
@@ -37,7 +38,7 @@ const designs = {
   sensor_mast: sensorMast,
 };
 
-export const CATALOGUE = catalogueSchema.parse({ materials, loadouts, retrofits, designs, greenHexThresholds });
+export const CATALOGUE = catalogueSchema.parse({ materials, loadouts, retrofits, designs, greenHexThresholds, wear });
 
 export const { skills: SKILLS, presets: TOOL_PRESETS } = toolsSchema.parse(tools);
 

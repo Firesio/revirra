@@ -8,6 +8,7 @@ import {
   markDirtyStructure,
   removeMaterial,
 } from "../helpers/state-utils";
+import { leaveTrace } from "../helpers/traces";
 import type {
   AgentUnit,
   CargoInput,
@@ -116,6 +117,7 @@ function settleOffer(
   const heldNote = paySeller(state, depot, offer, paid, catalogue);
   const left = loadOrSetDown(state, buyer, catalogue, { [offer.offerItem]: offer.offerQty });
   markDirtyAgent(state, buyer.agentId);
+  leaveTrace(state, buyer, `traded ${offer.requestItem} for ${offer.offerItem} at ${depot.structureId}`);
   emitEvent(state, events, {
     type: "ESCROW_SETTLED",
     agentId: buyer.agentId,

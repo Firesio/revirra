@@ -81,6 +81,11 @@ export const catalogueSchema = z.strictObject({
   retrofits: filed(z.record(retrofitId, retrofit)),
   designs: filed(z.record(z.string(), design)),
   greenHexThresholds: z.strictObject({ soilHealth: share, biomass: share, airPurity: share, clusterMinSize: count, clusterMinBiomass: share }),
+  wear: z.strictObject({
+    structurePctPerHour: positive, hullPctPerHour: positive, sealedHullFactor: share, stormFactor: positive, livingGroundFactor: share,
+    wreckLastsHours: positive, repairSteelShare: share, hullSteelKgPerPct: positive, recoveredShare: share, dismantleMinPerKg: positive,
+    forcedKgPerJob: positive, traceLastsHours: positive,
+  }),
 });
 
 const skill = z.strictObject({

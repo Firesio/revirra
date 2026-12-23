@@ -10,6 +10,7 @@ import {
 import { formatLoad } from "../helpers/cargo-rack";
 import { computeChassisStats } from "../helpers/chassis-math";
 import { VENT_INDEX } from "../helpers/landmarks";
+import { describeTrace, tracesOn } from "../helpers/traces";
 import { describeProcess } from "../helpers/structure-report";
 import type {
   AgentUnit,
@@ -22,6 +23,8 @@ import type {
   SurveyInput,
   WorldState,
 } from "../types/index";
+
+const MAX_TRACES_SHOWN = 5;
 
 export function handleSurvey(
   state: WorldState,
@@ -139,6 +142,8 @@ function buildStructureReport(state: WorldState, s: StructureInstance, reader: A
     const reserved = offer.targetNodeId ? ` (reserved for NODE:${offer.targetNodeId})` : "";
     lines.push(`offer ${offer.offerId}: ${offer.offerQty} ${offer.offerItem} for ${offer.requestQty} ${offer.requestItem}${reserved}`);
   }
+  const traces = tracesOn(state, s).slice(-MAX_TRACES_SHOWN);
+  if (traces.length > 0) lines.push(`traces of work: ${traces.map((t) => describeTrace(state, t)).join("; ")}`);
   return lines.join(" · ");
 }
 

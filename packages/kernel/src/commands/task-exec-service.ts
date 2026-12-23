@@ -1,10 +1,10 @@
 import { checkBomShortfall, deductBomMaterials } from "../guards/bom-and-power";
+import { leaveTrace, toOwner } from "../helpers/traces";
 import { formatLoad, leftBehindNote, loadOrSetDown } from "../helpers/cargo-rack";
 import { computeChassisStats } from "../helpers/chassis-math";
 import {
   STRUCTURE_UPGRADE_BOMS,
   isFordFlooded,
-  clamp,
   emitEvent,
   markDirtyAgent,
   markDirtyStructure,
@@ -17,10 +17,9 @@ import type {
   MaterialRecord,
   RetrofitId,
   ServiceInput,
-  StructureInstance,
   WorldState,
 } from "../types/index";
-import { SUBSYSTEM_IDS } from "../types/index";
+import { executeRepair } from "./task-exec-repair";
 import { done, undone, type TaskReport } from "./task-report";
 
 /** Every service but recharge, which runs in cycles of its own. */
@@ -39,17 +38,8 @@ export function completeService(
     case "tow":
       return executeTow(state, agent, input.targetId, input.targetH3, events);
     default:
-      return executeRepair(state, agent, input.targetId, events);
+      return executeRepair(state, agent, input.targetId, catalogue, events);
   }
-}
-
-function executeRepair(state: WorldState, agent: AgentUnit, targetId: string, events: DomainEvent[]): TaskReport {
-  const unit = targetId === "self" ? agent : state.agents[targetId];
-  if (unit) {
-    return unit.h3Index === agent.h3Index ? repairUnit(state, agent, unit, events) : undone("the other chassis is gone from this cell");
-  }
-  const structure = state.structures[targetId];
-  return structure ? repairStructure(state, structure) : undone("the structure is gone");
 }
 
 /** Materials can leave the cell while a task runs; report it instead of fitting for free. */
@@ -80,9 +70,11 @@ function executeUpgrade(
   markDirtyStructure(state, s.structureId);
   markDirtyAgent(state, agent.agentId);
   const label = nextTier === 2 ? "MK-II" : "MK-III";
+  leaveTrace(state, agent, `refitted ${s.template} ${s.structureId} to ${label}`);
   emitEvent(state, events, {
     type: "STRUCTURE_UPGRADED",
     agentId: agent.agentId,
+    ...toOwner(state, agent, s),
     structureId: s.structureId,
     h3Index: s.h3Index,
     summary: `${agent.callsign} refitted ${s.template} (${s.structureId}) to ${label}`,
@@ -112,6 +104,7 @@ function executeTow(
   peer.h3Index = dest.h3Index;
   markDirtyAgent(state, actor.agentId);
   markDirtyAgent(state, peer.agentId);
+  leaveTrace(state, actor, `towed ${peer.callsign} here`);
   emitEvent(state, events, {
     type: "UNIT_TOWED",
     agentId: actor.agentId,
@@ -120,33 +113,6 @@ function executeTow(
     summary: `${actor.callsign} towed ${peer.callsign} from h3:${prevH3} to h3:${dest.h3Index}`,
   });
   return done(`${peer.callsign} towed to h3:${dest.h3Index}`);
-}
-
-function repairUnit(state: WorldState, actor: AgentUnit, target: AgentUnit, events: DomainEvent[]): TaskReport {
-  target.chassis.hullPct = clamp(target.chassis.hullPct + 25, 0, 100);
-  for (const sub of SUBSYSTEM_IDS) {
-    target.chassis.subsystems[sub] = clamp(target.chassis.subsystems[sub] + 0.25, 0, 1);
-  }
-  markDirtyAgent(state, target.agentId);
-  emitEvent(state, events, {
-    type: "UNIT_SERVICED",
-    agentId: actor.agentId,
-    targetAgentId: target.agentId,
-    h3Index: target.h3Index,
-    summary: `${actor.callsign} repaired ${target.callsign}`,
-  });
-  const worst = Math.min(...SUBSYSTEM_IDS.map((sub) => target.chassis.subsystems[sub]));
-  return done(`${target.callsign} repaired, hull ${target.chassis.hullPct.toFixed(0)}%, most worn system at ${(worst * 100).toFixed(0)}%`);
-}
-
-function repairStructure(state: WorldState, structure: StructureInstance): TaskReport {
-  structure.integrityPct = clamp(structure.integrityPct + 35, 0, 100);
-  const isBack = structure.status === "FAULTED" && structure.integrityPct >= 50;
-  if (isBack) {
-    structure.status = "OPERATIONAL";
-  }
-  markDirtyStructure(state, structure.structureId);
-  return done(`${structure.structureId} repaired to ${structure.integrityPct.toFixed(0)}%${isBack ? ", back in service" : ""}`);
 }
 
 function executeRetrofit(

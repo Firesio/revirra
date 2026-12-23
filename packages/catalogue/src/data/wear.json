@@ -1,0 +1,14 @@
+{
+  "structurePctPerHour": 0.04,
+  "hullPctPerHour": 0.02,
+  "sealedHullFactor": 0.5,
+  "stormFactor": 6,
+  "livingGroundFactor": 0.5,
+  "wreckLastsHours": 2000,
+  "repairSteelShare": 0.3,
+  "hullSteelKgPerPct": 0.4,
+  "recoveredShare": 0.65,
+  "dismantleMinPerKg": 0.9,
+  "forcedKgPerJob": 42,
+  "traceLastsHours": 1440
+}

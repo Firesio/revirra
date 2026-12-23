@@ -47,10 +47,10 @@ type SavedCell = Omit<HexCell, "h3Index" | "lat" | "lon" | "neighbors" | "region
 /** What can change about a cell; the rest always follows from its place on Earth. */
 function toSavedCell(cell: HexCell): SavedCell {
   const { sunlightIndex, windIndex, geothermalIndex, waterAvailability, urbanRuinDensity, poi, resources, groundItems } = cell;
-  const { revivalMetrics, tailingsLoad, busBufferKwh, occupiedByUnitId, isGreenHex, revivedByNodeId } = cell;
+  const { revivalMetrics, tailingsLoad, busBufferKwh, occupiedByUnitId, isGreenHex, revivedByNodeId, traces } = cell;
   return {
     sunlightIndex, windIndex, geothermalIndex, waterAvailability, urbanRuinDensity, poi, resources, groundItems,
-    revivalMetrics, tailingsLoad, busBufferKwh, occupiedByUnitId, isGreenHex, revivedByNodeId,
+    revivalMetrics, tailingsLoad, busBufferKwh, occupiedByUnitId, isGreenHex, revivedByNodeId, traces,
   };
 }
 

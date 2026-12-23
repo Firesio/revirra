@@ -1,6 +1,7 @@
 import { canScavenge } from "../guards/load-guard";
 import { describeRack, formatAmount, formatLoad, rackRoom } from "../helpers/cargo-rack";
 import { addMaterial, clamp, emitEvent, getMaterialQty, markDirtyAgent, markDirtyCell, removeMaterial } from "../helpers/state-utils";
+import { leaveTrace } from "../helpers/traces";
 import type { AgentUnit, CatalogueData, DomainEvent, ExtractInput, HexCell, MaterialId, MaterialRecord, WorldState } from "../types/index";
 import { done, undone, type TaskReport } from "./task-report";
 
@@ -62,6 +63,7 @@ export function digDeposit(state: WorldState, agent: AgentUnit, input: DigInput,
     cell.revivalMetrics.soilHealth = clamp(cell.revivalMetrics.soilHealth - 0.18, 0, 1);
     cell.tailingsLoad = clamp(cell.tailingsLoad + 0.35, 0, 1);
   }
+  leaveTrace(state, agent, `${input.mode === "strip" ? "strip-dug" : "dug"} ${material}`);
   markDirtyCell(state, cell.h3Index);
   markDirtyAgent(state, agent.agentId);
   const short = dug + 0.05 >= targetKg ? "" : ` of ${String(targetKg)} asked, ${roomBefore <= targetKg && rackRoom(agent, catalogue, material) < 1 ? "no room for more in the rack" : "the deposit is worked out"}`;
@@ -74,6 +76,7 @@ function harvestBiomassAsFuel(state: WorldState, agent: AgentUnit, cell: HexCell
     return undone("nothing grows on this cell");
   }
   cell.revivalMetrics.biomass = clamp(cell.revivalMetrics.biomass - harvest, 0, 1);
+  leaveTrace(state, agent, "cut the living cover");
   const slag = Number((harvest * 40).toFixed(2));
   addMaterial(agent.inventory, "carbon_slag", slag);
   markDirtyCell(state, cell.h3Index);
@@ -103,6 +106,7 @@ export function completeScavenge(state: WorldState, agent: AgentUnit, catalogue:
   if (!load) {
     return undone("the cargo rack is full");
   }
+  leaveTrace(state, agent, "searched the ruins");
   emitEvent(state, events, { type: "SCAVENGE_COMPLETED", agentId: agent.agentId, h3Index: cell.h3Index, summary: `${agent.callsign} salvaged ${load}` });
   const partsLeft = cell.poi?.precisionPartsCache ?? 0;
   return done(`${load} found${partsLeft > 0 ? `, ${String(partsLeft)} precision_parts still in there` : ""}, ${describeRack(agent, catalogue)}`);

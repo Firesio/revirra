@@ -17,6 +17,7 @@ import type {
   StructureInstance,
   WorldState,
 } from "../types/index";
+import { repairableByPct } from "./bom-and-power";
 import { isEscrowOp } from "./escrow-guard";
 import type { GuardContext } from "./pipeline";
 
@@ -97,6 +98,8 @@ function checkGive(ctx: GuardContext, cmd: GiveInput): DiegeticFault | null {
   return peer && rackRoom(peer, ctx.catalogue, cmd.item) <= 0 ? refuse(`${peer.callsign} has no room for ${formatAmount(cmd.item, cmd.qty)}`) : null;
 }
 
+const NO_STEEL = "a repair takes scrap_steel: none in cargo, on the ground or in a store here that is open to you";
+
 function isIntact(unit: AgentUnit): boolean {
   return unit.chassis.hullPct >= 99.5 && Object.values(unit.chassis.subsystems).every((health) => health >= 0.995);
 }
@@ -105,12 +108,19 @@ function checkService(ctx: GuardContext, cmd: ServiceInput): DiegeticFault | nul
   if (cmd.action !== "repair" && cmd.action !== "recharge") return null;
   const unit = cmd.targetId === "self" ? ctx.agent : ctx.state.agents[cmd.targetId];
   if (unit && cmd.action === "recharge") return checkRecharge(ctx, unit);
-  if (unit) return isIntact(unit) ? refuse(`${unit.callsign} has nothing to repair`) : null;
+  if (unit) return checkUnitRepair(ctx, unit);
   const s = ctx.state.structures[cmd.targetId];
   if (!s) return null;
   if (cmd.action === "recharge") return refuse("recharge fills the battery of a chassis: use 'self' or a chassis here");
   if (s.status === "IN_PROGRESS") return refuse(`${s.structureId} was never finished: order build ${s.template} here to go on with it`);
-  return s.integrityPct >= 99.5 ? refuse(`${s.structureId} has nothing to repair`) : null;
+  if (s.integrityPct >= 99.5) return refuse(`${s.structureId} has nothing to repair`);
+  return repairableByPct(ctx.state, ctx.agent, s, ctx.catalogue).pct > 0 ? null : refuse(NO_STEEL);
+}
+
+function checkUnitRepair(ctx: GuardContext, unit: AgentUnit): DiegeticFault | null {
+  if (isIntact(unit)) return refuse(`${unit.callsign} has nothing to repair`);
+  const needsSteelOnly = Object.values(unit.chassis.subsystems).every((health) => health >= 0.995);
+  return needsSteelOnly && repairableByPct(ctx.state, ctx.agent, unit, ctx.catalogue).pct <= 0 ? refuse(NO_STEEL) : null;
 }
 
 /** A chassis can always pass on its own charge, but it cannot charge itself out of thin air. */
@@ -125,7 +135,7 @@ function checkEngage(ctx: GuardContext, cell: HexCell, cmd: EngageInput): Dieget
   if (cmd.verb === "occupy" && cell.occupiedByUnitId && cell.occupiedByUnitId !== ctx.agent.agentId) {
     return refuse("another chassis already holds this cell");
   }
-  if (cmd.verb === "sabotage" && !ctx.state.structures[cmd.targetId] && cell.occupiedByUnitId !== cmd.targetId) {
+  if (cmd.verb === "sabotage" && !ctx.state.structures[cmd.targetId] && !ctx.state.agents[cmd.targetId]?.occupyingH3) {
     return refuse("sabotage works on a structure, or on a chassis that holds this cell");
   }
   if (cmd.verb !== "salvage" || ctx.state.wrecks[cmd.targetId]) return null;

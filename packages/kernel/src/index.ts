@@ -13,6 +13,7 @@ export * from "./helpers/sky";
 export * from "./helpers/state-utils";
 export { soilPhOf } from "./helpers/structure-report";
 export * from "./helpers/plate-store";
+export { describeTrace } from "./helpers/traces";
 export * from "./helpers/unit-buffers";
 export * from "./helpers/world-interval";
 export {

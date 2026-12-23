@@ -141,5 +141,5 @@ test("conflict: lock blocks withdrawal until sabotage disables interlock and upd
   ]);
   const afterSab = advanceSubticks(sab.state, 8, locked.nowMs + 2000);
   expect(afterSab.state.structures[depotId]?.locked).toBe(false);
-  expect(afterSab.state.agents.own?.contactsLedger.riv?.hostileActs.length).toBeGreaterThan(0);
+  expect(afterSab.state.agents.own?.contactsLedger.riv?.deeds?.length).toBeGreaterThan(0);
 });

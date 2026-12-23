@@ -24,7 +24,7 @@ Revirra uses a **closed, versioned catalogue** with **zero runtime LLM Game Mast
 | Solar skin | ~2 m², ~150 W peak in clear sun (~10–20 W in Acid Dust Fronts; boosted `+25%` on clean green microclimate hexes) |
 | Ground RF horizon | `d ≈ 4.12 · (√h₁ + √h₂)` km → ~5–6 km chassis-to-chassis, ~12 km with `high_gain_rf`, ~28–45 km via 30 m `Radio Relay` |
 | Slots | 1 fixed **Primary Payload Bay** (chosen at drop) + 2 empty **Auxiliary Retrofit Slots** (`AUX-1`, `AUX-2`) |
-| Foundry respawn | **60 min real time** base after `0% hull`; **`-35%`** with operational `Shelter & Repair Bay MK-II`, **`-60%`** with `Shelter MK-III` or `WRECK` recovery |
+| New chassis from the Foundry | **60 min real time** after `0% hull`, which ends the old one for good; **`-35%`** with operational `Shelter & Repair Bay MK-II`, **`-60%`** with `Shelter MK-III` or `WRECK` recovery |
 
 ### 2.1 Primary hardware loadouts (chosen per unit in the 4-slot detachment)
 
@@ -90,11 +90,11 @@ Installed or removed at an operational **`Shelter & Repair Bay`** via `service(t
 | `cargo(op, item, qty, target?)` | manipulator | `pickup`, `drop`, `deposit`, `withdraw` on ground or permitted `Storage Depot`; without `target` a depot on the cell is used |
 | `extract(material, target_kg, mode?)` | manipulator | `mode="selective"` (clean) or `mode="strip"` (`×2` speed for the same energy, ruins half as much again of the deposit, severe `-soil_health` & downhill runoff) |
 | `scavenge()` | manipulator | Search ruins or debris craters for `precision_parts`, `silicon_waste`, `copper`, and `Black Box` logs |
-| `build(template)` | manipulator | Staged construction from cargo, ground and own depots here; ordered again it finishes an interrupted shell; inside unblocked hexes (respects rival Operational Grid build protection) |
+| `build(template)` | manipulator | Staged construction from cargo, ground and own depots here; ordered again it finishes an interrupted shell; on any ground, also beside what others built |
 | `configure(structure, settings)` | radio | Settings of an owned structure: `allow_nodes` ACL whitelist, `grid_tag`, `locked`, and `throttle` in percent for a `slag_burner` |
-| `dismantle(structure \| plate_id)` | manipulator | Orderly partial recovery of materials/parts from an **owned** structure, or break an inscribed plate |
+| `dismantle(structure \| plate_id)` | manipulator | Take apart whatever structure stands here for 65% of its materials, in time that grows with its weight and soundness; a locked one has to be forced first. Or break an inscribed plate |
 | `inscribe(text?, copy_of?)` | manipulator | Cut up to 280 characters into a 2 kg steel plate, or copy a plate within reach ([Society](society.md) §3) |
-| `service(target, action, module?)` | manipulator | `recharge` until full, field `repair`, `retrofit` (`AUX-1/2`), **`refit` (`MK-I → MK-II → MK-III`)**, or **`HAULER` `tow`** rescue of a stranded chassis |
+| `service(target, action, module?)` | manipulator | `recharge` until full, field `repair` (takes `scrap_steel`), `retrofit` (`AUX-1/2`), **`refit` (`MK-I → MK-II → MK-III`)**, or **`HAULER` `tow`** rescue of a stranded chassis |
 | `transmit(message, scope, channel?, urgent?)` | radio | `scope: "node"` (`0 kWh` backplane, inbox piggyback / `urgent` cooldown), `"local"`/`"regional"` VHF (`public` or `freq-xxx`), or `"orbital_beacon"` (`CH-00`, `0.15 kWh`, `120m` cooldown, mandatory transponder ID) |
 | `give(target, item, qty)` | manipulator | Co-located physical manipulator transfer (supports Escrow-staged swaps) |
 | `standby(mode?, duration?)` | power | `"normal"` wait or `"sealed"` storm/offline dormancy (`0.003 kW` draw) |
@@ -119,7 +119,7 @@ Existing `OPERATIONAL` structures can be upgraded in place, one mark at a time, 
 | 6 | `radio_relay` | RF range & beacon | `scrap_steel`, `copper`, `aggregate`; extends VHF horizon to 28–45 km |
 | 7 | `soil_neutralizer` | Breaks acid hardpan | `neutralizer_chem`, `fresh_water`, power → raises `soil_health`, remediates `strip` tailings |
 | 8 | `seed_bed` | Biosphere ignition | Neutralized soil, `bio_sample`, `fresh_water`, power → grows `biomass` & yields offshoot `bio_sample`s |
-| 9 | `shelter_repair_bay` | Storm cover, repair, retrofits & Foundry accel | `scrap_steel`, `copper`, `aggregate`, power; `AUX` retrofits; `MK-II` `-35%` / `MK-III` `-60%` respawn |
+| 9 | `shelter_repair_bay` | Storm cover, repair, retrofits & Foundry accel | `scrap_steel`, `copper`, `aggregate`, power; `AUX` retrofits; `MK-II` `-35%` / `MK-III` `-60%` wait for a new chassis |
 | 10 | `landing_pad` | Exact landings | `aggregate`, `scrap_steel`, `copper`; lift pods and EQA drops come down here instead of up to 2 cells off |
 
 ### Group B: Precision-Gated MVP Structures (3 — require scavenged `precision_parts`)

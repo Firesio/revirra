@@ -1,6 +1,6 @@
 /** Who and what stands on the same cell: chassis, structures with their offers, wrecks, plates. */
 
-import { MARK_LABEL, formatAmount, platesHeldBy, sanitizeUntrustedText, type AgentUnit, type InscribedPlate, type StructureInstance, type WorldState } from "@revirra/kernel";
+import { MARK_LABEL, describeTrace, formatAmount, platesHeldBy, sanitizeUntrustedText, type AgentUnit, type InscribedPlate, type StructureInstance, type WorldState } from "@revirra/kernel";
 
 const MAX_LISTED = 8;
 
@@ -24,6 +24,14 @@ function formatStructure(s: StructureInstance): string {
 
 export function formatStructuresHere(state: WorldState, h3Index: string): string {
   return listed(Object.values(state.structures).filter((s) => s.h3Index === h3Index).map(formatStructure));
+}
+
+const MAX_TRACES = 6;
+
+/** What others did on this cell, newest first. The key leaves their age out: it alone is no news. */
+export function describeTracesHere(state: WorldState, unit: AgentUnit): { text: string; key: string } {
+  const others = (state.cells[unit.h3Index]?.traces ?? []).filter((t) => t.byAgentId !== unit.agentId).slice(-MAX_TRACES).reverse();
+  return { text: others.map((t) => describeTrace(state, t)).join(" | "), key: others.length === 0 ? "" : JSON.stringify([unit.h3Index, others]) };
 }
 
 export function formatWrecksHere(state: WorldState, h3Index: string): string {

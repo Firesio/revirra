@@ -7,11 +7,12 @@ import { poiKindName, structureTemplateName, type GroundView, type PlateView, ty
 import * as z from "zod/mini";
 import { computeOperationalTerritory, plateCell, type HexCell, type InscribedPlate, type StructureInstance, type WorldState } from "@revirra/kernel";
 import { publicText } from "./public-text.ts";
-import { epochLabel } from "./viewer-text.ts";
+import { epochLabel, traceSentence } from "./viewer-text.ts";
 import { nodeTerritoryColor } from "./web-charter.ts";
 
 const MAX_PUBLIC_PLATES = 12;
 const MAX_DEPOSIT_TAGS = 3;
+const MAX_PUBLIC_TRACES = 6;
 
 export function projectPlates(state: WorldState, plates: readonly InscribedPlate[]): PlateView[] {
   return plates.slice(-MAX_PUBLIC_PLATES).map((p) => ({
@@ -46,6 +47,12 @@ function projectPoi(c: HexCell): Pick<GroundView, "poi"> {
   return { poi: { kind: z.parse(poiKindName, type), ...(intactCryoCore === undefined ? {} : { intactCryoCore }), ...(bioSamplesRemaining === undefined ? {} : { bioSamplesRemaining }) } };
 }
 
+/** What happened here, newest first. */
+function projectTraces(c: HexCell): Pick<GroundView, "traces"> {
+  if (!c.traces?.length) return {};
+  return { traces: c.traces.slice(-MAX_PUBLIC_TRACES).reverse().map((t) => ({ who: publicText(t.byCallsign), act: traceSentence(t.act), at: epochLabel(t.epochMin) })) };
+}
+
 function projectMaterials(c: HexCell): Pick<GroundView, "groundItems" | "depositTags"> {
   const ground = Object.entries(c.groundItems).flatMap(([id, qty]) => (qty ? [[id, Math.round(qty)] as const] : []));
   const depositTags = Object.entries(c.resources)
@@ -74,7 +81,7 @@ export function projectGround(state: WorldState, cells: readonly HexCell[]): Gro
       ...(c.isGreenHex ? { living: true } : {}),
       ...(owner ? { territoryNodeId: owner.ownerNodeId, territoryColor: nodeTerritoryColor(owner.ownerNodeId) } : {}),
       structures: (structures.get(c.h3Index) ?? []).map(projectStructure),
-      ...projectMaterials(c), ...projectPoi(c),
+      ...projectMaterials(c), ...projectPoi(c), ...projectTraces(c),
       ...(here.length > 0 ? { plates: projectPlates(state, here) } : {}),
     };
   });

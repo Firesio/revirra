@@ -98,13 +98,15 @@ test("a silent chassis finishes its queued work before sealing; an idle one seal
   expect(done.agents.u1!.lifecycleState).toBe("SEALED_STANDBY");
 });
 
-test("a replacement dropped for an absent owner does not keep the world awake", () => {
+test("a chassis lost by an absent owner does not keep the world awake", () => {
   const unit = makeUnit("u1", "GONE-1");
   unit.uplinkLost = true;
   unit.lifecycleState = "DESTROYED";
   const world = createFixtureWorld([unit]);
   world.timers.push({ timerId: "t", kind: "FOUNDRY_REBUILD", dueRealMs: 1_010_000, agentId: "u1" });
-  expect(advanceSubticks(world, 1).state.agents.u1!.lifecycleState).toBe("SEALED_STANDBY");
+  const after = advanceSubticks(world, 1).state;
+  expect(after.timers).toHaveLength(0);
+  expect(after.agents.u1!.lifecycleState).toBe("DESTROYED");
 });
 
 test("a flat battery recovers from sunlight and the core restarts by itself", () => {
@@ -126,17 +128,14 @@ test("one navigate order covers a whole journey and drives around a held pass", 
   expect(barred.commandResults[0]?.fault?.message).toContain("no drivable overland way");
 });
 
-test("building inside another node's perimeter needs its permission; the landing ground never does", () => {
+test("anybody may build beside another node's structures; the landing ground stays clear", () => {
   const guest = makeUnit("g1", "GUEST-1", H3_EAST, "BUILDER", "node-b");
   guest.inventory = { scrap_steel: 500, copper: 100, silicon_waste: 100, aggregate: 300 };
   const world = createFixtureWorld([guest]);
   makeOperationalStructure(world, { structureId: "p1", template: "landing_pad", ownerAgentId: "o", ownerNodeId: "node-a", h3Index: H3_WEST });
-  const mast = makeOperationalStructure(world, { structureId: "m1", template: "sensor_mast", ownerAgentId: "o", ownerNodeId: "node-a", h3Index: H3_EAST });
+  makeOperationalStructure(world, { structureId: "m1", template: "sensor_mast", ownerAgentId: "o", ownerNodeId: "node-a", h3Index: H3_EAST });
   const build = { tool: "build", template: "solar_pad" } as const;
-  expect(runBatch(world, "g1", 1, [build]).commandResults[0]?.fault?.message).toContain("NODE:node-a");
-  mast.allowedNodes = ["node-b"];
   expect(runBatch(world, "g1", 1, [build]).commandResults[0]?.ok).toBe(true);
-  mast.allowedNodes = [];
   world.agents.g1!.h3Index = H3_WEST;
   expect(runBatch(world, "g1", 1, [build]).commandResults[0]?.ok).toBe(true);
   expect(runBatch(world, "g1", 1, [{ tool: "engage", verb: "occupy", targetId: "here" }]).commandResults[0]?.ok).toBe(false);

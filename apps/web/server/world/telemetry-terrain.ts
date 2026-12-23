@@ -71,7 +71,7 @@ export function describeKnownCells(state: WorldState, unit: AgentUnit, known: Re
 }
 
 function presenceOn(state: WorldState, unit: AgentUnit, h3Index: string): string[] {
-  const structures = Object.values(state.structures).filter((s) => s.h3Index === h3Index).map((s) => `${s.template} ${s.structureId}`);
+  const structures = Object.values(state.structures).filter((s) => s.h3Index === h3Index).map((s) => `${s.template} ${s.structureId} (NODE:${s.ownerNodeId})`);
   const chassis = Object.values(state.agents).filter((a) => a.h3Index === h3Index && a.agentId !== unit.agentId && a.lifecycleState !== "DESTROYED" && !a.transit).map((a) => `chassis ${a.callsign}`);
   const wrecks = Object.values(state.wrecks).filter((w) => w.h3Index === h3Index).map((w) => `wreck ${w.wreckId}`);
   return [...structures, ...chassis, ...wrecks];

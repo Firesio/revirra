@@ -7,7 +7,7 @@
 import { computeChassisStats, drainUnitBuffers, formatLoad, isInsideArea, localSolarMinute, minutesToFinish, projectAgentTelemetry, taskName, type AgentTelemetryView, type AgentUnit, type CatalogueData, type DomainEvent, type HexCell, type WorldState } from "@revirra/kernel";
 import type { McpTelemetryDelta } from "../mcp/types.ts";
 import { cellCentre } from "./earth-grid.ts";
-import { formatChassisHere, formatPlateRack, formatPlatesHere, formatStructuresHere, formatWrecksHere } from "./telemetry-presence.ts";
+import { describeTracesHere, formatChassisHere, formatPlateRack, formatPlatesHere, formatStructuresHere, formatWrecksHere } from "./telemetry-presence.ts";
 import { describeKnownCells, formatPoi, formatUncharted } from "./telemetry-terrain.ts";
 
 /** Live sensor values drift every cycle; they are repeated after a move or this many minutes. */
@@ -134,7 +134,7 @@ function contactsSection(unit: AgentUnit, view: AgentTelemetryView): Section {
   return {
     label: "CONTACTS_LEDGER",
     text: contacts.length > 0 ? `\n${view.contactsLedgerText}` : "",
-    key: contacts.length === 0 ? "" : JSON.stringify(contacts.map((c) => [c.peerAgentId, c.transfersReceived, c.transfersSent, c.plumeDamageDealt, c.hostileActs])),
+    key: contacts.length === 0 ? "" : JSON.stringify(contacts.map((c) => [c.peerAgentId, c.transfersReceived, c.transfersSent, c.plumeDamageDealt, c.deeds])),
   };
 }
 
@@ -151,6 +151,7 @@ function groundSections(state: WorldState, unit: AgentUnit, cell: HexCell, view:
     { label: "LOCAL_STRUCTURES", text: formatStructuresHere(state, cell.h3Index) },
     { label: "LOCAL_CHASSIS", text: formatChassisHere(state, unit) },
     { label: "LOCAL_WRECKS", text: formatWrecksHere(state, cell.h3Index) },
+    { label: "GROUND_TRACES", ...describeTracesHere(state, unit) },
     { label: "LOCAL_PLATES", text: formatPlatesHere(state, cell.h3Index) },
     { label: "SURVEYED_CELLS", ...describeKnownCells(state, unit, known), isSilent: hasScanReport },
     { label: "UNCHARTED", text: formatUncharted(state, unit, known) },

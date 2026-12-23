@@ -4,7 +4,6 @@ import {
   canNodeAccessStructure,
   hasLandingPad,
   isFordFlooded,
-  isNodeAuthorizedForStructure,
 } from "../helpers/state-utils";
 import { canReachPlate, plateCell } from "../helpers/plate-store";
 import { isLandmarkHere } from "../helpers/landmarks";
@@ -20,7 +19,7 @@ export function coLocationGuard(ctx: GuardContext): DiegeticFault | null {
       // A lock never keeps a seller from taking back what they left in escrow.
       return cmd.targetId ? checkStructureAccess(ctx, cmd.targetId, cmd.op !== "escrow_cancel") : null;
     case "dismantle":
-      return checkOwnedStructureCoLocation(ctx, cmd.structureId);
+      return checkStructureAccess(ctx, cmd.structureId, true);
     case "service":
       return checkServiceCoLocation(ctx, cmd);
     case "inspect":
@@ -73,25 +72,7 @@ function checkStructureAccess(
   if (checkLock && !canNodeAccessStructure(ctx.agent, s)) {
     return {
       code: "STRUCTURE_LOCKED",
-      message: `[CMD_REJECTED] ${structureId} is locked: only NODE:${s.ownerNodeId} and the nodes in its allow_nodes may use it`,
-    };
-  }
-  return null;
-}
-
-function checkOwnedStructureCoLocation(
-  ctx: GuardContext,
-  structureId: string,
-): DiegeticFault | null {
-  const fault = checkStructureAccess(ctx, structureId, false);
-  if (fault) {
-    return fault;
-  }
-  const s = ctx.state.structures[structureId];
-  if (s && s.ownerNodeId !== ctx.agent.nodeId) {
-    return {
-      code: "CMD_REJECTED",
-      message: `[CMD_REJECTED] ${structureId} belongs to NODE:${s.ownerNodeId}: only its owner may take it down`,
+      message: `[CMD_REJECTED] ${structureId} is locked: it opens to NODE:${s.ownerNodeId} and its allow_nodes, to anybody else only by force`,
     };
   }
   return null;
@@ -105,7 +86,7 @@ function checkServiceCoLocation(
     return checkRetrofitBay(ctx);
   }
   if (cmd.action === "upgrade") {
-    return checkUpgradeAccess(ctx, cmd.targetId);
+    return checkStructureAccess(ctx, cmd.targetId, true);
   }
   if (cmd.action === "tow") {
     return checkTowPreconditions(ctx, cmd.targetId, cmd.targetH3);
@@ -131,24 +112,6 @@ function checkRetrofitBay(ctx: GuardContext): DiegeticFault | null {
     return {
       code: "COLOCATION_REQUIRED",
       message: "[CMD_REJECTED] modules are fitted at a working shelter_repair_bay on this cell that is open to you",
-    };
-  }
-  return null;
-}
-
-function checkUpgradeAccess(
-  ctx: GuardContext,
-  structureId: string,
-): DiegeticFault | null {
-  const fault = checkStructureAccess(ctx, structureId, false);
-  if (fault) {
-    return fault;
-  }
-  const s = ctx.state.structures[structureId];
-  if (s && !isNodeAuthorizedForStructure(ctx.agent, s)) {
-    return {
-      code: "CMD_REJECTED",
-      message: "[CMD_REJECTED] only the owner and the nodes in its allow_nodes may refit this structure",
     };
   }
   return null;
@@ -267,13 +230,19 @@ function checkEngageCoLocation(
       message: `[CMD_REJECTED] nothing called ${targetId} on this cell`,
     };
   }
-  if (targetH3 !== ctx.agent.h3Index) {
+  if (targetH3 !== ctx.agent.h3Index && !isBarringTheWay(ctx, targetId)) {
     return {
       code: "COLOCATION_REQUIRED",
       message: "[CMD_REJECTED] the target is not on this cell: drive to it first",
     };
   }
   return null;
+}
+
+/** Nobody can drive onto a held cell, so whoever holds it is pushed from the one next to it. */
+function isBarringTheWay(ctx: GuardContext, targetId: string): boolean {
+  const held = ctx.state.agents[targetId]?.occupyingH3;
+  return held !== undefined && held !== null && (ctx.state.cells[ctx.agent.h3Index]?.neighbors.includes(held) ?? false);
 }
 
 function resolveTargetH3(ctx: GuardContext, targetId: string): H3Index | null {

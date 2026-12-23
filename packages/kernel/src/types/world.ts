@@ -64,6 +64,16 @@ export interface HexCell {
   occupiedByUnitId: AgentId | null;
   isGreenHex: boolean;
   revivedByNodeId?: string;
+  /** What was done here and by whom, oldest first. Traces fade like everything else. */
+  traces?: readonly GroundTrace[];
+}
+
+export interface GroundTrace {
+  readonly byAgentId: AgentId;
+  readonly byCallsign: string;
+  readonly byNodeId: string;
+  readonly act: string;
+  readonly epochMin: number;
 }
 
 export interface MissionOrders {
@@ -143,7 +153,8 @@ export interface ContactRecord {
   transfersReceived: MaterialRecord;
   transfersSent: MaterialRecord;
   plumeDamageDealt: number;
-  hostileActs: string[];
+  /** What this peer did to the chassis or to what its node built, good or bad, as far as it was seen. */
+  deeds?: string[];
 }
 
 export interface LiftTransit {

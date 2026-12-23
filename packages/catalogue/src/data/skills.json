@@ -386,7 +386,7 @@
               },
               "locked": {
                 "type": "boolean",
-                "description": "true: only your node and allow_nodes may use it."
+                "description": "true: opens only to your node and allow_nodes."
               },
               "throttle": {
                 "type": "number",
@@ -403,7 +403,7 @@
     },
     {
       "name": "dismantle",
-      "description": "Take apart a structure of your node on this cell for part of its materials, or break an inscribed plate (plate_id) into scrap.",
+      "description": "Take apart a structure on this cell for part of its materials, or break an inscribed plate (plate_id) into scrap. A locked one must be forced first.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -441,7 +441,7 @@
     },
     {
       "name": "service",
-      "description": "recharge from the power on this cell until full; repair; retrofit AUX modules at a shelter_repair_bay; upgrade a structure to its next mark; tow a stranded chassis (HAULER).",
+      "description": "recharge from the power on this cell until full; repair with scrap_steel; retrofit AUX modules at a shelter_repair_bay; upgrade a structure to its next mark; tow a stranded chassis (HAULER).",
       "parameters": {
         "type": "object",
         "required": [
@@ -631,7 +631,7 @@
     },
     {
       "name": "engage",
-      "description": "occupy a narrow site or ford, jam regional radio, sabotage a coupling, or salvage a wreck or a bio_vault cryo-core.",
+      "description": "occupy a narrow site or ford, jam regional radio, sabotage a structure and its lock, push a chassis off a held cell, or salvage a wreck or a bio_vault cryo-core.",
       "parameters": {
         "type": "object",
         "required": [

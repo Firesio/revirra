@@ -250,7 +250,7 @@ test("structure refits MK-I -> MK-II -> MK-III apply tier effects cleanly", () =
   expect(t3Storm.state.cells[H3_CENTER]!.busBufferKwh).toBeGreaterThan(t1Storm.state.cells[H3_CENTER]!.busBufferKwh * 4);
 });
 
-test("SOS beacon, HAULER tow, and 60m shelter-accelerated respawn with spawn shield", () => {
+test("SOS beacon, HAULER tow, and a shelter that shortens the wait for a new chassis", () => {
   const hauler = makeUnit("h1", "HAUL-1", H3_CENTER, "HAULER", "node-a");
   const stranded = makeUnit("s1", "LOW-1", H3_CENTER, "BUILDER", "node-a");
   stranded.chassis.batteryKwh = 0.8;
@@ -281,9 +281,6 @@ test("SOS beacon, HAULER tow, and 60m shelter-accelerated respawn with spawn shi
   const wrecked = stepKernel(deathWorld, { type: "SUBTICK", nowMs: 2_000_000 }, CATALOGUE);
   const tmr = wrecked.state.timers.find((t) => t.kind === "FOUNDRY_REBUILD");
   expect(tmr?.dueRealMs).toBe(2_000_000 + Math.round(FOUNDRY_REBUILD_COOLDOWN_MS * 0.4));
-  const reborn = stepKernel(wrecked.state, { type: "SUBTICK", nowMs: tmr!.dueRealMs + 1000 }, CATALOGUE);
-  expect(reborn.state.agents.d1!.h3Index).toBe(H3_EAST);
-  expect((reborn.state.agents.d1!.spawnShieldUntilEpochMin ?? 0)).toBeGreaterThan(reborn.state.clock.epochMin);
 });
 
 test("tier-2 soil_neutralizer and seed_bed splash 25% effect to eligible neighbors", () => {

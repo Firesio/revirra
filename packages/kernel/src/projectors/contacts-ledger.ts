@@ -12,7 +12,18 @@ import { ALL_MATERIALS } from "../types/index";
 
 const MAX_CONTACTS = 40;
 const MAX_CONTACTS_SHOWN = 8;
-const MAX_HOSTILE_ACTS = 5;
+const MAX_DEEDS = 6;
+const MAX_DEEDS_SHOWN = 3;
+
+/** Work done to somebody else's things or chassis, in words that take no side. */
+const DEED_WORDS: Readonly<Record<string, string>> = {
+  STRUCTURE_REPAIRED: "repaired",
+  STRUCTURE_UPGRADED: "refitted",
+  STRUCTURE_SABOTAGED: "damaged",
+  STRUCTURE_DISMANTLED: "took apart",
+  UNIT_STRIPPED: "emptied the rack of this chassis",
+  UNIT_TOWED: "towed this chassis",
+};
 
 export function applyEventsToContactsLedger(
   state: WorldState,
@@ -24,14 +35,12 @@ export function applyEventsToContactsLedger(
     } else if (evt.type === "ESCROW_SETTLED") {
       recordTransfer(state, evt.targetAgentId, evt.agentId, evt.data?.soldItem, evt.data?.soldQty);
       recordTransfer(state, evt.agentId, evt.targetAgentId, evt.data?.paidItem, evt.data?.paidQty);
-    } else if (evt.type === "STRUCTURE_SABOTAGED") {
-      recordHostileAct(state, evt, "sabotaged owned structure");
-    } else if (evt.type === "UNIT_TOWED" && evt.agentId && evt.targetAgentId) {
-      noteSighting(state, evt.targetAgentId, evt.agentId);
     } else if (evt.type === "PLUME_DRIFTED") {
       recordPlumeDamage(state, evt);
     } else if (evt.type === "VAULT_STRIPPED") {
       recordWitnessedVaultStrip(state, evt);
+    } else {
+      recordDeed(state, evt);
     }
   }
 }
@@ -70,18 +79,10 @@ function getOrCreateContact(
     transfersReceived: {},
     transfersSent: {},
     plumeDamageDealt: 0,
-    hostileActs: [],
   };
   observer.contactsLedger[peerId] = created;
   forgetOldestContact(observer);
   return created;
-}
-
-function noteSighting(state: WorldState, observerId: AgentId, peerId: AgentId): void {
-  const observer = state.agents[observerId];
-  if (observer && getOrCreateContact(state, observer, peerId)) {
-    markDirtyAgent(state, observer.agentId);
-  }
 }
 
 function forgetOldestContact(observer: AgentUnit): void {
@@ -119,26 +120,24 @@ function recordTransfer(
   }
 }
 
-function noteHostileAct(rec: ContactRecord, act: string): void {
-  rec.hostileActs = [...rec.hostileActs, act].slice(-MAX_HOSTILE_ACTS);
+function noteDeed(rec: ContactRecord, deed: string): void {
+  rec.deeds = [...(rec.deeds ?? []).filter((d) => d !== deed), deed].slice(-MAX_DEEDS);
 }
 
-function recordHostileAct(
-  state: WorldState,
-  evt: DomainEvent,
-  label: string,
-): void {
-  if (!evt.agentId || !evt.targetAgentId) {
+/** Kept by the chassis it was done to, or by every chassis of the node whose structure it was. */
+function recordDeed(state: WorldState, evt: DomainEvent): void {
+  const deed = typeof evt.data?.deed === "string" ? evt.data.deed : DEED_WORDS[evt.type];
+  if (!deed || !evt.agentId) {
     return;
   }
-  const victim = state.agents[evt.targetAgentId];
-  if (!victim) {
-    return;
-  }
-  const rec = getOrCreateContact(state, victim, evt.agentId);
-  if (rec) {
-    noteHostileAct(rec, `${label} @ h3:${evt.h3Index ?? "unknown"}`);
-    markDirtyAgent(state, victim.agentId);
+  const what = evt.data?.deed === undefined && evt.structureId ? `${deed} ${evt.structureId}` : deed;
+  for (const unit of Object.values(state.agents)) {
+    const isTold = unit.agentId === evt.targetAgentId || (unit.nodeId === evt.targetNodeId && unit.lifecycleState !== "DESTROYED");
+    const rec = isTold ? getOrCreateContact(state, unit, evt.agentId) : null;
+    if (rec) {
+      noteDeed(rec, `${what} @ h3:${evt.h3Index ?? "unknown"}`);
+      markDirtyAgent(state, unit.agentId);
+    }
   }
 }
 
@@ -173,7 +172,7 @@ function recordWitnessedVaultStrip(state: WorldState, evt: DomainEvent): void {
     }
     const rec = getOrCreateContact(state, unit, evt.agentId);
     if (rec) {
-      noteHostileAct(rec, `stripped Bio-Vault cryo-bus @ h3:${evt.h3Index}`);
+      noteDeed(rec, `stripped the bio_vault @ h3:${evt.h3Index}`);
       markDirtyAgent(state, unit.agentId);
     }
   }
@@ -206,9 +205,9 @@ function formatContact(state: WorldState, rec: ContactRecord): string {
     describeTransfers("received", rec.transfersReceived),
     describeTransfers("sent", rec.transfersSent),
     rec.plumeDamageDealt > 0 ? `their plume degraded local air (-${Math.round(rec.plumeDamageDealt * 420)} ug/m3 shift)` : "",
-    rec.hostileActs.slice(-2).join("; ") || "no hostile acts",
+    (rec.deeds ?? []).slice(-MAX_DEEDS_SHOWN).join("; "),
   ].filter((n) => n.length > 0);
-  return `- ${rec.peerCallsign} last ${hoursAgo}h ago @ ${formatWgs84(rec.lastSeenLat, rec.lastSeenLon)} (h3:${rec.lastSeenH3}) · ${notes.join(" · ")}`;
+  return `- ${rec.peerCallsign} last ${hoursAgo}h ago @ ${formatWgs84(rec.lastSeenLat, rec.lastSeenLon)} (h3:${rec.lastSeenH3})${notes.map((n) => ` · ${n}`).join("")}`;
 }
 
 function describeTransfers(verb: string, record: ContactRecord["transfersReceived"]): string {

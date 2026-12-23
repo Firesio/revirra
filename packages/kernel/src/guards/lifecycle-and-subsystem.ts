@@ -27,7 +27,7 @@ function describeState(state: WorldState, agent: AgentUnit): string {
     case "IN_TRANSIT":
       return `chassis is in flight, touchdown in ${String(Math.max(1, Math.ceil((agent.transit?.landsAtEpochMin ?? now) - now)))} min`;
     default:
-      return "chassis was lost; the orbital foundry is making its replacement";
+      return "this chassis is lost for good. Its node may send down a new one with deploy_chassis once the orbital foundry has made it";
   }
 }
 

@@ -142,7 +142,7 @@ function completeTask(state: WorldState, agent: AgentUnit, task: QueuedTask, cat
     case "cargo":
       return isEscrowOp(input.op) ? completeEscrow(state, agent, input, catalogue, events) : completeCargo(state, agent, input, catalogue, events);
     case "dismantle":
-      return completeDismantle(state, agent, input.structureId, events);
+      return completeDismantle(state, agent, input.structureId, catalogue, events);
     case "service":
       return input.action === "recharge" ? continueCharging(state, agent, task, catalogue, events) : completeService(state, agent, input, catalogue, events);
     case "give":

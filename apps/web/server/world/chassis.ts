@@ -24,8 +24,8 @@ export type DeployError = LandingError | DeployInputError | "unit_limit_reached"
 
 export type DeployResult = { ok: true; agent: AgentUnit } | { ok: false; error: DeployError; status: 400 | 409 };
 
-/** A destroyed chassis keeps its slot while the Orbital Foundry still owes a rebuild. */
-function holdsSlot(state: WorldState, agent: AgentUnit): boolean {
+/** A lost chassis keeps its slot until the Orbital Foundry has made a new one; after that only its traces remain. */
+export function holdsSlot(state: WorldState, agent: AgentUnit): boolean {
   return agent.lifecycleState !== "DESTROYED" || state.timers.some((t) => t.kind === "FOUNDRY_REBUILD" && t.agentId === agent.agentId);
 }
 

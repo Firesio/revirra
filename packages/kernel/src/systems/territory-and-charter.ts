@@ -1,7 +1,6 @@
 import { collectHexRing } from "../helpers/hex-math";
-import { emitEvent, hasLandingPad, isNodeAuthorizedForStructure } from "../helpers/state-utils";
+import { emitEvent, isNodeAuthorizedForStructure } from "../helpers/state-utils";
 import type {
-  AgentUnit,
   DomainEvent,
   H3Index,
   StructureInstance,
@@ -252,20 +251,6 @@ function pruneAlertThrottle(state: WorldState): Record<string, number> {
   const throttle = Object.fromEntries(fresh);
   state.perimeterAlertThrottle = throttle;
   return throttle;
-}
-
-/** The structure whose perimeter bars this unit from building here; the cell under a landing pad stays open to all. */
-export function findForeignPerimeter(
-  state: WorldState,
-  agent: AgentUnit,
-  h3Index: H3Index,
-): StructureInstance | null {
-  if (hasLandingPad(state, h3Index)) {
-    return null;
-  }
-  const sourceId = computeOperationalTerritory(state)[h3Index]?.sourceStructureId;
-  const source = sourceId ? state.structures[sourceId] : undefined;
-  return source && !isNodeAuthorizedForStructure(agent, source) ? source : null;
 }
 
 function alertForeignUnitsInRing(

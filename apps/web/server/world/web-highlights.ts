@@ -84,7 +84,7 @@ export function buildChronicle(state: WorldState, log: ObserverLog, stats: Habit
     dayNumber: day,
     headline: `Day ${String(day)}, ${storms > 0 ? `${count(storms, "storm")} raging` : "quiet skies"}`,
     summaryParagraph: [
-      `${count(Object.keys(state.agents).length, "robot")} at work, ${count(built, "structure")} online.`,
+      `${count(Object.values(state.agents).filter((a) => a.lifecycleState !== "DESTROYED").length, "robot")} at work, ${count(built, "structure")} online.`,
       living > 0 ? `${count(living, "patch", "patches")} of land brought back to life.` : "No land has come back to life yet.",
       ...(refusals > 0 ? [`${count(refusals, "order")} refused or changed.`] : []),
     ].join(" "),

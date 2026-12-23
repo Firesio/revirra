@@ -6,7 +6,7 @@ import { Button } from "../../ui/button.tsx";
 import { Card, CardTitle, Chips, MUTED, Pill } from "../../ui/card.tsx";
 import { cn } from "../../ui/cn.ts";
 import { Meter } from "../../ui/meter.tsx";
-import { formatBiome, formatCoords, formatGround, formatMaterial, formatNode, formatPoi, formatStructure } from "../display-format.js";
+import { formatBiome, formatCoords, formatGround, formatMaterial, formatNode, formatPoi, formatStructure, humanizeAgentText } from "../display-format.js";
 import type { LatLon } from "../geo.js";
 import { materialSpriteUrl } from "../sprite-atlas.js";
 import { dayPartAt } from "../sun.js";
@@ -96,6 +96,18 @@ function RobotsHere(props: { readonly units: readonly UnitView[]; readonly onSho
   return <Card><CardTitle>Here now</CardTitle><Chips>{props.units.map((u) => <Button key={u.unitId} onClick={() => { props.onShowUnit(u.unitId); }}><span className="size-2.5 flex-none rounded-full" style={{ background: u.color }} />{u.callsign}</Button>)}</Chips></Card>;
 }
 
+/** Every act leaves a trace here, kind or not: this is the memory of the place. */
+function TracesCard(props: { readonly traces: GroundView["traces"] }): ReactElement | null {
+  const { traces } = props;
+  if (!traces || traces.length === 0) return null;
+  return (
+    <Card>
+      <CardTitle>What happened here</CardTitle>
+      {traces.map((t) => <div key={`${t.at}:${t.who}:${t.act}`} className={cn(MUTED, "mt-1.5")}><strong className="text-fg">{t.who}</strong> {humanizeAgentText(t.act)}, {t.at}</div>)}
+    </Card>
+  );
+}
+
 function SurveyedGround(props: { readonly cell: GroundView; readonly units: readonly UnitView[]; readonly isNight: boolean }): ReactElement {
   const { cell, units } = props;
   const cache = Object.entries(cell.groundItems ?? {}); const deposits = cell.depositTags ?? [];
@@ -106,6 +118,7 @@ function SurveyedGround(props: { readonly cell: GroundView; readonly units: read
       <Card><CardTitle>Life</CardTitle><Level label="Soil" share={cell.soilHealth} warnBelow={0.35} /><Level label="Plants" share={cell.biomass} /><Level label="Air" share={cell.airPurity} warnBelow={0.45} />
         {cell.territoryNodeId ? <div className={cn(MUTED, "mt-2")}>Worked by <strong>{formatNode(cell.territoryNodeId, units)}</strong></div> : null}
       </Card>
+      <TracesCard traces={cell.traces} />
       <PlateList title="Plates left here" plates={cell.plates} />
       {cache.length > 0 ? <Card><CardTitle>Left on the ground</CardTitle><Chips>{cache.map(([m, kg]) => <Pill key={m}><img src={materialSpriteUrl(m)} alt="" width={16} height={16} className="inline-block size-4 object-contain" />{formatMaterial(m)}: {kg} kg</Pill>)}</Chips></Card> : null}
       {deposits.length > 0 ? <Card><CardTitle>Rich in</CardTitle><Chips>{deposits.map((m) => <Pill key={m}><img src={materialSpriteUrl(m)} alt="" width={16} height={16} className="inline-block size-4 object-contain" />{formatMaterial(m)}</Pill>)}</Chips></Card> : null}

@@ -59,6 +59,8 @@ const ground = z.object({
   depositTags: z.optional(z.array(z.string())),
   poi: z.optional(z.object({ kind: poiKindName, intactCryoCore: z.optional(z.boolean()), bioSamplesRemaining: z.optional(z.number()) })),
   plates: z.optional(z.array(plate)),
+  /** Who did what here, newest first. */
+  traces: z.optional(z.array(z.object({ who: z.string(), act: z.string(), at: z.string() }))),
 });
 
 const taskProgress = z.object({

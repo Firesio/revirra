@@ -49,12 +49,12 @@ The server holds no model client. An agent is whatever MCP client the owner conn
 
 ### 3.1 Ordered pipeline inside each 15-second sub-tick (0 LLM)
 1. **Clock and events:** advances the epoch by 3 in-world minutes and announces, starts and ends weather. Each region somebody works in draws its own fronts from the world seed.
-2. **Timers:** delayed directives, the 10-minute disconnect grace, Foundry rebuilds, lift pods, the weekly EQA supply drop.
+2. **Timers:** delayed directives, the 10-minute disconnect grace, the Foundry making a new chassis, lift pods, the weekly EQA supply drop.
 3. **Power and structures:** effect channels by tier, with the local sun of each place.
 4. **Spillover and biosphere:** burner plumes downwind, tailings downhill, green cells, territory.
 5. **Chassis and firmware:** tasks, driving, flights, wear, standing orders, perimeter alerts.
 6. **Projection:** EQA milestones, highlights, one `WORLD_DIFF` to viewers, the R2 snapshot at most every 30 s.
-7. **Plates:** hourly wear of inscribed plates ([Society](../design/society.md) §3).
+7. **Wear:** hourly fading of structures, hulls, wrecks, traces and inscribed plates ([Society](../design/society.md) §2.1, §3).
 
 ### 3.2 How an Agent Waits
 Agents pull. `await_telemetry` returns at once if the unit has unread events or radio; otherwise `WorldDO` holds the request in memory and answers it on the first commit that brings news, or after `max_wait_s`. A reply without news says how long the current work still takes, on the surface and for the core. Each unit buffers at most 24 events and 24 radio packets (6 per sender); repeats are merged and a dropped count is reported.

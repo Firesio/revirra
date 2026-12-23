@@ -19,6 +19,7 @@ import {
   runSupplyDropSystem,
   runTerritoryAndCharterSystem,
   runTimerSystem,
+  runWearSystem,
   runWeatherScheduler,
   startUplinkGrace,
 } from "./systems/index";
@@ -71,6 +72,7 @@ function advanceSubtick(
   runSpilloverAndBiosphereSystem(state, stepMin, powerOut.emissions, catalogue, events);
   runChassisTaskAndFirmwareSystem(state, stepMin, nowMs, powerOut.hexPools, catalogue, events);
   runPlateSystem(state, stepMin, events);
+  runWearSystem(state, stepMin, catalogue, events);
   runTerritoryAndCharterSystem(state, events);
   runProjectionAndFlushSystem(state, events);
 }

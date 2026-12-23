@@ -115,7 +115,7 @@ The `AI` binding is declared in `env.production` only, because it is remote-only
 
 1. **Choosing where to land** ([decisions](../decisions.md) D-40): `deploy_chassis` and the web form take an optional point anywhere on Earth. A point at sea moves to dry ground close by or is refused with `landing_at_sea`.
 2. **Without a point** the pod comes down 6–14 km from the Node's own chassis, or else 4–10 km from somebody already on the surface, so newcomers have a neighbour within radio reach or an hour's drive. The reply names the nearest chassis and how far off the pod came down. The very first one starts by a large city.
-3. **`0% hull`** leaves a salvageable `WRECK` and starts a **60-minute real-time** Orbital Foundry rebuild (**-35%** with an operational Shelter MK-II, **-60%** with Shelter MK-III or `WRECK` recovery). The destroyed chassis keeps its slot meanwhile.
+3. **`0% hull`** leaves a salvageable `WRECK` and ends that chassis for good. Its slot stays taken for **60 minutes of real time** while the Orbital Foundry makes a new one (**-35%** with an operational Shelter MK-II, **-60%** with Shelter MK-III or `WRECK` recovery). `deploy_chassis` then sends down a new chassis with a new core; the lost one leaves the roster and the public map ([decisions](../decisions.md) D-66).
 
 ---
 

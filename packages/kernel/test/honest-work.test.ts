@@ -107,7 +107,6 @@ test("only the owning node may configure, and unknown settings are named", () =>
   makeOperationalStructure(world, { structureId: "d1", template: "storage_depot", ownerAgentId: "gone", ownerNodeId: "node-a", h3Index: H3_CENTER, allowedNodes: ["node-b"] });
   expect(refusal(world, { tool: "configure", structureId: "d1", settings: { allow_nodes: [] } }, "u2")).toContain("belongs to NODE:node-a");
   expect(refusal(world, { tool: "configure", structureId: "d1", settings: { foo: 1 } })).toContain("cannot set foo");
-  expect(refusal(world, { tool: "dismantle", structureId: "d1" }, "u2")).toContain("belongs to NODE:node-a");
   expect(refusal(world, { tool: "dismantle", structureId: "d1" })).toBe("accepted");
 });
 
@@ -119,7 +118,7 @@ test("a stranger's chassis is towed only when it cannot move at all", () => {
   world.agents.u2!.lifecycleState = "SHUTDOWN";
   const towed = advanceSubticks(order(world, tow).state, 20).state;
   expect(towed.agents.u2!.h3Index).toBe(H3_NORTH);
-  expect(towed.agents.u2!.contactsLedger.u1?.hostileActs).toEqual([]);
+  expect(towed.agents.u2!.contactsLedger.u1?.deeds).toEqual([`towed this chassis @ h3:${H3_NORTH}`]);
 });
 
 test("sabotage nobody saw does not name anybody to the owner", () => {

@@ -3,6 +3,7 @@
 import { findUnfinished } from "../guards/bom-and-power";
 import { computeChassisStats, type EffectiveChassisStats } from "../helpers/chassis-math";
 import { findHexPath } from "../helpers/hex-math";
+import { structureKg } from "../helpers/structure-end";
 import type { AgentUnit, CatalogueData, Class2ToolInput, WorldState } from "../types/index";
 import { POD_DESCENT_MIN } from "./lift";
 import { estimateJourney, estimateLeg, type EffortEstimate } from "./navigation";
@@ -12,6 +13,8 @@ import { diggableKg } from "./task-exec-extract";
 /** Forcing somebody else's steel costs more than any honest work. */
 const ENGAGE_KWH = { occupy: 0.3, jam: 0.55, sabotage: 1.2, salvage: 0.3 } as const;
 const DEFAULT_STANDBY_MIN = 60;
+const MIN_DISMANTLE_MIN = 15;
+const DISMANTLE_KW = 0.7;
 
 export function estimateTask(state: WorldState, agent: AgentUnit, input: Class2ToolInput, catalogue: CatalogueData): EffortEstimate {
   const stats = computeChassisStats(agent, catalogue);
@@ -32,7 +35,7 @@ export function estimateTask(state: WorldState, agent: AgentUnit, input: Class2T
     case "scavenge":
       return { minutes: Math.max(6, Math.round(12 / stats.extractSpeedMult)), kwh: 0.3 };
     case "dismantle":
-      return { minutes: 15, kwh: 0.35 };
+      return estimateDismantle(state, input.structureId, catalogue);
     case "service":
       return estimateService(state, agent, input, catalogue, stats);
     case "engage":
@@ -42,6 +45,14 @@ export function estimateTask(state: WorldState, agent: AgentUnit, input: Class2T
     case "move_plate":
       return { minutes: 3, kwh: 0.01 };
   }
+}
+
+/** The heavier and the sounder, the longer it takes, whoever does it. */
+function estimateDismantle(state: WorldState, structureId: string, catalogue: CatalogueData): EffortEstimate {
+  const s = state.structures[structureId];
+  const soundKg = s ? (structureKg(s, catalogue) * s.integrityPct) / 100 : 0;
+  const minutes = Math.max(MIN_DISMANTLE_MIN, Math.round(soundKg * catalogue.wear.dismantleMinPerKg));
+  return { minutes, kwh: Number(((minutes / 60) * DISMANTLE_KW).toFixed(3)) };
 }
 
 function estimateBuild(state: WorldState, agent: AgentUnit, template: string, catalogue: CatalogueData, stats: EffectiveChassisStats): EffortEstimate {

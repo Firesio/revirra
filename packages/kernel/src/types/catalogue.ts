@@ -147,10 +147,31 @@ export interface GreenHexThresholds {
   readonly clusterMinBiomass: number;
 }
 
+/** How fast made things fade, and what it takes to keep, open or take apart one. */
+export interface WearSpec {
+  readonly structurePctPerHour: number;
+  readonly hullPctPerHour: number;
+  /** A sealed chassis wears by this much of the usual rate. */
+  readonly sealedHullFactor: number;
+  readonly stormFactor: number;
+  readonly livingGroundFactor: number;
+  readonly wreckLastsHours: number;
+  /** Steel for a repair from 0 to 100 %, as a share of what the structure weighs. */
+  readonly repairSteelShare: number;
+  readonly hullSteelKgPerPct: number;
+  /** Part of the materials that comes loose when a structure ends, whoever or whatever ended it. */
+  readonly recoveredShare: number;
+  readonly dismantleMinPerKg: number;
+  /** Weight of steel one forcing job ruins. */
+  readonly forcedKgPerJob: number;
+  readonly traceLastsHours: number;
+}
+
 export interface CatalogueData {
   readonly materials: Readonly<Record<MaterialId, MaterialSpec>>;
   readonly loadouts: Readonly<Record<LoadoutId, LoadoutSpec>>;
   readonly retrofits: Readonly<Record<RetrofitId, RetrofitSpec>>;
   readonly designs: Readonly<Record<string, StructureDesignSpec>>;
   readonly greenHexThresholds: GreenHexThresholds;
+  readonly wear: WearSpec;
 }

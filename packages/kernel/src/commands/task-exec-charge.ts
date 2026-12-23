@@ -3,6 +3,7 @@
 import { FULL_BATTERY_GAP_KWH, busOutputKw, canChargeHere, drawLocalBusKwh, heldOnBusKwh, missingChargeKwh } from "../helpers/cell-bus";
 import { computeChassisStats } from "../helpers/chassis-math";
 import { clamp, emitEvent, markDirtyAgent } from "../helpers/state-utils";
+import { leaveTrace } from "../helpers/traces";
 import { restartIfCharged } from "../helpers/unit-power";
 import type { AgentUnit, CatalogueData, DomainEvent, QueuedTask, ServiceInput, WorldState } from "../types/index";
 import { done, undone, type TaskReport } from "./task-report";
@@ -41,12 +42,14 @@ function reportCharge(state: WorldState, actor: AgentUnit, target: AgentUnit, ch
     return isFull ? done(`battery of ${target.callsign} is full`) : undone("no current came: nothing here delivers power now");
   }
   restartIfCharged(state, target, events);
+  if (target.agentId !== actor.agentId) leaveTrace(state, actor, `charged ${target.callsign}`);
   emitEvent(state, events, {
     type: "UNIT_SERVICED",
     agentId: actor.agentId,
     targetAgentId: target.agentId,
     h3Index: target.h3Index,
     summary: `${actor.callsign} recharged ${target.callsign} by ${chargedKwh.toFixed(1)} kWh`,
+    data: { deed: "charged this chassis" },
   });
   const batteryPct = `${String(Math.round(computeChassisStats(target, catalogue).batteryPct))}%`;
   return done(`+${chargedKwh.toFixed(1)} kWh, battery of ${target.callsign} at ${batteryPct}${isFull ? "" : "; no more comes for now"}`);

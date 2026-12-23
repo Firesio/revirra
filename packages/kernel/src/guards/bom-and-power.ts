@@ -1,6 +1,6 @@
 import { formatAmount } from "../helpers/cargo-rack";
 import { VENT_INDEX } from "../helpers/landmarks";
-import { findForeignPerimeter } from "../systems/territory-and-charter";
+import { structureKg } from "../helpers/structure-end";
 import {
   STRUCTURE_UPGRADE_BOMS,
   canNodeAccessStructure,
@@ -12,6 +12,7 @@ import {
 } from "../helpers/state-utils";
 import type {
   AgentUnit,
+  CatalogueData,
   DiegeticFault,
   MaterialId,
   MaterialRecord,
@@ -100,13 +101,6 @@ function validateBuildCommand(
       message: "[CMD_REJECTED] no geothermal_vent on this cell to tap",
     };
   }
-  const holder = findForeignPerimeter(ctx.state, ctx.agent, cell.h3Index);
-  if (holder) {
-    return {
-      code: "CMD_REJECTED",
-      message: `[CMD_REJECTED] site lies inside the perimeter of ${holder.structureId} (NODE:${holder.ownerNodeId}) — its owner must add your node to allow_nodes first`,
-    };
-  }
   return findUnfinished(ctx.state, ctx.agent, template) ? null : checkBomShortfall(ctx.state, ctx.agent, design.bom);
 }
 
@@ -178,6 +172,19 @@ export function checkBomShortfall(
     };
   }
   return null;
+}
+
+const STRUCTURE_REPAIR_PCT = 35;
+const HULL_REPAIR_PCT = 25;
+
+/** How much one repair job mends with the steel at hand, and how much of it that takes. */
+export function repairableByPct(state: WorldState, agent: AgentUnit, target: AgentUnit | StructureInstance, catalogue: CatalogueData): { pct: number; steelKg: number } {
+  const isStructure = "structureId" in target;
+  const worn = 100 - (isStructure ? target.integrityPct : target.chassis.hullPct);
+  const kgPerPct = isStructure ? (structureKg(target, catalogue) * catalogue.wear.repairSteelShare) / 100 : catalogue.wear.hullSteelKgPerPct;
+  const wanted = Math.min(worn, isStructure ? STRUCTURE_REPAIR_PCT : HULL_REPAIR_PCT);
+  const pct = Math.min(wanted, countAvailableMaterial(state, agent, "scrap_steel") / kgPerPct);
+  return { pct, steelKg: pct * kgPerPct };
 }
 
 export function countAvailableMaterial(

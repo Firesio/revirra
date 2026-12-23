@@ -1,6 +1,7 @@
 import { findStore } from "../guards/load-guard";
 import { describeRack, formatAmount, formatLoad, rackRoom, storeRoomKg } from "../helpers/cargo-rack";
 import { addMaterial, emitEvent, getMaterialQty, markDirtyAgent, markDirtyCell, markDirtyStructure, removeMaterial } from "../helpers/state-utils";
+import { leaveTrace } from "../helpers/traces";
 import { ALL_MATERIALS } from "../types/index";
 import type {
   AgentUnit,
@@ -16,7 +17,10 @@ import type {
 } from "../types/index";
 import { done, undone, type TaskReport } from "./task-report";
 
+const TRACE_WORDS = { pickup: "picked up", withdraw: "took", drop: "set down", deposit: "stored" } as const;
 const DONE_WORDS = { pickup: "picked up", withdraw: "taken out", drop: "set down", deposit: "stored" } as const;
+
+const isLoadingOp = (op: CargoInput["op"]): boolean => op === "pickup" || op === "withdraw";
 
 export function completeCargo(state: WorldState, agent: AgentUnit, input: CargoInput, catalogue: CatalogueData, events: DomainEvent[]): TaskReport {
   const cell = state.cells[agent.h3Index];
@@ -25,7 +29,7 @@ export function completeCargo(state: WorldState, agent: AgentUnit, input: CargoI
     return undone("no cargo to move here");
   }
   const store = op === "deposit" || op === "withdraw" ? findStore(state, agent, input.targetId) : undefined;
-  const isLoading = op === "pickup" || op === "withdraw";
+  const isLoading = isLoadingOp(op);
   const other = store?.storageInventory ?? cell.groundItems;
   const moved: MaterialRecord = {};
   for (const material of input.item === "all" ? ALL_MATERIALS : [input.item]) {
@@ -65,6 +69,8 @@ function reportMove(
   else markDirtyCell(state, cell.h3Index);
   const foreignOwner = store && store.ownerNodeId !== agent.nodeId ? store.ownerNodeId : undefined;
   const where = store?.structureId ?? "open ground";
+  const goods = ALL_MATERIALS.filter((m) => getMaterialQty(moved, m) >= 0.05).join(", ");
+  leaveTrace(state, agent, `${TRACE_WORDS[input.op]} ${goods}${store ? ` ${isLoadingOp(input.op) ? "from" : "in"} ${store.template} ${store.structureId}` : ""}`);
   emitEvent(state, events, {
     type: "CARGO_MOVED",
     agentId: agent.agentId,
@@ -72,6 +78,7 @@ function reportMove(
     ...(store ? { structureId: store.structureId } : {}),
     h3Index: agent.h3Index,
     summary: `${agent.callsign} ${input.op} @ ${where}: ${load}`,
+    ...(foreignOwner && store ? { data: { deed: `${TRACE_WORDS[input.op]} ${load} ${isLoadingOp(input.op) ? "from" : "in"} ${store.structureId}` } } : {}),
   });
   const short = input.item !== "all" && input.qty !== undefined && getMaterialQty(moved, input.item) + 0.05 < input.qty ? ` of ${String(input.qty)} asked` : "";
   return done(`${load} ${DONE_WORDS[input.op]}${short}${store ? ` (${where})` : ""}, ${describeRack(agent, catalogue)}`);
@@ -90,6 +97,7 @@ export function completeGive(state: WorldState, agent: AgentUnit, input: GiveInp
   markDirtyAgent(state, agent.agentId);
   markDirtyAgent(state, peer.agentId);
   const load = formatAmount(input.item, qty);
+  leaveTrace(state, agent, `handed ${input.item} to ${peer.callsign}`);
   emitEvent(state, events, {
     type: "CARGO_TRANSFERRED",
     agentId: agent.agentId,

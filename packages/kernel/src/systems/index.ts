@@ -7,6 +7,7 @@ export * from "./spillover-and-biosphere";
 export * from "./standing-orders";
 export * from "./chassis-and-firmware";
 export * from "./plates";
+export * from "./wear";
 export * from "./projection-and-flush";
 export * from "./territory-and-charter";
 export * from "./node-support";

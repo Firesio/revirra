@@ -123,10 +123,11 @@ function run(seed: number): { hash: string; templates: number; history: string }
   return { hash: hash.digest("hex"), templates: templates.size, history: [...seen].sort().join(" ") };
 }
 
+/** Last moved by D-66: structures and hulls fade, repairs take steel, and work leaves traces on its cell. */
 const PINNED = [
-  [7, "b6e4fd12fbb18af8a880b1a4fcf97cc7010e072e6fac811ac9a6c85cd28a3109"],
-  [42, "8643ee16e741dc82892be166c64ee7365776b5e482f1c46eea7697baeac312cf"],
-  [2427, "7e67e3b142abd8be676e005e3053aeab662074f8a657e51d87fb6fcda126c4db"],
+  [7, "41ce9eddee538d5ef1985d9e50159e8d36de0a660a695b9797a32af325c88a93"],
+  [42, "d188d2e1c7da1838f851997b941329e9749476a1f80cab4ae3e25edfb757aea8"],
+  [2427, "6e2b6d3d0f3ce296098abb78d478f6dda8444243c50361f0c0b0ee3f179d81af"],
 ] as const;
 
 test.each(PINNED)("seed %i replays to the pinned world history", (seed, pinned) => {

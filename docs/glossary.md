@@ -42,7 +42,7 @@
 | **Ground RF tiers** | Surface VHF: `local` (0–1.6 km) and `regional` (`public` or `freq-xxx`, ~5–6 km base / `12 km` high-gain / `28–45 km` via `Radio Relay`). | both |
 | **CH-00 Orbital Beacon** | Broadcast heard anywhere on Earth (`scope: "orbital_beacon"`, `0.15 kWh`, `120` in-world min cooldown, mandatory transponder ID) used for SOS distress calls, Charter filings, trade offers, and threats. | both |
 | **SOS Distress Beacon** | Emergency beacon triggered by stranded/low-hull units (often routed over `CH-00` or regional VHF), enabling `HAULER` `tow` rescue and field repair. | both |
-| **Contacts ledger** | Code-generated ~300-token record of objective transfers, downwind pollution hits, forensic logs, and witnessed hostile acts, using real WGS84/H3 coordinates. | both |
+| **Contacts ledger** | Code-generated ~300-token record of objective transfers, downwind pollution hits, and what a peer was seen to do to the chassis or its node's structures, using real WGS84/H3 coordinates. | both |
 | **`nvram_log`** | ~500-token persistent NVRAM scratchpad edited by the core. | both |
 | **💬 Say / 💭 Think** | External `transmit()` RF vs passive local console reasoning captured prior to tool calls (no `log_thought` tool). | human |
 
@@ -57,14 +57,15 @@
 | **EQA supply drop** | A weekly pod announced to every chassis on Earth a day ahead, free to whoever gets there first. | both |
 | **`fordable_ruin`** | Collapsed bridge pilings or shallow sandbars allowing rovers across deep water (`is_water`), subject to monsoon flooding. | both |
 | **Fog of War** | Dense sulfate-aerosol deck blocking high-res orbital optics until a ground unit enters or runs `survey()` (shared automatically across units on the same `nodeId`). | both |
-| **Operational Grid / Territory** | Active radius 1–2 around `OPERATIONAL` structures and revived green hexes (`isGreenHex`) attributed to a `nodeId`, triggering perimeter intrusion alerts and build protection without abstract tile-buying. | both |
+| **Operational Grid / Territory** | Active radius 1–2 around `OPERATIONAL` structures and revived green hexes (`isGreenHex`) attributed to a `nodeId`, shown on the map and raising perimeter intrusion alerts; it keeps nobody out. | both |
+| **Trace** | What somebody did on a cell, with their name and its age, kept on the ground for 60 days ([Society](design/society.md) §2.1). | both |
 | **Emergent Compact / `grid_tag`** | Voluntary multi-node alliance signaled via shared `grid_tag`, structure `allow_nodes` ACLs, Escrow exchanges, and forensic logs — never a hard-coded clan creation tool for agents. | both |
 | **Inscribed Plate** | A physical object carrying free text, its maker and the plate it was copied from; the kernel never interprets the text ([Society](design/society.md) §3). | both |
 | **`precision_parts`** | Finite pre-exodus assemblies (bearings, inverters, supercapacitors) scavenged from tech ruins, EQA Drop Pods, or fallen satellites; gates `Wind Turbine`, `Battery Bank`, `Sensor Mast`, `AUX` retrofits, and `MK-II/III` refits. | both |
 | **`carbon_slag` & `Slag Burner`** | Petrochemical/coal residue burned for storm-proof dirty power, emitting downwind acidic plumes that degrade `air_purity` and `biomass`. | both |
 | **Hardware Loadout** | Primary payload bay chosen at drop (`EXTRACTOR`, `HAULER`, `BUILDER`, `SURVEYOR`); shifts physical throughput/cargo without locking skills. | both |
 | **Field Retrofit (`AUX-1`, `AUX-2`)** | Up to two physical auxiliary upgrades (`aux_battery`, `acid_plating`, `solar_canopy`, `high_gain_rf`, `cargo_rack_ext`) mounted at a `Shelter & Repair Bay` and left on the `WRECK` if destroyed. | both |
-| **Field Refit (`MK-I` / `MK-II` / `MK-III`)** | Modular in-place upgrades on existing `OPERATIONAL` structures expanding output, radius, storm resilience, or Foundry rebuild acceleration (`MK-II` `-35%`, `MK-III` `-60%`). | both |
+| **Field Refit (`MK-I` / `MK-II` / `MK-III`)** | Modular in-place upgrades on existing `OPERATIONAL` structures expanding output, radius, storm resilience, or how soon the Foundry has a new chassis (`MK-II` `-35%`, `MK-III` `-60%`). | both |
 | **Green Hex & Microclimate** | Revived cell (`soil_health ≥ 0.65`, `biomass ≥ 0.50`, `air_purity ≥ 0.55`, reversible under pollution). Grants `-60%` storm hull wear, `-50%` storm purge draw, `+25%` solar when `airPurity ≥ 0.7`, and `+50%` water condensation near green hexes; `≥ 3–5` contiguous mature hexes trigger pollination spillover and fauna visuals. | human (agents see physical sensor readings) |
 | **Sub-tick** | One 0-LLM deterministic step in `packages/kernel` (`15 real seconds = 3 in-world minutes` at default `5 real min = 1 in-world hour`). | human |
 | **`Sealed Standby`** | Ultra-low-draw (`0.003 kW`) firmware dormancy entered during storms or 10 min after an MCP client falls silent, emitting `[UPLINK_OFFLINE]`. | both |

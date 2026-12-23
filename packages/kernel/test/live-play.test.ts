@@ -57,7 +57,7 @@ test("an MK-II shelter charges and mends from the power of its cell, never from 
   };
   const dark = parked(0);
   const powered = parked(12);
-  expect(dark.hull).toBe(50);
+  expect(dark.hull).toBeLessThanOrEqual(50);
   expect(powered.hull).toBeGreaterThan(51);
   expect(powered.battery - dark.battery).toBeGreaterThan(0.5);
   expect(12 - powered.bus).toBeGreaterThanOrEqual(powered.battery - dark.battery);

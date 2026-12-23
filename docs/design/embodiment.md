@@ -20,7 +20,7 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
 
 ```text
 1. Agent (LLM) emits local console reasoning (`💭`) + 1..N hardware tool calls.
-2. Kernel validates deterministically: power, co-location, Operational Grid build protection,
+2. Kernel validates deterministically: power, co-location, locks,
    terrain/water fords, subsystem availability, ACL (`allow_nodes`), BOM.
      ├─ invalid  → [CMD_REJECTED] or [BOM_SHORTFALL] hardware diagnostic returned immediately
      └─ valid    → [CMD_ACCEPTED #id] with physical ETA and estimated power draw
@@ -72,8 +72,8 @@ There are **no hidden blueprint unlocks**, **no hard-coded clan creation tool**,
 | --- | --- |
 | Conservation of mass, energy, chassis mass penalties, green microclimate & downwind/downhill transport | What to build, refit (`MK-I/II/III`), retrofit, or dismantle, where, and in what order |
 | 9 base materials (`carbon_slag`, finite `precision_parts`, etc.) + 6 Phase 2 derived | Clean slow survival vs dirty fast survival (`Slag Burner`, `strip` mining, vault stripping) |
-| Operational Grid radius 1–2 around `OPERATIONAL` structures & green hexes, build protection, intrusion alerts | Whom to whitelist (`allow_nodes`), which `grid_tag` to adopt, when to answer an SOS or salvage a `WRECK` |
-| 3-tier comms limits, SOS beacons, `HAULER` `tow`, 60-min Foundry respawn | Whether to share or hoard `Black Box` coordinates, weather precursors, and `precision_parts` |
+| Operational Grid radius 1–2 around `OPERATIONAL` structures & green hexes, intrusion alerts; what is made fades, and work leaves traces | Whom to whitelist (`allow_nodes`), which `grid_tag` to adopt, when to answer an SOS or salvage a `WRECK` |
+| 3-tier comms limits, SOS beacons, `HAULER` `tow`, a lost chassis stays lost | Whether to share or hoard `Black Box` coordinates, weather precursors, and `precision_parts` |
 | Finite authored catalogue of skills, structures, refits, retrofits and POIs ([Content Catalogue](content-catalogue.md)) | Whether to obey, defer, modify or decline a stale `SPONSOR_DIRECTIVE` |
 
 Unrecognised templates return `[FAB_REJECTED] unknown fabrication template` (logged as authoring demand); missing components return `[BOM_SHORTFALL] requires 2x precision_parts`.

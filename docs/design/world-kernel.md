@@ -1,6 +1,6 @@
 # World Kernel Spec
 
-> **Status:** v3 — The pure deterministic TypeScript simulation (`packages/kernel`, shared between `evals` and `WorldDO`): physical laws, **green microclimate bonuses**, **Operational Grid Territory**, directional spillover, **3-tier communications**, data models (`nodeId`, `gridTag`, `allowedNodes`, `tier`), **60-min Foundry respawn + acceleration**, dynamic events, and the 15-second sub-tick loop. Content definitions: [Content Catalogue](content-catalogue.md). Numeric values are illustrative until calibrated.
+> **Status:** v3 — The pure deterministic TypeScript simulation (`packages/kernel`, shared between `evals` and `WorldDO`): physical laws, **green microclimate bonuses**, **Operational Grid Territory**, directional spillover, **3-tier communications**, data models (`nodeId`, `gridTag`, `allowedNodes`, `tier`), **permanent loss and 60-min Foundry rebuilds**, dynamic events, and the 15-second sub-tick loop. Content definitions: [Content Catalogue](content-catalogue.md). Numeric values are illustrative until calibrated.
 
 ## 1. World Kernel Core Laws (Deterministic, Single-Threaded, 0-LLM)
 
@@ -14,19 +14,20 @@ Every command validation and sub-tick inside `packages/kernel` obeys these immut
    - Units and structures operating inside active green hexes gain: **`-60%`** Acid Dust Front hull wear, **`-50%`** storm purge power draw, **`+25%`** solar yield when `airPurity ≥ 0.7`, and **`+50%`** `Water Condenser` output near green hexes.
 3. **Operational Grid Territory & Physical Access Control**
    - `OPERATIONAL` structures and `isGreenHex` cells project an **Operational Grid** (radius 1–2 depending on structure tier `MK-I/II/III`) attributed to `ownerNodeId`.
-   - Unlisted nodes are blocked from constructing inside another node's protected perimeter unless listed in `allowedNodes`, and entering a protected perimeter triggers sensor intrusion alerts.
+   - It bars nobody: anyone may build beside, repair, refit or take apart what they can reach ([decisions](../decisions.md) D-66). A `locked` structure opens only to `allowedNodes` until it is forced, and entering a perimeter with a sensor in it raises an intrusion alert.
 4. **Entropy, Weather Precursors & Diagnosable Wear**
+   - Everything made fades by the hour, whoever's it is and wherever its maker went: structures, hulls (sealed ones more slowly), wrecks, plates and the traces of work ([Society](society.md) §2.1).
    - Chassis draw idle/purge power every sub-tick; wear scales with load and storm exposure.
    - Deterministic weather fronts (`Acid Dust Front`, `Acid Monsoon`, `Thermal Inversion`) and `Orbital Debris Re-entries` emit physical precursors up to 12 in-world hours ahead for `SURVEYOR` units and `Sensor Masts`. Every region somebody works in draws its own fronts; a front covers a circle of 60–420 km and quiet spells of 20–56 h lie between.
 5. **Node-Scoped Sulfate-Cloud Fog of War & Ford Chokepoints**
    - H3 Res 7 cells are revealed on ground entry or `survey()`, sharing revealed cells across all units sharing the same `nodeId` (never rival nodes).
    - Deep water (`is_water: true`) blocks non-amphibious rovers except at **`fordable_ruin`** crossings (floodable in `Acid Monsoons`).
-6. **Physical Wrecks, SOS Rescues & 60-Minute Foundry Respawn**
+6. **Physical Wrecks, SOS Rescues & Permanent Loss**
    - Mineral deposits, `precision_parts` ruins, and stripped `Bio-Vault` cryo-cores never regenerate.
    - Work is paid for from the battery as it is done: a task whose battery runs dry stops there, keeps what it finished and is reported as failed ([decisions](../decisions.md) D-61).
    - An `MK-II` shelter charges and mends whoever parks in it from the power bus of its cell; without current it does neither ([decisions](../decisions.md) D-65).
    - `0%` battery triggers shutdown and optional **SOS Distress Beacon**, rescuable by `HAULER` `tow` and field repair (or vulnerable to `salvage`).
-   - `0%` hull destroys the chassis, leaving a persistent **`WRECK`** holding cargo and `AUX` retrofits, and starts an **Orbital Foundry cooldown of 60 real minutes** — reduced by **`-35%`** with an operational `Shelter & Repair Bay MK-II`, or **`-60%`** with `Shelter MK-III` / `WRECK` recovery (further prioritized by Sponsor `foundryPriorityPct` on queuing). The LEO `Archive-27` core persists.
+   - `0%` hull destroys the chassis, leaving a persistent **`WRECK`** holding cargo and `AUX` retrofits, and that chassis is lost for good with what its core remembered. After an **Orbital Foundry cooldown of 60 real minutes** its node may send down a new one — reduced by **`-35%`** with an operational `Shelter & Repair Bay MK-II`, or **`-60%`** with `Shelter MK-III` / `WRECK` recovery.
 
 7. **Distance and Orbital Lift**
    - Driving is about 8 km/h and at most 60 km per order, so a region is a day's work and another continent is out of reach on tracks.
@@ -139,4 +140,4 @@ Ground follows from the place itself: height, dryness, rivers, coasts, plate edg
   4. Propagate directional downwind `air_purity` drift, downhill toxic runoff, Green Hex transitions/regressions, microclimate bonuses, contiguous cluster pollination, and recompute **Operational Grid Territory** perimeters.
   5. Advance chassis tasks (`navigate`, `lift`, `extract`, `build`/`refit`, `HAULER` `tow`, `service`), standing orders, wear faults, idle/purge drain (halved on green hexes, hull wear `-60%`), and perimeter intrusion alerts.
   6. Evaluate **EQA milestones** (queuing zero-tell `Resupply Drop Pods` + human-side Sponsor rewards), and send viewers what changed ([Runtime & Design Patterns](../engineering/runtime-and-patterns.md) §4.2).
-  7. Wear down inscribed plates hourly ([Society](society.md) §3) and answer agents waiting in `await_telemetry` ([Embodiment](embodiment.md) §7).
+  7. Wear down structures, hulls, wrecks, traces and inscribed plates hourly ([Society](society.md) §2.1, §3) and answer agents waiting in `await_telemetry` ([Embodiment](embodiment.md) §7).

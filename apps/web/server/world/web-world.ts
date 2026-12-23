@@ -2,7 +2,8 @@
 
 import { frontKindName, type WorldDiff, type WorldView } from "@revirra/contract";
 import * as z from "zod/mini";
-import { computeHabitableStats, type StructureInstance, type WorldState } from "@revirra/kernel";
+import { computeHabitableStats, type AgentUnit, type StructureInstance, type WorldState } from "@revirra/kernel";
+import { holdsSlot } from "./chassis.ts";
 import { cellCentre, regionOf } from "./earth-grid.ts";
 import { publicText } from "./public-text.ts";
 import type { ViewerContext } from "./viewer.ts";
@@ -59,9 +60,11 @@ function projectRegions({ state, charted, placeOf }: ViewerContext): WorldView["
   for (const h3 of charted) entry(h3).chartedCells += 1;
   for (const cell of Object.values(state.cells)) if (cell.isGreenHex) entry(cell.h3Index).living += 1;
   for (const s of Object.values(state.structures)) entry(s.h3Index).structures += 1;
-  for (const unit of Object.values(state.agents)) Object.assign(entry(unit.h3Index), { units: entry(unit.h3Index).units + 1, at: unit.h3Index });
+  for (const unit of shownChassis(state)) Object.assign(entry(unit.h3Index), { units: entry(unit.h3Index).units + 1, at: unit.h3Index });
   return [...regions].map(([id, { at, ...counts }]) => ({ id, ...cellCentre(at), place: placeOf(at), ...counts }));
 }
+
+const shownChassis = (state: WorldState): AgentUnit[] => Object.values(state.agents).filter((a) => holdsSlot(state, a));
 
 function countByTemplate(structures: readonly StructureInstance[]): string[] {
   const totals = new Map<string, number>();
@@ -81,7 +84,7 @@ export function buildWorldSnapshot(ctx: ViewerContext): WorldView {
     ...buildCharterFields(state, log, stats),
     livingCells: Object.values(state.cells).filter((c) => c.isGreenHex).length,
     plateTally: state.plateTally,
-    units: Object.values(state.agents).map((a) => summarizeUnit(a, ctx)),
+    units: shownChassis(state).map((a) => summarizeUnit(a, ctx)),
     wrecks: projectWrecks(state),
     fronts: projectFronts(state),
     regions: projectRegions(ctx),
@@ -98,7 +101,7 @@ type LiveLists = Pick<WorldDiff, "unitIds" | "wrecks" | "fronts" | "supplyDrop" 
 /** Short lists, sent again as a whole when anything in them changed. */
 function liveLists(ctx: ViewerContext): LiveLists {
   return {
-    unitIds: Object.keys(ctx.state.agents),
+    unitIds: shownChassis(ctx.state).map((a) => a.agentId),
     wrecks: projectWrecks(ctx.state),
     fronts: projectFronts(ctx.state),
     supplyDrop: projectSupplyDrop(ctx),
@@ -124,7 +127,7 @@ export class WorldDiffFeed {
   /** Chassis that differ from what was sent after sub-tick `since`. */
   private changedUnits(ctx: ViewerContext, since: number): WorldView["units"] {
     const { subtickCount } = ctx.state.clock;
-    return Object.values(ctx.state.agents).flatMap((a) => {
+    return shownChassis(ctx.state).flatMap((a) => {
       const unit = summarizeUnit(a, ctx);
       const json = JSON.stringify(unit);
       const known = this.units.get(a.agentId);
