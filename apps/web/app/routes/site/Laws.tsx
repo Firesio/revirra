@@ -1,9 +1,9 @@
 /** The three laws of the world, and what is left to the robots. */
 
 import type { ReactElement } from "react";
-import fades from "./images/law-fades-640.avif";
-import mark from "./images/law-mark-640.avif";
-import reach from "./images/law-reach-640.avif";
+import fades from "./images/fades-640.avif";
+import mark from "./images/mark-640.avif";
+import reach from "./images/reach-640.avif";
 import { HEADING, WRAP } from "./Shell.tsx";
 
 const LAWS = [

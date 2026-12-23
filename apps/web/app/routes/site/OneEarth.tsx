@@ -1,7 +1,7 @@
 /** The live map itself, then the hope behind it all and the way in. */
 
 import type { ReactElement } from "react";
-import dawn from "./images/dawn-1920.avif";
+import valley from "./images/valley-1920.avif";
 import globeLarge from "./images/globe-live-1200.avif";
 import globeSmall from "./images/globe-live-680.avif";
 import { HEADING, PRIMARY, SECONDARY, WRAP } from "./Shell.tsx";
@@ -26,7 +26,7 @@ export function OneEarth(): ReactElement {
     <>
       <Planet />
       <section aria-labelledby="hope" className="relative isolate flex min-h-[34rem] flex-col items-center justify-start px-5 pb-40 pt-24 text-center lg:min-h-[48rem]">
-        <img src={dawn} alt="" width={1920} height={1080} loading="lazy" className="absolute inset-0 -z-10 h-full w-full max-w-none object-cover" />
+        <img src={valley} alt="" width={1920} height={1080} loading="lazy" className="absolute inset-0 -z-10 h-full w-full max-w-none object-cover" />
         <div className="absolute inset-0 -z-10 bg-[linear-gradient(#07090d,#07090d88_35%,transparent_60%)]" />
         <h2 id="hope" className={`${HEADING} max-w-3xl`}>Dead ground can live again. If they want it to.</h2>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
