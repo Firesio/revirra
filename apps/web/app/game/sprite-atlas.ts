@@ -96,6 +96,13 @@ const UNIT_PREFIX: Readonly<Record<LoadoutId, "surveyor" | "extractor" | "hauler
   SURVEYOR: "surveyor", EXTRACTOR: "extractor", HAULER: "hauler", BUILDER: "builder",
 };
 
+/** Where the middle of the feet lies in the picture, as a share of its height: that point stands on the ground. */
+const UNIT_FOOTING: Readonly<Record<LoadoutId, number>> = { SURVEYOR: 0.86, EXTRACTOR: 0.74, HAULER: 0.74, BUILDER: 0.77 };
+
+export function unitFooting(loadout: LoadoutId): number {
+  return UNIT_FOOTING[loadout];
+}
+
 const POI_SPRITE: Readonly<Partial<Record<PoiKind, SpriteKey>>> = {
   bio_vault: "poi-bio_vault", urban_ruin: "poi-urban_ruin", refinery_slag: "poi-refinery_slag",
   fordable_ruin: "poi-fordable_ruin", clean_spring: "poi-clean_spring", tech_ruin: "poi-tech_ruin",

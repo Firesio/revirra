@@ -114,7 +114,7 @@
     "frames": 30,
     "cellSize": 224,
     "fps": 10,
-    "bytes": 247056
+    "bytes": 221344
   },
   "unit-builder-move": {
     "file": "/sprites/anim/unit-builder-move.webp",
@@ -123,7 +123,7 @@
     "frames": 30,
     "cellSize": 224,
     "fps": 12,
-    "bytes": 209434
+    "bytes": 219860
   },
   "unit-builder-work": {
     "file": "/sprites/anim/unit-builder-work.webp",
@@ -150,7 +150,7 @@
     "frames": 30,
     "cellSize": 224,
     "fps": 12,
-    "bytes": 273676
+    "bytes": 286312
   },
   "unit-extractor-work": {
     "file": "/sprites/anim/unit-extractor-work.webp",
@@ -177,7 +177,7 @@
     "frames": 30,
     "cellSize": 224,
     "fps": 12,
-    "bytes": 205422
+    "bytes": 214126
   },
   "unit-hauler-work": {
     "file": "/sprites/anim/unit-hauler-work.webp",
@@ -195,7 +195,7 @@
     "frames": 30,
     "cellSize": 224,
     "fps": 10,
-    "bytes": 309944
+    "bytes": 313330
   },
   "unit-surveyor-move": {
     "file": "/sprites/anim/unit-surveyor-move.webp",
@@ -204,7 +204,7 @@
     "frames": 30,
     "cellSize": 224,
     "fps": 12,
-    "bytes": 318306
+    "bytes": 325178
   },
   "unit-surveyor-work": {
     "file": "/sprites/anim/unit-surveyor-work.webp",
@@ -213,6 +213,6 @@
     "frames": 30,
     "cellSize": 224,
     "fps": 10,
-    "bytes": 300624
+    "bytes": 305364
   }
 }

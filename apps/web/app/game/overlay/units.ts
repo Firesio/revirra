@@ -4,7 +4,7 @@ import { project, type View } from "../camera.js";
 import type { Canvas2DSink } from "../canvas-port.js";
 import type { MapScene } from "../scene.js";
 import { unitSpot } from "../scene.js";
-import { drawSpriteFrame, getAnimSheet, getSprite, unitAnimKey, unitSpriteKey } from "../sprite-atlas.js";
+import { drawSpriteFrame, getAnimSheet, getSprite, unitAnimKey, unitFooting, unitSpriteKey } from "../sprite-atlas.js";
 import type { UnitView, VisorState } from "../types.js";
 import { jobText, resolveUnitStatus, taskProgressRatio, taskTool } from "../unit-status-badge.js";
 import { drawUnitVariantLayers, resolveUnitVisualState } from "../unit-visual-variants.js";
@@ -99,10 +99,10 @@ function drawShadow(ctx: Canvas2DSink, { x, y, z, size, selected, hovered }: Pos
 /** Clean soft glow on hover/selection so the detailed 2427 sprite silhouette stays sharp. */
 function drawUnitPicture(frame: Frame, unit: UnitView, sprite: object | null, pose: Pose): void {
   const { ctx } = frame;
-  const { x, y, size, selected, hovered } = pose;
+  const { x, y, z, size, selected, hovered } = pose;
   const drawSize = size * (hovered ? 1.07 : 1);
   const lift = hovered ? 4 : 0;
-  const left = x - drawSize / 2; const top = y - drawSize * 0.78 - lift;
+  const left = x - drawSize / 2; const top = y + 4 * z - drawSize * unitFooting(unit.loadout) - lift;
   const sheet = getAnimSheet(unitAnimKey(unit.loadout, taskTool(unit)));
   const speed = hovered ? 1.7 : 1;
   ctx.save();

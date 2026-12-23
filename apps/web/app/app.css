@@ -54,7 +54,6 @@
 
 @theme {
   --font-display: "Chakra Petch", ui-sans-serif, system-ui, sans-serif;
-  --color-leaf: #4ade80;
 }
 
 @layer components {
