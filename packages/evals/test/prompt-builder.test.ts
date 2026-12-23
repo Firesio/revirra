@@ -33,7 +33,8 @@ it("contains zero forbidden game vocabulary or decode/log_thought tools in agent
   const basic = getToolSchemas("basic");
   session.execute("unit-02", { id: "c1", name: "survey", arguments: { radius: 1 } }, basic);
   const bundle = session.prompt(wake("unit-02", "W6_SPONSOR_PACKET"), basic);
-  expect(bundle.dynamicTail).toContain("<untrusted_rf src=");
+  expect(bundle.dynamicTail).toContain("<operator_packet id=");
+  expect(bundle.dynamicTail).not.toContain("<untrusted_rf src=");
   expect(bundle.dynamicTail).toContain("LAST_CMD survey:");
   const described = getToolSchemas("standard").map((t) => JSON.stringify(t));
   const combined = [bundle.staticPrefix, bundle.semiStaticOrders, bundle.dynamicTail, ...described].join("\n");

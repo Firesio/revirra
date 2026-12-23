@@ -210,6 +210,8 @@ export interface EscrowOffer {
   readonly requestQty: number;
   readonly createdAtEpochMin: number;
   readonly targetNodeId?: string;
+  /** A payment kept for the seller of a settled offer: nobody can accept it, only the seller's node collects it. */
+  readonly isPayment?: true;
 }
 
 export interface StructureInstance {

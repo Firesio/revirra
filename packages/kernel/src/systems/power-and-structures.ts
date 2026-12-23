@@ -130,9 +130,9 @@ function distributeSurplusPower(
     cell.busBufferKwh = clamp(cell.busBufferKwh + localTake, 0, 12);
     markDirtyCell(state, cell.h3Index);
   }
+  // A MK-II producer passes on what the bus here cannot hold: energy is never counted twice.
   const leftover = surplus - localTake;
-  const targetSurplus = shareToNeighbors ? Math.max(leftover, surplus * 0.5) : 0;
-  if (!shareToNeighbors || targetSurplus <= 0) {
+  if (!shareToNeighbors || leftover <= 0) {
     return;
   }
   const nbs = cell.neighbors
@@ -141,7 +141,7 @@ function distributeSurplusPower(
   if (nbs.length === 0) {
     return;
   }
-  const perNb = Math.min(targetSurplus, surplus) / nbs.length;
+  const perNb = leftover / nbs.length;
   for (const nb of nbs) {
     const next = clamp(nb.busBufferKwh + perNb, 0, 12);
     if (next > nb.busBufferKwh) {

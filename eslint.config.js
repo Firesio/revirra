@@ -47,6 +47,17 @@ const KERNEL_PURITY_RULES = {
       name: "fetch",
       message: "packages/kernel/src must remain pure (no network I/O).",
     },
+    ...["crypto", "performance", "setTimeout", "setInterval"].map((name) => ({
+      name,
+      message: "packages/kernel/src must remain pure: clock, randomness and ids arrive as arguments.",
+    })),
+  ],
+  "no-restricted-syntax": [
+    "error",
+    {
+      selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+      message: "Pass timestamps explicitly into packages/kernel/src.",
+    },
   ],
   "no-restricted-properties": [
     "error",
@@ -68,7 +79,20 @@ const KERNEL_PURITY_RULES = {
   ],
 };
 
+/** Game logic under `apps/web/app/game/*.ts` runs in Node tests too: the page reaches the browser through UI components and ports. */
+const NO_DOM_GLOBALS = {
+  "no-restricted-globals": [
+    "error",
+    ...["window", "document", "navigator", "localStorage", "sessionStorage", "location"].map((name) => ({
+      name,
+      message: "No DOM globals in apps/web/app/game/*.ts: take them through a component or a port.",
+    })),
+  ],
+};
+
 export default [
+  // A rule switched off in a comment is a rule nobody checks: change the code or the rule.
+  { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "error" } },
   {
     ignores: [
       "**/node_modules/**",
@@ -105,6 +129,12 @@ export default [
     files: ["packages/kernel/src/**/*.{ts,tsx}"],
     rules: {
       ...KERNEL_PURITY_RULES,
+    },
+  },
+  {
+    files: ["apps/web/app/game/*.ts"],
+    rules: {
+      ...NO_DOM_GLOBALS,
     },
   },
 ];

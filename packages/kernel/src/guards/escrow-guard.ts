@@ -30,6 +30,7 @@ export function resolveEscrowDepot(
   state: WorldState,
   agent: AgentUnit,
   targetId: string | undefined,
+  op: EscrowCargoOp,
 ): StructureInstance | DiegeticFault {
   const depot = targetId ? state.structures[targetId] : undefined;
   if (!depot || depot.template !== "storage_depot") {
@@ -41,7 +42,8 @@ export function resolveEscrowDepot(
   if (depot.status !== "OPERATIONAL" || depot.tier < 2) {
     return reject("[CMD_REJECTED] escrow locker requires operational MK-II depot refit");
   }
-  if (!canNodeAccessStructure(agent, depot)) {
+  // A lock keeps strangers out of the store; it never keeps a seller from taking back what is theirs.
+  if (op !== "escrow_cancel" && !canNodeAccessStructure(agent, depot)) {
     return reject(`[CMD_REJECTED] ${depot.structureId} is locked by its owner`, "STRUCTURE_LOCKED");
   }
   return depot;
@@ -52,7 +54,10 @@ export function validateEscrowCargo(
   agent: AgentUnit,
   input: CargoInput,
 ): DiegeticFault | null {
-  const depot = resolveEscrowDepot(state, agent, input.targetId);
+  if (!isEscrowOp(input.op)) {
+    return null;
+  }
+  const depot = resolveEscrowDepot(state, agent, input.targetId, input.op);
   if (!("structureId" in depot)) {
     return depot;
   }
@@ -65,7 +70,7 @@ export function validateEscrowCargo(
   }
   return input.op === "escrow_accept"
     ? validateAccept(agent, offer)
-    : validateCancel(agent, offer, depot);
+    : validateCancel(agent, offer);
 }
 
 export function findOffer(depot: StructureInstance, offerId: string | undefined): EscrowOffer | undefined {
@@ -89,6 +94,9 @@ function validateOffer(agent: AgentUnit, input: CargoInput): DiegeticFault | nul
 }
 
 function validateAccept(agent: AgentUnit, offer: EscrowOffer): DiegeticFault | null {
+  if (offer.isPayment) {
+    return reject("[CMD_REJECTED] that locker holds a payment for its seller, not an offer");
+  }
   if (offer.sellerAgentId === agent.agentId) {
     return reject("[CMD_REJECTED] escrow offer cannot be accepted by its own seller");
   }
@@ -102,14 +110,8 @@ function validateAccept(agent: AgentUnit, offer: EscrowOffer): DiegeticFault | n
   return null;
 }
 
-function validateCancel(
-  agent: AgentUnit,
-  offer: EscrowOffer,
-  depot: StructureInstance,
-): DiegeticFault | null {
-  const permitted =
-    offer.sellerAgentId === agent.agentId ||
-    offer.sellerNodeId === agent.nodeId ||
-    depot.ownerAgentId === agent.agentId;
+/** What is locked in escrow belongs to whoever put it there, not to the owner of the depot. */
+function validateCancel(agent: AgentUnit, offer: EscrowOffer): DiegeticFault | null {
+  const permitted = offer.sellerAgentId === agent.agentId || offer.sellerNodeId === agent.nodeId;
   return permitted ? null : reject("[CMD_REJECTED] escrow cancel restricted to offering unit or its node");
 }

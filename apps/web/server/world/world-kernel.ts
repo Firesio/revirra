@@ -117,6 +117,11 @@ export class WorldKernel {
     return { state: this.kernelState, log: this.observerLog, charted: this.charts.union(), placeOf: this.describePlace };
   }
 
+  /** Charted ground of one region, for the public map. */
+  chartedIn(region: string): ReadonlySet<string> {
+    return this.charts.inRegion(region);
+  }
+
   private reveal(unitId: string, cells: readonly string[]): void {
     const nodeId = this.kernelState.agents[unitId]?.nodeId;
     if (nodeId) this.charts.reveal(nodeId, cells);

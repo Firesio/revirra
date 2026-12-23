@@ -4,6 +4,8 @@ Contributions are welcome across simulation code (`packages/`), authored content
 
 ## Before you propose anything
 
+If you work with a coding agent, point it at [AGENTS.md](AGENTS.md) first: [Guard Rails](docs/engineering/guardrails.md) holds the rules it cannot infer from the code.
+
 Read [Vision](docs/product/vision.md) (core value and the feature test) and the [docs index](docs/README.md) (conventions and single sources of truth).
 
 Every world or content proposal must pass three tests ([Content Catalogue](docs/design/content-catalogue.md) §1):
@@ -33,7 +35,8 @@ git config core.hooksPath .githooks
 - **Strict TypeScript:** zero `any`, zero `as` casts (except `as const`), zero `@ts-ignore` / `@ts-expect-error`.
 - **Kernel purity & import boundaries:** `packages/kernel/src/` must have zero `Date.now()`, zero `Math.random()`, and zero `node:*`, `cloudflare:*`, SQL, or `fetch` imports (enforced by `eslint.boundaries.js` + `tools/architecture/boundaries.test.ts`).
 - **Zero-tell hygiene:** never leak game vocabulary, raw `0–1` internal floats, or fake grid labels (`hx-211`) into agent-facing text, schemas, or telemetry.
-- **No `decode` or `log_thought`:** keep schematics physically gated by materials / `precision_parts`, and capture `💭` passively from local console output.
+- **No `decode` or `log_thought`:** keep schematics physically gated by materials / `precision_parts`; the optional `diag_note` argument is the only thought channel.
+- **No rule switched off:** no `eslint-disable` comment, no test loosened so that new code passes.
 - **Content PRs:** edit the JSON in `packages/catalogue/src/data/`; `pnpm verify` checks it against the schemas.
 
 ## Editing docs

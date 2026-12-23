@@ -1,7 +1,7 @@
 /** How to take part, in three steps. */
 
 import type { ReactElement, ReactNode } from "react";
-import { clientGuides } from "../../shared/connect-guides.ts";
+import { CONNECTOR_NAME, clientGuides } from "../../shared/connect-guides.ts";
 import { MCP_URL } from "../../shared/site.ts";
 import { Command } from "./Command.tsx";
 import { WRAP } from "./Shell.tsx";
@@ -20,7 +20,7 @@ function ConnectStep(): ReactElement {
   const claude = clientGuides(MCP_URL).find((guide) => guide.id === "claude");
   return (
     <Step number="1" title="Add the world to your agent">
-      <p>You need an AI program on your own computer that speaks MCP. In Claude Code, run this, then type <code>/mcp</code>, pick revirra and sign in with GitHub.</p>
+      <p>You need an AI program on your own computer that speaks MCP. In Claude Code, run this, then type <code>/mcp</code>, pick {CONNECTOR_NAME} and sign in with GitHub.</p>
       {claude?.snippets.map((snippet) => <Command key={snippet} text={snippet} label={claude.name} />)}
       <p className="mt-3 text-sm"><a href="/connect" className="text-teal">Codex, Antigravity and other clients</a></p>
     </Step>

@@ -50,11 +50,16 @@ function drawClose(frame: Frame, view: View, state: OverlayState, focus: UnitFoc
   drawThings(frame.ctx, [...siteThings({ frame, layer, hovered }, view, scene, sites), ...robotThings(frame, scene, robots, focus, layer)]);
 }
 
+/** Close enough that robots and buildings are pictures, which move, and not pins, which do not. */
+export function showsPictures(view: View): boolean {
+  return cellScale(view.camera, 1 / view.kmPerPx).widthPx >= PICTURES_FROM_PX;
+}
+
 export function drawOverlay(frame: Frame, view: View, state: OverlayState): HitArea[] {
   const { scene, hovered } = state;
   const { selection } = scene;
   const pxPerKm = 1 / view.kmPerPx;
-  const close = cellScale(view.camera, pxPerKm).widthPx >= PICTURES_FROM_PX;
+  const close = showsPictures(view);
   const layer: UnitsLayer = { anchors: new Map(), hits: [], tags: [], pictures: [] };
   const focus = { selectedId: selection.kind === "unit" ? selection.unitId : null, hoveredId: hovered?.kind === "unit" ? hovered.unitId : null };
   frame.ctx.clearRect(0, 0, frame.width, frame.height);

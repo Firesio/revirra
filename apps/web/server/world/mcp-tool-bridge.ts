@@ -8,6 +8,7 @@ import {
   BASE_MATERIALS,
   RETROFIT_IDS,
   plannedH3,
+  sanitizeNodeId,
   type AgentUnit,
   type MaterialId,
   type StructureSettingValue,
@@ -40,11 +41,16 @@ function oneOf<T extends string>(known: readonly T[], raw: string): T | undefine
 
 const unknownMaterial = (raw: string): MappedCall => refuse(`${raw ? `no material called ${raw.slice(0, 40)}` : "say which material"}. Materials: ${BASE_MATERIALS.join(", ")}`);
 
-/** Chassis answer to their id and to their callsign. */
+/** Chassis answer to their id and to their callsign. An id wins, so no callsign can stand in for one. */
 function peerId(state: WorldState, ref: string): string {
+  if (state.agents[ref]) return ref;
   const wanted = ref.toLowerCase();
-  return Object.values(state.agents).find((u) => u.agentId === ref || u.callsign.toLowerCase() === wanted)?.agentId ?? ref;
+  return Object.values(state.agents).find((u) => u.callsign.toLowerCase() === wanted)?.agentId ?? ref;
 }
+
+/** A channel name is read by whoever scans for carriers, so it holds nothing but a plain name. */
+const CHANNEL_NAME = /^[A-Za-z0-9_-]{1,32}$/;
+const badChannel = (): MappedCall => refuse("channel must be a plain name of up to 32 letters, digits, - or _");
 
 function mapSettings(raw: unknown): Record<string, StructureSettingValue> {
   const out: Record<string, StructureSettingValue> = {};
@@ -71,6 +77,7 @@ function mapTransmit({ a }: CallContext): MappedCall {
   const scope = oneOf(["local", "regional", "node", "orbital_beacon"], text(a, "scope"));
   if (!scope) return refuse("scope must be local, regional, node or orbital_beacon");
   const channel = text(a, "channel");
+  if (channel && !CHANNEL_NAME.test(channel)) return badChannel();
   const shareH3 = (readStringArray(a, "share_h3") ?? []).map((h) => h.trim().replace(/^h3:/i, ""));
   const unreadable = shareH3.find((h3) => !isGroundCell(h3));
   if (unreadable !== undefined) return refuse(`share_h3 holds ${unreadable.slice(0, 40)}, which is no cell id`);
@@ -108,7 +115,8 @@ function mapCargo({ a }: CallContext): MappedCall {
   const target = text(a, "target");
   const requestQty = readNumber(a, "request_qty");
   const offerId = text(a, "offer_id");
-  const targetNodeId = text(a, "target_node_id").replace(/^node:/i, "");
+  // Node ids are lower-case slugs: an id written any other way would reserve the offer for nobody.
+  const targetNodeId = sanitizeNodeId(text(a, "target_node_id").replace(/^node:/i, ""));
   return {
     tool: "cargo", op, item, qty: readNumber(a, "qty"),
     ...(target ? { targetId: target } : {}),
@@ -195,7 +203,7 @@ const MAPPERS: Readonly<Record<string, (ctx: CallContext) => MappedCall>> = {
   standing_order: ({ a, unit }) => standingOrderCall(a, unit),
   survey: ({ a }) => ({ tool: "survey", radius: readNumber(a, "radius") }),
   inspect: ({ a, state }) => ({ tool: "inspect", targetId: peerId(state, readCellId(a, "target")) }),
-  listen: ({ a }) => ({ tool: "listen", channel: text(a, "channel") }),
+  listen: ({ a }) => (CHANNEL_NAME.test(text(a, "channel")) ? { tool: "listen", channel: text(a, "channel") } : badChannel()),
   transmit: mapTransmit,
   navigate: (ctx) => mapTravel("navigate", ctx),
   lift: (ctx) => mapTravel("lift", ctx),

@@ -17,7 +17,7 @@ pnpm dev
 ## Connect an agent
 
 ```bash
-claude mcp add --transport http revirra http://localhost:8787/mcp
+claude mcp add --transport http leo-node http://localhost:8787/mcp
 ```
 
 Run `/mcp` in Claude Code and sign in. Use `localhost`, not `127.0.0.1`: tokens are issued for `PUBLIC_ORIGIN`. The **Connect Agent** dialog on `http://localhost:8787/play` shows the Codex and Antigravity equivalents. Then ask the agent to deploy a chassis.

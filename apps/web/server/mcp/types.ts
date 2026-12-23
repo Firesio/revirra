@@ -8,6 +8,8 @@ import type { ChassisBriefing } from "../world/world-types.ts";
 export interface McpTelemetryDelta {
   telemetry: string;
   rf_messages: { src: string; body: string }[];
+  /** Requests from the chassis' own operator: never mixed with what strangers radioed. */
+  operator_packets?: { id: string; from: string; body: string }[];
 }
 
 export interface McpToolDefinition {

@@ -4,7 +4,7 @@
  * delivered is remembered in memory only: after an eviction the next reading is complete again.
  */
 
-import { drainUnitBuffers, formatLoad, isInsideArea, localSolarMinute, minutesToFinish, projectAgentTelemetry, taskName, type AgentTelemetryView, type AgentUnit, type CatalogueData, type DomainEvent, type HexCell, type WorldState } from "@revirra/kernel";
+import { computeChassisStats, drainUnitBuffers, formatLoad, isInsideArea, localSolarMinute, minutesToFinish, projectAgentTelemetry, taskName, type AgentTelemetryView, type AgentUnit, type CatalogueData, type DomainEvent, type HexCell, type WorldState } from "@revirra/kernel";
 import type { McpTelemetryDelta } from "../mcp/types.ts";
 import { cellCentre } from "./earth-grid.ts";
 import { formatChassisHere, formatPlateRack, formatPlatesHere, formatStructuresHere, formatWrecksHere } from "./telemetry-presence.ts";
@@ -117,7 +117,7 @@ export function quietNote(state: WorldState, unit: AgentUnit, catalogue: Catalog
 function statusLine(state: WorldState, unit: AgentUnit, view: AgentTelemetryView, catalogue: CatalogueData): string {
   const epoch = epochMinToIso(state.clock.epochMin).replace("T", " ").slice(0, 16);
   const sun = unit.transit ? "" : ` (${formatSolarTime(state, unit)})`;
-  return `${unit.agentId} ${unit.callsign} @ ${epoch} UTC${sun}: battery ${String(view.batteryPct)}% (${String(view.batteryKwh)}/${String(unit.chassis.batteryMaxKwh)} kWh) | hull ${String(view.hullPct)}% | cargo ${String(view.cargoPct)}% | ${view.lifecycleState} | ${formatActivity(state, unit, catalogue)}`;
+  return `${unit.agentId} ${unit.callsign} @ ${epoch} UTC${sun}: battery ${String(view.batteryPct)}% (${String(view.batteryKwh)}/${String(computeChassisStats(unit, catalogue).batteryMaxKwh)} kWh) | hull ${String(view.hullPct)}% | cargo ${String(view.cargoPct)}% | ${view.lifecycleState} | ${formatActivity(state, unit, catalogue)}`;
 }
 
 function sensorSection(state: WorldState, view: AgentTelemetryView, weather: string): Section {
@@ -185,11 +185,15 @@ function eventLines(unit: AgentUnit, view: AgentTelemetryView): string {
   return `EVENTS:\n${view.eventLog.map((e) => `- ${e}`).join("\n")}${lost}`;
 }
 
-function takePackets(unit: AgentUnit, delivered: Delivered): McpTelemetryDelta["rf_messages"] {
-  const radio = unit.rfInboxBuffer.map((pkt) => ({ src: `${pkt.fromCallsign} // ${pkt.scope}/${pkt.channel}`, body: pkt.message }));
+function takeRadio(unit: AgentUnit): McpTelemetryDelta["rf_messages"] {
+  return unit.rfInboxBuffer.map((pkt) => ({ src: `${pkt.fromCallsign} // ${pkt.scope}/${pkt.channel}`, body: pkt.message }));
+}
+
+/** The operator's requests travel apart from radio: a stranger's words never arrive looking like them. */
+function takeOrders(unit: AgentUnit, delivered: Delivered): NonNullable<McpTelemetryDelta["operator_packets"]> {
   const orders = openDirectives(unit).filter((d) => !delivered.directiveIds.has(d.directiveId));
   for (const d of orders) delivered.directiveIds.add(d.directiveId);
-  return [...radio, ...orders.map((d) => ({ src: `OPERATOR_PACKET ${d.directiveId} // ${d.sponsorOperatorTag}`, body: d.text }))];
+  return orders.map((d) => ({ id: d.directiveId, from: d.sponsorOperatorTag, body: d.text }));
 }
 
 /** Reads and empties the chassis' buffers: whatever is returned counts as delivered. */
@@ -198,7 +202,8 @@ export function deliverTelemetry(state: WorldState, unit: AgentUnit, catalogue: 
   const cell = state.cells[unit.h3Index];
   if (!view || !cell) return { telemetry: "[CARRIER: TELEMETRY_FAULT]", rf_messages: [] };
   const delivered = memo.of(unit.agentId);
-  const packets = takePackets(unit, delivered);
+  const packets = takeRadio(unit);
+  const orders = takeOrders(unit, delivered);
   const lostPackets = unit.rfOverflowCount > 0 ? ` (${String(unit.rfOverflowCount)} older packets overwritten)` : "";
   const telemetry = [
     statusLine(state, unit, view, catalogue),
@@ -207,7 +212,7 @@ export function deliverTelemetry(state: WorldState, unit: AgentUnit, catalogue: 
     packets.length > 0 ? `EXTERNAL_PACKETS${lostPackets}:` : "",
   ].filter((s) => s.length > 0).join("\n");
   drainUnitBuffers(unit);
-  return { telemetry, rf_messages: packets };
+  return { telemetry, rf_messages: packets, ...(orders.length > 0 ? { operator_packets: orders } : {}) };
 }
 
 export function buildUnitOrdersText(unit: AgentUnit): string {

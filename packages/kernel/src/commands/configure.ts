@@ -14,7 +14,7 @@ import { fail, succeed } from "./results";
 
 const MAX_ALLOWED_NODES = 32;
 const MAX_TAG_CHARS = 32;
-const KNOWN_SETTINGS = "allow_nodes (list of node ids), grid_tag (text), locked (true or false), throttle (0 to 100 percent, slag_burner only)";
+const KNOWN_SETTINGS = "allow_nodes (list of node ids), grid_tag (letters, digits, space, - or _), locked (true or false), throttle (0 to 100 percent, slag_burner only)";
 
 export function handleConfigure(state: WorldState, agent: AgentUnit, input: ConfigureInput, events: DomainEvent[]): CommandExecutionResult {
   const s = state.structures[input.structureId];
@@ -46,7 +46,8 @@ function isValidSetting(s: StructureInstance, key: string, value: StructureSetti
     case "allow_nodes":
       return Array.isArray(value) && value.length <= MAX_ALLOWED_NODES && value.every((node) => readNodeId(node).length > 0);
     case "grid_tag":
-      return typeof value === "string" && value.trim().length <= MAX_TAG_CHARS;
+      // Every chassis that passes reads the tag: it is a plain name, never a line of text.
+      return typeof value === "string" && value.trim().length <= MAX_TAG_CHARS && /^[A-Za-z0-9 _-]*$/.test(value.trim());
     case "locked":
       return typeof value === "boolean";
     case "throttle":

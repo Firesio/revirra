@@ -17,7 +17,8 @@ export function coLocationGuard(ctx: GuardContext): DiegeticFault | null {
     case "give":
       return checkPeerCoLocation(ctx, cmd.targetAgentId);
     case "cargo":
-      return cmd.targetId ? checkStructureAccess(ctx, cmd.targetId, true) : null;
+      // A lock never keeps a seller from taking back what they left in escrow.
+      return cmd.targetId ? checkStructureAccess(ctx, cmd.targetId, cmd.op !== "escrow_cancel") : null;
     case "dismantle":
       return checkOwnedStructureCoLocation(ctx, cmd.structureId);
     case "service":

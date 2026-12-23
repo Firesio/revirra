@@ -49,14 +49,17 @@ export function advanceActiveTask(state: WorldState, agent: AgentUnit, stepMin: 
       return;
     }
   }
-  const workMin = Math.min(stepMin, task.remainingMin);
-  const stepKwh = (task.estimatedKwh / Math.max(task.totalMin, 1)) * workMin;
-  agent.chassis.batteryKwh = Math.max(0, agent.chassis.batteryKwh - stepKwh);
-  task.spentKwh += stepKwh;
+  const wantMin = Math.min(stepMin, task.remainingMin);
+  const workMin = spendEnergy(agent, task, wantMin);
   if (task.input.tool === "build") {
     advanceBuildTask(state, agent, task, workMin, events);
   }
   task.remainingMin = Math.max(0, task.remainingMin - workMin);
+  if (workMin < wantMin) {
+    const kept = settlePartialWork(state, agent, task, catalogue);
+    failTask(state, agent, task, `the battery ran dry${kept ? `; ${kept}` : ""}`, events, "POWER_EXHAUSTED");
+    return;
+  }
   if (rollSubsystemWearAndFault(state, agent, task, catalogue)) {
     const kept = settlePartialWork(state, agent, task, catalogue);
     failTask(state, agent, task, `stopped by a worn ${task.subsystem} subsystem, service(self, repair) mends it${kept ? `; ${kept}` : ""}`, events);
@@ -65,6 +68,24 @@ export function advanceActiveTask(state: WorldState, agent: AgentUnit, stepMin: 
   if (task.remainingMin <= 0) {
     settleFinishedWork(state, agent, task, catalogue, events);
   }
+}
+
+/**
+ * Work is paid for from the battery as it is done. Returns the minutes of work the charge covers:
+ * fewer than asked means the battery is empty and the task cannot go on.
+ */
+function spendEnergy(agent: AgentUnit, task: QueuedTask, wantMin: number): number {
+  const kwhPerMin = task.estimatedKwh / Math.max(task.totalMin, 1);
+  const wantKwh = kwhPerMin * wantMin;
+  if (wantKwh <= agent.chassis.batteryKwh) {
+    agent.chassis.batteryKwh -= wantKwh;
+    task.spentKwh += wantKwh;
+    return wantMin;
+  }
+  const workMin = agent.chassis.batteryKwh / kwhPerMin;
+  task.spentKwh += agent.chassis.batteryKwh;
+  agent.chassis.batteryKwh = 0;
+  return workMin;
 }
 
 /** A drive ordered by the firmware waits until the maps of the ground on the way are at hand. */

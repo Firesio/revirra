@@ -11,7 +11,7 @@ import { clamp, type LatLon } from "../geo.js";
 import type { InputMode } from "../input.js";
 import { type Frame, spaceUnderHud } from "../overlay/marks.js";
 import { TOUCHDOWN_MS, type Touchdown } from "../overlay/flights.js";
-import { drawOverlay, hitKey, pickHit } from "../overlay/overlay.js";
+import { drawOverlay, hitKey, pickHit, showsPictures } from "../overlay/overlay.js";
 import type { HitArea, MapHit } from "../overlay/units.js";
 import type { MapScene } from "../scene.js";
 import { canvasSink } from "./canvas-sink.js";
@@ -151,7 +151,9 @@ export class MapEngine {
   /** Moving things on screen need a steady picture; otherwise a slow one will do. */
   private restMs(view: View): number {
     if (this.scene.reducedMotion) return CALM_FRAME_MS;
-    const alive = this.scene.world.units.some((u) => u.transit) || this.touchdowns.length > 0 || this.hits.length > 0 || view.camera.distKm < 45;
+    // Pins seen from afar stand still: only pictures, flights, a pinged marker and the air near the ground move.
+    const moving = (this.hits.length > 0 && showsPictures(view)) || this.scene.marker !== null;
+    const alive = moving || this.scene.world.units.some((u) => u.transit) || this.touchdowns.length > 0 || view.camera.distKm < 45;
     return alive ? FAST_FRAME_MS : CALM_FRAME_MS;
   }
 

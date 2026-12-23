@@ -26,6 +26,11 @@ export function cellCentre(h3Index: string): LatLon {
 
 export const regionOf = (h3Index: string): string => cellToParent(h3Index, REGION_RES);
 
+/** True for an id `regionOf` can return: the public map asks for ground by these and by nothing else. */
+export function isRegion(id: string): boolean {
+  return isValidCell(id) && getResolution(id) === REGION_RES;
+}
+
 export const cellsWithin = (h3Index: string, rings: number): string[] => gridDisk(h3Index, rings);
 
 export function siteOf(h3Index: string): GroundSite {

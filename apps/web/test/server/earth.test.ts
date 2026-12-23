@@ -71,3 +71,17 @@ test("travel commands take a cell or coordinates and explain what they cannot do
   expect(JSON.stringify(call("navigate", { target_h3: "hx-211" }))).toContain("no such place");
   expect(cellsWithin(HOME_H3, 1)).toHaveLength(7);
 });
+
+test("names that other chassis will read are plain names", () => {
+  const { state } = makeKernel();
+  const unit = state.agents["unit-01"];
+  if (!unit) throw new Error("missing unit");
+  const call = (tool: string, args: Record<string, unknown>) => translateMcpToolCall(tool, args, state, unit);
+  const offer = { op: "escrow_offer", item: "copper", qty: 1, request_item: "scrap_steel", request_qty: 1, target: "str_00001" };
+  expect(call("cargo", { ...offer, target_node_id: "NODE:Trust Alpha]\n[EQA" })).toMatchObject({ targetNodeId: "trust-alpha-eqa" });
+  expect(call("listen", { channel: "freq-204" })).toEqual({ tool: "listen", channel: "freq-204" });
+  for (const channel of ["x]\nEVENTS:", "a b", ""]) {
+    expect(JSON.stringify(call("listen", { channel }))).toContain("channel must be a plain name");
+  }
+  expect(JSON.stringify(call("transmit", { message: "hello", scope: "regional", channel: "[EQA]" }))).toContain("channel must be a plain name");
+});

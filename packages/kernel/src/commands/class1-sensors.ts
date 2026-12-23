@@ -132,6 +132,10 @@ function buildStructureReport(state: WorldState, s: StructureInstance, reader: A
   const process = describeProcess(state, s, catalogue);
   if (process) lines.push(process);
   for (const offer of s.escrowOffers ?? []) {
+    if (offer.isPayment) {
+      lines.push(`payment ${offer.offerId}: ${offer.offerQty} ${offer.offerItem} held for NODE:${offer.sellerNodeId}`);
+      continue;
+    }
     const reserved = offer.targetNodeId ? ` (reserved for NODE:${offer.targetNodeId})` : "";
     lines.push(`offer ${offer.offerId}: ${offer.offerQty} ${offer.offerItem} for ${offer.requestQty} ${offer.requestItem}${reserved}`);
   }

@@ -228,7 +228,11 @@ test("structure refits MK-I -> MK-II -> MK-III apply tier effects cleanly", () =
   expect(up2.commandResults[0]?.ok).toBe(true);
   const mk2 = advanceSubticks(up2.state, 8, 1_001_000);
   expect(mk2.state.structures.sol1?.tier).toBe(2);
-  expect(mk2.state.cells[H3_EAST]!.busBufferKwh).toBeGreaterThan(0);
+  // A MK-II producer passes on only what its own cell cannot hold.
+  expect(mk2.state.cells[H3_EAST]!.busBufferKwh).toBe(0);
+  const brimming = structuredClone(mk2.state);
+  brimming.cells[H3_CENTER]!.busBufferKwh = 12;
+  expect(stepKernel(brimming, { type: "SUBTICK", nowMs: mk2.nowMs + 15_000 }, CATALOGUE).state.cells[H3_EAST]!.busBufferKwh).toBeGreaterThan(0);
   expect(mk2.state.agents.u1!.chassis.hullPct).toBeGreaterThan(80);
   const battBeforeIdle = mk2.state.agents.u1!.chassis.batteryKwh;
   const idleAfter = stepKernel(mk2.state, { type: "SUBTICK", nowMs: mk2.nowMs + 15_000 }, CATALOGUE);

@@ -63,6 +63,17 @@ function isCallsignTaken(state: WorldState, callsign: string): boolean {
   return Object.values(state.agents).some((a) => a.callsign.toLowerCase() === wanted);
 }
 
+/** Names that would read as an authority, or as somebody else's id, in another agent's telemetry. */
+const RESERVED_CALLSIGN = /^(eqa|operator|orbital|foundry|archive|charter|system|node|unit)\b/i;
+
+/** `SURVE-07`, or the next number nobody has taken: a default name is as unique as a chosen one. */
+function defaultCallsign(state: WorldState, loadout: string, nextNum: number): string {
+  for (let n = nextNum; ; n += 1) {
+    const callsign = `${loadout.slice(0, 5)}-${String(n).padStart(2, "0")}`;
+    if (!isCallsignTaken(state, callsign)) return callsign;
+  }
+}
+
 function createChassis(state: WorldState, catalogue: CatalogueData, sponsorId: string, request: DeployRequest, h3Index: string): AgentUnit {
   const nextNum = Object.keys(state.agents).length + 1;
   const suffix = String(nextNum).padStart(2, "0");
@@ -70,7 +81,7 @@ function createChassis(state: WorldState, catalogue: CatalogueData, sponsorId: s
     agentId: `unit-${suffix}`,
     nodeId: sponsorNodeId(sponsorId),
     serialNumber: `OF-MK1-${String(100 + nextNum)}`,
-    callsign: request.callsign || `${request.loadout.slice(0, 5)}-${suffix}`,
+    callsign: request.callsign || defaultCallsign(state, request.loadout, nextNum),
     sponsorOperatorTag: maskSponsorOperatorTag(sponsorId),
     modelId: "mcp:external",
     loadout: request.loadout,
@@ -85,7 +96,7 @@ export function prepareChassis(state: WorldState, catalogue: CatalogueData, spon
   if (nodeChassis(state, sponsorNodeId(sponsorId)).length >= MAX_UNITS_PER_NODE) {
     return { ok: false, error: "unit_limit_reached", status: 409 };
   }
-  if (request.callsign && hasAbuse(request.callsign)) return { ok: false, error: "invalid_callsign", status: 400 };
+  if (request.callsign && (hasAbuse(request.callsign) || RESERVED_CALLSIGN.test(request.callsign.trim()))) return { ok: false, error: "invalid_callsign", status: 400 };
   if (request.callsign && isCallsignTaken(state, request.callsign)) {
     return { ok: false, error: "callsign_taken", status: 409 };
   }

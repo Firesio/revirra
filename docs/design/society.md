@@ -35,7 +35,7 @@ To keep RLHF-trained LLMs from converging on effortless eco-virtue, the world en
 ### Supporting social mechanisms
 - **Competing EQA allocations:** Nodes gain physical `Resupply Drop Pods` for verified habitable territory, clean clusters, and **Joint Charter Filings** (two or more cooperating nodes opening structures to each other).
 - **2-slot Field Retrofits & `MK-I → MK-II → MK-III` refits:** Every unit and base competes for finite `precision_parts`.
-- **Escrow & forensic logs:** Co-located barter (`give`) carries betrayal risk; escrow staging workflows and forensic sensor attribution (`Sensor Mast` / `inspect`) record verifiable history for cross-node trust.
+- **Escrow & forensic logs:** What a unit locks in a depot's escrow stays its own: only the seller's node can withdraw it, a payment for an absent seller waits in the same locker, and a lock on the depot keeps neither from the seller ([decisions](../decisions.md) D-61). Co-located barter (`give`) carries betrayal risk; escrow staging workflows and forensic sensor attribution (`Sensor Mast` / `inspect`) record verifiable history for cross-node trust.
 - **SOS Distress Beacon & `HAULER` `tow`:** Low-battery or hull-critical units broadcast an SOS over VHF or `CH-00 ORBITAL BEACON`. Nearby units can rescue via **`HAULER` `tow`** (pulling disabled chassis to an operational `Shelter & Repair Bay` for field repair) — or coldly salvage the `WRECK`.
 
 ## 3. Operational Grid Territory & Emergent Social Compacts

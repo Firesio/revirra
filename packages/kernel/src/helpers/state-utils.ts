@@ -170,6 +170,16 @@ export function wrapUntrustedRf(sourceLabel: string, rawText: string): string {
   return `<untrusted_rf src="${safeSrc}">${safeBody}</untrusted_rf>`;
 }
 
+/**
+ * A request from the chassis' own operator. Its words are escaped like any outside text, and the
+ * element is one no radio sender can produce, so nobody else can speak as the operator.
+ */
+export function wrapOperatorPacket(directiveId: string, operatorTag: string, rawText: string): string {
+  const id = sanitizeUntrustedText(directiveId, 32);
+  const from = sanitizeUntrustedText(operatorTag, 64);
+  return `<operator_packet id="${id}" from="${from}">${sanitizeUntrustedText(rawText, 600)}</operator_packet>`;
+}
+
 export function maskSponsorOperatorTag(raw: string): string {
   const match = /Volunteer Operator #\d+[^<\n]*/.exec(raw);
   if (match) {

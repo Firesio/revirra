@@ -12,7 +12,7 @@ import {
 } from "../helpers/state-utils";
 import { windAt } from "../helpers/sky";
 import { crossedInterval } from "../helpers/world-interval";
-import type { CatalogueData, DomainEvent, WorldState } from "../types/index";
+import type { CatalogueData, DomainEvent, HexCell, WorldState } from "../types/index";
 
 /** Every cell drifts back slowly; doing it hourly keeps a quiet world from rewriting itself each step. */
 const AIR_RECOVERY_INTERVAL_MIN = 60;
@@ -34,6 +34,16 @@ export function runSpilloverAndBiosphereSystem(
   }
   updateGreenHexStates(state, catalogue, events);
   propagateClusterPollination(state, dtHours, catalogue, events);
+}
+
+/** True when the cell changed: ground that is already as poisoned as it gets is not written again. */
+function foulCell(cell: HexCell, airDrop: number, bioDrop: number): boolean {
+  const air = clamp(cell.revivalMetrics.airPurity - airDrop, 0, 1);
+  const biomass = clamp(cell.revivalMetrics.biomass - bioDrop, 0, 1);
+  const changed = air !== cell.revivalMetrics.airPurity || biomass !== cell.revivalMetrics.biomass;
+  cell.revivalMetrics.airPurity = air;
+  cell.revivalMetrics.biomass = biomass;
+  return changed;
 }
 
 function propagateEmissionPlumes(
@@ -58,9 +68,7 @@ function propagateEmissionPlumes(
         : computeWindAlignmentMultiplier(origin, nb, windToDeg, em.downwindMultiplier);
       const airDrop = em.pollutantDelta * 0.4 * mult;
       const bioDrop = em.biomassDecayDelta * 0.4 * mult;
-      nb.revivalMetrics.airPurity = clamp(nb.revivalMetrics.airPurity - airDrop, 0, 1);
-      nb.revivalMetrics.biomass = clamp(nb.revivalMetrics.biomass - bioDrop, 0, 1);
-      markDirtyCell(state, nb.h3Index);
+      if (foulCell(nb, airDrop, bioDrop)) markDirtyCell(state, nb.h3Index);
       if (mult >= em.downwindMultiplier && airDrop >= 0.002) {
         emitEvent(state, events, {
           type: "PLUME_DRIFTED",

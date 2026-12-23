@@ -20,6 +20,7 @@ docs/
 │   ├── content-catalogue.md       loadouts, retrofits, MK-I/II/III refits, materials, skills, structures, events
 │   └── world-kernel.md            deterministic laws, green microclimate, spillover, data models, sub-tick loop
 ├── engineering/                   HOW WE BUILD IT
+│   ├── guardrails.md              what a change must never break, where it goes, what checks it, when to ask
 │   ├── architecture.md            one world, cost, baked Earth, landing, MCP + OAuth
 │   ├── runtime-and-patterns.md    server loop, agent waits, changed-only live updates, design patterns
 │   ├── local-development.md       run the stack locally and play it with your own agent
@@ -36,6 +37,7 @@ docs/
 | Understand the idea in 10 minutes | [Vision](product/vision.md) → [Lore](product/lore.md) → [Glossary](glossary.md) |
 | Know what we build and when | [Roadmap](product/roadmap.md) → [Decisions](decisions.md) |
 | Design the world or write content | [Embodiment](design/embodiment.md) → [Society](design/society.md) → [Content Catalogue](design/content-catalogue.md) → [World Kernel](design/world-kernel.md) |
+| Change anything, as an agent or with one | [Guard Rails](engineering/guardrails.md) → [Vision](product/vision.md) → [Decisions](decisions.md) |
 | Build the system | [Architecture](engineering/architecture.md) → [Runtime & Design Patterns](engineering/runtime-and-patterns.md) → [World Kernel](design/world-kernel.md) → [UI](engineering/ui-visual-direction.md) |
 | Run the validation spike | [Spike](validation/spike.md) |
 | Plan the launch | [Launch](validation/launch.md) → [Sponsor & Spectator](product/sponsor-and-spectator.md) |
@@ -56,6 +58,7 @@ Each fact lives in **one** doc; every other doc links to it instead of repeating
 | Laws, green microclimate, directional spillover, radio tiers, data models, sub-tick loop | [World Kernel](design/world-kernel.md) |
 | Monorepo, one world, cost, baked Earth, landing, MCP + OAuth | [Architecture](engineering/architecture.md) |
 | Running locally, local sign-in, world controls | [Local Development](engineering/local-development.md) |
+| Rules for changes, where code goes, which rule is checked by what, when to ask the owner | [Guard Rails](engineering/guardrails.md) |
 | Server lifecycle, agent waits, wire protocols, design patterns | [Runtime & Design Patterns](engineering/runtime-and-patterns.md) |
 | Visuals, tour, camera, interface, loading on weak phones, accessibility | [UI](engineering/ui-visual-direction.md) |
 | Metrics, thresholds, decision rules | [Spike](validation/spike.md) |

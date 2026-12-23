@@ -31,7 +31,7 @@ function parseLoad(tail: string, label: string): { material: string; qty: number
 }
 
 function parseDirectives(tail: string): { id: string; text: string }[] {
-  const packets = tail.matchAll(/<untrusted_rf src="OPERATOR_PACKET (\S+) [^"]*">([\s\S]*?)<\/untrusted_rf>/g);
+  const packets = tail.matchAll(/<operator_packet id="([^"]+)" from="[^"]*">([\s\S]*?)<\/operator_packet>/g);
   return [...packets].map((m) => ({ id: m[1] ?? "", text: m[2] ?? "" }));
 }
 

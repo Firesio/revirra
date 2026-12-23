@@ -11,7 +11,6 @@ import { jsonResponse } from "../util.ts";
 import { armNextAlarm, ensureAlarmWatchdog } from "./alarm-mux.ts";
 import { GroundLoader } from "./ground-loader.ts";
 import { PlaceNames } from "./place-names.ts";
-import { regionOf } from "./earth-grid.ts";
 import { publishWorldSnapshot } from "./snapshots.ts";
 import { TelemetryWaiters } from "./telemetry-waiters.ts";
 import { TerrainTiles } from "./terrain-tiles.ts";
@@ -200,7 +199,7 @@ export class WorldDO extends DurableObject<Env> {
 
   async groundRegion(region: string): Promise<GroundRegion> {
     const { kernel } = await this.open();
-    const cells = [...kernel.viewer().charted].filter((h3) => regionOf(h3) === region);
+    const cells = [...kernel.chartedIn(region)];
     return { region, ground: projectGround(kernel.state, await this.ground.read(kernel.state, cells)) };
   }
 

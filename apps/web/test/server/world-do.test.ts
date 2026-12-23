@@ -160,6 +160,13 @@ test("public routes serve the snapshot, one region of charted ground and one cha
   const ground = list((await readJson(await cdn(`ground/${region}.json`)))["ground"]);
   expect(ground.some((c) => c["h3Index"] === HOME_H3)).toBe(true);
   expect(await readJson(await cdn("units/unit-01.json"))).toMatchObject({ unitId: "unit-01" });
-  expect((await cdn("units/unit-99.json")).status).toBe(404);
+  // "Nothing here" is cached, and an id that names no region never reaches the world.
+  const noUnit = await cdn("units/unit-99.json");
+  expect(noUnit.status).toBe(404);
+  expect(noUnit.headers.get("cache-control")).toBe("public, max-age=60");
+  const noRegion = await cdn("ground/not-a-region.json");
+  expect(noRegion.status).toBe(404);
+  expect(noRegion.headers.get("cache-control")).toBe("public, max-age=60");
+  expect(list((await readJson(await cdn("ground/83194dfffffffff.json")))["ground"])).toHaveLength(0);
   expect((await cdn("../secret.json")).status).toBe(404);
 });
