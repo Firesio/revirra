@@ -50,7 +50,7 @@ export function computeChassisStats(
   const loadout = catalogue.loadouts[agent.loadout];
   const mods = accumulateRetrofits(agent, catalogue);
   const cargoMassKg = computeMaterialMassKg(agent.inventory, catalogue);
-  const dryPlusRetrofitMassKg = loadout.dryMassKg + mods.massDeltaKg;
+  const dryPlusRetrofitMassKg = loadout.dryMassKg + mods.massKg;
   const totalMassKg = dryPlusRetrofitMassKg + cargoMassKg;
   const cargoCapacityKg = loadout.cargoCapacityKg + mods.cargoCapDeltaKg;
   const batteryMaxKwh = 12.0 + mods.batteryCapDeltaKwh;
@@ -84,7 +84,7 @@ export function computeChassisStats(
 }
 
 interface RetrofitAccumulator {
-  massDeltaKg: number;
+  massKg: number;
   batteryCapDeltaKwh: number;
   cargoCapDeltaKg: number;
   stormWearMult: number;
@@ -102,7 +102,7 @@ function accumulateRetrofits(
   catalogue: CatalogueData,
 ): RetrofitAccumulator {
   const acc: RetrofitAccumulator = {
-    massDeltaKg: 0,
+    massKg: 0,
     batteryCapDeltaKwh: 0,
     cargoCapDeltaKg: 0,
     stormWearMult: 1.0,
@@ -119,7 +119,7 @@ function accumulateRetrofits(
       continue;
     }
     const spec = catalogue.retrofits[modId];
-    acc.massDeltaKg += spec.massDeltaKg;
+    acc.massKg += computeMaterialMassKg(spec.bom, catalogue);
     acc.batteryCapDeltaKwh += spec.batteryCapDeltaKwh;
     acc.cargoCapDeltaKg += spec.cargoCapDeltaKg;
     acc.stormWearMult *= spec.stormWearMult;

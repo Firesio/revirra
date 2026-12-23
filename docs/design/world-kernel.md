@@ -101,7 +101,7 @@ Ground follows from the place itself: height, dryness, rivers, coasts, plate edg
   "h3_index": "877a6e51cffffff",
   "sos_active": false,
   "chassis": {
-    "model": "MK-I", "mass_kg": 457, "battery_kwh": 15.9, "battery_max_kwh": 18.0,
+    "model": "MK-I", "mass_kg": 508, "battery_kwh": 15.9, "battery_max_kwh": 18.0,
     "hull_pct": 96.5, "cargo_capacity_kg": 320,
     "subsystems": { "power": 0.99, "drive": 0.95, "manipulator": 1.0, "sensors": 1.0, "radio": 1.0, "thermal": 0.97 }
   },

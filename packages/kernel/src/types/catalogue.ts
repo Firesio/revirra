@@ -119,8 +119,8 @@ export interface LoadoutSpec {
 
 export interface RetrofitSpec {
   readonly id: RetrofitId;
+  /** A fitted module weighs exactly what went into it. */
   readonly bom: MaterialRecord;
-  readonly massDeltaKg: number;
   readonly batteryCapDeltaKwh: number;
   readonly cargoCapDeltaKg: number;
   readonly stormWearMult: number;

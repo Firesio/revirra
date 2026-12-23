@@ -1,6 +1,7 @@
 import { CATALOGUE } from "@revirra/catalogue";
 import { expect, test } from "vitest";
-import { stepKernel, type KernelEnvelope } from "../src/index";
+import { RETROFIT_IDS, stepKernel, type KernelEnvelope } from "../src/index";
+import { computeChassisStats } from "../src/helpers/chassis-math";
 import {
   H3_CENTER,
   H3_EAST,
@@ -59,6 +60,22 @@ test("conservation: extracted copper and peer transfers conserve exact mass", ()
   state = advanceSubticks(state, 4, afterExtract.nowMs + 1000).state;
   expect(state.agents.u1?.inventory.copper ?? 0).toBe(8);
   expect(state.agents.u2?.inventory.copper ?? 0).toBe(7);
+});
+
+test.each(RETROFIT_IDS)("conservation: fitting %s moves its materials from the rack to the frame", (module) => {
+  const u1 = makeUnit("u1", "RIG-01", H3_CENTER, "BUILDER");
+  u1.inventory = { scrap_steel: 200, copper: 60, aggregate: 160 };
+  const staged = runBatch(createFixtureWorld([u1]), "u1", 1_001_000, [{ tool: "build", template: "shelter_repair_bay" }]).state;
+  const built = advanceSubticks(staged, 15, 1_001_000);
+  built.state.agents.u1!.inventory = { ...CATALOGUE.retrofits[module].bom };
+  const before = computeChassisStats(built.state.agents.u1!, CATALOGUE);
+
+  const order = runBatch(built.state, "u1", built.nowMs + 1000, [{ tool: "service", targetId: "self", action: "retrofit", module }]);
+  const fitted = advanceSubticks(order.state, 10, built.nowMs + 1000).state.agents.u1!;
+  const after = computeChassisStats(fitted, CATALOGUE);
+  expect(fitted.auxRetrofits[0]).toBe(module);
+  expect(after.cargoMassKg).toBe(0);
+  expect(after.dryPlusRetrofitMassKg - before.dryPlusRetrofitMassKg).toBe(before.cargoMassKg);
 });
 
 test("guards: enforces precision_parts BOM shortfall and water/ford terrain constraints", () => {

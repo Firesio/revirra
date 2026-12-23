@@ -65,7 +65,7 @@ const loadout = z.strictObject({
 });
 
 const retrofit = z.strictObject({
-  id: retrofitId, bom: billOfMaterials, massDeltaKg: positive, batteryCapDeltaKwh: amount, cargoCapDeltaKg: amount,
+  id: retrofitId, bom: billOfMaterials, batteryCapDeltaKwh: amount, cargoCapDeltaKg: amount,
   stormWearMult: positive, stormPurgeMult: positive, driveSpeedMult: positive, loadedDrivePowerMult: positive,
   solarOutputW: positive, rfRangeKm: positive, rfPowerMult: positive, jamResistanceBonus: share,
 });

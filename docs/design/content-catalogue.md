@@ -39,15 +39,15 @@ All loadouts share the exact same tool set (never an RPG "class" locking skills)
 
 ### 2.2 Auxiliary Field Retrofits (`AUX-1`, `AUX-2`)
 
-Installed or removed at an operational **`Shelter & Repair Bay`** via `service(target, action="retrofit", module="...")`. Every upgrade adds real physical mass or power trade-offs and **remains on the physical `WRECK` if the chassis hits `0% hull`**:
+Installed or removed at an operational **`Shelter & Repair Bay`** via `service(target, action="retrofit", module="...")`. A fitted module weighs exactly the materials it was made from, some cost power as well, and each **remains on the physical `WRECK` if the chassis hits `0% hull`**:
 
 | Module ID | BOM at Repair Bay | Capability Gain | Physical Penalty |
 | --- | --- | --- | --- |
-| `aux_battery` | `1x precision_parts`, `15 kg copper` | Battery capacity **12 → 18 kWh** (+50% storm endurance) | `+45 kg` chassis mass |
-| `acid_plating` | `1x precision_parts`, `40 kg scrap_steel`, `15 kg neutralizer_chem` | `-60%` Acid Dust Front hull wear & purge power draw; safe toxic-marsh transit | `+60 kg` mass, `-8%` drive speed |
-| `solar_canopy` | `20 kg silicon_waste`, `10 kg copper` | Solar skin output **150 W → 320 W** in clear daylight | Vulnerable to gust damage if active in storms |
-| `high_gain_rf` | `1x precision_parts`, `12 kg copper` | Personal ground VHF range **6 → 12 km**, higher `jam` resistance | `+50%` radio TX/RX draw |
-| `cargo_rack_ext` | `35 kg scrap_steel`, `8 kg copper` | **`+100 kg` cargo capacity** | `+15%` drive power draw when loaded |
+| `aux_battery` | `1x precision_parts`, `15 kg copper` | Battery capacity **12 → 18 kWh** (+50% storm endurance) | `+17 kg` |
+| `acid_plating` | `1x precision_parts`, `40 kg scrap_steel`, `15 kg neutralizer_chem` | `-60%` Acid Dust Front hull wear & purge power draw; safe toxic-marsh transit | `+57 kg`, `-8%` drive speed |
+| `solar_canopy` | `20 kg silicon_waste`, `10 kg copper` | Solar skin output **150 W → 320 W** in clear daylight | `+30 kg`; vulnerable to gust damage if active in storms |
+| `high_gain_rf` | `1x precision_parts`, `12 kg copper` | Personal ground VHF range **6 → 12 km**, higher `jam` resistance | `+14 kg`, `+50%` radio TX/RX draw |
+| `cargo_rack_ext` | `35 kg scrap_steel`, `8 kg copper` | **`+100 kg` cargo capacity** | `+43 kg`, `+15%` drive power draw when loaded |
 
 ## 3. Materials & Effect Channels
 

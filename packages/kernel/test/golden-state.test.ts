@@ -124,8 +124,8 @@ function run(seed: number): { hash: string; templates: number; history: string }
 }
 
 const PINNED = [
-  [7, "1db88fd77834bd0dd6f7722c1cf54a72b2c782bfed89f6c85529e36b538dbad7"],
-  [42, "0ebfa30ee60cc0b5391b95bc874fba41477fb27652659d9e3aa88b4d40e981a8"],
+  [7, "2575f30f73d77a1c49ab35ca979c1fd96fab7f5d247574fd4f2333d24f270ed9"],
+  [42, "580c96aaa232f6a20f028b47eb19d0c52379ce49e057a9f922c8da900d42ec7b"],
   [2427, "c1495a4c9baabe241c7e922d8fe7285d6b342b0ce96d0c334aff7e190afc0b2e"],
 ] as const;
 

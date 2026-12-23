@@ -5,7 +5,6 @@
       "precision_parts": 1,
       "copper": 15
     },
-    "massDeltaKg": 45,
     "batteryCapDeltaKwh": 6,
     "cargoCapDeltaKg": 0,
     "stormWearMult": 1,
@@ -24,7 +23,6 @@
       "scrap_steel": 40,
       "neutralizer_chem": 15
     },
-    "massDeltaKg": 60,
     "batteryCapDeltaKwh": 0,
     "cargoCapDeltaKg": 0,
     "stormWearMult": 0.4,
@@ -42,7 +40,6 @@
       "silicon_waste": 20,
       "copper": 10
     },
-    "massDeltaKg": 18,
     "batteryCapDeltaKwh": 0,
     "cargoCapDeltaKg": 0,
     "stormWearMult": 1,
@@ -60,7 +57,6 @@
       "precision_parts": 1,
       "copper": 12
     },
-    "massDeltaKg": 14,
     "batteryCapDeltaKwh": 0,
     "cargoCapDeltaKg": 0,
     "stormWearMult": 1,
@@ -78,7 +74,6 @@
       "scrap_steel": 35,
       "copper": 8
     },
-    "massDeltaKg": 25,
     "batteryCapDeltaKwh": 0,
     "cargoCapDeltaKg": 100,
     "stormWearMult": 1,
