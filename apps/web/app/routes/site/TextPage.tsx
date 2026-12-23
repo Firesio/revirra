@@ -10,7 +10,7 @@ export function TextPage(props: { readonly title: string; readonly isDraft?: boo
         {props.isDraft ? (
           <p role="note" className="mb-6 rounded-lg border border-solid !border-gold bg-panel p-4 text-sm"><strong className="text-gold">Draft.</strong> The project owner has not reviewed this text yet. It describes what the code does today and may change.</p>
         ) : null}
-        <h1 className="text-4xl font-extrabold tracking-tight">{props.title}</h1>
+        <h1 className="font-display text-4xl font-bold">{props.title}</h1>
         <div className="prose">{props.children}</div>
       </article>
     </Shell>

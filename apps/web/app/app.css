@@ -43,3 +43,76 @@
   .copy-button { display: none; }
   @media (scripting: enabled) { .copy-button { display: inline-block; } }
 }
+
+/* The landing page is drawn like the title screen of a game: cut corners, one display face, motion. */
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/chakra-petch-bold.woff2") format("woff2");
+}
+
+@theme {
+  --font-display: "Chakra Petch", ui-sans-serif, system-ui, sans-serif;
+  --color-leaf: #4ade80;
+}
+
+@layer components {
+  .cut { clip-path: polygon(0 0, calc(100% - 0.9rem) 0, 100% 0.9rem, 100% 100%, 0.9rem 100%, 0 calc(100% - 0.9rem)); }
+  .cut:focus-visible { outline-offset: -5px; }
+  .cut-gold:focus-visible { outline-color: var(--color-ink); }
+
+  /* Four corner marks around a block. */
+  .marks { --m: 1.1rem; --c: color-mix(in srgb, var(--color-soft) 55%, transparent);
+    background:
+      linear-gradient(var(--c), var(--c)) 0 0 / var(--m) 2px, linear-gradient(var(--c), var(--c)) 0 0 / 2px var(--m),
+      linear-gradient(var(--c), var(--c)) 100% 0 / var(--m) 2px, linear-gradient(var(--c), var(--c)) 100% 0 / 2px var(--m),
+      linear-gradient(var(--c), var(--c)) 0 100% / var(--m) 2px, linear-gradient(var(--c), var(--c)) 0 100% / 2px var(--m),
+      linear-gradient(var(--c), var(--c)) 100% 100% / var(--m) 2px, linear-gradient(var(--c), var(--c)) 100% 100% / 2px var(--m), var(--stage, none);
+    background-repeat: no-repeat; }
+  /* Warm light on the ground under a robot. */
+  .stage { --stage: radial-gradient(ellipse 60% 34% at 50% 78%, #6b4230, #2a1c17 55%, transparent) }
+
+  /* A robot from the map's own sheets: 8 frames a row, 30 frames, the last two cells empty. */
+  .robot-sheet { background-size: 800% 400%; animation: robot-sheet 3s step-end infinite; }
+  @keyframes robot-sheet {
+    0% { background-position: 0% 0%; } 3.33% { background-position: 14.29% 0%; } 6.67% { background-position: 28.57% 0%; }
+    10% { background-position: 42.86% 0%; } 13.33% { background-position: 57.14% 0%; } 16.67% { background-position: 71.43% 0%; }
+    20% { background-position: 85.71% 0%; } 23.33% { background-position: 100% 0%; } 26.67% { background-position: 0% 33.33%; }
+    30% { background-position: 14.29% 33.33%; } 33.33% { background-position: 28.57% 33.33%; } 36.67% { background-position: 42.86% 33.33%; }
+    40% { background-position: 57.14% 33.33%; } 43.33% { background-position: 71.43% 33.33%; } 46.67% { background-position: 85.71% 33.33%; }
+    50% { background-position: 100% 33.33%; } 53.33% { background-position: 0% 66.67%; } 56.67% { background-position: 14.29% 66.67%; }
+    60% { background-position: 28.57% 66.67%; } 63.33% { background-position: 42.86% 66.67%; } 66.67% { background-position: 57.14% 66.67%; }
+    70% { background-position: 71.43% 66.67%; } 73.33% { background-position: 85.71% 66.67%; } 76.67% { background-position: 100% 66.67%; }
+    80% { background-position: 0% 100%; } 83.33% { background-position: 14.29% 100%; } 86.67% { background-position: 28.57% 100%; }
+    90% { background-position: 42.86% 100%; } 93.33% { background-position: 57.14% 100%; } 96.67% { background-position: 71.43% 100%; }
+  }
+
+  /* Drawn, and its robot sheets fetched, only when it comes near. */
+  .later { content-visibility: auto; contain-intrinsic-size: auto 56rem; }
+
+  /* Radio line: bars that rise and fall. */
+  .wave i { display: block; width: 3px; height: 100%; background: currentColor; transform: scaleY(0.15); animation: wave 1.1s ease-in-out infinite alternate; }
+  .wave i:nth-child(3n) { animation-duration: 0.7s; animation-delay: -0.5s; }
+  .wave i:nth-child(4n + 1) { animation-duration: 0.9s; animation-delay: -0.8s; }
+  .wave i:nth-child(5n) { animation-duration: 1.4s; animation-delay: -0.2s; }
+  @keyframes wave { to { transform: scaleY(1); } }
+
+  /* Sections rise into place where the browser can tie that to scrolling; elsewhere they are simply there. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .rise { animation: rise linear both; animation-timeline: view(); animation-range: entry 5% entry 55%; }
+    }
+  }
+  @keyframes rise { from { opacity: 0; translate: 0 2.5rem; } }
+
+  /* Choosing a robot is a radio group: the page needs no script for it. */
+  .crew-card { display: none; }
+  .crew:has(#crew-surveyor:checked) .crew-surveyor, .crew:has(#crew-extractor:checked) .crew-extractor,
+  .crew:has(#crew-hauler:checked) .crew-hauler, .crew:has(#crew-builder:checked) .crew-builder { display: grid; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .robot-sheet, .wave i { animation: none; }
+    .wave i:nth-child(2n) { transform: scaleY(0.6); }
+  }
+}

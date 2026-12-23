@@ -57,10 +57,15 @@ export function getSprite(key: SpriteKey): object | null {
 export function getAnimSheet(key: AnimKey): AnimSheet | null {
   const image = loadImage(animSheetUrl(key));
   if (!image) return null;
+  return { image, ...animSheetLayout(key) };
+}
+
+/** How the frames of a sheet are laid out; `manifest.json` beside the sheets says the same. */
+export function animSheetLayout(key: string): Omit<AnimSheet, "image"> {
   const isUnit = key.startsWith("unit-");
   const fps = isUnit && key.endsWith("-move") ? 12 : 10;
   const cellSize = isUnit ? 224 : key === "struct-seed_bed-active" ? 272 : 256;
-  return { image, cols: 8, frames: 30, cellSize, fps };
+  return { cols: 8, frames: 30, cellSize, fps };
 }
 
 /** Draws the current frame of an animated sheet when ready, else falls back cleanly to the static image. */

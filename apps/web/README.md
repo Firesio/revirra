@@ -8,6 +8,7 @@ One React Router app served by one Cloudflare Worker. What the game shows and wh
 | --- | --- |
 | `app/root.tsx`, `routes.ts`, `routes/` | Pages: `/`, `/play`, `/connect`, `/privacy`, `/terms`, 404, `robots.txt`, `sitemap.xml`. `handle.isStatic` ships a page without JavaScript |
 | `app/routes/site/` | Frame, sections and pictures of the public pages |
+| `app/fonts/` | The display face of the public pages: Chakra Petch Bold, Latin only, with its licence (OFL) |
 | `app/shared/` | What pages and game both use: site address, client connect guides. Imports nothing else |
 | `site-build.ts`, `site-checks.ts` | After the prerender: fails the build on a broken public page and writes the security headers |
 | `app/ui/` | The few components the game is built from: Tailwind, Radix primitives, native popover, toasts. The theme is `app/game/game.css`, loaded by `/play` only |
@@ -21,6 +22,10 @@ One React Router app served by one Cloudflare Worker. What the game shows and wh
 | `server/`, `workers/app.ts` | Hono gateway, OAuth, MCP, `WorldDO` (RPC); the Worker entry. Wire shapes: `packages/contract` |
 | `migrations/`, `wrangler.jsonc` | Generated D1 migrations (schemas in `server/db/`) and bindings |
 | `public/earth/v1/` | The baked Earth, written by `scripts/bake-earth.py` |
+
+## Pictures of the landing page
+
+The art was made with an image model from the game's own sprites, without text, logos or people. The film behind the title is that still, moved by code: clouds drift, lamps flicker, dust blows, and all of it returns to its start after 8 seconds. Visitors who ask for less motion get the still and no film. `globe-live-*` is a screenshot of `/play`. The robots are the sheets in `public/sprites/anim`, so new sprites show up on both pages. A replaced picture gets a new file name, because `/assets` and link previews are cached for long.
 
 ## Commands
 

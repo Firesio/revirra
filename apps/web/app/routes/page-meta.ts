@@ -42,12 +42,12 @@ export function pageMeta(path: PublicPage): MetaDescriptor[] {
     { property: "og:title", content: title },
     { property: "og:description", content: description },
     { property: "og:url", content: url },
-    { property: "og:image", content: `${SITE_ORIGIN}/og.jpg` },
+    { property: "og:image", content: `${SITE_ORIGIN}/share-dusk.jpg` },
     { property: "og:image:width", content: "1200" },
     { property: "og:image:height", content: "630" },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: title },
     { name: "twitter:description", content: description },
-    { name: "twitter:image", content: `${SITE_ORIGIN}/og.jpg` },
+    { name: "twitter:image", content: `${SITE_ORIGIN}/share-dusk.jpg` },
   ];
 }

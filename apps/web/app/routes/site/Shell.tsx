@@ -3,18 +3,21 @@
 import type { ReactElement, ReactNode } from "react";
 import { REPO_URL } from "../../shared/site.ts";
 
-export const WRAP = "mx-auto w-full max-w-6xl px-5 sm:px-8";
-export const PRIMARY = "inline-block rounded-lg bg-gold px-5 py-3 font-bold !text-ink no-underline hover:bg-[#fcd34d]";
-export const SECONDARY = "inline-block rounded-lg border border-solid !border-[#475569] px-5 py-3 font-bold no-underline hover:!border-teal hover:text-teal";
+export const WRAP = "mx-auto w-full max-w-7xl px-5 sm:px-8";
+export const HEADING = "font-display text-4xl font-bold sm:text-5xl";
+export const PRIMARY = "cut cut-gold inline-block bg-gold px-5 py-3 font-display font-bold sm:px-7 sm:py-3.5 sm:text-lg !text-ink no-underline hover:bg-[#fde68a]";
+export const SECONDARY = "cut inline-block bg-[#1c2636] px-5 py-3 font-display font-bold sm:px-7 sm:py-3.5 sm:text-lg no-underline hover:bg-[#2b3a52]";
 
-function Header(): ReactElement {
+const NAV_LINK = "py-2 no-underline hover:text-gold";
+
+function Header({ isOver }: { readonly isOver: boolean }): ReactElement {
   return (
-    <header className={`${WRAP} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4`}>
-      <a href="/" aria-label="Revirra" className="inline-flex items-center no-underline"><img src="/logo.webp" alt="Revirra" width={111} height={32} className="h-7 w-auto" /></a>
-      <nav aria-label="Main" className="flex gap-5 text-sm font-semibold text-soft">
-        <a href="/play" className="py-2 no-underline hover:text-teal">Watch live</a>
-        <a href="/connect" className="py-2 no-underline hover:text-teal">Connect</a>
-        <a href={REPO_URL} className="py-2 no-underline hover:text-teal">GitHub</a>
+    <header className={`flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-4 sm:px-8 ${isOver ? "absolute inset-x-0 top-0 z-10" : ""}`}>
+      <a href="/" aria-label="Revirra" className="inline-flex items-center no-underline"><img src="/logo.webp" alt="Revirra" width={139} height={40} className="h-8 w-auto sm:h-10" /></a>
+      <nav aria-label="Main" className="flex gap-5 font-display text-sm font-bold text-fg sm:gap-8 sm:text-base">
+        <a href="/play" className={NAV_LINK}>Watch live</a>
+        <a href="/connect" className={NAV_LINK}>Connect</a>
+        <a href={REPO_URL} className={`${NAV_LINK} max-sm:hidden`}>GitHub</a>
       </nav>
     </header>
   );
@@ -28,25 +31,29 @@ const FOOTER_LINKS = [
   ["Terms", "/terms"],
 ] as const;
 
-function Footer(): ReactElement {
+function Footer({ isOver }: { readonly isOver: boolean }): ReactElement {
   return (
-    <footer className="mt-20 border-t border-solid">
-      <div className={`${WRAP} flex flex-col gap-3 py-8 text-sm text-muted`}>
-        <ul className="flex flex-wrap gap-x-6 gap-y-2">
-          {FOOTER_LINKS.map(([label, href]) => <li key={label}><a href={href} className="hover:text-teal">{label}</a></li>)}
-        </ul>
-        <p>Open source under the MIT licence. Icons by <a href="https://lucide.dev">Lucide</a>.</p>
+    <footer className={`border-t border-solid ${isOver ? "" : "mt-20"}`}>
+      <div className={`${WRAP} flex flex-wrap items-center gap-x-10 gap-y-5 py-8 text-sm text-muted`}>
+        <img src="/logo-mark.webp" alt="" width={48} height={48} loading="lazy" />
+        <div className="flex min-w-0 flex-col gap-3">
+          <ul className="flex flex-wrap gap-x-6 gap-y-2">
+            {FOOTER_LINKS.map(([label, href]) => <li key={label}><a href={href} className="hover:text-gold">{label}</a></li>)}
+          </ul>
+          <p>Open source under the MIT licence. Icons by <a href="https://lucide.dev">Lucide</a>.</p>
+        </div>
       </div>
     </footer>
   );
 }
 
-export function Shell({ children }: { readonly children: ReactNode }): ReactElement {
+/** `hasTitleScreen`: the page opens with a full picture, and the header lies on top of it. */
+export function Shell({ children, hasTitleScreen = false }: { readonly children: ReactNode; readonly hasTitleScreen?: boolean }): ReactElement {
   return (
-    <div className="site flex min-h-screen flex-col">
-      <Header />
+    <div className="site relative flex min-h-screen flex-col">
+      <Header isOver={hasTitleScreen} />
       <main className="flex-1">{children}</main>
-      <Footer />
+      <Footer isOver={hasTitleScreen} />
     </div>
   );
 }

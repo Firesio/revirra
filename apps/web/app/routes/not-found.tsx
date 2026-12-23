@@ -14,7 +14,7 @@ export default function NotFound(): ReactElement {
     <Shell>
       <section className={`${WRAP} py-20`}>
         <p className="font-mono text-sm text-rust">404 · no signal</p>
-        <h1 className="mt-3 max-w-2xl text-4xl font-extrabold tracking-tight sm:text-5xl">Nothing on the ground at this address</h1>
+        <h1 className="mt-3 max-w-2xl font-display text-4xl font-bold sm:text-5xl">Nothing on the ground at this address</h1>
         <p className="mt-4 max-w-xl text-soft">The link may be old or mistyped. The Earth is still where you left it.</p>
         <div className="mt-8 flex flex-wrap gap-3">
           <a href="/play" className={PRIMARY}>Watch live</a>
