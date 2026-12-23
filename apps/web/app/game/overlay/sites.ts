@@ -6,7 +6,7 @@ import { formatPoi, formatStructure } from "../display-format.js";
 import { RAD, wrapLon } from "../geo.js";
 import { drawIcon, poiIcon } from "../icons.js";
 import type { MapScene } from "../scene.js";
-import { getSprite, poiSpriteKey, structureSpriteKey } from "../sprite-atlas.js";
+import { getAnimSheet, getSprite, poiSpriteKey, structureAnimKey, structureSpriteKey } from "../sprite-atlas.js";
 import { drawStructureStageOverlay } from "../structure-stages.js";
 import type { GroundView, PoiKind, StructureView } from "../types.js";
 import { BUILDING_PLACES, type CellScale, cellScale, MIDDLE, pictureBox, type Place, RUIN_PLACE, type Thing, WRECK_PLACE } from "./cell-layout.js";
@@ -29,43 +29,60 @@ function drawPad(ctx: Canvas2DSink, x: number, y: number, size: number): void {
   ctx.moveTo(x - size * 0.42, y); ctx.lineTo(x + size * 0.42, y); ctx.stroke();
 }
 
-function drawSmokeAndSignal(frame: Frame, st: StructureView, x: number, y: number, z: number): void {
-  if (frame.still || st.status !== "OPERATIONAL") return;
-  const { ctx, timeMs } = frame;
-  if (st.template === "slag_burner") {
-    const drift = ((timeMs / 850) % 1) * 18 * z;
-    ctx.setFill("rgba(22, 26, 34, 0.5)");
-    ctx.beginPath(); ctx.arc(x - 8 * z - drift, y - 28 * z, 8 * z, 0, Math.PI * 2); ctx.arc(x - 18 * z - drift, y - 34 * z, 10 * z, 0, Math.PI * 2); ctx.fill();
-  } else if (st.template === "radio_relay" || st.template === "sensor_mast") {
-    ctx.setStroke("rgba(45, 212, 191, 0.5)", 1.3 * z);
-    ctx.beginPath(); ctx.arc(x, y - 26 * z, (5 + ((timeMs / 85) % 14)) * z, 0, Math.PI * 2); ctx.stroke();
-  } else if (st.template === "geothermal_tap") {
-    ctx.setFill("rgba(226, 232, 240, 0.42)");
-    ctx.beginPath(); ctx.arc(x, y - 24 * z - ((timeMs / 750) % 1) * 12 * z, 6 * z, 0, Math.PI * 2); ctx.fill();
-  }
-}
-
 const TIER_COLOR = { 2: "#38bdf8", 3: "#f59e0b" } as const;
 
 /** Marks drawn with a building or a ruin are sized for pictures this wide. */
 const BUILDING_PX = 58;
 const RUIN_PX = 62;
 
+function drawStructureReticle(ctx: Canvas2DSink, x: number, y: number, rx: number, ry: number, timeMs: number, still: boolean, color: string): void {
+  const spin = still ? 0 : timeMs * 0.001;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, ry / rx);
+  ctx.setRadialGradientFill(0, 0, rx * 0.2, 0, 0, rx * 1.15, [
+    { offset: 0, color: `${color}28` },
+    { offset: 1, color: `${color}00` },
+  ]);
+  ctx.beginPath(); ctx.arc(0, 0, rx * 1.15, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.rotate(spin);
+  ctx.setStroke(color, 2.1);
+  ctx.setLineDash([18, 12]);
+  ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  ctx.save();
+  ctx.rotate(-spin * 1.3);
+  ctx.setAlpha(0.72);
+  ctx.setStroke(color, 1.4);
+  ctx.setLineDash([8, 14]);
+  ctx.beginPath(); ctx.arc(0, 0, rx * 0.78, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+}
+
 function drawStructure(frame: Frame, st: StructureView, x: number, y: number, widthPx: number, hovered: boolean): void {
   const { ctx } = frame;
-  const z = widthPx / BUILDING_PX; const size = widthPx * (hovered ? 1.08 : 1);
-  if (st.tier > 1 || hovered) {
-    ctx.setStroke(st.tier === 3 ? TIER_COLOR[3] : st.tier === 2 ? TIER_COLOR[2] : "#4ade80", 2);
-    ctx.beginPath(); ctx.ellipse(x, y + z, size * 0.52, size * 0.25, 0, 0, Math.PI * 2); ctx.stroke();
-  }
+  const z = widthPx / BUILDING_PX; const size = widthPx * (hovered ? 1.06 : 1);
   const key = structureSpriteKey(st.template);
   if (!key) return;
-  ctx.setFill("rgba(2, 4, 8, 0.48)");
-  ctx.beginPath(); ctx.ellipse(x, y + z, size * 0.36, size * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.setFill(hovered ? "rgba(2, 4, 8, 0.34)" : "rgba(2, 4, 8, 0.48)");
+  ctx.beginPath(); ctx.ellipse(x, y + z, size * 0.38, size * 0.17, 0, 0, Math.PI * 2); ctx.fill();
+  const ringColor = st.tier === 3 ? TIER_COLOR[3] : st.tier === 2 ? TIER_COLOR[2] : "#34d399";
+  if (hovered) drawStructureReticle(ctx, x, y + z, size * 0.54, size * 0.25, frame.timeMs, frame.still, ringColor);
+  else if (st.tier > 1) {
+    ctx.setStroke(ringColor, 1.8);
+    ctx.beginPath(); ctx.ellipse(x, y + z, size * 0.5, size * 0.23, 0, 0, Math.PI * 2); ctx.stroke();
+  }
   const picture = getSprite(key);
-  if (picture) drawStructureStageOverlay(ctx, st, picture, x, y, z, size, frame.timeMs, frame.still);
+  const animKey = st.status === "OPERATIONAL" ? structureAnimKey(st.template) : null;
+  const sheet = animKey ? getAnimSheet(animKey) : null;
+  const lift = hovered ? 4 : 0;
+  ctx.save();
+  if (hovered) ctx.setShadow(ringColor, 14, 0, 0);
+  if (picture || sheet) drawStructureStageOverlay(ctx, st, picture, sheet, x, y - lift, z, size, frame.timeMs, frame.still, hovered ? 1.7 : 1);
   else { ctx.setFill("#475569"); ctx.beginPath(); ctx.roundRect(x - 8 * z, y - 10 * z, 16 * z, 10 * z, 3 * z); ctx.fill(); }
-  drawSmokeAndSignal(frame, st, x, y, z);
+  ctx.restore();
 }
 
 function drawPicture(ctx: Canvas2DSink, picture: object | null, x: number, y: number, size: number): boolean {

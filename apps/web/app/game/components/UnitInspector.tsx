@@ -7,7 +7,7 @@ import { Meter } from "../../ui/meter.tsx";
 import type { Option } from "../../ui/segmented.ts";
 import { TabList, TabPanel, Tabs } from "../../ui/tabs.tsx";
 import { LOADOUT_LABEL, formatCoords, formatMaterial, formatRetrofit, humanizeAgentText } from "../display-format.js";
-import { spriteUrl, unitSpriteKey } from "../sprite-atlas.js";
+import { materialSpriteUrl, spriteUrl, unitSpriteKey } from "../sprite-atlas.js";
 import type { DirectiveRecord, OwnedUnitView, StoryMomentView, UnitDetail, UnitView } from "../types.js";
 import { type IconName } from "../icons.js";
 import { resolveUnitStatus } from "../unit-status-badge.js";
@@ -42,7 +42,7 @@ function OwnerCards(props: { readonly owned: OwnedUnitView }): ReactElement {
   const cargo = Object.entries(props.owned.inventory).filter(([, q]) => q > 0);
   return (
     <>
-      <Card><CardTitle>On board</CardTitle><Chips>{cargo.length > 0 ? cargo.map(([m, q]) => <Pill key={m}>{formatMaterial(m)}: {Math.round(q)}</Pill>) : <span className={MUTED}>Nothing</span>}</Chips></Card>
+      <Card><CardTitle>On board</CardTitle><Chips>{cargo.length > 0 ? cargo.map(([m, q]) => <Pill key={m}><img src={materialSpriteUrl(m)} alt="" width={16} height={16} className="inline-block size-4 object-contain" />{formatMaterial(m)}: {Math.round(q)}</Pill>) : <span className={MUTED}>Nothing</span>}</Chips></Card>
       {props.owned.hardConstraints.length + props.owned.priorities.length > 0 ? (
         <Card>
           <CardTitle>Rule and mission</CardTitle>

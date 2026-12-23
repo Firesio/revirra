@@ -26,6 +26,7 @@ export interface Canvas2DSink {
   /** Hard-edged when `blur` is 0, which traces a sprite's silhouette. */
   setShadow(color: string, blur: number, dx: number, dy: number): void;
   drawCanvasImage(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
+  drawCanvasImageRect(source: unknown, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void;
   clearRect(x: number, y: number, w: number, h: number): void;
   fillRect(x: number, y: number, w: number, h: number): void;
   strokeRect(x: number, y: number, w: number, h: number): void;
@@ -64,6 +65,7 @@ export interface Canvas2DRawContext {
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradientLike;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradientLike;
   drawImage(source: unknown, dx: number, dy: number, dw: number, dh: number): void;
+  drawImage(source: unknown, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void;
   clearRect(x: number, y: number, w: number, h: number): void;
   fillRect(x: number, y: number, w: number, h: number): void;
   strokeRect(x: number, y: number, w: number, h: number): void;
@@ -113,6 +115,7 @@ export function wrapCanvas2D(ctx: Canvas2DRawContext, strokePath: (path: string)
     scale: (x, y) => { ctx.scale(x, y); },
     rotate: (radians) => { ctx.rotate(radians); },
     drawCanvasImage: (source, dx, dy, dw, dh) => { ctx.drawImage(source, dx, dy, dw, dh); },
+    drawCanvasImageRect: (source, sx, sy, sw, sh, dx, dy, dw, dh) => { ctx.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh); },
     clearRect: (x, y, w, h) => ctx.clearRect(x, y, w, h),
     fillRect: (x, y, w, h) => ctx.fillRect(x, y, w, h),
     strokeRect: (x, y, w, h) => ctx.strokeRect(x, y, w, h),

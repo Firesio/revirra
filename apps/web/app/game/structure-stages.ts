@@ -1,4 +1,5 @@
 import type { Canvas2DSink } from "./canvas-port.js";
+import { type AnimSheet, drawSpriteFrame } from "./sprite-atlas.js";
 import type { StructureView } from "./types.js";
 
 type ConstructionStage = 0 | 25 | 50 | 75 | 100;
@@ -44,8 +45,11 @@ function drawScaffoldingAndWelds(ctx: Canvas2DSink, cx: number, cy: number, z: n
   }
 }
 
-function drawClippedSprite(ctx: Canvas2DSink, img: object, cx: number, dy: number, sz: number, frac: number): void {
-  if (frac >= 0.99) { ctx.drawCanvasImage(img, cx - sz / 2, dy - sz * 0.78, sz, sz); return; }
+function drawClippedSprite(
+  ctx: Canvas2DSink, img: object | null, sheet: AnimSheet | null,
+  cx: number, dy: number, sz: number, frac: number, timeMs: number, still: boolean, speed: number,
+): void {
+  if (frac >= 0.99) { drawSpriteFrame(ctx, sheet, img, cx - sz / 2, dy - sz * 0.78, sz, sz, timeMs, still, speed); return; }
   const topY = dy - sz * 0.78 + sz * (1 - frac);
   ctx.save();
   ctx.beginPath();
@@ -55,7 +59,7 @@ function drawClippedSprite(ctx: Canvas2DSink, img: object, cx: number, dy: numbe
   ctx.lineTo(cx - sz / 2, topY + sz * frac + 4);
   ctx.closePath();
   ctx.clip();
-  ctx.drawCanvasImage(img, cx - sz / 2, dy - sz * 0.78, sz, sz);
+  drawSpriteFrame(ctx, null, img, cx - sz / 2, dy - sz * 0.78, sz, sz, timeMs, still, speed);
   ctx.restore();
 }
 
@@ -72,13 +76,13 @@ function drawFaultOverlay(ctx: Canvas2DSink, st: StructureView, cx: number, cy: 
 }
 
 export function drawStructureStageOverlay(
-  ctx: Canvas2DSink, st: StructureView, img: object, cx: number, dy: number,
-  z: number, sz: number, timeMs: number, reducedMotion: boolean,
+  ctx: Canvas2DSink, st: StructureView, img: object | null, sheet: AnimSheet | null, cx: number, dy: number,
+  z: number, sz: number, timeMs: number, reducedMotion: boolean, speed = 1,
 ): void {
   const stage = resolveConstructionStage(st);
   if (stage < 100) drawFoundationPad(ctx, cx, dy, z, sz, stage);
   const frac = stage === 0 ? 0 : stage === 25 ? 0.32 : stage === 50 ? 0.58 : stage === 75 ? 0.84 : 1;
-  if (frac > 0) drawClippedSprite(ctx, img, cx, dy, sz, frac);
+  if (frac > 0) drawClippedSprite(ctx, img, sheet, cx, dy, sz, frac, timeMs, reducedMotion, speed);
   if (stage >= 25 && stage < 100) drawScaffoldingAndWelds(ctx, cx, dy, z, sz, stage, timeMs, reducedMotion);
   if (stage < 100) {
     const bw = Math.max(24, sz * 0.56);

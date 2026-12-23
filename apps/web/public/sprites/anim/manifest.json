@@ -1,0 +1,218 @@
+{
+  "struct-battery_bank-active": {
+    "file": "/sprites/anim/struct-battery_bank-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 334512
+  },
+  "struct-geothermal_tap-active": {
+    "file": "/sprites/anim/struct-geothermal_tap-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 381058
+  },
+  "struct-radio_relay-active": {
+    "file": "/sprites/anim/struct-radio_relay-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 419442
+  },
+  "struct-seed_bed-active": {
+    "file": "/sprites/anim/struct-seed_bed-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 272,
+    "fps": 10,
+    "bytes": 419670
+  },
+  "struct-sensor_mast-active": {
+    "file": "/sprites/anim/struct-sensor_mast-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 265294
+  },
+  "struct-shelter_repair_bay-active": {
+    "file": "/sprites/anim/struct-shelter_repair_bay-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 313162
+  },
+  "struct-slag_burner-active": {
+    "file": "/sprites/anim/struct-slag_burner-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 417476
+  },
+  "struct-soil_neutralizer-active": {
+    "file": "/sprites/anim/struct-soil_neutralizer-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 435366
+  },
+  "struct-solar_pad-active": {
+    "file": "/sprites/anim/struct-solar_pad-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 437764
+  },
+  "struct-storage_depot-active": {
+    "file": "/sprites/anim/struct-storage_depot-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 252230
+  },
+  "struct-water_condenser-active": {
+    "file": "/sprites/anim/struct-water_condenser-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 237170
+  },
+  "struct-wind_turbine-active": {
+    "file": "/sprites/anim/struct-wind_turbine-active.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 256,
+    "fps": 10,
+    "bytes": 399970
+  },
+  "unit-builder-idle": {
+    "file": "/sprites/anim/unit-builder-idle.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 10,
+    "bytes": 258694
+  },
+  "unit-builder-move": {
+    "file": "/sprites/anim/unit-builder-move.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 12,
+    "bytes": 257132
+  },
+  "unit-builder-work": {
+    "file": "/sprites/anim/unit-builder-work.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 10,
+    "bytes": 254880
+  },
+  "unit-extractor-idle": {
+    "file": "/sprites/anim/unit-extractor-idle.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 10,
+    "bytes": 260352
+  },
+  "unit-extractor-move": {
+    "file": "/sprites/anim/unit-extractor-move.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 12,
+    "bytes": 223950
+  },
+  "unit-extractor-work": {
+    "file": "/sprites/anim/unit-extractor-work.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 10,
+    "bytes": 226564
+  },
+  "unit-hauler-idle": {
+    "file": "/sprites/anim/unit-hauler-idle.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 10,
+    "bytes": 270038
+  },
+  "unit-hauler-move": {
+    "file": "/sprites/anim/unit-hauler-move.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 12,
+    "bytes": 262832
+  },
+  "unit-hauler-work": {
+    "file": "/sprites/anim/unit-hauler-work.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 10,
+    "bytes": 255408
+  },
+  "unit-surveyor-idle": {
+    "file": "/sprites/anim/unit-surveyor-idle.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 10,
+    "bytes": 250616
+  },
+  "unit-surveyor-move": {
+    "file": "/sprites/anim/unit-surveyor-move.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 12,
+    "bytes": 247968
+  },
+  "unit-surveyor-work": {
+    "file": "/sprites/anim/unit-surveyor-work.webp",
+    "cols": 8,
+    "rows": 4,
+    "frames": 30,
+    "cellSize": 224,
+    "fps": 10,
+    "bytes": 258848
+  }
+}

@@ -31,7 +31,7 @@ function drawSolarCanopy(ctx: Canvas2DSink, x: number, y: number, sz: number): v
   ctx.stroke();
 }
 
-function drawRetrofits(ctx: Canvas2DSink, retrofits: readonly AuxRetrofitId[], x: number, y: number, z: number, sz: number, timeMs: number, reducedMotion: boolean): void {
+function drawRetrofits(ctx: Canvas2DSink, retrofits: readonly AuxRetrofitId[], x: number, y: number, sz: number): void {
   for (const r of retrofits) {
     if (r === "solar_canopy") {
       drawSolarCanopy(ctx, x, y - sz * 0.63, sz);
@@ -39,10 +39,6 @@ function drawRetrofits(ctx: Canvas2DSink, retrofits: readonly AuxRetrofitId[], x
       ctx.setStroke("#fbbf24", 2);
       ctx.beginPath(); ctx.moveTo(x - sz * 0.34, y - sz * 0.22); ctx.lineTo(x - sz * 0.22, y - sz * 0.06);
       ctx.moveTo(x + sz * 0.34, y - sz * 0.22); ctx.lineTo(x + sz * 0.22, y - sz * 0.06); ctx.stroke();
-    } else if (r === "high_gain_rf") {
-      ctx.setStroke("#38bdf8", 1.6); ctx.beginPath(); ctx.moveTo(x + sz * 0.2, y - sz * 0.56); ctx.lineTo(x + sz * 0.2, y - sz * 0.88); ctx.stroke();
-      const wave = reducedMotion ? 5 : 3 + ((timeMs / 180) % 9);
-      ctx.setStroke("rgba(56, 189, 248, 0.55)", 1.1); ctx.beginPath(); ctx.arc(x + sz * 0.2, y - sz * 0.88, wave * z, 0, Math.PI * 2); ctx.stroke();
     } else if (r === "aux_battery") {
       ctx.setFill("#2dd4bf"); ctx.fillRect(x - sz * 0.34, y - sz * 0.38, sz * 0.14, sz * 0.22);
     } else {
@@ -76,6 +72,6 @@ export function drawUnitVariantLayers(
   ctx: Canvas2DSink, vs: UnitVisualState, x: number, y: number, z: number,
   sz: number, timeMs: number, reducedMotion: boolean,
 ): void {
-  drawRetrofits(ctx, vs.retrofits, x, y, z, sz, timeMs, reducedMotion);
+  drawRetrofits(ctx, vs.retrofits, x, y, sz);
   drawPowerAndDamageFx(ctx, vs, x, y, z, sz, timeMs, reducedMotion);
 }

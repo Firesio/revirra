@@ -8,6 +8,7 @@ import { cn } from "../../ui/cn.ts";
 import { Meter } from "../../ui/meter.tsx";
 import { formatBiome, formatCoords, formatGround, formatMaterial, formatNode, formatPoi, formatStructure } from "../display-format.js";
 import type { LatLon } from "../geo.js";
+import { materialSpriteUrl } from "../sprite-atlas.js";
 import { dayPartAt } from "../sun.js";
 import type { GroundView, PoiKind, StructureTemplate, StructureView, UnitView } from "../types.js";
 import { CloseButton } from "./CloseButton.js";
@@ -106,8 +107,8 @@ function SurveyedGround(props: { readonly cell: GroundView; readonly units: read
         {cell.territoryNodeId ? <div className={cn(MUTED, "mt-2")}>Worked by <strong>{formatNode(cell.territoryNodeId, units)}</strong></div> : null}
       </Card>
       <PlateList title="Plates left here" plates={cell.plates} />
-      {cache.length > 0 ? <Card><CardTitle>Left on the ground</CardTitle><Chips>{cache.map(([m, kg]) => <Pill key={m}>{formatMaterial(m)}: {kg} kg</Pill>)}</Chips></Card> : null}
-      {deposits.length > 0 ? <Card><CardTitle>Rich in</CardTitle><Chips>{deposits.map((m) => <Pill key={m}>{formatMaterial(m)}</Pill>)}</Chips></Card> : null}
+      {cache.length > 0 ? <Card><CardTitle>Left on the ground</CardTitle><Chips>{cache.map(([m, kg]) => <Pill key={m}><img src={materialSpriteUrl(m)} alt="" width={16} height={16} className="inline-block size-4 object-contain" />{formatMaterial(m)}: {kg} kg</Pill>)}</Chips></Card> : null}
+      {deposits.length > 0 ? <Card><CardTitle>Rich in</CardTitle><Chips>{deposits.map((m) => <Pill key={m}><img src={materialSpriteUrl(m)} alt="" width={16} height={16} className="inline-block size-4 object-contain" />{formatMaterial(m)}</Pill>)}</Chips></Card> : null}
     </>
   );
 }

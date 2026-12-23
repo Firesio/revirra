@@ -4,9 +4,9 @@ import { project, type View } from "../camera.js";
 import type { Canvas2DSink } from "../canvas-port.js";
 import type { MapScene } from "../scene.js";
 import { unitSpot } from "../scene.js";
-import { getSprite, unitSpriteKey } from "../sprite-atlas.js";
+import { drawSpriteFrame, getAnimSheet, getSprite, unitAnimKey, unitSpriteKey } from "../sprite-atlas.js";
 import type { UnitView, VisorState } from "../types.js";
-import { jobText, resolveUnitStatus, taskProgressRatio } from "../unit-status-badge.js";
+import { jobText, resolveUnitStatus, taskProgressRatio, taskTool } from "../unit-status-badge.js";
 import { drawUnitVariantLayers, resolveUnitVisualState } from "../unit-visual-variants.js";
 import { drawActionFx, drawRoute } from "./actions.js";
 import type { BubbleAnchor } from "./bubbles.js";
@@ -53,46 +53,79 @@ interface Pose {
   readonly hovered: boolean;
 }
 
-function drawBrackets(ctx: Canvas2DSink, { x, y, size }: Pose, color: string): void {
-  const hw = size * 0.54; const top = y - size * 0.84; const bottom = y + size * 0.14; const arm = Math.max(6, size * 0.16);
-  ctx.setStroke(color, 2);
-  ctx.beginPath();
-  for (const side of [-1, 1]) {
-    ctx.moveTo(x + side * hw, top + arm); ctx.lineTo(x + side * hw, top); ctx.lineTo(x + side * (hw - arm), top);
-    ctx.moveTo(x + side * hw, bottom - arm); ctx.lineTo(x + side * hw, bottom); ctx.lineTo(x + side * (hw - arm), bottom);
-  }
-  ctx.stroke();
-}
-
-function drawShadow(ctx: Canvas2DSink, unit: UnitView, { x, y, z, size, selected }: Pose): void {
-  ctx.setFill("rgba(2, 4, 8, 0.45)");
-  ctx.beginPath(); ctx.ellipse(x + size * 0.05, y + 4 * z, size * 0.4, size * 0.18, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.setStroke(selected ? "#fde047" : unit.color, selected ? 2.8 : 1.8);
-  ctx.beginPath(); ctx.ellipse(x, y + 4 * z, size * 0.42, size * 0.19, 0, 0, Math.PI * 2); ctx.stroke();
-}
-
-/** A hard rim in a colour the ground never has, so the robot stands out anywhere. */
-function drawRimmed(ctx: Canvas2DSink, sprite: object, { x, y, size, selected }: Pose): void {
-  const left = x - size / 2; const top = y - size * 0.78;
+/** Dual counter-rotating dashed reticle + soft radial ground halo on hover. */
+function drawHoverReticle(ctx: Canvas2DSink, x: number, y: number, rx: number, ry: number, timeMs: number, still: boolean, color: string): void {
+  const spin = still ? 0 : timeMs * 0.0011;
   ctx.save();
-  for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]] as const) {
-    ctx.setShadow(selected ? "#fde047" : "#f1f5f9", 0, dx, dy);
-    ctx.drawCanvasImage(sprite, left, top, size, size);
+  ctx.translate(x, y);
+  ctx.scale(1, ry / rx);
+  ctx.setRadialGradientFill(0, 0, rx * 0.2, 0, 0, rx * 1.18, [
+    { offset: 0, color: `${color}2e` },
+    { offset: 0.7, color: `${color}12` },
+    { offset: 1, color: `${color}00` },
+  ]);
+  ctx.beginPath(); ctx.arc(0, 0, rx * 1.18, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.rotate(spin);
+  ctx.setStroke(color, 2.1);
+  ctx.setLineDash([16, 10]);
+  ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  ctx.save();
+  ctx.rotate(-spin * 1.35);
+  ctx.setAlpha(0.75);
+  ctx.setStroke(color, 1.4);
+  ctx.setLineDash([8, 12]);
+  ctx.beginPath(); ctx.arc(0, 0, rx * 0.78, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  ctx.setLineDash([]);
+  ctx.setStroke(color, 2.2);
+  for (let i = 0; i < 4; i += 1) {
+    const a = spin * 0.25 + i * (Math.PI / 2);
+    ctx.beginPath(); ctx.arc(0, 0, rx * 1.07, a - 0.16, a + 0.16); ctx.stroke();
   }
   ctx.restore();
-  ctx.drawCanvasImage(sprite, left, top, size, size);
+}
+
+function drawShadow(ctx: Canvas2DSink, { x, y, z, size, selected, hovered }: Pose): void {
+  ctx.setFill(hovered ? "rgba(2, 4, 8, 0.34)" : "rgba(2, 4, 8, 0.48)");
+  ctx.beginPath(); ctx.ellipse(x, y + 4 * z, size * (hovered ? 0.44 : 0.4), size * (hovered ? 0.2 : 0.18), 0, 0, Math.PI * 2); ctx.fill();
+  if (selected && !hovered) {
+    ctx.setStroke("#fde047", 2.2);
+    ctx.beginPath(); ctx.ellipse(x, y + 4 * z, size * 0.43, size * 0.19, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+/** Clean soft glow on hover/selection so the detailed 2427 sprite silhouette stays sharp. */
+function drawUnitPicture(frame: Frame, unit: UnitView, sprite: object | null, pose: Pose): void {
+  const { ctx } = frame;
+  const { x, y, size, selected, hovered } = pose;
+  const drawSize = size * (hovered ? 1.07 : 1);
+  const lift = hovered ? 4 : 0;
+  const left = x - drawSize / 2; const top = y - drawSize * 0.78 - lift;
+  const sheet = getAnimSheet(unitAnimKey(unit.loadout, taskTool(unit)));
+  const speed = hovered ? 1.7 : 1;
+  ctx.save();
+  if (hovered) ctx.setShadow("#38bdf8", 14, 0, 0);
+  else if (selected) ctx.setShadow("#fde047", 10, 0, 0);
+  drawSpriteFrame(ctx, sheet, sprite, left, top, drawSize, drawSize, frame.timeMs, frame.still, speed);
+  ctx.restore();
 }
 
 function drawBody(frame: Frame, unit: UnitView, pose: Pose, alpha: number): void {
   const { ctx } = frame;
   const { x, y, z, size } = pose;
   const looks = resolveUnitVisualState(unit, false);
-  glow(ctx, x, y - 6 * z, size * 0.72, pose.hovered ? "94, 234, 212" : "45, 212, 191", pose.hovered ? 0.34 : 0.2);
-  drawShadow(ctx, unit, pose);
+  if (pose.hovered || pose.selected) {
+    glow(ctx, x, y - 6 * z, size * 0.72, pose.hovered ? "56, 189, 248" : "253, 224, 71", pose.hovered ? 0.24 : 0.16);
+  }
+  drawShadow(ctx, pose);
+  if (pose.hovered) drawHoverReticle(ctx, x, y + 4 * z, size * 0.48, size * 0.22, frame.timeMs, frame.still, "#38bdf8");
   const sprite = getSprite(unitSpriteKey(unit.loadout));
-  if (sprite) {
+  const sheet = getAnimSheet(unitAnimKey(unit.loadout, taskTool(unit)));
+  if (sprite || sheet) {
     if (looks.powerTier === "blackout") ctx.setAlpha(0.62 * alpha);
-    drawRimmed(ctx, sprite, pose);
+    drawUnitPicture(frame, unit, sprite, pose);
     ctx.setAlpha(alpha);
   } else {
     ctx.setFill(unit.color);
@@ -100,7 +133,6 @@ function drawBody(frame: Frame, unit: UnitView, pose: Pose, alpha: number): void
     ctx.setFill(VISOR_COLOR[unit.visor]); ctx.fillRect(x - 6 * z, y - 11.5 * z, 12 * z, 4 * z);
   }
   drawUnitVariantLayers(ctx, looks, x, y, z, size, frame.timeMs, frame.still);
-  if (pose.hovered) drawBrackets(ctx, pose, "#5eead4");
 }
 
 /** The name with the icon of its work; the job in words when selected. */

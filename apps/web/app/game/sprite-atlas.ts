@@ -1,5 +1,6 @@
-/** Pictures of robots, buildings and ruins. Each one is fetched the first time it is drawn. */
+/** Pictures of robots, buildings, ruins, materials, and animated sprite sheets. Each one is fetched the first time it is drawn. */
 
+import type { Canvas2DSink } from "./canvas-port.js";
 import type { LoadoutId, PoiKind, StructureTemplate } from "./types.js";
 
 export type SpriteKey =
@@ -7,29 +8,87 @@ export type SpriteKey =
   | `struct-${Exclude<StructureTemplate, "landing_pad">}`
   | "poi-bio_vault" | "poi-urban_ruin" | "poi-refinery_slag" | "poi-fordable_ruin" | "poi-clean_spring" | "poi-tech_ruin";
 
-const IMAGES = new Map<SpriteKey, object>();
+type UnitAnimState = "idle" | "move" | "work";
+export type AnimKey =
+  | `unit-${"surveyor" | "extractor" | "hauler" | "builder"}-${UnitAnimState}`
+  | `struct-${Exclude<StructureTemplate, "landing_pad">}-active`;
+
+export interface AnimSheet {
+  readonly image: object;
+  readonly cols: number;
+  readonly frames: number;
+  readonly cellSize: number;
+  readonly fps: number;
+}
+
+const IMAGES = new Map<string, object>();
 
 export function spriteUrl(key: SpriteKey): string {
   return `/sprites/${key}.webp`;
 }
 
-/** `null` until the picture is here; callers draw a plain shape meanwhile. */
-export function getSprite(key: SpriteKey): object | null {
-  let image = IMAGES.get(key);
+function animSheetUrl(key: AnimKey): string {
+  return `/sprites/anim/${key}.webp`;
+}
+
+export function materialSpriteUrl(mat: string): string {
+  return `/sprites/mat-${mat}.webp`;
+}
+
+function loadImage(url: string): object | null {
+  let image = IMAGES.get(url);
   if (!image) {
     const make: unknown = Reflect.get(globalThis, "Image");
     if (typeof make !== "function") return null;
     const made: unknown = Reflect.construct(make, []);
     if (typeof made !== "object" || made === null) return null;
-    Reflect.set(made, "src", spriteUrl(key));
-    IMAGES.set(key, made);
+    Reflect.set(made, "src", url);
+    IMAGES.set(url, made);
     image = made;
   }
   return Reflect.get(image, "complete") === true && Reflect.get(image, "naturalWidth") !== 0 ? image : null;
 }
 
+/** `null` until the picture is here; callers draw a plain shape meanwhile. */
+export function getSprite(key: SpriteKey): object | null {
+  return loadImage(spriteUrl(key));
+}
+
+export function getAnimSheet(key: AnimKey): AnimSheet | null {
+  const image = loadImage(animSheetUrl(key));
+  if (!image) return null;
+  const isUnit = key.startsWith("unit-");
+  const fps = isUnit && key.endsWith("-move") ? 12 : 10;
+  const cellSize = isUnit ? 224 : key === "struct-seed_bed-active" ? 272 : 256;
+  return { image, cols: 8, frames: 30, cellSize, fps };
+}
+
+/** Draws the current frame of an animated sheet when ready, else falls back cleanly to the static image. */
+export function drawSpriteFrame(
+  ctx: Canvas2DSink, sheet: AnimSheet | null, fallback: object | null,
+  dx: number, dy: number, dw: number, dh: number, timeMs: number, still: boolean, speed: number,
+): boolean {
+  if (sheet && !still) {
+    const idx = Math.floor((timeMs / 1000) * sheet.fps * speed) % sheet.frames;
+    const col = idx % sheet.cols;
+    const row = Math.floor(idx / sheet.cols);
+    const cs = sheet.cellSize;
+    ctx.drawCanvasImageRect(sheet.image, col * cs, row * cs, cs, cs, dx, dy, dw, dh);
+    return true;
+  }
+  if (fallback) {
+    ctx.drawCanvasImage(fallback, dx, dy, dw, dh);
+    return true;
+  }
+  return false;
+}
+
 const UNIT_SPRITE: Readonly<Record<LoadoutId, SpriteKey>> = {
   SURVEYOR: "unit-surveyor", EXTRACTOR: "unit-extractor", HAULER: "unit-hauler", BUILDER: "unit-builder",
+};
+
+const UNIT_PREFIX: Readonly<Record<LoadoutId, "surveyor" | "extractor" | "hauler" | "builder">> = {
+  SURVEYOR: "surveyor", EXTRACTOR: "extractor", HAULER: "hauler", BUILDER: "builder",
 };
 
 const POI_SPRITE: Readonly<Partial<Record<PoiKind, SpriteKey>>> = {
@@ -41,9 +100,18 @@ export function unitSpriteKey(loadout: LoadoutId): SpriteKey {
   return UNIT_SPRITE[loadout];
 }
 
+export function unitAnimKey(loadout: LoadoutId, tool: string): AnimKey {
+  const state: UnitAnimState = tool === "navigate" ? "move" : tool === "idle" || tool === "standby" ? "idle" : "work";
+  return `unit-${UNIT_PREFIX[loadout]}-${state}`;
+}
+
 /** The landing pad is a flat marking on the ground, drawn by hand. */
 export function structureSpriteKey(template: StructureTemplate): SpriteKey | null {
   return template === "landing_pad" ? null : `struct-${template}`;
+}
+
+export function structureAnimKey(template: StructureTemplate): AnimKey | null {
+  return template === "landing_pad" ? null : `struct-${template}-active`;
 }
 
 export function poiSpriteKey(kind: PoiKind): SpriteKey | null {
