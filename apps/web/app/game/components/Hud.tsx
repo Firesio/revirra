@@ -18,12 +18,15 @@ import type { Landed } from "./DeployForm.js";
 import type { MapEngine } from "./map-engine.js";
 import { PickBar } from "./PickBar.js";
 import { PlaceHeading } from "./PlaceHeading.js";
-import { exportShareCardPng } from "./share-card-export.js";
+import { type Said, shareAnswer, shareSaid, shareTale } from "./share.js";
 import { StoryCard } from "./StoryCard.js";
+import { StoryStage } from "./StoryStage.js";
 import { TopActions } from "./TopActions.js";
 import type { Moves } from "./use-moves.js";
 import type { useSponsorActions } from "./use-sponsor-actions.js";
+import type { Follows } from "./use-follows.js";
 import type { Home } from "./use-home.js";
+import type { StoryPlay } from "./use-story.js";
 import type { Tour } from "./use-tour.js";
 import type { Ui } from "./use-ui.js";
 import type { JoinTab } from "../url-state.js";
@@ -35,6 +38,7 @@ const UnitInspector = lazy(() => import("./UnitInspector.js").then((m) => ({ def
 const SitePanel = lazy(() => import("./SitePanel.js").then((m) => ({ default: m.SitePanel })));
 const StructurePanel = lazy(() => import("./StructurePanel.js").then((m) => ({ default: m.StructurePanel })));
 const HomeScreen = lazy(() => import("./HomeScreen.js").then((m) => ({ default: m.HomeScreen })));
+const FollowScreen = lazy(() => import("./FollowScreen.js").then((m) => ({ default: m.FollowScreen })));
 const DeployModal = lazy(() => import("./Modals.js").then((m) => ({ default: m.DeployModal })));
 const SharePreviewModal = lazy(() => import("./Modals.js").then((m) => ({ default: m.SharePreviewModal })));
 
@@ -44,6 +48,8 @@ export interface Stage {
   readonly building: StructureDetail | null;
   readonly ui: Ui;
   readonly home: Home;
+  readonly follows: Follows;
+  readonly story: StoryPlay;
   readonly tour: Tour;
   readonly moves: Moves;
   readonly actions: ReturnType<typeof useSponsorActions>;
@@ -59,20 +65,8 @@ export interface Stage {
   readonly pingFrom: (unitId: string, at: LatLon) => void;
 }
 
-interface Said {
-  readonly callsign?: string | undefined;
-  readonly place: string;
-  readonly epochLabel?: string | undefined;
-  readonly thought: string;
-  readonly radio: string;
-  readonly radioChannel?: string | undefined;
-}
-
-/** `robot` is who the link beside the card leads to, if it is still on the ground. */
 function share({ ui, data }: Stage, robot: string | undefined, said: Said): void {
-  const { callsign = "A robot", epochLabel = "", radioChannel, ...rest } = said;
-  const image = exportShareCardPng({ ...rest, callsign, epochLabel, isPrivate: radioChannel !== undefined && /private|node/i.test(radioChannel) });
-  if (image) ui.setShareCard({ image, robot: data.live.world.units.find((u) => u.unitId === robot)?.unitId ?? null });
+  shareSaid(ui.setShareCard, data.live.world.units, robot, said);
 }
 
 function UnitPanel(props: Stage & { readonly unitId: string }): ReactElement | null {
@@ -83,9 +77,10 @@ function UnitPanel(props: Stage & { readonly unitId: string }): ReactElement | n
   if (!unit) return linked.kind === "gone" ? <UnknownRobot onClose={ui.clearSelection} /> : null;
   return (
     <UnitInspector
-      unit={unit} detail={detail} owned={node?.units.find((u) => u.unitId === unit.unitId)} pingArmed={ui.picking === "ping"} onClose={ui.clearSelection}
+      unit={unit} detail={detail} epochMin={data.live.world.epochMin} follows={props.follows} owned={node?.units.find((u) => u.unitId === unit.unitId)} pingArmed={ui.picking === "ping"} onClose={ui.clearSelection}
       onConnect={() => { props.onConnect(); }} onShowGround={() => { props.moves.showPoint({ lat: unit.lat, lon: unit.lon }); }}
       onArmPing={() => { if (ui.picking === "ping") ui.stopPicking(); else ui.setPicking("ping"); }} onSendDirective={props.actions.sendDirective}
+      onShareAnswer={(u, order) => { shareAnswer(ui.setShareCard, u, order); }}
       onExportEntryCard={(u, e) => { share(props, u.unitId, { callsign: u.callsign, place: u.place, epochLabel: e.epochLabel, thought: e.thought, radio: e.radio ?? "", radioChannel: e.radioChannel }); }}
     />
   );
@@ -129,6 +124,7 @@ function OpenPanel(props: Stage): ReactElement | null {
   return (
     <ChroniclePanel
       world={data.live.world} node={node} tab={ui.chronicleTab} onTab={ui.setChronicleTab} describe={props.describe} onShowUnit={moves.showUnit} onClose={() => { ui.setChronicleTab(null); }}
+      seen={props.story.seen} onPlay={ui.openStory} onShareTale={(tale) => { shareTale(ui.setShareCard, tale); }}
       onShowStory={(item) => { if (units.some((u) => u.unitId === item.unitId)) moves.showUnit(item.unitId ?? ""); else if (item.lat !== undefined && item.lon !== undefined) moves.showPoint(highlightSight({ ...item, lat: item.lat, lon: item.lon })); }}
       onShare={(item) => { share(props, item.unitId, { callsign: item.callsign, place: "", epochLabel: item.epochLabel, thought: item.thought ?? "", radio: item.radio ?? "", radioChannel: item.radioChannel }); }}
     />
@@ -144,6 +140,7 @@ function Dialogs(props: Stage): ReactElement {
   return (
     <>
       {ui.isHomeOpen ? <HomeScreen session={props.session} home={props.home} units={data.live.world.units.filter((u) => props.ownedIds.includes(u.unitId))} everybody={data.live.world.units} moves={moves} onTell={props.actions.tellAll} onClose={ui.closeHome} /> : null}
+      {ui.isFollowingOpen ? <FollowScreen follows={props.follows} hasOwn={props.ownedIds.length > 0} epochMin={data.live.world.epochMin} units={data.live.world.units} moves={moves} onJoin={() => { ui.closeFollowing(); props.onConnect("deploy"); }} onClose={ui.closeFollowing} /> : null}
       {ui.joinTab ? <DeployModal session={props.session} tab={ui.joinTab} onTab={ui.setJoinTab} names={data.names} landing={ui.landing} onLanding={ui.setLanding} isHidden={ui.picking === "landing"} onPickOnGlobe={pickOnGlobe} onDeployed={props.onDeployed} onClose={() => { ui.setJoinTab(null); }} /> : null}
       {ui.shareCard ? <SharePreviewModal card={ui.shareCard} onClose={() => { ui.setShareCard(null); }} /> : null}
     </>
@@ -173,9 +170,9 @@ function BottomBar(props: Stage): ReactElement | null {
   return (
     <div className="pointer-events-none fixed right-[330px] bottom-3.5 left-3 z-20 flex items-end gap-2.5 *:pointer-events-auto in-data-panel:right-[640px] phone:right-2 phone:bottom-[calc(8px+env(safe-area-inset-bottom))] phone:left-2 phone:flex-col phone:items-stretch phone:gap-1.5 phone:in-data-panel:hidden short:right-16 short:flex-row short:items-end">
       {ui.hasPanel ? null : ui.showIntro ? <IntroCard isEmpty={units.length === 0} onWatch={ui.closeIntro} onJoin={() => { ui.closeIntro(); props.onConnect("deploy"); }} /> : story ? (
-        <StoryCard story={story} onOpen={() => { follow(story); }} onNext={tour.next} onShare={() => { share(props, story.unitId, { callsign: story.callsign, place: story.place, epochLabel: story.epochLabel, thought: story.thinks ?? "", radio: story.says ?? "", radioChannel: story.channel }); }} />
+        <StoryCard story={story} unit={units.find((u) => u.unitId === story.unitId)} epochMin={data.live.world.epochMin} onOpen={() => { follow(story); }} onNext={tour.next} onShare={() => { share(props, story.unitId, { callsign: story.callsign, place: story.place, epochLabel: story.epochLabel, thought: story.thinks ?? "", radio: story.says ?? "", radioChannel: story.channel }); }} />
       ) : null}
-      <FleetBar hasHome={props.home.hasNews} onHome={ui.openHome} units={units} ownedIds={props.ownedIds} selectedId={ui.selection.kind === "unit" ? ui.selection.unitId : null} onSelect={(u) => { moves.showUnit(u.unitId); }} />
+      <FleetBar hasHome={props.home.hasNews} onHome={ui.openHome} followed={props.follows.list} onFollowing={ui.openFollowing} units={units} ownedIds={props.ownedIds} selectedId={ui.selection.kind === "unit" ? ui.selection.unitId : null} onSelect={(u) => { moves.showUnit(u.unitId); }} />
     </div>
   );
 }
@@ -183,11 +180,12 @@ function BottomBar(props: Stage): ReactElement | null {
 export function Hud(props: Stage): ReactElement {
   const { data, ui, tour, moves, camera, engine } = props;
   const { world } = data.live;
+  if (ui.storyId !== null) return <><StoryStage {...props} /><Suspense fallback={null}><Dialogs {...props} /></Suspense></>;
   const zoom = (ratio: number): void => { tour.stop(); engine.current?.zoomBy(ratio); };
   return (
     <>
       <PlaceHeading camera={camera} names={data.names} epochMin={world.epochMin} weather={warningOver(world.fronts, camera)} streamStatus={data.streamStatus} isLand={engine.current?.terrainAt(camera)?.isLand} onAbout={() => { ui.closePanels(); ui.openIntro(); }} onEarth={() => { tour.stop(); moves.zoomOut(GLOBE_DIST_KM); }} onRegion={() => { tour.stop(); moves.zoomOut(REGION_DIST_KM); }} />
-      <TopActions showChronicle={ui.chronicleTab !== null && ui.selection.kind === "none"} isLocal={window.location.hostname === "localhost"} onConnect={() => { props.onConnect(); }} onLocalAction={(a) => { void props.actions.runLocal(a, camera); }} onToggleChronicle={() => { data.refreshIfOld(); ui.toggleChronicle(); }} />
+      <TopActions showChronicle={ui.chronicleTab !== null && ui.selection.kind === "none"} isLocal={window.location.hostname === "localhost"} onConnect={() => { props.onConnect(props.ownedIds.length > 0 ? "agent" : "deploy"); }} onLocalAction={(a) => { void props.actions.runLocal(a, camera); }} onToggleChronicle={() => { data.refreshIfOld(); ui.toggleChronicle(); }} />
       {/* Apart, so that loading a dialog never takes the open panel away. */}
       <Suspense fallback={null}><OpenPanel {...props} /></Suspense>
       <Suspense fallback={null}><Dialogs {...props} /></Suspense>

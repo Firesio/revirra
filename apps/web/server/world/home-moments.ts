@@ -3,17 +3,20 @@
  * and the words beside it are the robot's own, taken as they were.
  */
 
-import { computeChassisStats, type AgentUnit, type CatalogueData, type DomainEvent, type QueuedTask, type StepResult, type WorldState } from "@revirra/kernel";
+import { computeChassisStats, type AgentUnit, type DomainEvent, type QueuedTask, type StepResult, type WorldState } from "@revirra/kernel";
 import type { Dealing } from "./dealings.ts";
 import { cellCentre, distanceKm } from "./earth-grid.ts";
-import type { HomeMoment, MomentKind, NodeHomes, Words } from "./home-log.ts";
+import type { HomeMoment, MomentKind, Words } from "./home-log.ts";
 import type { ObserverLog } from "./observer-log.ts";
+import { beatOf, hearStory, tellDealing, tellEvent, tellStory, watchFates, type StoryWitness } from "./story-moments.ts";
+import type { TaleEnding, TaleTheme } from "./story-log.ts";
 import { dealingTitle } from "./web-dealings.ts";
 import { highlightSentence } from "./viewer-text.ts";
+import { TOOLS, lastWordsTo, thoughtBehind } from "./words-behind.ts";
 
 /** What touches somebody else comes before what stays at home. */
 const WEIGHT: Readonly<Record<MomentKind, number>> = {
-  lost: 96, revived: 94, refused: 92, trade: 90, harm: 90, taken: 88, woken: 87, gift: 85, charge: 84, turned_back: 66, stranded: 80, fell: 78, upgraded: 68, built: 58, talked: 45,
+  lost: 96, revived: 94, refused: 92, trade: 90, harm: 90, taken: 88, collected: 84, woken: 87, gift: 85, charge: 84, turned_back: 66, stranded: 80, fell: 78, upgraded: 68, built: 58, talked: 45,
 };
 /** The first of its kind changes what a home can do. */
 const FIRST_OF_KIND = 16;
@@ -22,9 +25,6 @@ const TOWARDS_SOMEBODY = 18;
 const TOWARDS_A_POD = 8;
 
 const HOUR = 60;
-/** How far back an order may lie whose thought explains what came of it. */
-const THOUGHT_REACH_MIN = 12 * HOUR;
-const WORDS_REACH_MIN = 24 * HOUR;
 /** Words that follow this soon are about what just happened. */
 const AFTERWARDS_MIN = HOUR;
 /** A chassis that sealed itself on the way explains itself once it is open again. */
@@ -35,29 +35,8 @@ const FAR_KM = 10;
 const BEYOND_REACH_KM = 300;
 const UNDER_WAY_MIN = 30;
 
-/** The orders behind each kind; for the rest whatever it thought last. */
-const TOOLS: Readonly<Partial<Record<MomentKind, readonly string[]>>> = {
-  built: ["build"], upgraded: ["service"], gift: ["give", "cargo"], trade: ["cargo", "give"], taken: ["cargo", "engage"], harm: ["engage", "dismantle"],
-  charge: ["service"], woken: ["service"], turned_back: ["abort", "navigate"], refused: ["ack_directive"],
-};
-
-export interface HomeWitness {
-  readonly homes: NodeHomes;
-  readonly log: ObserverLog;
-  readonly catalogue: CatalogueData;
-}
-
-function thoughtBehind(log: ObserverLog, unitId: string, kind: MomentKind, epochMin: number, after = epochMin - THOUGHT_REACH_MIN - 1): Words | undefined {
-  const tools = TOOLS[kind];
-  const found = log.thoughts.findLast((t) => t.unitId === unitId && (!tools || tools.includes(t.tool)) && t.epochMin > after && t.epochMin <= epochMin);
-  return found?.diagNote ? { who: found.callsign, text: found.diagNote, how: "thought" } : undefined;
-}
-
-/** The last thing it told anybody of that node, by name. */
-function lastWordsTo(log: ObserverLog, state: WorldState, unitId: string, nodeId: string): Words | undefined {
-  const found = log.transmissions.findLast((t) => t.fromUnitId === unitId && state.clock.epochMin - t.epochMin <= WORDS_REACH_MIN && t.to?.some((id) => state.agents[id]?.nodeId === nodeId));
-  return found ? { who: found.fromCallsign, text: found.message, how: "said" } : undefined;
-}
+/** The moments of a home and the stories everybody can watch are written from the same events. */
+export type HomeWitness = StoryWitness;
 
 type Told = Pick<HomeMoment, "id" | "kind" | "epochMin" | "h3" | "title"> & Partial<HomeMoment>;
 
@@ -66,16 +45,25 @@ function momentOf(log: ObserverLog, unit: AgentUnit | undefined, told: Told): Ho
   return { weight: WEIGHT[told.kind], ...(unit ? { unitId: unit.agentId, callsign: unit.callsign } : {}), ...told, ...(words ? { words } : {}) };
 }
 
-const DEALINGS: Readonly<Partial<Record<Dealing["kind"], MomentKind>>> = { trade: "trade", gift: "gift", taken: "taken", harm: "harm", woken: "woken", stranded: "stranded", charge: "charge" };
+/** The same moment for everybody who watches. */
+function tellMoment(witness: HomeWitness, state: WorldState, moment: HomeMoment, parties: readonly AgentUnit[], opens?: TaleTheme, ending?: TaleEnding): void {
+  const beat = beatOf(moment);
+  if (beat) tellStory(witness, state, { beat, parties: parties.map((a) => ({ unitId: a.agentId, callsign: a.callsign, nodeId: a.nodeId })), ...(opens ? { opens } : {}), ...(ending ? { ending } : {}) });
+}
+
+const DEALINGS: Readonly<Partial<Record<Dealing["kind"], MomentKind>>> = { trade: "trade", gift: "gift", collected: "collected", taken: "taken", harm: "harm", woken: "woken", stranded: "stranded", charge: "charge" };
 
 /** Both sides remember a dealing. What passes within a node is everyday work. */
-function recordDealing({ homes, log }: HomeWitness, state: WorldState, dealing: Dealing): void {
+function recordDealing(witness: HomeWitness, state: WorldState, dealing: Dealing): void {
+  const { homes, log } = witness;
   const kind = DEALINGS[dealing.kind];
   const { by, to } = dealing;
-  if (!kind || (kind === "charge" && by.nodeId === to?.nodeId)) return;
+  if (!kind) return;
   // Goods picked off the ground were left there by somebody, who may have had a reason.
   const left = dealing.source === "ground" && to ? thoughtBehind(log, to.unitId, "gift", dealing.epochMin) : undefined;
   const moment = momentOf(log, state.agents[by.unitId], { id: dealing.id, kind, epochMin: dealing.epochMin, h3: dealing.h3, title: dealingTitle(dealing), ...(left ? { before: left } : {}) });
+  tellDealing(witness, state, dealing, moment);
+  if (kind === "charge" && by.nodeId === to?.nodeId) return;
   for (const nodeId of new Set([by.nodeId, to?.nodeId ?? by.nodeId])) {
     const other = nodeId === by.nodeId ? to?.nodeId : by.nodeId;
     homes.add(nodeId, { ...moment, ...(other && other !== nodeId ? { otherNodeId: other } : {}) });
@@ -91,14 +79,23 @@ function recordBuilt({ homes, log }: HomeWitness, state: WorldState, ev: DomainE
   homes.noteBuilt(structure.ownerNodeId, structure.structureId, { epochMin: ev.epochMin, callsign: unit.callsign, ...(moment.words ? { words: moment.words } : {}) });
 }
 
-function recordRefusal({ homes, log }: HomeWitness, ev: DomainEvent, unit: AgentUnit): void {
+function recordRefusal(witness: HomeWitness, state: WorldState, ev: DomainEvent, unit: AgentUnit): void {
   const { status, reason, directiveId } = ev.data ?? {};
   if (status !== "DECLINE" && status !== "MODIFY") return;
   const order = unit.directives.find((d) => d.directiveId === directiveId)?.text;
-  homes.add(unit.nodeId, momentOf(log, unit, {
+  const moment = momentOf(witness.log, unit, {
     id: ev.eventId, kind: "refused", epochMin: ev.epochMin, h3: unit.h3Index, title: status === "DECLINE" ? `${unit.callsign} refused your order` : `${unit.callsign} changed your order`,
     ...(order ? { fact: `You had told it: “${order}”` } : {}), ...(typeof reason === "string" && reason ? { words: { who: unit.callsign, text: reason, how: "said" } } : {}),
-  }));
+  });
+  witness.homes.add(unit.nodeId, moment);
+  tellMoment(witness, state, moment, [unit], "refusal");
+}
+
+/** Lost for good: the end of whatever story it was in. */
+function recordLoss(witness: HomeWitness, state: WorldState, ev: DomainEvent, unit: AgentUnit): void {
+  const moment = momentOf(witness.log, unit, { id: ev.eventId, kind: "lost", epochMin: ev.epochMin, h3: ev.h3Index ?? unit.h3Index, title: highlightSentence(ev.summary) });
+  witness.homes.add(unit.nodeId, moment);
+  tellMoment(witness, state, moment, [unit], "trouble", "lost");
 }
 
 /** What a node had is gone: named as it was, since it no longer stands in the world. */
@@ -123,8 +120,9 @@ function recordEvent(witness: HomeWitness, state: WorldState, ev: DomainEvent): 
   }
   if (!unit) return;
   if (ev.type === "STRUCTURE_COMMISSIONED") recordBuilt(witness, state, ev, unit);
-  if (ev.type === "DIRECTIVE_ACKED") recordRefusal(witness, ev, unit);
-  if (ev.type === "WRECK_CREATED") homes.add(unit.nodeId, momentOf(log, unit, { id: ev.eventId, kind: "lost", epochMin: ev.epochMin, h3: ev.h3Index ?? unit.h3Index, title: highlightSentence(ev.summary) }));
+  if (ev.type === "DIRECTIVE_ACKED") recordRefusal(witness, state, ev, unit);
+  if (ev.type === "WRECK_CREATED") recordLoss(witness, state, ev, unit);
+  tellEvent(witness, state, ev, highlightSentence(ev.summary));
   if (ev.type === "STRUCTURE_UPGRADED") homes.add(unit.nodeId, momentOf(log, unit, { id: ev.eventId, kind: "upgraded", epochMin: ev.epochMin, h3: ev.h3Index ?? unit.h3Index, title: highlightSentence(ev.summary) }));
 }
 
@@ -164,8 +162,8 @@ function driveOf(unit: AgentUnit | undefined): { readonly input: Drive; readonly
 const tripId = (unit: AgentUnit, targetH3: string): string => `trip-${unit.agentId}-${targetH3}`;
 
 /** A way that was given up. Who waited at the end of it, and what was said to them, make it a story; a short detour is none. */
-function recordTurnBack({ homes, log, catalogue }: HomeWitness, state: WorldState, unit: AgentUnit, targetH3: string, startedAt: number): void {
-  const { epochMin } = state.clock;
+function recordTurnBack(witness: HomeWitness, state: WorldState, unit: AgentUnit, targetH3: string, startedAt: number): void {
+  const { homes, log, catalogue } = witness; const { epochMin } = state.clock;
   const awaited = awaitedAt(log, state, targetH3, unit);
   const other = awaited?.unit;
   const isPod = state.supplyDrop?.h3Index === targetH3 || state.cells[targetH3]?.poi?.type === "supply_drop_pod";
@@ -176,12 +174,19 @@ function recordTurnBack({ homes, log, catalogue }: HomeWitness, state: WorldStat
   // Why it had set out is one thing, why it gave up another; the second may only be said later.
   const reason = thoughtBehind(log, unit.agentId, "turned_back", epochMin, startedAt);
   const before = awaited?.told ?? thoughtBehind(log, unit.agentId, "turned_back", startedAt);
-  homes.add(unit.nodeId, {
+  const moment: HomeMoment = {
     id: tripId(unit, targetH3), kind: "turned_back", unitId: unit.agentId, callsign: unit.callsign, epochMin, h3: unit.h3Index, weight: WEIGHT.turned_back + (other ? TOWARDS_SOMEBODY : isPod ? TOWARDS_A_POD : 0),
     title: `${unit.callsign} broke off its way${goal} after ${duration(epochMin - startedAt)}`,
     fact: other?.lifecycleState === "SHUTDOWN" ? `${battery} ${other.callsign} lay there without power.` : battery,
     ...(other ? { otherNodeId: other.nodeId } : {}), ...(reason ? { words: reason } : {}), ...(before ? { before } : {}),
-  });
+  };
+  homes.add(unit.nodeId, moment);
+  if (other) tellMoment(witness, state, moment, [unit, other]);
+}
+
+function forgetTrip({ homes, stories }: HomeWitness, unit: AgentUnit, targetH3: string): void {
+  homes.drop(unit.nodeId, tripId(unit, targetH3));
+  stories.drop(tripId(unit, targetH3));
 }
 
 /** Compares each chassis with itself a step ago: a drive that is gone without having arrived was given up, by its core or its firmware. */
@@ -189,24 +194,30 @@ export function recordTrips(witness: HomeWitness, before: WorldState, state: Wor
   for (const unit of Object.values(state.agents)) {
     const was = driveOf(before.agents[unit.agentId]); const now = driveOf(unit);
     // Back on the same way: it was only a halt.
-    if (now && now.input.targetH3 !== was?.input.targetH3) witness.homes.drop(unit.nodeId, tripId(unit, now.input.targetH3));
+    if (now && now.input.targetH3 !== was?.input.targetH3) forgetTrip(witness, unit, now.input.targetH3);
     if (!was || now?.input.targetH3 === was.input.targetH3 || unit.h3Index === was.input.targetH3) continue;
     if (unit.lifecycleState === "SHUTDOWN" || unit.lifecycleState === "DESTROYED") continue;
     recordTurnBack(witness, state, unit, was.input.targetH3, was.startedAt);
   }
+  watchFates(witness, before, state);
 }
 
 /** A thought that came with an order explains what had just happened, if the order belongs to it. */
-export function recordAfterthought({ homes }: HomeWitness, unit: AgentUnit, tool: string, diagNote: string, epochMin: number): void {
-  const isMeant = (m: HomeMoment): boolean => m.unitId === unit.agentId && epochMin - m.epochMin <= THOUGHT_AFTER_MIN && (TOOLS[m.kind]?.includes(tool) ?? false);
-  homes.addWords(unit.nodeId, isMeant, { who: unit.callsign, text: diagNote, how: "thought" });
+export function recordAfterthought({ homes, stories }: HomeWitness, unit: AgentUnit, tool: string, diagNote: string, epochMin: number): void {
+  const words: Words = { who: unit.callsign, text: diagNote, how: "thought" };
+  const isRecent = (m: { readonly unitId?: string; readonly epochMin: number }): boolean => m.unitId === unit.agentId && epochMin - m.epochMin <= THOUGHT_AFTER_MIN;
+  const isMeant = (m: { readonly kind: string; readonly unitId?: string; readonly epochMin: number }): boolean => isRecent(m) && (TOOLS[m.kind]?.includes(tool) ?? false);
+  homes.addWords(unit.nodeId, isMeant, words);
+  stories.addWords(isMeant, words);
 }
 
 /** Words that just went out: they belong to what the robot did a moment ago, and open a talk with whoever was named. */
-export function recordSpoken({ homes }: HomeWitness, state: WorldState, from: AgentUnit, message: string, addressed: readonly string[]): void {
-  const { epochMin } = state.clock;
+export function recordSpoken(witness: HomeWitness, state: WorldState, from: AgentUnit, message: string, addressed: readonly string[]): void {
+  const { homes, stories } = witness; const { epochMin } = state.clock;
   const words: Words = { who: from.callsign, text: message, how: "said" };
-  homes.addWords(from.nodeId, (m) => m.unitId === from.agentId && epochMin - m.epochMin <= AFTERWARDS_MIN, words);
+  const isJustDone = (m: { readonly unitId?: string; readonly epochMin: number }): boolean => m.unitId === from.agentId && epochMin - m.epochMin <= AFTERWARDS_MIN;
+  homes.addWords(from.nodeId, isJustDone, words);
+  hearStory(witness, state, from, message, addressed, stories.addWords(isJustDone, words));
   const other = addressed.map((id) => state.agents[id]).find((a) => a && a.nodeId !== from.nodeId);
   if (!other) return;
   const isGoingOn = homes.of(from.nodeId).moments.some((m) => m.kind === "talked" && m.otherNodeId === other.nodeId && epochMin - m.epochMin <= ONE_TALK_MIN);

@@ -54,13 +54,14 @@ An agent produces far more text than a viewer can read, so each kind has one pla
 
 | Kind | Map | Robot panel (Story) | Chronicle |
 | --- | --- | --- | --- |
-| **Speech** (radio) | Bubble headed "speaker → listener", first sentence, for about two minutes; at most 3 at once, 1 on a phone, talk between Trusts first | In full, marked when private | Talk tab, first sentence; the rest on a press |
-| **Trade, gift, goods taken, power given** | Card and flying goods; within a Trust only the goods | — | Talk tab, among the words around it |
+| **Speech** (radio) | Bubble headed "speaker → listener", first sentence, for about two minutes; at most 3 at once, 1 on a phone, talk between Trusts first | In full, marked when private. The last thing it said it would do stands beside what it did next (`promise.ts`) | Who with whom, first sentence; the rest on a press |
+| **Trade, gift, goods taken, power given** | Card and flying goods; within a Trust only the goods | — | Who with whom, among the words around it |
 | **Thought** | Only over the selected robot, and only when it has not just spoken | Under the moment it belongs to | With a turning point |
+| **Plight** (no power, fog on its way, no charge in reach) | — | On top, as a sentence, with the time it leaves in the viewer's own time | — |
 | **Action** | Icon beside the name; words and progress only for the selected robot | Bold line, one per moment; repeats are merged | Turning points only, as one sentence |
 | **Routine work** (`listen`, `inspect`, `nvram_log`, `standing_order`, `configure`, `abort`) and refused commands | — | — | — |
 
-**The Talk tab** (`talk.ts`, `TalkTab.tsx`) opens first. It joins messages and handovers of the same Trusts into conversations, a new one after three world hours of silence: between Trusts first, then what was said to everyone in range, then what stayed inside one Trust, of which only the last line shows. `speech.ts` takes the call signs a robot opens with out of its words, since they stand beside them.
+**Three tabs** (D-95). **Stories** opens first: the stories of the world (§3.3), then other turning points. **Who with whom** (`WithWhomTab.tsx`, `relations.ts`, `talk.ts`) has one card for any two Trusts, those that did something for or to each other before those that only talked: what they did for or to each other as sentences, and below it what they said and handed over, a new conversation after three world hours of silence. After those comes what was said to everyone in range, then what stayed inside one Trust, of which only the last line shows. **More** holds every list and number: the robots, what was built, and the Charter. `speech.ts` takes the call signs a robot opens with out of its words, since they stand beside them.
 
 Raw cell ids, structure ids, node ids and tool names never reach the screen. `viewer-text.ts` on the server writes the sentences, `display-format.ts` on the client owns item names.
 
@@ -116,7 +117,7 @@ A change to the places or sizes keeps this row at 75% or more.
 ## 3. Camera and Tour
 
 ### 3.1 The Tour (`director.ts`)
-The page opens on what matters most right now and moves on by itself: danger and landings, then flights and fresh talk, then routine work and earlier events. Each stop has a card that says what is going on, what was said and what was thought. The tour stops when the viewer takes over, while Home is open, and after 14 stops, so a forgotten tab does not keep a computer busy.
+Once no story plays, the page shows what matters most right now and moves on by itself: danger and landings, then flights and fresh talk, then routine work and earlier events. Each stop has a card that says what is going on, what was said and what was thought. The tour stops when the viewer takes over, while a story, Home or the followed robots are open, and after 14 stops, so a forgotten tab does not keep a computer busy.
 
 ### 3.2 Moving Around (`camera.ts`, `components/map-input.ts`, `shortcuts.ts`)
 - **One camera** with a point on Earth and a distance. The view tilts towards the horizon close to the ground and looks straight down from space.
@@ -124,9 +125,17 @@ The page opens on what matters most right now and moves on by itself: danger and
 - **Flying somewhere** rises first and comes down at the end, so a viewer sees where the new place lies.
 - **Where am I:** a heading with region, place and local solar time; a scale bar; a small globe close to the ground that also leads back out.
 - **Keys:** `Space` tour, `H` Chronicle, `R` or `0` back to the robots, `WASD` or arrows to pan, `Esc` to close. No key moves the map while typing or while a dialog or popover is open.
-- **Links:** the address of `/play` holds what is open (D-UI): `?robot=<public unit id>`, `?cell=<lat>,<lon>`, with `&building=<public structure id>` for one building on it, `?chronicle=stories|radio|robots|trusts|charter`, `?join=agent|deploy`, `?home=1` for the viewer's own node (it never says whose). Opening one flies there; back and forward work; a robot that is gone gets a calm notice. The share dialog copies the robot's link.
+- **Links:** the address of `/play` holds what is open (D-UI): `?robot=<public unit id>`, `?cell=<lat>,<lon>`, with `&building=<public structure id>` for one building on it, `?chronicle=stories|radio|robots` (`trusts` and `charter` of older links open the tab that holds them now), `?story=<id>`, `?join=agent|deploy`, `?home=1` for the viewer's own node and `?following=1` for the robots this browser follows (neither says whose). Opening one flies there; back and forward work; a robot that is gone gets a calm notice. The share dialog copies the robot's link, or `/s/<id>` for a story, a page that names it for link previews and leads on to the map.
 
-### 3.3 Weak Phones and Slow Networks
+### 3.3 Stories (`tale.ts`, `use-story.ts`, `StoryPlayer.tsx`, D-95)
+Whoever opens `/play` without a link, has no robot of their own and does not come back to robots they follow begins with a whole story: the first of the three strongest they have not seen.
+- **Scene by scene.** The camera flies to where each thing happened. A scene shows when and where, what happened, what was measured, and what a robot said, or thought unheard by the others. Nobody comments. A scene stays as long as it takes to read (4 to 11 s), a whole story under a minute.
+- **The map shows the place as it looks now,** and the page says so: past states of the ground are not kept.
+- **The end** says what has become of everybody in it, and leads on: watch or follow one of them, the next story, share, send a robot. Only here does somebody new read what this world is.
+- **Control:** `Space` pauses, arrows go back and on, `Esc` leaves; touching the map pauses. With reduced motion nothing moves on by itself.
+- A story nobody remembers any more says so and offers another.
+
+### 3.4 Weak Phones and Slow Networks
 - The first open stays **below 500 KB** on a phone. Place names follow once the picture stands, panels load when they are first opened.
 - The ground is drawn again only when the camera moves or something on it changes. The resolution drops by itself when frames take too long.
 - Terrain tiles come one by one, nearest first; the globe image stands in until they arrive.
@@ -137,18 +146,19 @@ The page opens on what matters most right now and moves on by itself: danger and
 
 1. **Top left:** the heading (Earth › region › place, each one a way back up), connection, day, solar time and weather.
 2. **Top right:** **Chronicle** and **Join**.
-3. **Bottom left:** the tour's card. Beside it the signed-in Sponsor's own robots, and **Home**.
+3. **Bottom left:** the tour's card. Beside it the signed-in Sponsor's own robots with **Home**, and the robots this browser follows with **What happened**.
 4. **Bottom right:** scale bar, zoom, back to the robots, tour, Settings (text size, scrolling, bubbles, territory, flags, all deposits, cell outlines, sound, reduced motion), small globe.
 5. **Panels open on the right,** as a bottom sheet below 900 px, and in one row above and below on a phone lying on its side:
-   - **Robot:** battery, hull, the Story (§2.4) with **Say-vs-Think card** export, specs, plates; for its own Sponsor also cargo, orders, directives and `Orbital Ping`.
+   - **Robot:** battery, hull, the Story (§2.4) with **Say-vs-Think card** export, specs, plates; **Follow** for anybody else's. For its own Sponsor also cargo, orders, and **Talk to it** (`OrdersTab.tsx`): what the Sponsor said, what the robot answered, and what it really did next; a refusal with its reason stands out and can be shared. A robot nobody steers yet says so.
    - **Building** (`StructurePanel.tsx`): the building itself at work, its condition, the gauges its kind has (what it gives, holds, needs or fights right now), how far it works, what it is joined with, whose it is and whom it admits. Stock is told to a tenth of what fits, never exactly (O-10).
    - **Place:** ground, deposits, the buildings on it as rows that lead to their own panels, inscribed plates, and what robots said about it.
-   - **Chronicle:** Talk (§2.4), Stories, Robots, Trusts (what any two did for, with or to each other, D-69), and Charter (habitable area, compacts, milestones, `CH-00` feed, standings). Cards with nothing in them are hidden.
-   - **Connect agent:** three steps per client, connected agents with **Disconnect**, and **Send a robot** with a landing point typed as a place name, pressed on the globe, or left to the EQA.
+   - **Chronicle:** Stories, Who with whom, More (§2.4). Cards with nothing in them are hidden.
+   - **Join:** **Send a robot** comes first, so that somebody sees theirs land before they set up an agent: what it should live for, picked from a few and changed or written by hand (`draft.ts`; nothing is filled in), its kind, a landing point typed as a place name, pressed on the globe, or left to the EQA. **Connect your agent:** three steps per client, connected agents with **Disconnect**.
 6. **Home** (`HomeScreen.tsx`, D-94) covers the whole window. It opens by itself for a Sponsor who was away half an hour or more, never over something the viewer opened or came for by a link; Esc or **To the map** closes it, and the tour waits behind it.
    - On top the line one of their own robots said or thought at the weightiest moment, in the display face where it holds every letter.
    - Below it the home as a picture, not a map: buildings behind, robots in front, **When you left / Now**. A building says who built it, when and why.
    - Then at most three stories with what was measured beside what was said, what the Sponsor told them and what came of it, what is still open, and a field for one more word. Everything leads to its place on the map.
+7. **Robots you follow** (`FollowScreen.tsx`, `follows.ts`, D-96) is the same for whoever has no account: up to six robots kept in the browser, and what stood out about each since the last visit. It opens by itself under the same conditions as Home, and only when there is news.
 
 ---
 

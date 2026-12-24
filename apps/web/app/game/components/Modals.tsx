@@ -8,7 +8,7 @@ import { Dialog } from "../../ui/dialog.tsx";
 import type { Option } from "../../ui/segmented.ts";
 import { TabList, TabPanel, Tabs } from "../../ui/tabs.tsx";
 import type { SponsorSession } from "../sponsor-client.js";
-import { type JoinTab, linkUrl } from "../url-state.js";
+import type { JoinTab } from "../url-state.js";
 import { CLOSE_CLASS, CLOSE_ICON } from "./CloseButton.js";
 import { ConnectAgent } from "./ConnectAgent.js";
 import { ConnectedAgents } from "./ConnectedAgents.js";
@@ -16,7 +16,7 @@ import { CopySnippetRow } from "./CopySnippetRow.js";
 import { DeployForm, type Landed, type LandingProps, useDraft } from "./DeployForm.js";
 import type { ShareCard } from "./use-ui.js";
 
-const JOIN_TABS: readonly Option<JoinTab>[] = [{ id: "agent", label: "Connect your agent" }, { id: "deploy", label: "Send a robot" }];
+const JOIN_TABS: readonly Option<JoinTab>[] = [{ id: "deploy", label: "Send a robot" }, { id: "agent", label: "Connect your agent" }];
 const DIALOG = { closeIcon: CLOSE_ICON, closeClass: CLOSE_CLASS, fallbackFocus: "[data-join]" } as const;
 
 export interface DeployModalProps extends LandingProps {
@@ -59,14 +59,14 @@ export function DeployModal(props: DeployModalProps): ReactElement {
 }
 
 export function SharePreviewModal(props: { readonly card: ShareCard; readonly onClose: () => void }): ReactElement {
-  const { image, robot } = props.card;
+  const { image, alt, title, linkLabel, link, fileName } = props.card;
   return (
-    <Dialog {...DIALOG} title="Said and thought" onClose={props.onClose}>
-      <img src={image} alt="What the robot said beside what it thought" className="w-full rounded-[10px] border border-[#334155]" />
-      <div className={cn(MUTED, "mt-2.5")}>{robot ? "Link to this robot" : "Link to Revirra"}</div>
-      <CopySnippetRow label="link" command={linkUrl(window.location.origin, robot)} />
+    <Dialog {...DIALOG} title={title} onClose={props.onClose}>
+      <img src={image} alt={alt} className="w-full rounded-[10px] border border-[#334155]" />
+      <div className={cn(MUTED, "mt-2.5")}>{linkLabel}</div>
+      <CopySnippetRow label="link" command={link} />
       <div className="mt-2.5">
-        <a className={buttonClass("primary")} href={image} download="revirra-say-vs-think.png">Download PNG</a>
+        <a className={buttonClass("primary")} href={image} download={fileName}>Download PNG</a>
       </div>
     </Dialog>
   );

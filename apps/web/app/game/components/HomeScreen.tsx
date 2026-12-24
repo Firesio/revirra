@@ -8,22 +8,18 @@ import { Textarea } from "../../ui/field.tsx";
 import type { Option } from "../../ui/segmented.ts";
 import { ToggleGroup } from "../../ui/toggle-group.tsx";
 import { formatOrder, humanizeAgentText, nodeName } from "../display-format.js";
-import { leadOf } from "../speech.js";
+import { leadOf, readableWords } from "../speech.js";
 import type { SponsorSession } from "../sponsor-client.js";
-import { spriteUrl, unitSpriteKey } from "../sprite-atlas.js";
-import type { HomeMomentView, HomeOpenView, HomeToldView, HomeView, UnitView } from "../types.js";
+import type { HomeOpenView, HomeToldView, HomeView, UnitView } from "../types.js";
 import { awayWords, realWait } from "../visits.js";
+import { Deeds } from "./Deeds.js";
 import { HomeScene } from "./HomeScene.js";
-import { HomeWords, readable } from "./HomeWords.js";
+import { BigLine, HEADING, SOFT } from "./home-look.js";
 import { Icon } from "./Icon.js";
+import { MomentStory } from "./MomentStory.js";
 import type { Home } from "./use-home.js";
 import type { Moves } from "./use-moves.js";
 
-const SOFT = "text-[#a3b1c4]";
-const HEADING = "text-f16 font-bold text-[#a3b1c4]";
-/** The display face holds no other signs than these. */
-const PLAIN_LATIN = /^[\x20-\x7e‘’“”…]*$/;
-const LONG_LINE = 90;
 const NO_COLOR = "#94a3b8";
 
 interface Headline {
@@ -33,7 +29,7 @@ interface Headline {
 
 /** The robot speaks for itself. Only when none did does the page say what happened. */
 function headlineOf({ moments, headline }: HomeView): Headline {
-  if (headline) return { text: `“${leadOf(readable(headline))}”`, by: `${headline.who}, ${headline.epochLabel}` };
+  if (headline) return { text: `“${leadOf(readableWords(headline))}”`, by: `${headline.who}, ${headline.epochLabel}` };
   const last = moments.at(-1);
   return last ? { text: `${humanizeAgentText(last.title)}.`, by: last.epochLabel } : { text: "Nothing stood out while you were away.", by: "" };
 }
@@ -48,26 +44,9 @@ function Sky(props: { readonly view: HomeView; readonly awayMs: number | undefin
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5 text-[#cbd5e1]"><span aria-hidden="true" className="size-3 rounded-full" style={{ background: props.color }} /><strong className="text-ink">{props.name}</strong><span>{awayWords(props.awayMs, passed)}</span></p>
         <Button className="min-h-10" onClick={props.onClose}><Icon name="earth" size={15} />To the map</Button>
       </div>
-      <h1 className={cn("max-w-[30ch] leading-[1.18] font-bold text-balance wrap-anywhere", PLAIN_LATIN.test(line.text) && "font-display", line.text.length > LONG_LINE ? "text-[clamp(1.4rem,2.6vw,2.1rem)]" : "text-[clamp(1.7rem,4vw,3rem)]")}>{line.text}</h1>
+      <BigLine text={line.text} />
       <p className="text-[#cbd5e1]">{line.by}</p>
     </header>
-  );
-}
-
-function Story(props: { readonly moment: HomeMomentView; readonly unit: UnitView | undefined; readonly moves: Moves }): ReactElement {
-  const { moment: m, unit } = props;
-  return (
-    <li className="grid grid-cols-[84px_minmax(0,1fr)] gap-5 border-t border-[#283142] py-5 phone:grid-cols-[56px_minmax(0,1fr)] phone:gap-3.5">
-      <div>{unit ? <img src={spriteUrl(unitSpriteKey(unit.loadout))} alt="" width={256} height={256} className="block h-auto w-full" /> : null}</div>
-      <div className="flex flex-col items-start gap-1.5">
-        <span className={cn(SOFT, "text-f14")}>{m.epochLabel}</span>
-        <h3 className="text-[1.19rem] leading-[1.3] font-bold wrap-anywhere">{humanizeAgentText(m.title)}</h3>
-        {m.before ? <HomeWords words={m.before} isBefore /> : null}
-        {m.fact ? <p className="text-[#cbd5e1]">{humanizeAgentText(m.fact)}</p> : null}
-        {m.words ? <HomeWords words={m.words} /> : null}
-        <Button className="mt-1" onClick={() => { props.moves.showPoint({ lat: m.lat, lon: m.lon }); }}>Show on the map</Button>
-      </div>
-    </li>
   );
 }
 
@@ -77,7 +56,7 @@ function Stories(props: { readonly view: HomeView; readonly units: readonly Unit
     <section className="flex min-w-0 flex-[999_1_560px] flex-col gap-3 phone:basis-[300px]">
       <h2 className={HEADING}>{props.view.sinceMin === undefined ? "What happened" : "While you were away"}</h2>
       {moments.length === 0 ? <p>They kept working. The Chronicle has everything they said.</p> : null}
-      <ol>{moments.map((m) => <Story key={m.id} moment={m} unit={props.units.find((u) => u.unitId === m.unitId)} moves={props.moves} />)}</ol>
+      <ol>{moments.map((m) => <MomentStory key={m.id} moment={m} unit={props.units.find((u) => u.unitId === m.unitId)} moves={props.moves} />)}</ol>
       {moreMoments > 0 ? <p className={SOFT}>{moreMoments} smaller {moreMoments === 1 ? "thing" : "things"} happened too.</p> : null}
     </section>
   );
@@ -92,7 +71,7 @@ function Told(props: { readonly told: readonly HomeToldView[] }): ReactElement |
         {props.told.map((t) => (
           <li key={t.id} className="wrap-anywhere">
             <p className="text-[1.1rem] leading-[1.4]">{t.text}</p>
-            {t.to.map((l) => <p key={l.callsign} className={SOFT}>{l.status ? `${l.callsign}: ${formatOrder(l.status).toLowerCase()}` : `${l.callsign}’s mission`}{l.reason ? <> <span className="text-ink">“{humanizeAgentText(l.reason)}”</span></> : null}</p>)}
+            {t.to.map((l) => <p key={l.callsign} className={SOFT}>{l.status ? `${l.callsign}: ${formatOrder(l.status).toLowerCase()}` : `${l.callsign}’s mission`}{l.reason ? <> <span className="text-ink">“{humanizeAgentText(l.reason)}”</span></> : null}{l.then ? <Deeds deeds={l.then} /> : null}</p>)}
           </li>
         ))}
       </ul>

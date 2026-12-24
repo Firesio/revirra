@@ -1,4 +1,4 @@
-/** The record of the world: what robots say and trade, its stories, everybody in it, and how the charter is going. */
+/** The record of the world: its stories, and who gets on with whom. Everything that is a list or a number is under More. */
 
 import { useState, type ReactElement } from "react";
 import { Button } from "../../ui/button.tsx";
@@ -17,11 +17,11 @@ import { CharterTab } from "./CharterTab.js";
 import { CloseButton } from "./CloseButton.js";
 import { Icon } from "./Icon.js";
 import { SidePanel } from "./SidePanel.js";
-import { TalkTab } from "./TalkTab.js";
-import { TrustsTab } from "./TrustsTab.js";
+import { TaleCards, type TaleCardsProps } from "./TaleCards.js";
 import { Speech, Thought } from "./UnitStory.js";
+import { WithWhomTab } from "./WithWhomTab.js";
 
-export interface ChroniclePanelProps {
+export interface ChroniclePanelProps extends Omit<TaleCardsProps, "tales"> {
   readonly world: WorldView;
   readonly node: SponsorNodeView | null;
   readonly tab: ChronicleTab;
@@ -56,14 +56,18 @@ function HighlightCard(props: { readonly item: HighlightItem; readonly opensRobo
   );
 }
 
+/** News that shows before somebody asks for the rest. */
+const MAX_NEWS = 6;
+
 function StoriesTab(props: ChroniclePanelProps): ReactElement {
-  const { chronicle, recap, highlights, units } = props.world;
+  const { highlights, units, tales = [] } = props.world;
+  const [all, setAll] = useState(false);
   return (
     <>
-      {chronicle.headline ? <Card><div className={cn(STORY_TITLE, "mb-1")}>{chronicle.headline}</div><p className={MUTED}>{chronicle.summaryParagraph}</p></Card> : null}
-      {highlights.length === 0 ? <p className={MUTED}>Nothing notable has happened yet.</p> : null}
-      {highlights.map((item) => <HighlightCard key={item.id} item={item} opensRobot={units.some((u) => u.unitId === item.unitId)} place={item.lat !== undefined && item.lon !== undefined ? props.describe({ lat: item.lat, lon: item.lon }) : ""} onShow={() => { props.onShowStory(item); }} onShare={() => { props.onShare(item); }} />)}
-      {recap.buildsCompleted.length > 0 ? <Card><CardTitle>Finished building</CardTitle>{recap.buildsCompleted.map((b) => <div key={b} className={MUTED}>{humanizeAgentText(b)}</div>)}</Card> : null}
+      <TaleCards tales={tales} seen={props.seen} onPlay={props.onPlay} onShareTale={props.onShareTale} />
+      {highlights.length > 0 ? <h4 className="mt-3.5 mb-1.5 text-f13 font-bold text-muted">Also happened</h4> : null}
+      {(all ? highlights : highlights.slice(0, MAX_NEWS)).map((item) => <HighlightCard key={item.id} item={item} opensRobot={units.some((u) => u.unitId === item.unitId)} place={item.lat !== undefined && item.lon !== undefined ? props.describe({ lat: item.lat, lon: item.lon }) : ""} onShow={() => { props.onShowStory(item); }} onShare={() => { props.onShare(item); }} />)}
+      {!all && highlights.length > MAX_NEWS ? <Button onClick={() => { setAll(true); }}>Show older ones</Button> : null}
     </>
   );
 }
@@ -78,35 +82,58 @@ function RobotRow(props: { readonly unit: UnitView; readonly onShow: () => void 
   );
 }
 
-function RobotsTab(props: ChroniclePanelProps): ReactElement {
-  const [query, setQuery] = useState("");
+const FIRST_ROBOTS = 12;
+const MAX_ROBOTS = 80;
+
+function RobotList(props: ChroniclePanelProps): ReactElement {
+  const { units } = props.world;
+  const [query, setQuery] = useState(""); const [all, setAll] = useState(false);
   const wanted = query.trim().toLowerCase();
-  const found = props.world.units.filter((u) => wanted === "" || `${u.callsign} ${u.place} ${u.sponsorTag}`.toLowerCase().includes(wanted));
+  const found = units.filter((u) => wanted === "" || `${u.callsign} ${u.place} ${u.sponsorTag}`.toLowerCase().includes(wanted));
+  const shown = found.slice(0, all || wanted !== "" ? MAX_ROBOTS : FIRST_ROBOTS);
   return (
-    <>
+    <section aria-label="Everybody on the ground" className="mb-3.5">
+      <h4 className="mb-1.5 text-f13 font-bold text-muted">Everybody on the ground</h4>
       <Input type="search" placeholder="Callsign or place" aria-label="Find a robot" value={query} onChange={(e) => { setQuery(e.target.value); }} />
       {found.length === 0 ? <p className={MUTED}>No robot matches.</p> : null}
-      {found.slice(0, 80).map((u) => <RobotRow key={u.unitId} unit={u} onShow={() => { props.onShowUnit(u.unitId); }} />)}
+      {shown.map((u) => <RobotRow key={u.unitId} unit={u} onShow={() => { props.onShowUnit(u.unitId); }} />)}
+      {shown.length < Math.min(found.length, MAX_ROBOTS) ? <Button onClick={() => { setAll(true); }}>Show all</Button> : null}
+    </section>
+  );
+}
+
+/** For whoever wants to know exactly. Nothing here is needed to follow what goes on. */
+function MoreTab(props: ChroniclePanelProps): ReactElement {
+  const { chronicle, recap } = props.world;
+  return (
+    <>
+      <RobotList {...props} />
+      <h4 className="mb-1.5 text-f13 font-bold text-muted">How the land is doing</h4>
+      {chronicle.headline ? <Card><div className={cn(STORY_TITLE, "mb-1")}>{chronicle.headline}</div><p className={MUTED}>{chronicle.summaryParagraph}</p></Card> : null}
+      {recap.buildsCompleted.length > 0 ? <Card><CardTitle>Finished building</CardTitle>{recap.buildsCompleted.map((b) => <div key={b} className={MUTED}>{humanizeAgentText(b)}</div>)}</Card> : null}
+      <CharterTab world={props.world} node={props.node} />
     </>
   );
 }
 
 const STORY_TITLE = "text-f15 font-bold leading-[1.35]";
 
-const TABS: readonly Option<ChronicleTab>[] = [{ id: "radio", label: "Talk" }, { id: "stories", label: "Stories" }, { id: "robots", label: "Robots" }, { id: "trusts", label: "Trusts" }, { id: "charter", label: "Charter" }];
+type MainTab = "stories" | "radio" | "robots";
+
+const TABS: readonly Option<MainTab>[] = [{ id: "stories", label: "Stories" }, { id: "radio", label: "Who with whom" }, { id: "robots", label: "More" }];
+/** Links from before there were three still lead to the same things. */
+const MAIN_TAB: Readonly<Record<ChronicleTab, MainTab>> = { stories: "stories", radio: "radio", trusts: "radio", robots: "robots", charter: "robots" };
 
 export function ChroniclePanel(props: ChroniclePanelProps): ReactElement {
   return (
-    <Tabs className="contents" options={TABS} value={props.tab} onChange={props.onTab}>
+    <Tabs className="contents" options={TABS} value={MAIN_TAB[props.tab]} onChange={props.onTab}>
       <SidePanel label="Chronicle" head={<>
         <div className="flex items-center justify-between gap-2"><strong className="text-f16">Chronicle</strong><CloseButton onClose={props.onClose} /></div>
         <TabList label="Chronicle" options={TABS} />
       </>}>
-        <TabPanel value="radio"><TalkTab world={props.world} onShowUnit={props.onShowUnit} /></TabPanel>
         <TabPanel value="stories"><StoriesTab {...props} /></TabPanel>
-        <TabPanel value="robots"><RobotsTab {...props} /></TabPanel>
-        <TabPanel value="trusts"><TrustsTab world={props.world} /></TabPanel>
-        <TabPanel value="charter"><CharterTab world={props.world} node={props.node} /></TabPanel>
+        <TabPanel value="radio"><WithWhomTab world={props.world} onShowUnit={props.onShowUnit} /></TabPanel>
+        <TabPanel value="robots"><MoreTab {...props} /></TabPanel>
       </SidePanel>
     </Tabs>
   );

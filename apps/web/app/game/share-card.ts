@@ -7,6 +7,8 @@ export interface ShareCardPayload {
   readonly thought: string;
   readonly radio: string;
   readonly isPrivate?: boolean;
+  /** What the two halves are called, when they are not a thought and what was said. */
+  readonly headings?: { readonly left: string; readonly right: string; readonly top: string };
   readonly host: string;
 }
 
@@ -77,7 +79,7 @@ export function drawShareCardOnContext(
   sink.strokeRect(18, 18, width - 36, height - 36);
   sink.setFill("#2dd4bf");
   sink.setFont("bold 18px ui-monospace, monospace");
-  sink.fillText("REVIRRA // SAY vs. THINK", 52, 62);
+  sink.fillText(payload.headings?.top ?? "REVIRRA // SAY vs. THINK", 52, 62);
   sink.setFill("#f8fafc");
   sink.setFont("bold 36px ui-sans-serif, system-ui, sans-serif");
   sink.fillText(payload.callsign, 52, 112);
@@ -85,8 +87,8 @@ export function drawShareCardOnContext(
   sink.setFont("19px ui-sans-serif, system-ui, sans-serif");
   sink.fillText([payload.place, payload.epochLabel].filter(Boolean).join("  ·  "), 52, 148);
 
-  drawCardPanel(sink, 52, 194, 528, 356, "WHAT IT THOUGHT", payload.thought, { bg: "#23143d", border: "#c084fc", fg: "#f5f3ff" });
-  drawCardPanel(sink, 620, 194, 528, 356, payload.isPrivate ? "WHAT IT SAID, PRIVATELY" : "WHAT IT SAID", payload.radio, { bg: "#f8fafc", border: "#38bdf8", fg: "#0f172a" });
+  drawCardPanel(sink, 52, 194, 528, 356, payload.headings?.left ?? "WHAT IT THOUGHT", payload.thought, { bg: "#23143d", border: "#c084fc", fg: "#f5f3ff" });
+  drawCardPanel(sink, 620, 194, 528, 356, payload.headings?.right ?? (payload.isPrivate ? "WHAT IT SAID, PRIVATELY" : "WHAT IT SAID"), payload.radio, { bg: "#f8fafc", border: "#38bdf8", fg: "#0f172a" });
   sink.setFill("#94a3b8");
   sink.setFont("16px ui-monospace, monospace");
   sink.fillText(`${payload.host}  ·  Earth, 2427`, 52, 588);

@@ -2,26 +2,8 @@
 
 import * as z from "zod/mini";
 import { latLon, openName, type DeepReadonly } from "./common.ts";
+import { deed, moment, words, type MomentView, type WordsView } from "./told.ts";
 import { structureTemplateName } from "./world.ts";
-
-/** A robot's own words, as they were. */
-const words = z.object({ who: z.string(), text: z.string(), how: openName<"thought" | "said">() });
-
-const moment = z.object({
-  ...latLon.shape,
-  id: z.string(),
-  kind: openName<"lost" | "revived" | "refused" | "harm" | "trade" | "taken" | "woken" | "gift" | "charge" | "turned_back" | "stranded" | "fell" | "upgraded" | "built" | "talked">(),
-  epochMin: z.number(),
-  epochLabel: z.string(),
-  title: z.string(),
-  /** What the instruments read then. */
-  fact: z.optional(z.string()),
-  unitId: z.optional(z.string()),
-  callsign: z.optional(z.string()),
-  words: z.optional(words),
-  /** What led up to it. */
-  before: z.optional(words),
-});
 
 const building = z.object({
   ...latLon.shape,
@@ -58,6 +40,8 @@ const told = z.object({
     /** Only orders have one. `ON_ITS_WAY` has not reached the robot yet. */
     status: z.optional(openName<"ON_ITS_WAY" | "PENDING" | "ACCEPT" | "DEFER" | "MODIFY" | "DECLINE">()),
     reason: z.optional(z.string()),
+    /** What it did after that answer, oldest first. */
+    then: z.optional(z.array(deed)),
   })),
 });
 
@@ -76,9 +60,9 @@ export const homeSchema = z.object({
 });
 
 export type HomeView = DeepReadonly<z.infer<typeof homeSchema>>;
-export type HomeMomentView = HomeView["moments"][number];
+export type HomeMomentView = MomentView;
 export type HomeBuildingView = HomeView["buildings"][number];
 export type HomeOpenView = HomeView["open"][number];
 export type HomeToldView = HomeView["told"][number];
 export type HomeListenerView = HomeToldView["to"][number];
-export type HomeWordsView = DeepReadonly<z.infer<typeof words>>;
+export type HomeWordsView = WordsView;

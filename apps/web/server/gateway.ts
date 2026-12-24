@@ -5,6 +5,7 @@
  * - `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/auth/*`
  * - `/mcp` (Streamable HTTP MCP, OAuth 2.1 bearer token): the only way an agent connects
  * - `/cdn/*` (public snapshots, answered from the edge cache of `PublicSnapshots`)
+ * - `/s/<id>` (the page of one story, answered from the same edge cache)
  * - `/api/sponsor/*` (session cookie: own node, deploy, directive, ping, connected agents)
  * - `/ws/spectator` (Origin-checked)
  */
@@ -30,6 +31,7 @@ app.route("/", authRoutes);
 app.route("/", sponsorRoutes);
 app.route("/", devWorldRoutes);
 app.get("/cdn/*", (c) => c.env.DEPS.fetchSnapshot?.(c.req.raw) ?? readPublicSnapshot(new URL(c.req.url), c.env));
+app.get("/s/:id", (c) => c.env.DEPS.fetchSnapshot?.(c.req.raw) ?? readPublicSnapshot(new URL(c.req.url), c.env));
 app.get("/api/world/status", async (c) => jsonResponse(await earthOf(c.env).status()));
 app.all("/ws/spectator", (c) => {
   if (!isOriginAllowed(c.req.header("origin"), c.env.ALLOWED_ORIGINS)) return jsonResponse({ error: "forbidden_origin" }, 403);

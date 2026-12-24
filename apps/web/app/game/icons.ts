@@ -4,9 +4,9 @@
  */
 
 import {
-  ArrowRight, BatteryMedium, Brain, Bridge, Building, CassetteTape, CircleDotDashed, CircleExclamationPoint, CircleQuestionMark, Cpu, Crosshair,
-  Droplet, Ellipsis, Factory, Fan, Flag, Flame, FlaskConical, Globe, Hammer, Handshake, Hexagon, House, Leaf, LocateFixed, MessageSquareText, Minus, Mountain, Package, Pickaxe,
-  PlaneLanding, Plus, Satellite, RadioTower, Rocket, SatelliteDish, ScrollText, Search, Share, Shield, SlidersHorizontal, Snowflake, Sprout, Sun, Video, Volcano,
+  ArrowRight, BatteryMedium, Brain, Bridge, Building, CassetteTape, CircleDotDashed, CircleExclamationPoint, CircleQuestionMark, Cpu, Crosshair, Eye,
+  Droplet, Ellipsis, Factory, Fan, Flag, Flame, FlaskConical, Globe, Hammer, Handshake, Hexagon, House, Leaf, LocateFixed, MessageSquareText, Minus, Mountain, Package, Pause, Pickaxe,
+  PlaneLanding, Play, Plus, Satellite, RadioTower, Rocket, SatelliteDish, ScrollText, Search, Share, Shield, SlidersHorizontal, Snowflake, Sprout, Sun, Video, Volcano,
   Wind, X, Zap, ZapOff,
   type IconNode,
 } from "lucide";
@@ -28,6 +28,7 @@ const ICONS = {
   dots: Ellipsis,
   drop: Droplet,
   earth: Globe,
+  eye: Eye,
   factory: Factory,
   filter: Fan,
   flag: Flag,
@@ -42,8 +43,10 @@ const ICONS = {
   log: ScrollText,
   minus: Minus,
   mountain: Mountain,
+  pause: Pause,
   pick: Pickaxe,
   ping: Crosshair,
+  play: Play,
   plus: Plus,
   pod: Satellite,
   question: CircleQuestionMark,

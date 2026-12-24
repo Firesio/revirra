@@ -1,4 +1,4 @@
-/** What robots say to each other and hand each other, one card for each conversation. */
+/** What robots say to each other and hand each other, line by line. */
 
 import { useState, type ReactElement } from "react";
 import { Button } from "../../ui/button.tsx";
@@ -6,23 +6,22 @@ import { CARD_BOX, MUTED } from "../../ui/card.tsx";
 import { cn } from "../../ui/cn.ts";
 import { clockOf, nodeName } from "../display-format.js";
 import { leadOf } from "../speech.js";
-import { type DealLine, dealWords, type SpokenLine, type Talk, type TalkKind, talksOf } from "../talk.js";
-import type { DealView, UnitView, WorldView } from "../types.js";
+import { type DealLine, dealWords, type SpokenLine, type Talk } from "../talk.js";
+import type { DealView, UnitView } from "../types.js";
 import { Icon } from "./Icon.js";
 
-const SECTION: Readonly<Record<TalkKind, string>> = { between: "Between Trusts", open: "To everyone in range", within: "Inside one Trust" };
+const SECTION = { open: "To everyone in range", within: "Inside one Trust" } as const;
 /** Lines that show before a viewer asks for more: what stays inside a Trust matters least. */
-const PREVIEW: Readonly<Record<TalkKind, number>> = { between: 4, open: 2, within: 1 };
-const KINDS = ["between", "open", "within"] as const;
+const PREVIEW = { open: 2, within: 1 } as const;
 /** Cards of one kind that show at first. */
 const MAX_CARDS = 8;
 
-interface Shared {
+export interface Shared {
   readonly units: readonly UnitView[];
   readonly onShowUnit: (unitId: string) => void;
 }
 
-const colorOf = (units: readonly UnitView[], nodeId: string): string => units.find((u) => u.nodeId === nodeId)?.color ?? "#94a3b8";
+export const colorOf = (units: readonly UnitView[], nodeId: string): string => units.find((u) => u.nodeId === nodeId)?.color ?? "#94a3b8";
 
 /** A name leads to its robot, as long as there is one. */
 function Name(props: Shared & { readonly unitId: string; readonly name: string }): ReactElement {
@@ -71,47 +70,45 @@ function DealRow(props: { readonly line: DealLine; readonly onShow: (unitId: str
   );
 }
 
-function Sides(props: { readonly talk: Talk; readonly units: readonly UnitView[] }): ReactElement {
-  const { talk, units } = props;
+export function Sides(props: Pick<Talk, "nodeIds" | "isPrivate"> & { readonly units: readonly UnitView[] }): ReactElement {
+  const { nodeIds, isPrivate, units } = props;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-f13 font-bold">
-      {talk.nodeIds.map((id, i) => <span key={id} className="inline-flex items-center gap-1.5">{i > 0 ? <span className={MUTED}>and</span> : null}<span className="size-2.5 flex-none rounded-full" style={{ background: colorOf(units, id) }} />{nodeName(id, units)}</span>)}
-      {talk.isPrivate ? <span className={cn(MUTED, "font-normal")}>on a private channel</span> : null}
+      {nodeIds.map((id, i) => <span key={id} className="inline-flex items-center gap-1.5">{i > 0 ? <span className={MUTED}>and</span> : null}<span className="size-2.5 flex-none rounded-full" style={{ background: colorOf(units, id) }} />{nodeName(id, units)}</span>)}
+      {isPrivate ? <span className={cn(MUTED, "font-normal")}>on a private channel</span> : null}
     </div>
   );
 }
 
-function TalkCard(props: Shared & { readonly talk: Talk }): ReactElement {
+/** What was said and handed over in one conversation, the latest lines first to show. */
+export function Entries(props: Shared & { readonly talk: Talk; readonly preview: number }): ReactElement {
   const { talk, units, onShowUnit } = props;
   const [open, setOpen] = useState(false);
-  const hidden = open ? 0 : Math.max(0, talk.entries.length - PREVIEW[talk.kind]);
+  const hidden = open ? 0 : Math.max(0, talk.entries.length - props.preview);
   return (
-    <article className={CARD_BOX} style={{ borderLeft: `3px solid ${colorOf(units, talk.nodeIds[0] ?? "")}` }}>
-      <Sides talk={talk} units={units} />
+    <>
       {hidden > 0 ? <Button size="mini" className="mt-1.5" onClick={() => { setOpen(true); }}>{`Show ${String(hidden)} earlier`}</Button> : null}
       <ol className="divide-y divide-edge">
         {talk.entries.slice(hidden).map((entry) => (entry.kind === "deal" ? <DealRow key={entry.id} line={entry} onShow={onShowUnit} /> : <LineView key={entry.id} line={entry} units={units} onShowUnit={onShowUnit} />))}
       </ol>
-    </article>
+    </>
   );
 }
 
-function Section(props: Shared & { readonly kind: TalkKind; readonly talks: readonly Talk[] }): ReactElement | null {
+export function TalkSection(props: Shared & { readonly kind: "open" | "within"; readonly talks: readonly Talk[] }): ReactElement | null {
   const [all, setAll] = useState(false);
-  const { talks, kind } = props;
+  const { talks, kind, units, onShowUnit } = props;
   if (talks.length === 0) return null;
   return (
     <section className="mb-3.5" aria-label={SECTION[kind]}>
       <h4 className="mb-1.5 text-f13 font-bold text-muted">{SECTION[kind]}</h4>
-      {(all ? talks : talks.slice(0, MAX_CARDS)).map((talk) => <TalkCard key={talk.id} talk={talk} units={props.units} onShowUnit={props.onShowUnit} />)}
+      {(all ? talks : talks.slice(0, MAX_CARDS)).map((talk) => (
+        <article key={talk.id} className={CARD_BOX} style={{ borderLeft: `3px solid ${colorOf(units, talk.nodeIds[0] ?? "")}` }}>
+          <Sides nodeIds={talk.nodeIds} isPrivate={talk.isPrivate} units={units} />
+          <Entries talk={talk} preview={PREVIEW[kind]} units={units} onShowUnit={onShowUnit} />
+        </article>
+      ))}
       {!all && talks.length > MAX_CARDS ? <Button onClick={() => { setAll(true); }}>Show older ones</Button> : null}
     </section>
   );
-}
-
-export function TalkTab(props: { readonly world: WorldView; readonly onShowUnit: (unitId: string) => void }): ReactElement {
-  const { ticker, deals, units, epochMin } = props.world;
-  const talks = talksOf(ticker, deals ?? [], units, epochMin);
-  if (talks.length === 0) return <p className={MUTED}>Nobody has said or handed over anything yet.</p>;
-  return <>{KINDS.map((kind) => <Section key={kind} kind={kind} talks={talks.filter((t) => t.kind === kind)} units={units} onShowUnit={props.onShowUnit} />)}</>;
 }

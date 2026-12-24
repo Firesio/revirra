@@ -33,6 +33,7 @@ export function applyDiff(world: WorldView, diff: WorldDiff): WorldView {
     territories: diff.territories ?? world.territories, wires: diff.wires ?? world.wires,
     ...(diff.relations ? { relations: diff.relations } : {}),
     ...(diff.deals ? { deals: addNewest(world.deals ?? [], diff.deals, 30) } : {}),
+    ...(diff.tales ? { tales: diff.tales } : {}),
     supplyDrop: diff.supplyDrop === undefined ? world.supplyDrop : diff.supplyDrop,
     highlights: addNewest(world.highlights, diff.highlights, 20),
   };

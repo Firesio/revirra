@@ -6,7 +6,7 @@
 
 import { isRecord, readNumber, readString, type JsonRecord } from "../util.ts";
 
-const MOMENT_KINDS = ["lost", "revived", "refused", "harm", "trade", "taken", "woken", "gift", "charge", "turned_back", "stranded", "fell", "upgraded", "built", "talked"] as const;
+const MOMENT_KINDS = ["lost", "revived", "refused", "harm", "trade", "collected", "taken", "woken", "gift", "charge", "turned_back", "stranded", "fell", "upgraded", "built", "talked"] as const;
 export type MomentKind = (typeof MOMENT_KINDS)[number];
 
 const WAYS = ["thought", "said"] as const;
@@ -46,13 +46,22 @@ export interface BuiltNote {
   readonly words?: Words;
 }
 
+/** What a robot set out to do after it had answered an order. */
+export interface Deed {
+  readonly epochMin: number;
+  readonly text: string;
+}
+
 export interface HomeLog {
   readonly moments: readonly HomeMoment[];
   /** By structure, for as long as it stands. */
   readonly built: Readonly<Record<string, BuiltNote>>;
+  /** By order, once the robot that answered it went on to something. */
+  readonly answers?: Readonly<Record<string, readonly Deed[]>>;
 }
 
 const MAX_MOMENTS = 40;
+const MAX_DEEDS = 3;
 /** What a moment loses in weight with every day, so that news of today finds room. */
 const FADE_PER_DAY = 6;
 const DAY_MIN = 1440;
@@ -107,6 +116,15 @@ export class NodeHomes {
     this.put(nodeId, { ...log, built: Object.fromEntries(Object.entries(log.built).filter(([id]) => id !== structureId)) });
   }
 
+  /** Only the first few deeds after an answer count, and only while the order itself is remembered. */
+  noteDeed(nodeId: string, directiveId: string, deed: Deed, remembered: readonly string[]): void {
+    const log = this.of(nodeId);
+    const deeds = log.answers?.[directiveId] ?? [];
+    if (deeds.length >= MAX_DEEDS || deeds.some((d) => d.text === deed.text)) return;
+    const kept = Object.entries(log.answers ?? {}).filter(([id]) => remembered.includes(id));
+    this.put(nodeId, { ...log, answers: { ...Object.fromEntries(kept), [directiveId]: [...deeds, deed] } });
+  }
+
   /** Gives words to moments that had none, when the robot speaks of them shortly after. */
   addWords(nodeId: string, isMeant: (moment: HomeMoment) => boolean, words: Words): void {
     const log = this.of(nodeId);
@@ -122,7 +140,7 @@ export class NodeHomes {
   }
 }
 
-function parseWords(raw: unknown): Words | undefined {
+export function parseWords(raw: unknown): Words | undefined {
   if (!isRecord(raw)) return undefined;
   const who = readString(raw, "who") ?? ""; const text = readString(raw, "text"); const how = WAYS.find((w) => w === raw["how"]);
   return text && how ? { who, text, how } : undefined;
@@ -145,10 +163,16 @@ function parseNote([structureId, raw]: [string, unknown]): [string, BuiltNote][]
   return [[structureId, { epochMin: readNumber(raw, "epochMin") ?? 0, callsign: readString(raw, "callsign") ?? "", ...(words ? { words } : {}) }]];
 }
 
+function parseDeeds([directiveId, raw]: [string, unknown]): [string, Deed[]][] {
+  if (!Array.isArray(raw)) return [];
+  return [[directiveId, raw.filter(isRecord).flatMap((d) => { const text = readString(d, "text"); return text ? [{ text, epochMin: readNumber(d, "epochMin") ?? 0 }] : []; })]];
+}
+
 function parseHomeLog(raw: unknown): HomeLog {
-  const { moments, built }: JsonRecord = isRecord(raw) ? raw : {};
+  const { moments, built, answers }: JsonRecord = isRecord(raw) ? raw : {};
   return {
     moments: Array.isArray(moments) ? moments.flatMap(parseMoment) : [],
     built: isRecord(built) ? Object.fromEntries(Object.entries(built).flatMap(parseNote)) : {},
+    ...(isRecord(answers) ? { answers: Object.fromEntries(Object.entries(answers).flatMap(parseDeeds)) } : {}),
   };
 }

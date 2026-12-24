@@ -10,6 +10,7 @@ const JOIN_TABS: readonly JoinTab[] = ["agent", "deploy"];
 const CHRONICLE_TABS: readonly ChronicleTab[] = ["stories", "radio", "robots", "trusts", "charter"];
 /** Public ids of robots and buildings only: nothing about a node or a sponsor ever goes into the address. */
 const PUBLIC_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const STORY_ID = /^[A-Za-z0-9_-]{1,60}$/;
 
 export interface LinkState {
   /** `?robot=` */
@@ -22,11 +23,15 @@ export interface LinkState {
   readonly chronicle: ChronicleTab | null;
   /** `?home=1`: the viewer's own node, as they find it on coming back. It never says whose. */
   readonly home: boolean;
+  /** `?following=1`: what became of the robots this browser follows. It never says which. */
+  readonly following: boolean;
+  /** `?story=`: one story of the world, told scene by scene in place of everything else. */
+  readonly story: string | null;
   /** `?join=`: the dialog on top. */
   readonly join: JoinTab | null;
 }
 
-export const NOTHING_OPEN: LinkState = { robot: null, cell: null, building: null, chronicle: null, home: false, join: null };
+export const NOTHING_OPEN: LinkState = { robot: null, cell: null, building: null, chronicle: null, home: false, following: false, story: null, join: null };
 
 function parseCell(raw: string | null): LatLon | null {
   const match = /^(-?\d{1,2}(?:\.\d{1,6})?),(-?\d{1,3}(?:\.\d{1,6})?)$/.exec(raw ?? "");
@@ -35,7 +40,7 @@ function parseCell(raw: string | null): LatLon | null {
   return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
 }
 
-const parseId = (raw: string | null): string | null => (raw !== null && PUBLIC_ID.test(raw) ? raw : null);
+const parseId = (raw: string | null, pattern = PUBLIC_ID): string | null => (raw !== null && pattern.test(raw) ? raw : null);
 
 /** Anything that does not read well is left out, never an error. */
 export function parseLink(params: URLSearchParams): LinkState {
@@ -46,6 +51,8 @@ export function parseLink(params: URLSearchParams): LinkState {
     building: cell ? parseId(params.get("building")) : null,
     chronicle: CHRONICLE_TABS.find((t) => t === params.get("chronicle")) ?? null,
     home: params.get("home") === "1",
+    following: params.get("following") === "1",
+    story: parseId(params.get("story"), STORY_ID),
     join: JOIN_TABS.find((t) => t === params.get("join")) ?? null,
   };
 }
@@ -63,6 +70,8 @@ export function formatLink(link: LinkState): URLSearchParams {
   }
   if (link.chronicle) params.set("chronicle", link.chronicle);
   if (link.home) params.set("home", "1");
+  if (link.following) params.set("following", "1");
+  if (link.story) params.set("story", link.story);
   if (link.join) params.set("join", link.join);
   return params;
 }
@@ -73,10 +82,15 @@ export function linkUrl(origin: string, robot: string | null): string {
   return `${origin}/play${query ? `?${query}` : ""}`;
 }
 
+/** The address of one story. The server answers it with a name and a picture for previews. */
+export function storyUrl(origin: string, id: string): string {
+  return `${origin}/s/${id}`;
+}
+
 /** Only a change of tab: it replaces the history entry instead of adding one. */
 export function isSameView(a: LinkState, b: LinkState): boolean {
   return a.robot === b.robot && a.building === b.building && (a.cell && cellKey(a.cell)) === (b.cell && cellKey(b.cell))
-    && a.home === b.home && (a.chronicle === null) === (b.chronicle === null) && (a.join === null) === (b.join === null);
+    && a.home === b.home && a.following === b.following && a.story === b.story && (a.chronicle === null) === (b.chronicle === null) && (a.join === null) === (b.join === null);
 }
 
 export type LinkedRobot =

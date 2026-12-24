@@ -1,12 +1,13 @@
 /** The public data of the world: the snapshot, the live changes and what is read on demand. */
 
 import * as z from "zod/mini";
+import { chronicle, compact, globalFeedItem, nodeMilestone, plateTally, recap } from "./charter.ts";
 import { latLon, openName, type DeepReadonly } from "./common.ts";
+import { deed, moment, plight, tale } from "./told.ts";
 
 const loadout = openName<"EXTRACTOR" | "HAULER" | "BUILDER" | "SURVEYOR">();
 const weather = openName<"clear" | "acid_dust_front" | "acid_monsoon" | "thermal_inversion" | "acid_fog">();
 const retrofit = openName<"aux_battery" | "acid_plating" | "solar_canopy" | "high_gain_rf" | "cargo_rack_ext">();
-const ack = openName<"ACCEPT" | "DEFER" | "MODIFY" | "DECLINE">();
 
 export const poiKindName = openName<
   | "bio_vault" | "geothermal_vent" | "clean_spring" | "tech_ruin" | "urban_ruin"
@@ -120,6 +121,8 @@ const unit = z.object({
   latestRadioAtMin: z.optional(z.number()),
   /** Those it was addressed to and who heard it. */
   latestRadioTo: z.optional(z.array(z.string())),
+  /** What it is up against right now; missing while there is nothing to fear. */
+  plight: z.optional(plight),
 });
 
 const storyMoment = z.object({
@@ -138,6 +141,8 @@ const directive = z.object({
   text: z.string(),
   status: openName<"ACCEPT" | "DEFER" | "MODIFY" | "DECLINE" | "PENDING">(),
   reason: z.string(),
+  /** What it did after its answer, oldest first. */
+  then: z.optional(z.array(deed)),
 });
 
 /** `/cdn/units/<id>.json`: loaded only for the chassis somebody opened. */
@@ -147,6 +152,9 @@ export const unitDetailSchema = z.object({
   contacts: z.array(z.object({ callsign: z.string(), lastSeen: z.string(), place: z.string() })),
   timeline: z.array(storyMoment),
   directives: z.array(directive),
+  /** What stood out about it lately, newest first. */
+  moments: z.optional(z.array(moment)),
+  isLost: z.optional(z.boolean()),
 });
 
 const reading = z.object({
@@ -242,7 +250,7 @@ const deal = z.object({
   ...latLon.shape,
   id: z.string(),
   /** `shared` stays within one node; `charge` is power, in either case. */
-  kind: openName<"trade" | "gift" | "shared" | "taken" | "charge">(),
+  kind: openName<"trade" | "gift" | "shared" | "collected" | "taken" | "charge">(),
   /** The whole of it in one sentence. */
   title: z.string(),
   epochMin: z.number(),
@@ -285,32 +293,6 @@ const tickerItem = z.object({
   audience: z.optional(openName<"node" | "open" | "private">()),
 });
 
-const recap = z.object({
-  buildsCompleted: z.array(z.string()),
-  refusals: z.array(z.object({ callsign: z.string(), status: ack, reason: z.string() })),
-});
-
-const compact = z.object({ gridTag: z.string(), nodeIds: z.array(z.string()), habitableKm2: z.number() });
-
-const nodeMilestone = z.object({ nodeId: z.string(), id: z.string(), label: z.string(), epochLabel: z.string() });
-
-const globalFeedItem = z.object({ id: z.string(), epochLabel: z.string(), nodeId: z.string(), callsign: z.string(), message: z.string() });
-
-const plateTally = z.object({ inscribed: z.number(), copies: z.number(), editedCopies: z.number(), crossNodeCopies: z.number() });
-
-const chronicle = z.object({
-  dayNumber: z.number(),
-  headline: z.string(),
-  summaryParagraph: z.string(),
-  nodeStandings: z.array(z.object({
-    nodeLabel: z.string(),
-    refusals: z.number(),
-    title: z.optional(z.string()),
-    habitableKm2: z.optional(z.number()),
-    cleanRun: z.optional(z.boolean()),
-  })),
-});
-
 /** `/cdn/world.json` */
 export const worldSchema = z.object({
   epochMin: z.number(),
@@ -332,6 +314,8 @@ export const worldSchema = z.object({
   highlights: z.array(highlight),
   relations: z.optional(z.array(relation)),
   deals: z.optional(z.array(deal)),
+  /** The strongest stories first. */
+  tales: z.optional(z.array(tale)),
   chronicle,
   recap,
 });
@@ -354,6 +338,7 @@ export const worldDiffSchema = z.object({
   relations: z.optional(z.array(relation)),
   /** Only the newest: a viewer adds them to those it has. The same holds for `ticker`. */
   deals: z.optional(z.array(deal)),
+  tales: z.optional(z.array(tale)),
 });
 
 export type WorldView = DeepReadonly<z.infer<typeof worldSchema>>;
@@ -381,11 +366,6 @@ export type DealView = DeepReadonly<z.infer<typeof deal>>;
 export type DepositView = NonNullable<GroundView["deposits"]>[number];
 export type PlaceMarkView = NonNullable<GroundView["marks"]>[number];
 export type TickerItem = DeepReadonly<z.infer<typeof tickerItem>>;
-export type CompactView = DeepReadonly<z.infer<typeof compact>>;
-export type NodeMilestoneView = DeepReadonly<z.infer<typeof nodeMilestone>>;
-export type GlobalFeedItem = DeepReadonly<z.infer<typeof globalFeedItem>>;
-export type PlateTallyView = DeepReadonly<z.infer<typeof plateTally>>;
-export type ChronicleView = DeepReadonly<z.infer<typeof chronicle>>;
 
 export type StructureTemplate = StructureView["template"];
 export type StructureTier = StructureView["tier"];

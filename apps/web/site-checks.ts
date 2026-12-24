@@ -9,7 +9,7 @@ export interface SiteFiles {
 }
 
 /** Answered by the Worker, not by a file. */
-const WORKER_PREFIXES = ["/api/", "/auth/", "/oauth/", "/cdn/", "/mcp", "/ws/"];
+const WORKER_PREFIXES = ["/api/", "/auth/", "/oauth/", "/cdn/", "/mcp", "/ws/", "/s/"];
 
 const INLINE_SCRIPT = /<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g;
 

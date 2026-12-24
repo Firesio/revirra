@@ -22,8 +22,10 @@ import { buildNodeOverview, prepareChassis, summarizeChassis, type DeployError }
 import { parseDealings, recordDealings, recordTalk, type DealingsLog } from "./dealings.ts";
 import { getDevPacingProfile, parseDevPacingMode, stepRealtimeMcpTask, type DevPacingMode } from "./dev-pacing.ts";
 import { translateMcpToolCall } from "./mcp-tool-bridge.ts";
-import { NodeHomes, type HomeLog } from "./home-log.ts";
+import { NodeHomes, type HomeLog, type Words } from "./home-log.ts";
 import { recordAfterthought, recordHomes, recordSpoken, recordTrips, type HomeWitness } from "./home-moments.ts";
+import { StoryBook } from "./story-log.ts";
+import { tellNext } from "./story-moments.ts";
 import { NodeCharts, type ChartEntry } from "./node-charts.ts";
 import { parseObserverLog, recordOutcomes, recordThought, recordTransmissions, stringsOf, type ObserverLog } from "./observer-log.ts";
 import { buildObserverSnapshot } from "./observer-snapshot.ts";
@@ -77,6 +79,12 @@ function formatToolResult(toolName: string, res: StepResult): string {
   return message.startsWith("[") ? message : `[${outcome?.fault?.code ?? "CMD_REJECTED"}] ${message}`;
 }
 
+/** The thought that came with the order of this very moment. */
+function thoughtOf(log: ObserverLog, unitId: string, epochMin: number): Words | undefined {
+  const last = log.thoughts.findLast((t) => t.unitId === unitId);
+  return last && last.epochMin === epochMin ? { who: last.callsign, text: last.diagNote, how: "thought" } : undefined;
+}
+
 const OLD_FOG = { depthM: CATALOGUE.fog.depthM[1] };
 
 export class WorldKernel {
@@ -85,6 +93,7 @@ export class WorldKernel {
   private readonly memo = new DeliveryMemo();
   private charts = new NodeCharts();
   private homes = new NodeHomes();
+  private stories = new StoryBook();
   private readonly unsavedCells = new Set<string>();
   private readonly observerLog: ObserverLog = { thoughts: [], transmissions: [], commandOutcomes: [] };
   private readonly book: DealingsLog = { dealings: [], bonds: {} };
@@ -106,6 +115,7 @@ export class WorldKernel {
     Object.assign(kernel.observerLog, parseObserverLog(saved.observerLog));
     Object.assign(kernel.book, parseDealings(saved.dealings));
     kernel.homes = NodeHomes.restore(saved.homes ?? new Map());
+    kernel.stories = StoryBook.restore(saved.stories ?? new Map());
     kernel.setDevPacing(parseDevPacingMode(saved.devPacingMode));
     return kernel;
   }
@@ -122,7 +132,7 @@ export class WorldKernel {
   takeChanges(): WorldChanges {
     const ground = [...this.unsavedCells].flatMap((h3) => this.kernelState.cells[h3] ?? []);
     this.unsavedCells.clear();
-    return { kernelState: this.kernelState, observerLog: this.observerLog, dealings: this.book, devPacingMode: this.devPacingMode, ground, charted: this.charts.takeUnsaved(), homeLogs: this.homes.takeUnsaved() };
+    return { kernelState: this.kernelState, observerLog: this.observerLog, dealings: this.book, devPacingMode: this.devPacingMode, ground, charted: this.charts.takeUnsaved(), homeLogs: this.homes.takeUnsaved(), tales: this.stories.takeUnsaved() };
   }
 
   /** What a node has charted: only that can be passed on. */
@@ -131,7 +141,7 @@ export class WorldKernel {
   }
 
   viewer(): ViewerContext {
-    return { state: this.kernelState, log: this.observerLog, book: this.book, charted: this.charts.union(), placeOf: this.describePlace };
+    return { state: this.kernelState, log: this.observerLog, book: this.book, homes: this.homes, tales: this.stories.tales, charted: this.charts.union(), placeOf: this.describePlace };
   }
 
   /** Charted ground of one region, for the public map. */
@@ -145,7 +155,7 @@ export class WorldKernel {
   }
 
   private get witness(): HomeWitness {
-    return { homes: this.homes, log: this.observerLog, catalogue: this.catalogue };
+    return { homes: this.homes, stories: this.stories, log: this.observerLog, catalogue: this.catalogue };
   }
 
   private reveal(unitId: string, cells: readonly string[]): void {
@@ -160,7 +170,7 @@ export class WorldKernel {
   private absorb(res: StepResult): void {
     recordTrips(this.witness, this.kernelState, res.state);
     this.kernelState = res.state;
-    recordDealings(this.book, res);
+    recordDealings(this.book, res, this.observerLog);
     recordHomes(this.witness, res, this.book.dealings);
     for (const h3 of res.state.dirtyCells) this.unsavedCells.add(h3);
     const cutoff = res.state.clock.epochMin - ENDED_EVENT_RETENTION_MIN;
@@ -281,6 +291,7 @@ export class WorldKernel {
     }
     const agent = res.state.agents[unitId];
     if (!agent) return;
+    if (res.commandResults.some((o) => o.ok)) tellNext(this.witness, res.state, agent, action, thoughtOf(this.observerLog, unitId, res.state.clock.epochMin));
     const spoken = recordTransmissions(this.observerLog, agent, res);
     const messages = this.observerLog.transmissions.slice(this.observerLog.transmissions.length - spoken.length);
     spoken.forEach((addressed, i) => {

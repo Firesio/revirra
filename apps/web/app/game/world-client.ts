@@ -1,9 +1,9 @@
 /** Reads the public world: one cached snapshot, then a live stream of changes, and details on demand. */
 
-import { groundRegionSchema, structureDetailSchema, unitDetailSchema, worldDiffSchema, worldSchema, type DevAdvance, type DevEvent } from "@revirra/contract";
+import { groundRegionSchema, structureDetailSchema, taleDetailSchema, unitDetailSchema, worldDiffSchema, worldSchema, type DevAdvance, type DevEvent } from "@revirra/contract";
 import ReconnectingWebSocket, { type Options } from "partysocket/ws";
 import * as z from "zod/mini";
-import type { GroundView, StructureDetail, UnitDetail, WorldDiff, WorldView } from "./types.js";
+import type { GroundView, StructureDetail, TaleDetail, UnitDetail, WorldDiff, WorldView } from "./types.js";
 
 /** The reply as its schema describes it, or `null` when it cannot be had or is something else. */
 async function read<T>(url: string, schema: z.ZodMiniType<T>): Promise<T | null> {
@@ -32,6 +32,11 @@ export function fetchUnitDetail(unitId: string): Promise<UnitDetail | null> {
 
 export function fetchStructureDetail(structureId: string): Promise<StructureDetail | null> {
   return read(`/cdn/structures/${structureId}.json`, structureDetailSchema);
+}
+
+/** `null` as well for a story nobody remembers any more. */
+export function fetchTale(id: string): Promise<TaleDetail | null> {
+  return read(`/cdn/stories/${id}.json`, taleDetailSchema);
 }
 
 /** Test controls of a world on this machine; the server refuses them anywhere else. */

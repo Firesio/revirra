@@ -18,6 +18,7 @@ import type { DealingsLog } from "./dealings.ts";
 import { isAlive } from "./ground-loader.ts";
 import type { HomeLog } from "./home-log.ts";
 import type { ObserverLog } from "./observer-log.ts";
+import type { Tale } from "./story-log.ts";
 import type { WorldMode } from "./world-types.ts";
 
 /** `WorldState` collections kept outside the core row, with how many entries share one row. */
@@ -39,6 +40,8 @@ export interface SavedWorld {
   dealings?: unknown;
   /** By node, checked by `NodeHomes`: missing in worlds saved before it was kept. */
   homes?: ReadonlyMap<string, unknown>;
+  /** By slot, checked by `StoryBook`: missing in worlds saved before it was kept. */
+  stories?: ReadonlyMap<string, unknown>;
   devPacingMode: string | null;
 }
 
@@ -50,6 +53,8 @@ export interface WorldChanges extends SavedWorld {
   charted: readonly { readonly nodeId: string; readonly h3: string }[];
   /** Nodes whose own log changed since the last save. */
   homeLogs: readonly { readonly nodeId: string; readonly log: HomeLog }[];
+  /** Stories that changed since the last save, each in its slot. */
+  tales: readonly { readonly slot: number; readonly tale: Tale }[];
 }
 
 type SavedCell = Omit<HexCell, "h3Index" | "lat" | "lon" | "neighbors" | "regionH3" | "elevationM" | "reliefM" | "biome" | "isWater" | "fordableRuin" | "ambientAir">;
@@ -75,6 +80,7 @@ function isSavedWorld(value: unknown): value is SavedWorld {
 }
 
 const HOME_PREFIX = "home:";
+const STORY_PREFIX = "story:";
 
 const rowKey = (name: string, index: number): string => `${name}:${String(index)}`;
 
@@ -92,6 +98,7 @@ function toRows(world: WorldChanges): Map<string, string> {
   rows.set("dealings", JSON.stringify(world.dealings));
   // A row for each node, so that news of one never writes the others again.
   for (const { nodeId, log } of world.homeLogs) rows.set(`${HOME_PREFIX}${nodeId}`, JSON.stringify(log));
+  for (const { slot, tale } of world.tales) rows.set(`${STORY_PREFIX}${String(slot)}`, JSON.stringify(tale));
   rows.set("core", JSON.stringify({ kernelState, devPacingMode: world.devPacingMode, rowCounts }));
   return rows;
 }
@@ -166,13 +173,13 @@ export class WorldStore {
     if (!isRecord(core) || !isRecord(core["kernelState"]) || !isRecord(core["rowCounts"])) return null;
     const kernelState: JsonRecord = { ...core["kernelState"] };
     for (const { name, idField } of COLLECTIONS) kernelState[name] = this.readCollection(name, idField, readNumber(core["rowCounts"], name) ?? 0);
-    const world: unknown = { kernelState, observerLog: parseJson(this.readValue("observer") ?? ""), dealings: parseJson(this.readValue("dealings") ?? ""), homes: this.readHomes(), devPacingMode: core["devPacingMode"] ?? null };
+    const world: unknown = { kernelState, observerLog: parseJson(this.readValue("observer") ?? ""), dealings: parseJson(this.readValue("dealings") ?? ""), homes: this.readPrefixed(HOME_PREFIX), stories: this.readPrefixed(STORY_PREFIX), devPacingMode: core["devPacingMode"] ?? null };
     return isSavedWorld(world) ? world : null;
   }
 
-  private readHomes(): Map<string, unknown> {
-    const rows = this.db.select().from(worldMeta).where(like(worldMeta.key, `${HOME_PREFIX}%`)).all();
-    return new Map(rows.map(({ key, value }) => [key.slice(HOME_PREFIX.length), parseJson(value)]));
+  private readPrefixed(prefix: string): Map<string, unknown> {
+    const rows = this.db.select().from(worldMeta).where(like(worldMeta.key, `${prefix}%`)).all();
+    return new Map(rows.map(({ key, value }) => [key.slice(prefix.length), parseJson(value)]));
   }
 
   private readCollection(name: string, idField: string, count: number): JsonRecord {

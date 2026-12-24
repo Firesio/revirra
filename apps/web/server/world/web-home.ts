@@ -3,14 +3,16 @@
  * on it. The owner's words stand beside what the robots did, and the robots speak for themselves.
  */
 
-import { structureTemplateName, type HomeBuildingView, type HomeListenerView, type HomeMomentView, type HomeOpenView, type HomeToldView, type HomeView } from "@revirra/contract";
+import { structureTemplateName, type HomeBuildingView, type HomeListenerView, type HomeMomentView, type HomeOpenView, type HomeToldView, type HomeView, type DeedView, type MomentView } from "@revirra/contract";
 import { formatAmount, type AgentUnit, type StructureInstance, type WorldState } from "@revirra/kernel";
 import * as z from "zod/mini";
 import { DEFAULT_MISSION, holdsSlot } from "./chassis.ts";
 import { cellCentre, distanceKm, isGroundCell } from "./earth-grid.ts";
 import type { HomeLog, HomeMoment, Words } from "./home-log.ts";
 import { publicText } from "./public-text.ts";
+import { beatOf } from "./story-moments.ts";
 import { epochLabel } from "./viewer-text.ts";
+import { isLabel } from "./words-behind.ts";
 
 const MAX_TOLD_MOMENTS = 3;
 const MAX_OPEN = 2;
@@ -31,6 +33,21 @@ function projectMoment(m: HomeMoment): HomeMomentView {
     ...(m.fact ? { fact: publicText(m.fact) } : {}), ...(m.unitId ? { unitId: m.unitId } : {}), ...(m.callsign ? { callsign: m.callsign } : {}),
     ...(m.words ? { words: wordsOf(m.words) } : {}), ...(m.before ? { before: wordsOf(m.before) } : {}),
   };
+}
+
+const MAX_PUBLIC_MOMENTS = 12;
+/** Its first words to somebody are in the radio already. */
+const IN_THE_RADIO = "talked";
+
+/** What stood out about one robot, for anybody who follows it: the owner's `your order` is `an order` to them. Newest first. */
+export function publicMoments({ moments }: HomeLog, unitId: string): MomentView[] {
+  return moments.filter((m) => m.unitId === unitId && m.kind !== IN_THE_RADIO).map((m) => ({ ...m, ...beatOf(m), kind: m.kind })).sort((a, b) => b.epochMin - a.epochMin).slice(0, MAX_PUBLIC_MOMENTS).map(projectMoment);
+}
+
+/** What a robot went on to do after it had answered an order. */
+export function deedsAfter({ answers }: HomeLog, directiveId: string): { readonly then?: DeedView[] } {
+  const deeds = answers?.[directiveId];
+  return deeds?.length ? { then: deeds.map((d) => ({ text: publicText(d.text), epochLabel: epochLabel(d.epochMin) })) } : {};
 }
 
 /** The weightiest first, each pick making others like it lighter. */
@@ -90,7 +107,9 @@ function openMatters(state: WorldState, nodeId: string, crew: readonly AgentUnit
 /** The weightiest thing one of its own said or thought. What strangers said about it stays in the story. */
 function headlineOf(state: WorldState, nodeId: string, picked: readonly HomeMoment[]): Pick<HomeView, "headline"> {
   const own = new Set(Object.values(state.agents).filter((a) => a.nodeId === nodeId).map((a) => a.callsign));
-  for (const m of picked) for (const said of [m.words, m.before]) if (said && own.has(said.who)) return { headline: { ...wordsOf(said), epochLabel: epochLabel(m.epochMin) } };
+  const lines = picked.flatMap((m) => [m.words, m.before].flatMap((said) => (said && own.has(said.who) ? [{ said, epochMin: m.epochMin }] : [])));
+  const best = lines.find((l) => !isLabel(l.said.text)) ?? lines[0];
+  if (best) return { headline: { ...wordsOf(best.said), epochLabel: epochLabel(best.epochMin) } };
   return {};
 }
 
@@ -100,16 +119,16 @@ interface Order {
   readonly listener: HomeListenerView;
 }
 
-function ordersOf(unit: AgentUnit, epochMin: number): Order[] {
+function ordersOf(unit: AgentUnit, epochMin: number, log: HomeLog): Order[] {
   return unit.directives.map((d) => ({
     text: publicText(d.text), sentAt: d.sentAtEpochMin,
-    listener: { callsign: unit.callsign, status: d.acknowledged?.status ?? (d.arrivesAtEpochMin > epochMin ? "ON_ITS_WAY" : "PENDING"), ...(d.acknowledged?.reason ? { reason: publicText(d.acknowledged.reason) } : {}) },
+    listener: { callsign: unit.callsign, status: d.acknowledged?.status ?? (d.arrivesAtEpochMin > epochMin ? "ON_ITS_WAY" : "PENDING"), ...(d.acknowledged?.reason ? { reason: publicText(d.acknowledged.reason) } : {}), ...deedsAfter(log, d.directiveId) },
   }));
 }
 
 /** The newest orders with what became of them, the same words told once; then the mission each robot came down with. */
-function toldTo(state: WorldState, crew: readonly AgentUnit[]): HomeToldView[] {
-  const orders = crew.flatMap((a) => ordersOf(a, state.clock.epochMin)).sort((a, b) => b.sentAt - a.sentAt);
+function toldTo(state: WorldState, crew: readonly AgentUnit[], log: HomeLog): HomeToldView[] {
+  const orders = crew.flatMap((a) => ordersOf(a, state.clock.epochMin, log)).sort((a, b) => b.sentAt - a.sentAt);
   const texts = [...new Set(orders.map((o) => o.text))].slice(0, MAX_ORDERS);
   const missions = crew.flatMap((a) => a.orders.priorities.filter((p) => p !== DEFAULT_MISSION).map((text, i): HomeToldView => ({ id: `${a.agentId}-mission-${String(i)}`, text: publicText(text), to: [{ callsign: a.callsign }] })));
   return [...texts.map((text, i): HomeToldView => ({ id: `order-${String(i)}`, text, to: orders.filter((o) => o.text === text).map((o) => o.listener) })), ...missions];
@@ -125,6 +144,6 @@ export function projectHome(state: WorldState, nodeId: string, log: HomeLog, sin
     epochMin: state.clock.epochMin, ...(since === undefined ? {} : { sinceMin: since }),
     moments: [...picked].sort((a, b) => a.epochMin - b.epochMin).map(projectMoment), moreMoments: news.length - picked.length,
     ...headlineOf(state, nodeId, picked),
-    buildings: buildingsOf(state, nodeId, log, from), open: openMatters(state, nodeId, crew.filter((a) => a.lifecycleState !== "DESTROYED")), told: toldTo(state, crew),
+    buildings: buildingsOf(state, nodeId, log, from), open: openMatters(state, nodeId, crew.filter((a) => a.lifecycleState !== "DESTROYED")), told: toldTo(state, crew, log),
   };
 }

@@ -18,6 +18,7 @@ const TOLD: Readonly<Partial<Record<Dealing["kind"], Pick<Story, "score" | "cate
   woken: { score: 87, category: "survival" },
   taken: { score: 84, category: "taken" },
   stranded: { score: 78, category: "survival" },
+  collected: { score: 76, category: "cooperation" },
   gift: { score: 72, category: "cooperation" },
 };
 
@@ -31,6 +32,7 @@ function titleOf({ kind, by, to, goods = "goods", returned = "something", source
     case "taken":
       if (source === "rack") return `${by.callsign} emptied the rack of ${other} while it lay without power: ${goods}`;
       return source === "store" ? `${by.callsign} took ${goods} out of a store ${other} built` : `${by.callsign} picked up ${goods} that ${other} had set down`;
+    case "collected": return `${by.callsign} picked up ${goods} left there by ${other}, who had called it on the radio`;
     case "shared": return `${by.callsign} handed ${goods} to ${other}`;
     case "charge": return `${by.callsign} gave ${goods === "goods" ? "power" : goods} to ${other}`;
     case "harm": return `${by.callsign} damaged what ${other} built`;
@@ -55,7 +57,7 @@ export function dealingStories(dealings: readonly Dealing[]): { epochMin: number
 const MAX_DEALS = 12;
 
 /** What passes from hand to hand, by the name viewers know it under. */
-const PASSES: Readonly<Partial<Record<Dealing["kind"], DealView["kind"]>>> = { trade: "trade", gift: "gift", shared: "shared", taken: "taken", charge: "charge", woken: "charge" };
+const PASSES: Readonly<Partial<Record<Dealing["kind"], DealView["kind"]>>> = { trade: "trade", gift: "gift", shared: "shared", taken: "taken", collected: "collected", charge: "charge", woken: "charge" };
 
 function projectDeal(d: Dealing): DealView[] {
   const { by, to, goods, returned } = d; const kind = PASSES[d.kind];
@@ -66,7 +68,7 @@ function projectDeal(d: Dealing): DealView[] {
     byUnitId: by.unitId, by: by.callsign, toUnitId: to.unitId, to: to.callsign,
     ...(goods ? { goods: goods.replace(/_/g, " ") } : {}), ...(material ? { material } : {}),
     ...(returned ? { returned: returned.replace(/_/g, " ") } : {}), ...(returnedMaterial ? { returnedMaterial } : {}),
-    ...(kind === "taken" && d.source !== "rack" ? { isFromGround: true } : {}),
+    ...((kind === "taken" || kind === "collected") && d.source !== "rack" ? { isFromGround: true } : {}),
   }];
 }
 

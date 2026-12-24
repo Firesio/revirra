@@ -6,7 +6,7 @@ import type { DealView, TickerItem, UnitView } from "./types.js";
 /** World minutes of silence after which the same two start a new conversation. */
 const PAUSE_MIN = 180;
 
-export type TalkKind = "between" | "open" | "within";
+type TalkKind = "between" | "open" | "within";
 
 interface Entry {
   readonly id: string;
@@ -102,10 +102,11 @@ function goodsOf(deal: DealView): string {
   return deal.goods ?? (deal.kind === "charge" ? "power" : "goods");
 }
 
-const VERB: Readonly<Record<string, string>> = { trade: "gave", gift: "gave", shared: "handed", charge: "charged", taken: "took" };
+const VERB: Readonly<Record<string, string>> = { trade: "gave", gift: "gave", shared: "handed", charge: "charged", taken: "took", collected: "picked up" };
 
 /** Who did what to whom, in the words of a card: `CORVANE-H gave 9 kg copper`. */
 export function dealWords(deal: DealView): { readonly gave: string; readonly got: string } {
+  if (deal.kind === "collected") return { gave: `${deal.by} picked up ${goodsOf(deal)}`, got: `left there by ${deal.to}, who had called it over the radio` };
   if (deal.kind === "taken") return { gave: `${deal.by} took ${goodsOf(deal)}`, got: `from ${deal.to}` };
   if (deal.kind === "trade") return { gave: `${deal.by} gave ${goodsOf(deal)}`, got: `${deal.to} gave ${deal.returned ?? "something back"}` };
   return { gave: `${deal.by} ${VERB[deal.kind] ?? "gave"} ${deal.kind === "charge" ? `${deal.to} with ${goodsOf(deal)}` : goodsOf(deal)}`, got: deal.kind === "charge" ? "" : `to ${deal.to}` };

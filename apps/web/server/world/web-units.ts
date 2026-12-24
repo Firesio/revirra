@@ -13,6 +13,8 @@ import { publicChannel, publicText } from "./public-text.ts";
 import type { ViewerContext } from "./viewer.ts";
 import { describeAction, epochLabel } from "./viewer-text.ts";
 import { projectPlates } from "./web-ground.ts";
+import { deedsAfter, publicMoments } from "./web-home.ts";
+import { plightOf } from "./web-plight.ts";
 import { buildUnitStory } from "./web-story.ts";
 
 const WEATHER_KINDS = ["acid_fog", "acid_monsoon", "acid_dust_front", "thermal_inversion"] as const;
@@ -67,6 +69,7 @@ function projectLatestWords(a: AgentUnit, ctx: ViewerContext): Pick<UnitView, "l
 export function summarizeUnit(a: AgentUnit, ctx: ViewerContext): UnitView {
   const at = cellCentre(a.h3Index);
   const cargoKg = computeMaterialMassKg(a.inventory, CATALOGUE);
+  const plight = plightOf(ctx.state, a, CATALOGUE);
   return {
     unitId: a.agentId, nodeId: a.nodeId, color: nodeColors(ctx.state)(a.nodeId), ...(a.gridTag ? { gridTag: publicText(a.gridTag) } : {}),
     callsign: a.callsign, sponsorTag: a.sponsorOperatorTag, loadout: a.loadout,
@@ -75,11 +78,12 @@ export function summarizeUnit(a: AgentUnit, ctx: ViewerContext): UnitView {
     batteryKwh: Number(a.chassis.batteryKwh.toFixed(1)), batteryMaxKwh: a.chassis.batteryMaxKwh, hullPct: Math.round(a.chassis.hullPct),
     cargoKg: Math.round(cargoKg), cargoCapKg: a.chassis.cargoCapacityKg,
     visor: unitVisor(a), auxRetrofits: a.auxRetrofits,
-    ...projectTask(a, ctx), ...projectLatestWords(a, ctx),
+    ...projectTask(a, ctx), ...projectLatestWords(a, ctx), ...(plight ? { plight } : {}),
   };
 }
 
 export function detailUnit(a: AgentUnit, ctx: ViewerContext): UnitDetail {
+  const home = ctx.homes.of(a.nodeId);
   return {
     unitId: a.agentId,
     plates: projectPlates(ctx.state, platesHeldBy(ctx.state, { kind: "unit", unitId: a.agentId })),
@@ -89,8 +93,9 @@ export function detailUnit(a: AgentUnit, ctx: ViewerContext): UnitDetail {
     timeline: buildUnitStory(a, ctx.log),
     directives: a.directives.map((d) => ({
       id: d.directiveId, sentAt: epochLabel(d.sentAtEpochMin), text: publicText(d.text),
-      status: d.acknowledged?.status ?? "PENDING", reason: publicText(d.acknowledged?.reason ?? ""),
+      status: d.acknowledged?.status ?? "PENDING", reason: publicText(d.acknowledged?.reason ?? ""), ...deedsAfter(home, d.directiveId),
     })),
+    moments: publicMoments(home, a.agentId), ...(a.lifecycleState === "DESTROYED" ? { isLost: true } : {}),
   };
 }
 

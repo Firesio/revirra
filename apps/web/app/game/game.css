@@ -47,3 +47,9 @@
   :focus-visible { outline: 2px solid var(--color-amber); outline-offset: 2px; }
   [data-reduced-motion] *, [data-reduced-motion] *::before, [data-reduced-motion] *::after { transition: none !important; animation: none !important; }
 }
+
+/* A scene of a story runs for as long as its bar fills. */
+@keyframes story-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}

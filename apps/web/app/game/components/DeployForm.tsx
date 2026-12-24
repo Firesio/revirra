@@ -10,7 +10,7 @@ import { type Names, searchSettlements, type Settlement } from "../place-names.j
 import type { LoadoutId, SponsorNodeView } from "../types.js";
 import { LAND_NEAR_OTHERS, type LandingChoice } from "./landing.js";
 import { RETURN_TO_FORM } from "./use-ui.js";
-import { type Draft, FIRST_DRAFT, whatIsMissing } from "../draft.js";
+import { type Draft, FIRST_DRAFT, MISSION_IDEAS, whatIsMissing } from "../draft.js";
 
 const LOADOUTS: readonly { id: LoadoutId; label: string; desc: string }[] = [
   { id: "BUILDER", label: "Builder", desc: "Builds and repairs faster. Carries 150 kg." },
@@ -73,6 +73,19 @@ function OrderField(props: { readonly id: string; readonly label: string; readon
   );
 }
 
+/** What it should care about, picked from a few or written by hand. */
+function MissionField(props: { readonly value: string; readonly onChange: (text: string) => void }): ReactElement {
+  const picked = MISSION_IDEAS.find((idea) => idea.text === props.value);
+  return (
+    <Field>
+      <label className={FIELD_LABEL} htmlFor="deploy-r1">What should it live for?</label>
+      <Chips>{MISSION_IDEAS.map((idea) => <Button key={idea.id} variant={picked === idea ? "active" : "default"} aria-pressed={picked === idea} onClick={() => { props.onChange(idea.text); }}>{idea.title}</Button>)}</Chips>
+      <Textarea id="deploy-r1" rows={3} maxLength={200} placeholder="Pick one and change it, or write your own." value={props.value} onChange={(e) => { props.onChange(e.target.value); }} />
+      <span className={MUTED}>This is its mission, in your words. Your agent reads it again and again, and decides itself what follows from it.</span>
+    </Field>
+  );
+}
+
 export interface Landed {
   readonly unitId: string;
   readonly callsign: string;
@@ -108,6 +121,7 @@ function ChassisForm(props: FormProps): ReactElement {
   const missing = whatIsMissing(draft, query);
   return (
     <>
+      <MissionField value={draft.mission} onChange={(mission) => { change({ mission }); }} />
       <LoadoutPicker value={draft.loadout} onChange={(loadout) => { change({ loadout }); }} />
       <LandingPicker {...props} query={query} setQuery={setQuery} />
       <Field>
@@ -115,8 +129,7 @@ function ChassisForm(props: FormProps): ReactElement {
         <Input id="deploy-callsign" maxLength={MAX_CALLSIGN} placeholder="Such as AURORA-05. Left empty, it gets one." value={draft.callsign} onChange={(e) => { change({ callsign: e.target.value }); }} />
         {draft.callsign.length >= MAX_CALLSIGN ? <span className="text-warn">{MAX_CALLSIGN} characters at most.</span> : null}
       </Field>
-      <OrderField id="deploy-r1" label="Mission" hint="What it should work towards. Your agent decides how." value={draft.mission} onChange={(mission) => { change({ mission }); }} />
-      <OrderField id="deploy-r0" label="Rule it must never break" hint="Mission and rule stay with the robot. Later you can send it orders." value={draft.rule} onChange={(rule) => { change({ rule }); }} />
+      <OrderField id="deploy-r0" label="Rule it must never break" hint="Mission and rule stay with the robot. Later you can talk to it." value={draft.rule} onChange={(rule) => { change({ rule }); }} />
       {error ? <Pill tone="warn" role="alert">{error}</Pill> : null}
       <Button variant="primary" className="w-full whitespace-normal!" disabled={launching || missing !== null} onClick={() => void launch(draft)}>{launching ? "Sending the pod…" : missing ?? "Send the pod down"}</Button>
     </>

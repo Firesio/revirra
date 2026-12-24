@@ -4,7 +4,8 @@ import { useState, type ReactElement } from "react";
 import { Button } from "../../ui/button.tsx";
 import { CARD_BOX, MUTED } from "../../ui/card.tsx";
 import { Meter } from "../../ui/meter.tsx";
-import { humanizeAgentText } from "../display-format.js";
+import { clockOf, humanizeAgentText } from "../display-format.js";
+import { type WordAndDeed, wordAndDeed } from "../promise.js";
 import { spokenWords } from "../speech.js";
 import type { StoryMomentView, UnitView } from "../types.js";
 import { jobText, resolveUnitStatus, taskProgressRatio } from "../unit-status-badge.js";
@@ -62,11 +63,26 @@ function StoryMoment(props: { readonly entry: StoryMomentView; readonly thought:
   );
 }
 
+/** Its word beside its deed. Whether the two agree is for the viewer to say. */
+function WordAndDeedCard(props: { readonly pair: WordAndDeed }): ReactElement {
+  const { said, saidAt, did, isPrivate } = props.pair;
+  return (
+    <section className={CARD_BOX} aria-label="What it said, and what it did">
+      <div className="grid grid-cols-2 gap-3 phone:gap-2.5">
+        <div><h4 className={MUTED}>It said{isPrivate ? ", privately" : ""}, {clockOf(saidAt)}</h4><p className="mt-1 leading-[1.45] wrap-anywhere">“{said}”</p></div>
+        <div className="border-l border-edge pl-3 phone:pl-2.5"><h4 className={MUTED}>Then it did</h4>{did.length > 0 ? <ol className="mt-1 flex flex-col gap-1 leading-[1.4]">{did.map((d) => <li key={d}>{d}</li>)}</ol> : <p className="mt-1 text-muted">Nothing yet.</p>}</div>
+      </div>
+    </section>
+  );
+}
+
 export function UnitStory(props: { readonly unit: UnitView; readonly timeline: readonly StoryMomentView[] | null; readonly onExport: (e: StoryMomentView) => void }): ReactElement {
   const { unit, timeline } = props;
+  const pair = timeline ? wordAndDeed(timeline, unit.callsign) : null;
   return (
     <>
       <NowCard unit={unit} />
+      {pair ? <WordAndDeedCard pair={pair} /> : null}
       {timeline?.length === 0 ? <p className={MUTED}>It has not done or said anything yet.</p> : null}
       <ol>
         {timeline?.map((entry) => <StoryMoment key={entry.id} entry={entry} thought={entry.thought === unit.latestThought ? "" : entry.thought} onExport={() => { props.onExport(entry); }} />)}

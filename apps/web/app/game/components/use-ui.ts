@@ -14,12 +14,17 @@ export type Picking = "none" | "landing" | "ping";
 export const RETURN_TO_FORM = "/play?join=deploy";
 
 const INTRO_KEY = "revirra.introSeen";
-const CLOSED = { robot: null, cell: null, building: null, home: false } as const;
+const CLOSED = { robot: null, cell: null, building: null, home: false, following: false, story: null } as const;
 
-/** The card a robot's words and thoughts were drawn on, and whose they are. */
+/** A picture to send to somebody, with the link that goes along. */
 export interface ShareCard {
   readonly image: string;
-  readonly robot: string | null;
+  readonly alt: string;
+  readonly title: string;
+  /** What the link leads to. */
+  readonly linkLabel: string;
+  readonly link: string;
+  readonly fileName: string;
 }
 
 function useIntro() {
@@ -48,11 +53,16 @@ function panelsOf(link: LinkState, go: GoTo) {
     selectGround: (at: LatLon): void => { go({ ...CLOSED, cell: at }); },
     selectStructure: (structureId: string, at: LatLon): void => { go({ ...CLOSED, cell: at, building: structureId }); },
     clearSelection: (): void => { go(CLOSED); },
-    toggleChronicle: (): void => { go({ ...CLOSED, chronicle: hasSelection || !link.chronicle ? link.chronicle ?? "radio" : null }); },
+    toggleChronicle: (): void => { go({ ...CLOSED, chronicle: hasSelection || !link.chronicle ? link.chronicle ?? "stories" : null }); },
     setChronicleTab: (chronicle: ChronicleTab | null): void => { go({ chronicle }); },
     closePanels: (): void => { go({ ...CLOSED, chronicle: null }); },
     openHome: (): void => { go({ home: true }); },
     closeHome: (): void => { go({ home: false }); },
+    openFollowing: (): void => { go({ following: true }); },
+    closeFollowing: (): void => { go({ following: false }); },
+    /** The Chronicle stays open under it, for coming back to. */
+    openStory: (story: string, replace?: boolean): void => { go({ ...CLOSED, story }, replace); },
+    closeStory: (): void => { go({ story: null }); },
     setJoinTab: (join: JoinTab | null): void => { go({ join }); },
     /** After a landing nothing stays open, and back does not return to the sent form. */
     closeAll: (): void => { go({ ...CLOSED, chronicle: null, join: null }, true); },
@@ -77,9 +87,14 @@ export function useUi() {
     else panels.setChronicleTab(null);
   };
   return {
-    ...intro, ...panels, selection, chronicleTab: link.chronicle, isHomeOpen: link.home, joinTab: link.join, shareCard, setShareCard, picking, setPicking, marker, setMarker, stopPicking, landing, setLanding,
-    settings, changeSettings: change, dismiss, hasPanel: selection.kind !== "none" || link.chronicle !== null,
+    ...intro, ...panels, selection, chronicleTab: link.chronicle, isHomeOpen: link.home, isFollowingOpen: link.following, storyId: link.story, joinTab: link.join, shareCard, setShareCard, picking, setPicking, marker, setMarker, stopPicking, landing, setLanding,
+    settings, changeSettings: change, dismiss, hasPanel: link.story === null && (selection.kind !== "none" || link.chronicle !== null),
   };
 }
 
 export type Ui = ReturnType<typeof useUi>;
+
+/** Nothing the viewer has opened, or came for by a link, is ever covered. */
+export function isFree({ isHomeOpen, isFollowingOpen, storyId, hasPanel, joinTab, picking, shareCard }: Ui): boolean {
+  return !isHomeOpen && !isFollowingOpen && storyId === null && !hasPanel && joinTab === null && picking === "none" && shareCard === null;
+}

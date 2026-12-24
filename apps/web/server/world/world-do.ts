@@ -5,7 +5,7 @@
  */
 
 import { DurableObject } from "cloudflare:workers";
-import type { DeployRequest, DevEvent, GroundRegion, HomeView, NodeOverview, StructureDetail, UnitDetail } from "@revirra/contract";
+import type { DeployRequest, DevEvent, GroundRegion, HomeView, NodeOverview, StructureDetail, TaleDetail, UnitDetail } from "@revirra/contract";
 import type { McpReply, NodeBriefing } from "../mcp/types.ts";
 import { jsonResponse } from "../util.ts";
 import { armNextAlarm, ensureAlarmWatchdog } from "./alarm-mux.ts";
@@ -19,6 +19,7 @@ import { projectGround } from "./web-ground.ts";
 import { detailStructure } from "./web-structure.ts";
 import { detailUnit } from "./web-units.ts";
 import { projectHome } from "./web-home.ts";
+import { detailTale } from "./web-stories.ts";
 import { WorldDiffFeed, buildWorldSnapshot } from "./web-world.ts";
 import { advanceWorld, changePacing, raiseWorldEvent } from "./world-dev.ts";
 import { WorldKernel } from "./world-kernel.ts";
@@ -222,6 +223,11 @@ export class WorldDO extends DurableObject<Env> {
     const { kernel } = await this.open();
     const structure = kernel.state.structures[structureId];
     return structure ? detailStructure(structure, kernel.viewer()) : null;
+  }
+
+  async taleDetail(id: string): Promise<TaleDetail | null> {
+    const { kernel } = await this.open();
+    return detailTale(id, kernel.viewer());
   }
 
   async devAdvance(count: number) {

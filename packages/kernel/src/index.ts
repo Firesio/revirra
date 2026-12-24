@@ -18,7 +18,7 @@ export { busHoldsKwh, busOutputKw, producersOnBus } from "./helpers/cell-bus";
 export { describePowerHere } from "./helpers/power-report";
 export * from "./helpers/plate-store";
 export { describeCover } from "./helpers/living-cover";
-export { fogAcidAt, fogOver, kmToFogEdge } from "./helpers/acid-fog";
+export { fogAcidAt, fogDensity, fogOver, fogPassage, kmToFogEdge } from "./helpers/acid-fog";
 export { fieldLinks, filteredCells, type FieldLink } from "./helpers/air-filter";
 export { describeAir } from "./helpers/air-report";
 export { podsReady } from "./commands/lift";

@@ -1,6 +1,7 @@
 /** What robots say, made readable: who is spoken to stands beside the words, not inside them. */
 
 import { humanizeAgentText } from "./display-format.js";
+import type { WordsView } from "./types.js";
 
 const NAME = "[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+";
 /** Whoever follows a `to`: call signs, the letter a mate goes by, or everybody. */
@@ -24,6 +25,11 @@ export function bareWords(raw: string, speaker = ""): string {
 export function spokenWords(raw: string, speaker = ""): string {
   const words = bareWords(raw, speaker);
   return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
+}
+
+/** Names of places are taken out, call signs it opens with too. */
+export function readableWords(words: WordsView): string {
+  return words.how === "said" ? spokenWords(words.text, words.who) : humanizeAgentText(words.text);
 }
 
 /** Shorter than this a first sentence says too little: `Sorry.` */

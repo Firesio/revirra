@@ -87,6 +87,8 @@ Coordinates on this wire are `{lat, lon}`; the browser carries no H3 library ([d
 | `GET /ws/spectator?since=<subtick>` | `WorldDO` | One socket. The first message brings the page from its snapshot to now, later ones carry changes |
 | `GET /cdn/ground/<region>.json` | `WorldDO` through the edge cache | Once per region with charted ground near the camera |
 | `GET /cdn/units/<id>.json` | `WorldDO` through the edge cache | While that unit's panel is open, at most every 20 s and only after news |
+| `GET /cdn/stories/<id>.json` | `WorldDO` through the edge cache | Once, when a story is opened |
+| `GET /s/<id>` | `WorldDO` through the edge cache | When a shared link of a story is opened or previewed; an HTML page that leads on to `/play?story=<id>` |
 | `GET /cdn/structures/<id>.json` | `WorldDO` through the edge cache | While that building's panel is open, at most every 20 s and only while the world moves |
 
 ```json

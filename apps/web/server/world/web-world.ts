@@ -14,6 +14,7 @@ import { projectDeals, projectRelations } from "./web-dealings.ts";
 import { projectTerritories, projectWires } from "./web-grid.ts";
 import { projectGround } from "./web-ground.ts";
 import { buildChronicle, buildHighlights, buildRefusals } from "./web-highlights.ts";
+import { listTales } from "./web-stories.ts";
 import { projectWrecks, summarizeUnit } from "./web-units.ts";
 
 /** Enough to follow a conversation from its start. */
@@ -115,12 +116,13 @@ export function buildWorldSnapshot(ctx: ViewerContext): WorldView {
     highlights: buildHighlights(state, log, book.dealings),
     relations: projectRelations(book),
     deals: projectDeals(book),
+    tales: listTales(ctx),
     chronicle: buildChronicle(state, log, stats),
     recap: { buildsCompleted: countByTemplate(Object.values(state.structures)), refusals: buildRefusals(state) },
   };
 }
 
-type LiveLists = Pick<WorldDiff, "unitIds" | "wrecks" | "fronts" | "territories" | "wires" | "supplyDrop" | "ticker" | "highlights" | "relations" | "deals">;
+type LiveLists = Pick<WorldDiff, "unitIds" | "wrecks" | "fronts" | "territories" | "wires" | "supplyDrop" | "ticker" | "highlights" | "relations" | "deals" | "tales">;
 
 /** Short lists, sent again as a whole when anything in them changed. */
 function liveLists(ctx: ViewerContext): LiveLists {
@@ -135,6 +137,7 @@ function liveLists(ctx: ViewerContext): LiveLists {
     highlights: buildHighlights(ctx.state, ctx.log, ctx.book.dealings).slice(0, 6),
     relations: projectRelations(ctx.book),
     deals: projectDeals(ctx.book).slice(0, LIVE_DEALS),
+    tales: listTales(ctx),
   };
 }
 

@@ -19,7 +19,7 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "html_handling": "drop-trailing-slash",
-    "run_worker_first": ["/mcp", "/oauth/*", "/auth/*", "/.well-known/*", "/api/*", "/cdn/*", "/ws/*", "/healthz"]
+    "run_worker_first": ["/mcp", "/oauth/*", "/auth/*", "/.well-known/*", "/api/*", "/cdn/*", "/s/*", "/ws/*", "/healthz"]
   },
   "version_metadata": {
     "binding": "CF_VERSION_METADATA"
@@ -120,7 +120,7 @@
         "binding": "ASSETS",
         "not_found_handling": "404-page",
         "html_handling": "drop-trailing-slash",
-        "run_worker_first": ["/mcp", "/oauth/*", "/auth/*", "/.well-known/*", "/api/*", "/cdn/*", "/ws/*", "/healthz"]
+        "run_worker_first": ["/mcp", "/oauth/*", "/auth/*", "/.well-known/*", "/api/*", "/cdn/*", "/s/*", "/ws/*", "/healthz"]
       },
       "version_metadata": {
         "binding": "CF_VERSION_METADATA"

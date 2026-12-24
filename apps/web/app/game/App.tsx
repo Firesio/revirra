@@ -1,31 +1,35 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
 import { type Camera, GLOBE_DIST_KM } from "./camera.js";
 import { BootOverlay } from "./components/BootOverlay.js";
 import { EarthView } from "./components/EarthView.js";
 import { Hud, type Stage } from "./components/Hud.js";
 import type { Landed } from "./components/DeployForm.js";
 import type { MapEngine } from "./components/map-engine.js";
+import { useFollows } from "./components/use-follows.js";
 import { useHome } from "./components/use-home.js";
 import { useSponsorActions } from "./components/use-sponsor-actions.js";
 import { useSponsorNode } from "./components/use-sponsor-node.js";
+import { useOpening, useStory } from "./components/use-story.js";
 import { useTour } from "./components/use-tour.js";
 import { type Moves, useMoves } from "./components/use-moves.js";
-import { type Ui, useUi } from "./components/use-ui.js";
+import { isFree, type Ui, useUi } from "./components/use-ui.js";
 import { textScaleOf } from "./components/view-settings.js";
 import { useStructureDetail, useWorld } from "./components/use-world.js";
 import { LAND_NEAR_OTHERS } from "./components/landing.js";
-import type { ReachView, StructureDetail, UnitView, WorldView } from "./types.js";
+import type { ReachView, StructureDetail, TaleView, UnitView, WorldView } from "./types.js";
 import { describePoint } from "./heading.js";
 import type { LatLon } from "./geo.js";
 import type { MapHit } from "./overlay/units.js";
 import { dispatchKeyboardShortcut, type ShortcutHandlers } from "./shortcuts.js";
 import type { MapScene } from "./scene.js";
+import type { SponsorSession } from "./sponsor-client.js";
 import type { JoinTab } from "./url-state.js";
 import { groundAt, type GroundMap } from "./world-state.js";
 import { say, Toaster } from "../ui/toaster.tsx";
 
 const NO_IDS: readonly string[] = [];
 const NO_REACH: readonly ReachView[] = [];
+const NO_TALES: readonly TaleView[] = [];
 /** Closer than this a tap on bare ground asks about that ground. */
 const ASK_GROUND_KM = 2600;
 /** How long a place that was pointed out stays marked. */
@@ -122,6 +126,17 @@ function openPicked(hit: MapHit | null, at: LatLon | null, { ground, camera, mov
   return true;
 }
 
+/** What somebody is told on arriving: their own home, the robots they follow, or a story. */
+function useTold(data: ReturnType<typeof useWorld>, ui: Ui, session: SponsorSession, ownedIds: readonly string[], engine: RefObject<MapEngine | null>) {
+  const { epochMin, tales = NO_TALES } = data.live.world;
+  const isReady = data.phase === "ready"; const isOwner = ownedIds.length > 0;
+  const home = useHome({ nodeId: session.status === "ready" ? session.node.nodeId : undefined, isReady, epochMin, ui });
+  const follows = useFollows({ isReady: isReady && session.status !== "loading", epochMin, isOwner, ui });
+  const story = useStory(ui, engine, isReady);
+  useOpening({ ui, isReady, session, tales, seen: story.seen, hasCompany: isOwner || follows.isReturning });
+  return { home, follows, story };
+}
+
 export function App(): ReactElement {
   const engine = useRef<MapEngine | null>(null);
   const [camera, setCamera] = useState<Camera>({ lat: 18, lon: 20, distKm: GLOBE_DIST_KM });
@@ -129,17 +144,20 @@ export function App(): ReactElement {
   const { world } = data.live;
   const node = sponsor.session.status === "ready" ? sponsor.session.node : null;
   const ownedIds = useMemo(() => node?.units.map((u) => u.unitId) ?? NO_IDS, [node]);
-  const home = useHome({ nodeId: node?.nodeId, isReady: data.phase === "ready", epochMin: world.epochMin, ui });
+  const { home, follows, story } = useTold(data, ui, sponsor.session, ownedIds, engine);
   const moves = useMoves(ui, data.live.world.units, engine);
-  const tour = useTour(data.phase === "ready" && !ui.hasPanel && !ui.joinTab && !ui.isHomeOpen && !ui.showIntro, world, ownedIds, (story) => engine.current?.flyTo(story));
+  const tour = useTour(data.phase === "ready" && isFree(ui) && !ui.showIntro, world, ownedIds, (stop) => engine.current?.flyTo(stop));
   const actions = useSponsorActions(ui.settings.sfxEnabled, say, data.reload);
   const building = useStructureDetail(ui.selection.kind === "structure" ? ui.selection.structureId : undefined, world.subtick);
   const scene = useScene(data, ui, ownedIds, building);
   useGroundInView(data, camera);
   const onPick = (hit: MapHit | null, at: LatLon | null): void => {
     if (ui.picking !== "none") { if (at) ui.setMarker(at); return; }
+    // While a story plays, the map is there to look at.
+    if (ui.storyId !== null) return;
     if (!openPicked(hit, at, { ground: data.ground, camera, moves })) { tour.stop(); ui.clearSelection(); }
   };
+  const onTouched = (): void => { if (story.id === null) tour.stop(); else story.setPaused(true); };
   const goHome = (): void => { goToFirst(world, ownedIds, moves); };
   useShortcuts({
     onToggleAutoDirector: () => { if (tour.touring) tour.stop(); else { ui.closePanels(); tour.start(); } },
@@ -149,10 +167,10 @@ export function App(): ReactElement {
   const describe = useCallback((at: LatLon) => describePoint(data.names, at), [data.names]);
   const { onDeployed, pingFrom } = useFollowUps(ui, actions, world.units, { say, describe, showUnit: moves.showUnit, refreshSponsor: sponsor.refresh });
   const onConnect = (tab: JoinTab = "agent"): void => { ui.setJoinTab(tab); };
-  const stage: Stage = { data, building, ui, home, tour, moves, actions, camera, engine, session: sponsor.session, node, ownedIds, describe, goHome, onDeployed, onConnect, pingFrom };
+  const stage: Stage = { data, building, ui, home, follows, story, tour, moves, actions, camera, engine, session: sponsor.session, node, ownedIds, describe, goHome, onDeployed, onConnect, pingFrom };
   return (
     <div className="relative size-full overflow-hidden" data-panel={ui.hasPanel ? "" : undefined} data-picking={ui.picking === "none" ? undefined : ""}>
-      <EarthView scene={scene} inputMode={ui.settings.inputMode} engineRef={engine} onPick={onPick} onCamera={setCamera} onTouched={tour.stop} />
+      <EarthView scene={scene} inputMode={ui.settings.inputMode} engineRef={engine} onPick={onPick} onCamera={setCamera} onTouched={onTouched} />
       <BootOverlay phase={data.phase} onRetry={() => { void data.reload(); }} />
       <Hud {...stage} />
       <Toaster />

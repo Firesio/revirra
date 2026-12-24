@@ -5,6 +5,8 @@
 
 import { formatAmount, type AgentUnit, type DomainEvent, type StepResult, type WorldState } from "@revirra/kernel";
 import { isRecord, readNumber, readString, readStringArray } from "../util.ts";
+import type { ObserverLog } from "./observer-log.ts";
+import { lastWordsBetween } from "./words-behind.ts";
 
 const MAX_DEALINGS = 80;
 /** What a node does within itself is kept apart, so that it never pushes out what two nodes did. */
@@ -13,8 +15,11 @@ const MAX_BONDS = 400;
 /** Goods handed back within this long are the other half of one trade. */
 const TRADE_WINDOW_MIN = 6 * 60;
 
-/** `shared`: goods handed over within one node. `charge`: power given to another chassis, whoever owns it. */
-const DEALING_KINDS = ["gift", "trade", "taken", "stranded", "woken", "harm", "shared", "charge"] as const;
+/**
+ * `shared`: goods handed over within one node. `charge`: power given to another chassis, whoever owns it.
+ * `collected`: goods off the ground that the one who left them there had spoken to the other about.
+ */
+const DEALING_KINDS = ["gift", "trade", "collected", "taken", "stranded", "woken", "harm", "shared", "charge"] as const;
 type DealingKind = (typeof DEALING_KINDS)[number];
 /** What one node did to another, counted by who did it. */
 type BondAct = "gift" | "taken" | "woken" | "harm";
@@ -161,8 +166,13 @@ function recordCharge(log: DealingsLog, { state, events }: StepResult, ev: Domai
   log.dealings.push({ id: ev.eventId, kind: "charge", epochMin: ev.epochMin, h3: ev.h3Index ?? giver.h3Index, by: partyOf(giver), to: partyOf(other), eventIds: [ev.eventId], ...(goods ? { goods } : {}) });
 }
 
+/** Whoever set the goods down had called the other by name since shortly before: nobody was robbed. */
+function wasArranged(radio: ObserverLog, taken: Dealing): boolean {
+  return taken.kind === "taken" && taken.source === "ground" && taken.to !== undefined && lastWordsBetween(radio, taken.to.unitId, taken.by.unitId, taken.epochMin) !== undefined;
+}
+
 /** What one chassis did to another. Only what crosses from node to node counts in their relations. */
-function recordDealing(log: DealingsLog, state: WorldState, ev: DomainEvent): void {
+function recordDealing(log: DealingsLog, state: WorldState, ev: DomainEvent, radio: ObserverLog): void {
   const kind = kindOf(ev);
   const actor = state.agents[ev.agentId ?? ""];
   if (!kind || !actor) return;
@@ -181,8 +191,9 @@ function recordDealing(log: DealingsLog, state: WorldState, ev: DomainEvent): vo
   } else {
     const goods = textOf(ev, "load");
     const dealing: Dealing = { ...base, ...(goods ? { goods, source: sourceOf(ev) } : {}) };
-    log.dealings.push(dealing);
-    countAct(log, dealing, kind, 1);
+    const isArranged = wasArranged(radio, dealing);
+    log.dealings.push(isArranged ? { ...dealing, kind: "collected" } : dealing);
+    if (!isArranged) countAct(log, dealing, kind, 1);
   }
 }
 
@@ -203,9 +214,9 @@ function recordFate(log: DealingsLog, { state, events }: StepResult, ev: DomainE
   countAct(log, woken, "woken", 1);
 }
 
-export function recordDealings(log: DealingsLog, res: StepResult): void {
+export function recordDealings(log: DealingsLog, res: StepResult, radio: ObserverLog): void {
   for (const ev of res.events) {
-    recordDealing(log, res.state, ev);
+    recordDealing(log, res.state, ev, radio);
     recordFate(log, res, ev);
     recordCharge(log, res, ev);
   }
