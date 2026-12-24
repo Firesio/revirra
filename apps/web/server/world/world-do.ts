@@ -5,7 +5,7 @@
  */
 
 import { DurableObject } from "cloudflare:workers";
-import type { DeployRequest, DevEvent, GroundRegion, NodeOverview, StructureDetail, UnitDetail } from "@revirra/contract";
+import type { DeployRequest, DevEvent, GroundRegion, HomeView, NodeOverview, StructureDetail, UnitDetail } from "@revirra/contract";
 import type { McpReply, NodeBriefing } from "../mcp/types.ts";
 import { jsonResponse } from "../util.ts";
 import { armNextAlarm, ensureAlarmWatchdog } from "./alarm-mux.ts";
@@ -18,6 +18,7 @@ import { sponsorNodeId, type SignalPayload } from "./sponsor-actions.ts";
 import { projectGround } from "./web-ground.ts";
 import { detailStructure } from "./web-structure.ts";
 import { detailUnit } from "./web-units.ts";
+import { projectHome } from "./web-home.ts";
 import { WorldDiffFeed, buildWorldSnapshot } from "./web-world.ts";
 import { advanceWorld, changePacing, raiseWorldEvent } from "./world-dev.ts";
 import { WorldKernel } from "./world-kernel.ts";
@@ -184,6 +185,13 @@ export class WorldDO extends DurableObject<Env> {
   async sponsorNode(sponsorId: string): Promise<NodeOverview> {
     const { kernel } = await this.open();
     return kernel.nodeOverview(sponsorNodeId(sponsorId));
+  }
+
+  /** What the owner finds on coming back; `since` is the world minute of their last visit. */
+  async sponsorHome(sponsorId: string, since: number | undefined): Promise<HomeView> {
+    const { kernel } = await this.open();
+    const nodeId = sponsorNodeId(sponsorId);
+    return projectHome(kernel.state, nodeId, kernel.homeOf(nodeId), since);
   }
 
   async node(sponsorId: string): Promise<NodeBriefing> {

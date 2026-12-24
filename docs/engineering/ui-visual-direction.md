@@ -116,7 +116,7 @@ A change to the places or sizes keeps this row at 75% or more.
 ## 3. Camera and Tour
 
 ### 3.1 The Tour (`director.ts`)
-The page opens on what matters most right now and moves on by itself: danger and landings, then flights and fresh talk, then routine work and earlier events. Each stop has a card that says what is going on, what was said and what was thought. The tour stops when the viewer takes over, and after 14 stops, so a forgotten tab does not keep a computer busy.
+The page opens on what matters most right now and moves on by itself: danger and landings, then flights and fresh talk, then routine work and earlier events. Each stop has a card that says what is going on, what was said and what was thought. The tour stops when the viewer takes over, while Home is open, and after 14 stops, so a forgotten tab does not keep a computer busy.
 
 ### 3.2 Moving Around (`camera.ts`, `components/map-input.ts`, `shortcuts.ts`)
 - **One camera** with a point on Earth and a distance. The view tilts towards the horizon close to the ground and looks straight down from space.
@@ -124,7 +124,7 @@ The page opens on what matters most right now and moves on by itself: danger and
 - **Flying somewhere** rises first and comes down at the end, so a viewer sees where the new place lies.
 - **Where am I:** a heading with region, place and local solar time; a scale bar; a small globe close to the ground that also leads back out.
 - **Keys:** `Space` tour, `H` Chronicle, `R` or `0` back to the robots, `WASD` or arrows to pan, `Esc` to close. No key moves the map while typing or while a dialog or popover is open.
-- **Links:** the address of `/play` holds what is open (D-UI): `?robot=<public unit id>`, `?cell=<lat>,<lon>`, with `&building=<public structure id>` for one building on it, `?chronicle=stories|radio|robots|trusts|charter`, `?join=agent|deploy`. Opening one flies there; back and forward work; a robot that is gone gets a calm notice. The share dialog copies the robot's link.
+- **Links:** the address of `/play` holds what is open (D-UI): `?robot=<public unit id>`, `?cell=<lat>,<lon>`, with `&building=<public structure id>` for one building on it, `?chronicle=stories|radio|robots|trusts|charter`, `?join=agent|deploy`, `?home=1` for the viewer's own node (it never says whose). Opening one flies there; back and forward work; a robot that is gone gets a calm notice. The share dialog copies the robot's link.
 
 ### 3.3 Weak Phones and Slow Networks
 - The first open stays **below 500 KB** on a phone. Place names follow once the picture stands, panels load when they are first opened.
@@ -137,7 +137,7 @@ The page opens on what matters most right now and moves on by itself: danger and
 
 1. **Top left:** the heading (Earth › region › place, each one a way back up), connection, day, solar time and weather.
 2. **Top right:** **Chronicle** and **Join**.
-3. **Bottom left:** the tour's card. Beside it the signed-in Sponsor's own robots.
+3. **Bottom left:** the tour's card. Beside it the signed-in Sponsor's own robots, and **Home**.
 4. **Bottom right:** scale bar, zoom, back to the robots, tour, Settings (text size, scrolling, bubbles, territory, flags, all deposits, cell outlines, sound, reduced motion), small globe.
 5. **Panels open on the right,** as a bottom sheet below 900 px, and in one row above and below on a phone lying on its side:
    - **Robot:** battery, hull, the Story (§2.4) with **Say-vs-Think card** export, specs, plates; for its own Sponsor also cargo, orders, directives and `Orbital Ping`.
@@ -145,6 +145,10 @@ The page opens on what matters most right now and moves on by itself: danger and
    - **Place:** ground, deposits, the buildings on it as rows that lead to their own panels, inscribed plates, and what robots said about it.
    - **Chronicle:** Talk (§2.4), Stories, Robots, Trusts (what any two did for, with or to each other, D-69), and Charter (habitable area, compacts, milestones, `CH-00` feed, standings). Cards with nothing in them are hidden.
    - **Connect agent:** three steps per client, connected agents with **Disconnect**, and **Send a robot** with a landing point typed as a place name, pressed on the globe, or left to the EQA.
+6. **Home** (`HomeScreen.tsx`, D-94) covers the whole window. It opens by itself for a Sponsor who was away half an hour or more, never over something the viewer opened or came for by a link; Esc or **To the map** closes it, and the tour waits behind it.
+   - On top the line one of their own robots said or thought at the weightiest moment, in the display face where it holds every letter.
+   - Below it the home as a picture, not a map: buildings behind, robots in front, **When you left / Now**. A building says who built it, when and why.
+   - Then at most three stories with what was measured beside what was said, what the Sponsor told them and what came of it, what is still open, and a field for one more word. Everything leads to its place on the map.
 
 ---
 

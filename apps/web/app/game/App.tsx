@@ -5,6 +5,7 @@ import { EarthView } from "./components/EarthView.js";
 import { Hud, type Stage } from "./components/Hud.js";
 import type { Landed } from "./components/DeployForm.js";
 import type { MapEngine } from "./components/map-engine.js";
+import { useHome } from "./components/use-home.js";
 import { useSponsorActions } from "./components/use-sponsor-actions.js";
 import { useSponsorNode } from "./components/use-sponsor-node.js";
 import { useTour } from "./components/use-tour.js";
@@ -124,12 +125,13 @@ function openPicked(hit: MapHit | null, at: LatLon | null, { ground, camera, mov
 export function App(): ReactElement {
   const engine = useRef<MapEngine | null>(null);
   const [camera, setCamera] = useState<Camera>({ lat: 18, lon: 20, distKm: GLOBE_DIST_KM });
-  const data = useWorld(); const ui = useUi(); const sponsor = useSponsorNode(ui.joinTab !== null);
+  const data = useWorld(); const ui = useUi(); const sponsor = useSponsorNode(ui.joinTab !== null || ui.isHomeOpen);
   const { world } = data.live;
   const node = sponsor.session.status === "ready" ? sponsor.session.node : null;
   const ownedIds = useMemo(() => node?.units.map((u) => u.unitId) ?? NO_IDS, [node]);
+  const home = useHome({ nodeId: node?.nodeId, isReady: data.phase === "ready", epochMin: world.epochMin, ui });
   const moves = useMoves(ui, data.live.world.units, engine);
-  const tour = useTour(data.phase === "ready" && !ui.hasPanel && !ui.joinTab && !ui.showIntro, world, ownedIds, (story) => engine.current?.flyTo(story));
+  const tour = useTour(data.phase === "ready" && !ui.hasPanel && !ui.joinTab && !ui.isHomeOpen && !ui.showIntro, world, ownedIds, (story) => engine.current?.flyTo(story));
   const actions = useSponsorActions(ui.settings.sfxEnabled, say, data.reload);
   const building = useStructureDetail(ui.selection.kind === "structure" ? ui.selection.structureId : undefined, world.subtick);
   const scene = useScene(data, ui, ownedIds, building);
@@ -147,7 +149,7 @@ export function App(): ReactElement {
   const describe = useCallback((at: LatLon) => describePoint(data.names, at), [data.names]);
   const { onDeployed, pingFrom } = useFollowUps(ui, actions, world.units, { say, describe, showUnit: moves.showUnit, refreshSponsor: sponsor.refresh });
   const onConnect = (tab: JoinTab = "agent"): void => { ui.setJoinTab(tab); };
-  const stage: Stage = { data, building, ui, tour, moves, actions, camera, engine, session: sponsor.session, node, ownedIds, describe, goHome, onDeployed, onConnect, pingFrom };
+  const stage: Stage = { data, building, ui, home, tour, moves, actions, camera, engine, session: sponsor.session, node, ownedIds, describe, goHome, onDeployed, onConnect, pingFrom };
   return (
     <div className="relative size-full overflow-hidden" data-panel={ui.hasPanel ? "" : undefined} data-picking={ui.picking === "none" ? undefined : ""}>
       <EarthView scene={scene} inputMode={ui.settings.inputMode} engineRef={engine} onPick={onPick} onCamera={setCamera} onTouched={tour.stop} />

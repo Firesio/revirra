@@ -2,11 +2,13 @@
 
 import {
   agentsReplySchema,
+  homeSchema,
   orderReplySchema,
   sponsorNodeReplySchema,
   type DeployRequest,
   type DirectiveRequest,
   type DisconnectRequest,
+  type HomeView,
   type OrderReply,
   type PingRequest,
   type SponsorNodeReply,
@@ -71,6 +73,12 @@ export async function fetchSponsorSession(): Promise<SponsorSession> {
   if (res.status === 401) return { status: "anonymous" };
   const node = res.ok ? z.safeParse(sponsorNodeReplySchema, res.body).data : undefined;
   return node ? { status: "ready", node: toNodeView(node) } : { status: "unavailable" };
+}
+
+/** `since`: the world minute at which the owner was last here. */
+export async function fetchHome(since: number | undefined): Promise<HomeView | null> {
+  const res = await request(`/api/sponsor/home${since === undefined ? "" : `?since=${String(Math.max(0, Math.floor(since)))}`}`);
+  return (res.ok ? z.safeParse(homeSchema, res.body).data : undefined) ?? null;
 }
 
 export interface ConnectedAgent {

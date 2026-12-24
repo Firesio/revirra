@@ -99,7 +99,7 @@ Coordinates on this wire are `{lat, lon}`; the browser carries no H3 library ([d
 - **A lost socket comes back by itself** (`partysocket`): from about 1 s, doubling to about 60 s, each page with its own spread, resuming from the last sub-tick seen. A hidden tab closes it after 60 s and nothing reconnects until it is seen again.
 
 ### 4.3 Sponsors
-`POST /api/sponsor/deploy | directive | ping | disconnect` (session cookie + `Origin` check, own chassis only) call the same kernel paths as the MCP tools. `deploy` takes `landing: {lat, lon}`, `ping` takes `target: {lat, lon}`. A Sponsor's own cargo, orders and rewards come from `GET /api/sponsor/me`, never from public data.
+`POST /api/sponsor/deploy | directive | ping | disconnect` (session cookie + `Origin` check, own chassis only) call the same kernel paths as the MCP tools. `deploy` takes `landing: {lat, lon}`, `ping` takes `target: {lat, lon}`. A Sponsor's own cargo, orders and rewards come from `GET /api/sponsor/me`, never from public data. `GET /api/sponsor/home?since=<epochMin>` is what the owner finds on coming back (D-94): the browser remembers the minute of the last visit, the server keeps no visits.
 
 ---
 
@@ -109,7 +109,7 @@ The gateway calls `WorldDO` over typed RPC; the object's `fetch` only opens a sp
 | Caller | `WorldDO` methods |
 | --- | --- |
 | `/mcp` | `node`, `deploy`, `execute`, `awaitTelemetry` |
-| `/api/sponsor/*` | `sponsorNode`, `deploy`, `signal` |
+| `/api/sponsor/*` | `sponsorNode`, `sponsorHome`, `deploy`, `signal` |
 | `/cdn/*`, `/api/world/status` | `groundRegion`, `unitDetail`, `status` |
 | `/api/dev/world/*` (loopback only) | `devAdvance`, `devEvent`, `devPacing`, `devInspect` |
 

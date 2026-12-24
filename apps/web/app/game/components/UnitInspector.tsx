@@ -6,7 +6,7 @@ import { Textarea } from "../../ui/field.tsx";
 import { Meter } from "../../ui/meter.tsx";
 import type { Option } from "../../ui/segmented.ts";
 import { TabList, TabPanel, Tabs } from "../../ui/tabs.tsx";
-import { LOADOUT_LABEL, formatCoords, formatMaterial, formatRetrofit, humanizeAgentText } from "../display-format.js";
+import { LOADOUT_LABEL, formatCoords, formatMaterial, formatOrder, formatRetrofit, humanizeAgentText } from "../display-format.js";
 import { materialSpriteUrl, spriteUrl, unitSpriteKey } from "../sprite-atlas.js";
 import type { DirectiveRecord, OwnedUnitView, StoryMomentView, UnitDetail, UnitView } from "../types.js";
 import { type IconName } from "../icons.js";
@@ -73,10 +73,6 @@ function StatusTab(props: { readonly unit: UnitView; readonly detail: UnitDetail
   );
 }
 
-const ORDER_WORDS: Readonly<Record<DirectiveRecord["status"], string>> = {
-  PENDING: "Waiting for an answer", ACCEPT: "Accepted", DEFER: "Put off", MODIFY: "Accepted with changes", DECLINE: "Refused",
-};
-
 function SentDirectivesList(props: { readonly directives: readonly DirectiveRecord[] }): ReactElement | null {
   if (props.directives.length === 0) return null;
   return (
@@ -84,7 +80,7 @@ function SentDirectivesList(props: { readonly directives: readonly DirectiveReco
       <CardTitle>Orders sent</CardTitle>
       {props.directives.map((d) => (
         <div key={d.id} className="mt-1.5 border-t border-muted/20 pt-1.5">
-          <div><strong>{ORDER_WORDS[d.status]}</strong> <span className={MUTED}>{d.sentAt}</span></div>
+          <div><strong>{formatOrder(d.status)}</strong> <span className={MUTED}>{d.sentAt}</span></div>
           <div className={MUTED}>“{d.text}”</div>
           {d.reason ? <div className="mt-0.5">{humanizeAgentText(d.reason)}</div> : null}
         </div>

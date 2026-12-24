@@ -32,6 +32,7 @@ describe("words of a robot", () => {
   test("numbers of cells go, whole or cut short, and amounts stay", () => {
     expect(humanizeAgentText("Digging at 877a6e51cffffff now")).toBe("Digging at a site nearby now");
     expect(humanizeAgentText("Copper at 42c, 4a2/4a3 and 45e")).not.toMatch(/42c|4a2|4a3|45e/);
+    expect(humanizeAgentText("Driving to 542 now would cost 61% of it")).toBe("Driving to a site nearby now would cost 61% of it");
     expect(humanizeAgentText("Fog at 558, battery at 100%, 150 kg scrap, hull at 85%")).toBe("Fog at a site nearby, battery at 100%, 150 kg scrap, hull at 85%");
     expect(humanizeAgentText("The spring (877a6e4a6ffffff) is clean")).not.toMatch(/877a/);
   });

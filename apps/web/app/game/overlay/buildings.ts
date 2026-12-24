@@ -63,7 +63,7 @@ export function buildingColor(st: StructureView): string {
   return st.color ?? NO_OWNER;
 }
 
-function shapeOf(template: StructureTemplate): Shape {
+export function shapeOf(template: StructureTemplate): Shape {
   return SHAPE[template] ?? ANY_SHAPE;
 }
 

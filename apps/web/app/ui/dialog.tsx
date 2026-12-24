@@ -28,6 +28,22 @@ function useReturnFocus(fallback: string) {
   };
 }
 
+/** The same over the whole window, for something to look at before the map. The page draws its own heading. */
+export function Screen(props: { readonly title: string; readonly onClose: () => void; readonly fallbackFocus: string; readonly children: ReactNode }): ReactElement {
+  const focus = useReturnFocus(props.fallbackFocus);
+  return (
+    <Root open onOpenChange={(open) => { if (!open) props.onClose(); }}>
+      <Portal>
+        <Content {...focus} className="fixed inset-0 z-40 overflow-x-hidden overflow-y-auto bg-bg text-f16 leading-[1.5]" onInteractOutside={(e) => { e.preventDefault(); }}>
+          <Title className="sr-only">{props.title}</Title>
+          <Description className="sr-only">{props.title}</Description>
+          {props.children}
+        </Content>
+      </Portal>
+    </Root>
+  );
+}
+
 export function Dialog(props: DialogProps): ReactElement {
   const focus = useReturnFocus(props.fallbackFocus);
   return (

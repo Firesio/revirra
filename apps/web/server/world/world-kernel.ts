@@ -22,6 +22,8 @@ import { buildNodeOverview, prepareChassis, summarizeChassis, type DeployError }
 import { parseDealings, recordDealings, recordTalk, type DealingsLog } from "./dealings.ts";
 import { getDevPacingProfile, parseDevPacingMode, stepRealtimeMcpTask, type DevPacingMode } from "./dev-pacing.ts";
 import { translateMcpToolCall } from "./mcp-tool-bridge.ts";
+import { NodeHomes, type HomeLog } from "./home-log.ts";
+import { recordAfterthought, recordHomes, recordSpoken, recordTrips, type HomeWitness } from "./home-moments.ts";
 import { NodeCharts, type ChartEntry } from "./node-charts.ts";
 import { parseObserverLog, recordOutcomes, recordThought, recordTransmissions, stringsOf, type ObserverLog } from "./observer-log.ts";
 import { buildObserverSnapshot } from "./observer-snapshot.ts";
@@ -82,6 +84,7 @@ export class WorldKernel {
   private readonly describePlace: PlaceDescriber;
   private readonly memo = new DeliveryMemo();
   private charts = new NodeCharts();
+  private homes = new NodeHomes();
   private readonly unsavedCells = new Set<string>();
   private readonly observerLog: ObserverLog = { thoughts: [], transmissions: [], commandOutcomes: [] };
   private readonly book: DealingsLog = { dealings: [], bonds: {} };
@@ -102,6 +105,7 @@ export class WorldKernel {
     kernel.charts = NodeCharts.restore(charted);
     Object.assign(kernel.observerLog, parseObserverLog(saved.observerLog));
     Object.assign(kernel.book, parseDealings(saved.dealings));
+    kernel.homes = NodeHomes.restore(saved.homes ?? new Map());
     kernel.setDevPacing(parseDevPacingMode(saved.devPacingMode));
     return kernel;
   }
@@ -118,7 +122,7 @@ export class WorldKernel {
   takeChanges(): WorldChanges {
     const ground = [...this.unsavedCells].flatMap((h3) => this.kernelState.cells[h3] ?? []);
     this.unsavedCells.clear();
-    return { kernelState: this.kernelState, observerLog: this.observerLog, dealings: this.book, devPacingMode: this.devPacingMode, ground, charted: this.charts.takeUnsaved() };
+    return { kernelState: this.kernelState, observerLog: this.observerLog, dealings: this.book, devPacingMode: this.devPacingMode, ground, charted: this.charts.takeUnsaved(), homeLogs: this.homes.takeUnsaved() };
   }
 
   /** What a node has charted: only that can be passed on. */
@@ -135,6 +139,15 @@ export class WorldKernel {
     return this.charts.inRegion(region);
   }
 
+  /** What a node's owner will want to know on coming back. */
+  homeOf(nodeId: string): HomeLog {
+    return this.homes.of(nodeId);
+  }
+
+  private get witness(): HomeWitness {
+    return { homes: this.homes, log: this.observerLog, catalogue: this.catalogue };
+  }
+
   private reveal(unitId: string, cells: readonly string[]): void {
     const nodeId = this.kernelState.agents[unitId]?.nodeId;
     if (nodeId) this.charts.reveal(nodeId, cells);
@@ -145,8 +158,10 @@ export class WorldKernel {
   }
 
   private absorb(res: StepResult): void {
+    recordTrips(this.witness, this.kernelState, res.state);
     this.kernelState = res.state;
     recordDealings(this.book, res);
+    recordHomes(this.witness, res, this.book.dealings);
     for (const h3 of res.state.dirtyCells) this.unsavedCells.add(h3);
     const cutoff = res.state.clock.epochMin - ENDED_EVENT_RETENTION_MIN;
     res.state.activeEvents = res.state.activeEvents.filter((e) => !e.endedEmitted || e.endsAtEpochMin > cutoff);
@@ -188,7 +203,7 @@ export class WorldKernel {
   executeTool(unitId: string, toolName: string, args: JsonRecord, diagNote: string | undefined, nowMs: number): ToolOutcome {
     const agent = this.kernelState.agents[unitId];
     if (!agent) return { result: "[CMD_REJECTED] unknown unit", delta: NO_CARRIER };
-    if (diagNote) recordThought(this.observerLog, this.kernelState.clock, agent, toolName, diagNote);
+    if (diagNote) this.think(agent, toolName, diagNote);
     const mapped = translateMcpToolCall(toolName, args, this.kernelState, agent);
     if ("reply" in mapped) return { result: mapped.reply, delta: this.readTelemetry(unitId) };
     const res = stepKernel(this.kernelState, { type: "COMMAND_BATCH", agentId: unitId, nowMs, toolCalls: [mapped] }, this.catalogue);
@@ -198,6 +213,12 @@ export class WorldKernel {
     const scan = stringsOf(res.commandResults[0]?.data?.["scannedH3"]);
     const report = scan.length > 0 ? `:\n${formatScan(this.kernelState, agent, scan)}` : "";
     return { result: `${formatToolResult(toolName, res)}${report}`, delta: this.readTelemetry(unitId, scan.length > 0) };
+  }
+
+  private think(agent: AgentUnit, toolName: string, diagNote: string): void {
+    const { clock } = this.kernelState;
+    recordThought(this.observerLog, clock, agent, toolName, diagNote);
+    recordAfterthought(this.witness, agent, toolName, diagNote, clock.epochMin);
   }
 
   /** Localhost `realtime` pacing only: finish queued work inside the same call. */
@@ -261,6 +282,10 @@ export class WorldKernel {
     const agent = res.state.agents[unitId];
     if (!agent) return;
     const spoken = recordTransmissions(this.observerLog, agent, res);
-    for (const addressed of spoken) recordTalk(this.book, res.state, agent, addressed);
+    const messages = this.observerLog.transmissions.slice(this.observerLog.transmissions.length - spoken.length);
+    spoken.forEach((addressed, i) => {
+      recordTalk(this.book, res.state, agent, addressed);
+      recordSpoken(this.witness, res.state, agent, messages[i]?.message ?? "", addressed);
+    });
   }
 }

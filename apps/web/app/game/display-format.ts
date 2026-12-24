@@ -1,6 +1,8 @@
 /** Words for what the server sends as ids. Raw ids never reach the screen. */
 
-import type { AuxRetrofitId, FrontView, GroundView, LoadoutId, PoiKind, StructureTemplate, UnitView } from "./types.js";
+import type { AuxRetrofitId, FrontView, GroundView, HomeListenerView, LoadoutId, PoiKind, StructureTemplate, UnitView } from "./types.js";
+
+type HomeOrderStatus = NonNullable<HomeListenerView["status"]>;
 
 const BIOME_LABEL: Readonly<Record<string, string>> = {
   acid_sea: "Acid sea",
@@ -71,6 +73,10 @@ const MATERIAL_LABEL: Readonly<Record<string, string>> = {
   seed_shrub: "Shrub Seed",
 };
 
+const ORDER_LABEL: Readonly<Record<HomeOrderStatus, string>> = {
+  ON_ITS_WAY: "On its way down", PENDING: "Waiting for an answer", ACCEPT: "Accepted", DEFER: "Put off", MODIFY: "Accepted with changes", DECLINE: "Refused",
+};
+
 const RETROFIT_LABEL: Readonly<Record<AuxRetrofitId, string>> = {
   aux_battery: "Aux Battery Pack",
   acid_plating: "Acid-Shield Plating",
@@ -104,6 +110,11 @@ export function formatMaterial(mat: string): string {
 
 export function formatRetrofit(id: AuxRetrofitId | null): string {
   return id ? RETROFIT_LABEL[id] : "Open Slot";
+}
+
+/** What became of an order. */
+export function formatOrder(status: HomeOrderStatus): string {
+  return ORDER_LABEL[status];
 }
 
 export function formatWeather(weather: FrontView["kind"]): string {
@@ -202,7 +213,7 @@ const COUNTS = "(?!\\s*(?:%|[-–]|to\\s+\\d|[a-zA-Z]{1,4}\\d|k?[gmWVA]\\b|k?Wh?
 const DIGITS_ID = `\\b(?!\\d?\\d00\\b)\\d{3,5}\\b${COUNTS}`;
 const NEXT = "(?:\\s*(?:,|/|&|\\+|and|or)\\s*)";
 const CELLS = new RegExp(`(?:\\b(?:cells?|hex(?:es)?|site)\\s+)?(?:${CELL_ID}|${SHORT_ID})(?:${NEXT}(?:${CELL_ID}|${SHORT_ID}))*`, "gi");
-const CELLS_IN_DIGITS = new RegExp(`(?<=\\b(?:at|on|cells?|near|towards?|reach|inside|(?:mov(?:e|ed|ing)|head(?:ed|ing)?|go(?:ing)?|driv(?:e|ing)|run|trip|come|back|return(?:ing)?)(?:\\s\\w+)?\\s(?:to|for|from))\\s)${DIGITS_ID}(?:${NEXT}${DIGITS_ID})*`, "g");
+const CELLS_IN_DIGITS = new RegExp(`(?<=\\b(?:at|on|cells?|near|towards?|reach|inside|(?:mov(?:e|ed|ing)|head(?:ed|ing)?|go(?:ing)?|driv(?:e|ing)|run|trip|come|back|return(?:ing)?)(?:\\s\\w+)?\\s(?:to|for|from))\\s)${DIGITS_ID}(?:${NEXT}${DIGITS_ID})*`, "gi");
 
 /** After these a place is awaited; after a noun its number only repeats what was said: `the spring 877a6e4a6ffffff`. */
 const AWAITS_PLACE = /(?:^|[.:;!?(]\s*|\b(?:at|on|in|to|from|near|into|onto|towards?|via|around|of|for|reach|is|inside|past|and|than|both|leave|scout|try|dig|survey|visit)\s+)$/i;

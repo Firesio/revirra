@@ -42,12 +42,13 @@ const materialIn = (goods: string | undefined): string | undefined => ALL_MATERI
 /** Whether a dealing is a story of its own. */
 export const isStory = (d: Dealing): boolean => TOLD[d.kind] !== undefined;
 
-const wordsOf = (d: Dealing): string => publicText(titleOf(d).replace(/_/g, " "));
+/** The whole of it in one sentence. */
+export const dealingTitle = (d: Dealing): string => publicText(titleOf(d).replace(/_/g, " "));
 
 export function dealingStories(dealings: readonly Dealing[]): { epochMin: number; item: Story }[] {
   return dealings.filter(isStory).slice(-MAX_STORIES).flatMap((d) => {
     const told = TOLD[d.kind];
-    return told ? [{ epochMin: d.epochMin, item: { id: d.id, ...told, title: wordsOf(d), summary: "", ...cellCentre(d.h3), unitId: d.by.unitId, callsign: d.by.callsign } }] : [];
+    return told ? [{ epochMin: d.epochMin, item: { id: d.id, ...told, title: dealingTitle(d), summary: "", ...cellCentre(d.h3), unitId: d.by.unitId, callsign: d.by.callsign } }] : [];
   });
 }
 
@@ -61,7 +62,7 @@ function projectDeal(d: Dealing): DealView[] {
   if (!kind || !to || by.unitId === to.unitId) return [];
   const material = materialIn(goods); const returnedMaterial = materialIn(returned);
   return [{
-    id: d.id, kind, title: wordsOf(d), ...cellCentre(d.h3), epochMin: d.epochMin, epochLabel: epochLabel(d.epochMin), isInternal: by.nodeId === to.nodeId,
+    id: d.id, kind, title: dealingTitle(d), ...cellCentre(d.h3), epochMin: d.epochMin, epochLabel: epochLabel(d.epochMin), isInternal: by.nodeId === to.nodeId,
     byUnitId: by.unitId, by: by.callsign, toUnitId: to.unitId, to: to.callsign,
     ...(goods ? { goods: goods.replace(/_/g, " ") } : {}), ...(material ? { material } : {}),
     ...(returned ? { returned: returned.replace(/_/g, " ") } : {}), ...(returnedMaterial ? { returnedMaterial } : {}),

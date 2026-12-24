@@ -6,6 +6,7 @@ import {
   parseDeployRequest,
   pingRequestSchema,
   type AgentsReply,
+  type HomeView,
   type OrderReply,
   type SponsorNodeReply,
 } from "@revirra/contract";
@@ -57,6 +58,12 @@ export const sponsorRoutes = new Hono<GatewayEnv>();
 sponsorRoutes.get("/api/sponsor/me", signedIn, async (c) => {
   const overview = await earthOf(c.env).sponsorNode(c.var.sponsorId);
   return jsonResponse({ sponsor_id: c.var.sponsorId, ...overview } satisfies SponsorNodeReply);
+});
+
+/** `since`: the world minute of the last visit, as this browser remembers it. */
+sponsorRoutes.get("/api/sponsor/home", signedIn, async (c) => {
+  const since = /^\d{1,9}$/.exec(c.req.query("since") ?? "")?.[0];
+  return jsonResponse(await earthOf(c.env).sponsorHome(c.var.sponsorId, since === undefined ? undefined : Number(since)) satisfies HomeView);
 });
 
 sponsorRoutes.get("/api/sponsor/agents", signedIn, async (c) => {

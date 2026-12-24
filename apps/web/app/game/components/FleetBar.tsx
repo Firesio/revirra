@@ -1,6 +1,7 @@
 /** The viewer's own robots. Everybody else is in the Chronicle. */
 
 import type { ReactElement } from "react";
+import { Button } from "../../ui/button.tsx";
 import { cn } from "../../ui/cn.ts";
 import { Meter } from "../../ui/meter.tsx";
 import { spriteUrl, unitSpriteKey } from "../sprite-atlas.js";
@@ -24,12 +25,19 @@ function RobotCard(props: { readonly unit: UnitView; readonly selected: boolean;
   );
 }
 
-export function FleetBar(props: { readonly units: readonly UnitView[]; readonly ownedIds: readonly string[]; readonly selectedId: string | null; readonly onSelect: (unit: UnitView) => void }): ReactElement | null {
+export function FleetBar(props: {
+  /** There is something to come home to, even when every robot is lost. */
+  readonly hasHome: boolean; readonly onHome: () => void;
+  readonly units: readonly UnitView[]; readonly ownedIds: readonly string[]; readonly selectedId: string | null; readonly onSelect: (unit: UnitView) => void;
+}): ReactElement | null {
   const own = props.units.filter((u) => props.ownedIds.includes(u.unitId));
-  if (own.length === 0) return null;
+  if (own.length === 0 && !props.hasHome) return null;
   return (
     <nav className="min-w-0 overflow-x-auto rounded-[11px] border border-edge bg-panel p-[5px] shadow-hud select-none [scrollbar-color:#475569_transparent] [scrollbar-width:thin] short:hidden" aria-label="Your robots">
-      <span className="block px-1 pb-0.5 text-f12 font-bold text-muted">Yours</span>
+      <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
+        <span className="text-f12 font-bold text-muted">Yours</span>
+        <Button size="mini" data-home="" onClick={props.onHome}><Icon name="house" size={13} />Home</Button>
+      </div>
       <div className="flex gap-[5px]">{own.map((u) => <RobotCard key={u.unitId} unit={u} selected={u.unitId === props.selectedId} onSelect={() => { props.onSelect(u); }} />)}</div>
     </nav>
   );

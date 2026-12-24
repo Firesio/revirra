@@ -6,7 +6,16 @@
 @source "./";
 @source "../ui";
 
+/* One weight of plain Latin letters: `font-display` is for words that hold nothing else. */
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/chakra-petch-bold.woff2") format("woff2");
+}
+
 @theme inline {
+  --font-display: "Chakra Petch", ui-sans-serif, system-ui, sans-serif;
   /* Gaps stay in pixels: the text size setting scales words, not the layout. */
   --spacing: 4px;
   --color-bg: #07090d;

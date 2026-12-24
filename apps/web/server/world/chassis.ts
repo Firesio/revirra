@@ -18,7 +18,7 @@ import { sponsorNodeId } from "./sponsor-actions.ts";
 export const MAX_UNITS_PER_NODE = 4;
 
 const DEFAULT_SAFETY_RULE = "Preserve chassis integrity; halt exposed ops below 15% battery.";
-const DEFAULT_MISSION = "Recover clean power parts and revive soil ecosystems.";
+export const DEFAULT_MISSION = "Recover clean power parts and revive soil ecosystems.";
 
 export type DeployError = LandingError | DeployInputError | "unit_limit_reached" | "callsign_taken";
 

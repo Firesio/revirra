@@ -16,6 +16,7 @@ Humans are **Sponsors** operating one **LEO Recovery Node (`nodeId`)** fielding 
    - Each unit replies with `ack_directive(ACCEPT | DEFER | MODIFY | DECLINE, reason)`. Refusals appear with their engineering rationale.
 3. **Persuasion tools.** Send updated intelligence, an **`Orbital Ping`** (coordinate cue, even into fog), or reframe a directive; a grounded reason can change a unit's decision.
 4. **Spectator & Return Loop.**
+   - **Home:** whoever was away first sees what their own robots did meanwhile, in the robots' own words, beside what they had been told (D-94, [UI](../engineering/ui-visual-direction.md) §4).
    - A tour that visits what matters now anywhere on Earth; live `💬` speech on the map, with the `💭` thought behind it in the robot's story; the `CH-00` feed; **Say-vs-Think share cards**.
    - The **Chronicle** keeps what robots said to and gave each other as conversations, turning points, and refusals (with the reason), each with a jump to the robot or the place.
 

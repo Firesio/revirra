@@ -8,7 +8,7 @@
  */
 
 import type { HexCell, WorldState } from "@revirra/kernel";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "../db/world-migrations/migrations.js";
@@ -16,6 +16,7 @@ import { worldCharted, worldGround, worldMeta } from "../db/world-schema.ts";
 import { isRecord, parseJson, readNumber, readString, type JsonRecord } from "../util.ts";
 import type { DealingsLog } from "./dealings.ts";
 import { isAlive } from "./ground-loader.ts";
+import type { HomeLog } from "./home-log.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import type { WorldMode } from "./world-types.ts";
 
@@ -36,6 +37,8 @@ export interface SavedWorld {
   observerLog: ObserverLog;
   /** Checked by `parseDealings`: missing in worlds saved before it was kept. */
   dealings?: unknown;
+  /** By node, checked by `NodeHomes`: missing in worlds saved before it was kept. */
+  homes?: ReadonlyMap<string, unknown>;
   devPacingMode: string | null;
 }
 
@@ -45,6 +48,8 @@ export interface WorldChanges extends SavedWorld {
   ground: readonly HexCell[];
   /** Cells charted since the last save. */
   charted: readonly { readonly nodeId: string; readonly h3: string }[];
+  /** Nodes whose own log changed since the last save. */
+  homeLogs: readonly { readonly nodeId: string; readonly log: HomeLog }[];
 }
 
 type SavedCell = Omit<HexCell, "h3Index" | "lat" | "lon" | "neighbors" | "regionH3" | "elevationM" | "reliefM" | "biome" | "isWater" | "fordableRuin" | "ambientAir">;
@@ -69,6 +74,8 @@ function isSavedWorld(value: unknown): value is SavedWorld {
   return isRecord(value) && isRecord(value["kernelState"]) && isRecord(value["observerLog"]);
 }
 
+const HOME_PREFIX = "home:";
+
 const rowKey = (name: string, index: number): string => `${name}:${String(index)}`;
 
 function toRows(world: WorldChanges): Map<string, string> {
@@ -83,6 +90,8 @@ function toRows(world: WorldChanges): Map<string, string> {
   const kernelState = { ...world.kernelState, cells: {}, agents: {}, structures: {}, plates: {}, marks: {}, dirtyCells: [] };
   rows.set("observer", JSON.stringify(world.observerLog));
   rows.set("dealings", JSON.stringify(world.dealings));
+  // A row for each node, so that news of one never writes the others again.
+  for (const { nodeId, log } of world.homeLogs) rows.set(`${HOME_PREFIX}${nodeId}`, JSON.stringify(log));
   rows.set("core", JSON.stringify({ kernelState, devPacingMode: world.devPacingMode, rowCounts }));
   return rows;
 }
@@ -157,8 +166,13 @@ export class WorldStore {
     if (!isRecord(core) || !isRecord(core["kernelState"]) || !isRecord(core["rowCounts"])) return null;
     const kernelState: JsonRecord = { ...core["kernelState"] };
     for (const { name, idField } of COLLECTIONS) kernelState[name] = this.readCollection(name, idField, readNumber(core["rowCounts"], name) ?? 0);
-    const world: unknown = { kernelState, observerLog: parseJson(this.readValue("observer") ?? ""), dealings: parseJson(this.readValue("dealings") ?? ""), devPacingMode: core["devPacingMode"] ?? null };
+    const world: unknown = { kernelState, observerLog: parseJson(this.readValue("observer") ?? ""), dealings: parseJson(this.readValue("dealings") ?? ""), homes: this.readHomes(), devPacingMode: core["devPacingMode"] ?? null };
     return isSavedWorld(world) ? world : null;
+  }
+
+  private readHomes(): Map<string, unknown> {
+    const rows = this.db.select().from(worldMeta).where(like(worldMeta.key, `${HOME_PREFIX}%`)).all();
+    return new Map(rows.map(({ key, value }) => [key.slice(HOME_PREFIX.length), parseJson(value)]));
   }
 
   private readCollection(name: string, idField: string, count: number): JsonRecord {

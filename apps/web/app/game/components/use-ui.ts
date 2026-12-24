@@ -14,7 +14,7 @@ export type Picking = "none" | "landing" | "ping";
 export const RETURN_TO_FORM = "/play?join=deploy";
 
 const INTRO_KEY = "revirra.introSeen";
-const CLOSED = { robot: null, cell: null, building: null } as const;
+const CLOSED = { robot: null, cell: null, building: null, home: false } as const;
 
 /** The card a robot's words and thoughts were drawn on, and whose they are. */
 export interface ShareCard {
@@ -51,6 +51,8 @@ function panelsOf(link: LinkState, go: GoTo) {
     toggleChronicle: (): void => { go({ ...CLOSED, chronicle: hasSelection || !link.chronicle ? link.chronicle ?? "radio" : null }); },
     setChronicleTab: (chronicle: ChronicleTab | null): void => { go({ chronicle }); },
     closePanels: (): void => { go({ ...CLOSED, chronicle: null }); },
+    openHome: (): void => { go({ home: true }); },
+    closeHome: (): void => { go({ home: false }); },
     setJoinTab: (join: JoinTab | null): void => { go({ join }); },
     /** After a landing nothing stays open, and back does not return to the sent form. */
     closeAll: (): void => { go({ ...CLOSED, chronicle: null, join: null }, true); },
@@ -75,7 +77,7 @@ export function useUi() {
     else panels.setChronicleTab(null);
   };
   return {
-    ...intro, ...panels, selection, chronicleTab: link.chronicle, joinTab: link.join, shareCard, setShareCard, picking, setPicking, marker, setMarker, stopPicking, landing, setLanding,
+    ...intro, ...panels, selection, chronicleTab: link.chronicle, isHomeOpen: link.home, joinTab: link.join, shareCard, setShareCard, picking, setPicking, marker, setMarker, stopPicking, landing, setLanding,
     settings, changeSettings: change, dismiss, hasPanel: selection.kind !== "none" || link.chronicle !== null,
   };
 }

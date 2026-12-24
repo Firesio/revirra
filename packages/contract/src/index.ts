@@ -2,5 +2,6 @@
 
 export type { DeepReadonly } from "./common.ts";
 export * from "./dev.ts";
+export * from "./home.ts";
 export * from "./sponsor.ts";
 export * from "./world.ts";

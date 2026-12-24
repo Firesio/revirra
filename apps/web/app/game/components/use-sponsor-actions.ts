@@ -22,6 +22,15 @@ export function useSponsorActions(sfx: boolean, say: Say, reload: () => Promise<
     say(res.ok ? "Order sent" : failure(res, "The order did not get through"), !res.ok);
     return res.ok;
   };
+  /** The same words to several robots, and one answer for all of them. */
+  const tellAll = async (unitIds: readonly string[], text: string): Promise<boolean> => {
+    const results = await Promise.all(unitIds.map((id) => postSponsorDirective(id, text)));
+    const failed = results.filter((r) => !r.ok); const [first] = failed;
+    if (failed.length < results.length) playSfx("send", sfx);
+    if (!first) say("Sent"); else if (failed.length === results.length) say(failure(first, "The words did not get through"), true);
+    else say(`${String(results.length - failed.length)} of ${String(results.length)} robots will hear it`, true);
+    return failed.length < results.length;
+  };
   const ping = async (at: LatLon, unit: { readonly unitId: string; readonly callsign: string }, place: string): Promise<boolean> => {
     const res = await postSponsorPing(at, unit.unitId, `Survey ${place}`.slice(0, 160));
     if (res.ok) playSfx("ping", sfx);
@@ -34,5 +43,5 @@ export function useSponsorActions(sfx: boolean, say: Say, reload: () => Promise<
         : await postDevWorld("event", { kind: action, phase: "active", duration_min: action === "orbital_debris_reentry" ? 60 : 240, lat: at.lat, lon: at.lon });
     if (ok) await reload(); else say("The world refused that event", true);
   };
-  return { sendDirective, ping, runLocal };
+  return { sendDirective, tellAll, ping, runLocal };
 }
