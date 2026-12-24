@@ -1,9 +1,11 @@
 import { computeChassisStats } from "../helpers/chassis-math";
 import { bearingDegrees, haversineKm } from "../helpers/hex-math";
+import { markPlaces } from "../helpers/place-marks";
+import { keepOnRelays } from "../helpers/relay-memory";
+import { carries, hopDistanceKm, hopHeardAt, ownAntenna, planHops, reachKm, type RfHop } from "../helpers/rf-reach";
 import {
   allocateId,
   emitEvent,
-  hasActiveWeather,
   markDirtyAgent,
   sanitizeUntrustedText,
 } from "../helpers/state-utils";
@@ -21,6 +23,7 @@ import type {
 import { buildRfEventData, resolveSharedH3, sharedH3Field } from "./rf-share";
 
 import {
+  describeBeacon,
   handleNodeBackplaneTransmit,
   handleOrbitalBeaconTransmit,
 } from "./class1-rf-network";
@@ -58,17 +61,12 @@ function handleVhfTransmit(
   const powerCost = vhfScope === "local" ? 0.002 : 0.025 * stats.rfPowerMult;
   agent.chassis.batteryKwh = Math.max(0, agent.chassis.batteryKwh - powerCost);
   markDirtyAgent(state, agent.agentId);
-  const rangeKm = computeEffectiveRfRangeKm(state, agent, vhfScope, stats.rfRangeKm, catalogue);
+  const hops = planHops(state, agent, vhfScope, stats.rfRangeKm, catalogue);
   const cleanMsg = sanitizeUntrustedText(input.message, 280);
   const sharedH3 = resolveSharedH3(state, input.shareH3);
-  const deliveredTo = deliverRfToPeers(state, agent, {
-    scope: vhfScope,
-    channel,
-    message: cleanMsg,
-    rangeKm,
-    nowMs,
-    sharedH3,
-  });
+  const deliveredTo = deliverRfToPeers(state, agent, { scope: vhfScope, channel, message: cleanMsg, hops, nowMs, sharedH3 });
+  markPlaces(state, agent, { text: cleanMsg, cells: sharedH3, isInternal: false, heardBy: deliveredTo });
+  if (channel === "public") keepOnRelays(state, hops, { fromAgentId: agent.agentId, fromCallsign: agent.callsign, message: cleanMsg, ...sharedH3Field(sharedH3) }, deliveredTo);
   emitEvent(state, events, {
     type: "RF_TRANSMITTED",
     agentId: agent.agentId,
@@ -79,74 +77,50 @@ function handleVhfTransmit(
   return {
     tool: "transmit",
     ok: true,
-    summary: `[RF_TX] ${vhfScope}/${channel} radiated (${rangeKm.toFixed(1)} km horizon)`,
-    data: { rangeKm: Number(rangeKm.toFixed(1)), recipients: deliveredTo.length },
+    summary: `[RF_TX] ${vhfScope}/${channel} radiated (${describeHops(hops)}): ${describeReceipts(state, agent, deliveredTo, hops)}`,
+    data: { rangeKm: Number(Math.max(0, ...hops.map((hop) => hop.levelKm)).toFixed(1)), recipients: deliveredTo.length },
   };
 }
 
-function computeEffectiveRfRangeKm(
-  state: WorldState,
-  agent: AgentUnit,
-  scope: "local" | "regional",
-  baseRangeKm: number,
-  catalogue: CatalogueData,
-): number {
-  if (scope === "local") {
-    return 1.6;
-  }
-  let range = baseRangeKm;
-  for (const s of Object.values(state.structures)) {
-    if (s.h3Index !== agent.h3Index || s.status !== "OPERATIONAL") {
-      continue;
-    }
-    const design = catalogue.designs[s.template];
-    if (!design) {
-      continue;
-    }
-    for (const ch of design.channels) {
-      if (ch.type === "RfRelay") {
-        range = Math.max(range, ch.rangeKm);
-      }
-    }
-  }
-  if (hasActiveWeather(state, "acid_dust_front", state.cells[agent.h3Index])) {
-    range *= 0.55;
-  }
-  if (isJammingActiveNear(state, agent.h3Index)) {
-    range *= 0.35;
-  }
-  return range;
+/** What a flat chassis still radiates to other nodes within reach of its antenna. */
+export function radiateDistress(state: WorldState, agent: AgentUnit, message: string, catalogue: CatalogueData, nowMs: number, events: DomainEvent[]): void {
+  const hops = planHops(state, agent, "regional", computeChassisStats(agent, catalogue).rfRangeKm, catalogue);
+  const recipientIds = deliverRfToPeers(state, agent, { scope: "regional", channel: "public", message, hops, nowMs, sharedH3: [], isBeacon: true });
+  keepOnRelays(state, hops, { fromAgentId: agent.agentId, fromCallsign: agent.callsign, message, isDistress: true }, recipientIds);
+  emitEvent(state, events, {
+    type: "RF_TRANSMITTED",
+    agentId: agent.agentId,
+    h3Index: agent.h3Index,
+    summary: `${agent.callsign} TX [public]: ${message}`,
+    data: buildRfEventData({ scope: "regional", channel: "public", message, recipientIds, sharedH3: [] }),
+  });
 }
 
-function isJammingActiveNear(state: WorldState, h3Index: string): boolean {
-  const cell = state.cells[h3Index];
-  if (!cell) {
-    return false;
-  }
-  for (const unit of Object.values(state.agents)) {
-    if (
-      unit.jammingUntilEpochMin !== null &&
-      unit.jammingUntilEpochMin > state.clock.epochMin
-    ) {
-      const jamCell = state.cells[unit.h3Index];
-      if (jamCell) {
-        const dist = haversineKm(cell.lat, cell.lon, jamCell.lat, jamCell.lon);
-        if (dist <= unit.jammingRadiusKm) {
-          return true;
-        }
-      }
-    }
-  }
-  return false;
+function describeHops(hops: readonly RfHop[]): string {
+  const [own, ...relays] = hops;
+  const sentOn = relays.map((hop) => `radio_relay ${hop.relayId ?? ""} over ${hop.levelKm.toFixed(1)} km`);
+  if (own?.isShort) return `${own.levelKm.toFixed(1)} km`;
+  return `${(own?.levelKm ?? 0).toFixed(1)} km over flat ground${sentOn.length > 0 ? `, sent on by ${sentOn.join(" and ")}` : ""}`;
+}
+
+/** Receivers acknowledge by themselves: how many did, never who. A shut-down one keeps silent. */
+function describeReceipts(state: WorldState, sender: AgentUnit, unitIds: readonly string[], [own]: readonly RfHop[]): string {
+  const answered = unitIds.flatMap((id) => state.agents[id] ?? []).filter((peer) => peer.lifecycleState !== "SHUTDOWN");
+  const mates = answered.filter((peer) => peer.nodeId === sender.nodeId).length;
+  const others = answered.length - mates;
+  const count = answered.length === 0 ? "no receiver answered" : `received by ${String(mates)} of your own chassis and ${String(others)} of other nodes`;
+  return others > 0 || own?.isShort ? count : `${count}. No other node has a receiver in reach; ${describeBeacon(state, sender.nodeId)}`;
 }
 
 interface RfBroadcast {
   readonly scope: "local" | "regional";
   readonly channel: string;
   readonly message: string;
-  readonly rangeKm: number;
+  readonly hops: readonly RfHop[];
   readonly nowMs: number;
   readonly sharedH3: readonly string[];
+  /** Its own node hears it on the backplane already, and nobody answers a beacon. */
+  readonly isBeacon?: boolean;
 }
 
 function peerListensOn(peer: AgentUnit, channel: string): boolean {
@@ -170,11 +144,11 @@ function buildPacket(
   sender: AgentUnit,
   peer: AgentUnit,
   bc: RfBroadcast,
-  distKm: number,
+  hop: RfHop,
 ): RfPacket {
-  const from = state.cells[sender.h3Index];
-  const to = state.cells[peer.h3Index];
-  const bearing = from && to ? bearingDegrees(to.lat, to.lon, from.lat, from.lon) : 0;
+  const from = hop.cell;
+  const to = state.cells[peer.h3Index] ?? from;
+  const bearing = bearingDegrees(to.lat, to.lon, from.lat, from.lon);
   return {
     packetId: allocateId(state, "rf"),
     fromAgentId: sender.agentId,
@@ -185,8 +159,9 @@ function buildPacket(
     epochMin: state.clock.epochMin,
     realTimeMs: bc.nowMs,
     bearingDeg: Math.round(bearing),
-    signalStrength: Number(Math.max(0.1, 1 - distKm / Math.max(bc.rangeKm, 0.1)).toFixed(2)),
+    signalStrength: Number(Math.max(0.1, 1 - hopDistanceKm(hop, to) / Math.max(reachKm(hop, to), 0.1)).toFixed(2)),
     addressed: isAddressedTo(peer, bc),
+    ...(hop.relayId ? { viaRelay: hop.relayId } : {}),
     ...sharedH3Field(bc.sharedH3),
   };
 }
@@ -207,19 +182,20 @@ function deliverRfToPeers(
       !peerCell ||
       peer.agentId === sender.agentId ||
       peer.lifecycleState === "DESTROYED" ||
-      !peerListensOn(peer, bc.channel)
+      !peerListensOn(peer, bc.channel) ||
+      (bc.isBeacon && peer.nodeId === sender.nodeId)
     ) {
       continue;
     }
-    const dist = haversineKm(origin.lat, origin.lon, peerCell.lat, peerCell.lon);
     const inLocalRing = bc.scope === "local" && (peer.h3Index === sender.h3Index || origin.neighbors.includes(peer.h3Index));
-    if (!inLocalRing && dist > bc.rangeKm) {
+    const hop = inLocalRing ? bc.hops[0] : hopHeardAt(bc.hops, peerCell);
+    if (!hop) {
       continue;
     }
-    const packet = buildPacket(state, sender, peer, bc, dist);
+    const packet = buildPacket(state, sender, peer, bc, hop);
     pushRfPacket(state, peer, packet);
     delivered.push(peer.agentId);
-    replyOfflineCarrier(state, sender, peer, bc);
+    if (!bc.isBeacon) replyOfflineCarrier(state, sender, peer, bc);
   }
   return delivered;
 }
@@ -259,7 +235,7 @@ export function handleListen(
   agent.chassis.batteryKwh = Math.max(0, agent.chassis.batteryKwh - 0.005 * stats.rfPowerMult);
   markDirtyAgent(state, agent.agentId);
   if (input.channel === "scan") {
-    const carriers = scanNearbyCarriers(state, agent, stats.rfRangeKm);
+    const carriers = scanNearbyCarriers(state, agent, ownAntenna(state, agent, stats.rfRangeKm));
     const detail = carriers
       .map((c) => `brg ${String(c["bearingDeg"])}° ${String(c["signalDbm"])} dBm [${String(c["channelHint"])}]${c["offlineBeacon"] ? " OFFLINE" : ""}`)
       .join(", ");
@@ -288,10 +264,10 @@ function receivedDbm(distKm: number): number {
 function scanNearbyCarriers(
   state: WorldState,
   agent: AgentUnit,
-  rangeKm: number,
+  antenna: RfHop | undefined,
 ): Array<Record<string, string | number | boolean>> {
   const origin = state.cells[agent.h3Index];
-  if (!origin) {
+  if (!origin || !antenna) {
     return [];
   }
   const carriers: Array<Record<string, string | number | boolean>> = [];
@@ -304,7 +280,7 @@ function scanNearbyCarriers(
       continue;
     }
     const dist = haversineKm(origin.lat, origin.lon, cell.lat, cell.lon);
-    if (dist <= rangeKm) {
+    if (carries(antenna, cell)) {
       carriers.push({
         bearingDeg: Math.round(bearingDegrees(origin.lat, origin.lon, cell.lat, cell.lon)),
         signalDbm: receivedDbm(dist),

@@ -13,11 +13,12 @@ const SUBTICKS = 2400;
 const DESIGNS = [
   "solar_pad", "slag_burner", "geothermal_tap", "water_condenser", "storage_depot", "landing_pad", "radio_relay",
   "soil_neutralizer", "seed_bed", "shelter_repair_bay", "wind_turbine", "battery_bank", "sensor_mast",
+  "power_line", "auto_digger", "parts_workshop", "filter_tower",
 ];
 const SITES = DESIGNS.map((_, i) => `88283082${String(i).padStart(2, "0")}fffff`);
 const STOCK = {
   scrap_steel: 4000, copper: 900, silicon_waste: 500, aggregate: 4000, carbon_slag: 800,
-  precision_parts: 40, neutralizer_chem: 600, fresh_water: 600, bio_sample: 20,
+  precision_parts: 40, neutralizer_chem: 600, fresh_water: 600, seed_moss: 20,
 };
 const RETROFITS = ["aux_battery", "acid_plating", "solar_canopy", "high_gain_rf", "cargo_rack_ext"] as const;
 
@@ -112,9 +113,10 @@ function run(seed: number): { hash: string; templates: number; history: string }
   for (let i = 1; i <= SUBTICKS; i += 1) {
     const nowMs = 1_000_000 + i * 15_000;
     for (const unit of Object.values(state.agents)) {
-      if (unit.taskQueue.length === 0 && i % 5 === 0) feed(orders(state, driver, unit.agentId, nowMs));
+      if (unit.taskQueue.length > 0 || i % 5 !== 0) continue;
+      if (unit.agentId === "u1") feed({ type: "CLIENT_HEARTBEAT", nodeId: unit.nodeId, nowMs });
+      feed(orders(state, driver, unit.agentId, nowMs));
     }
-    if (i % 100 === 0) feed({ type: "CLIENT_HEARTBEAT", nodeId: "node-a", nowMs });
     feed({ type: "SUBTICK", nowMs });
     if (i % 40 === 0) hash.update(portable(state));
   }
@@ -123,13 +125,14 @@ function run(seed: number): { hash: string; templates: number; history: string }
   return { hash: hash.digest("hex"), templates: templates.size, history: [...seen].sort().join(" ") };
 }
 
-/** Last moved by D-66: structures and hulls fade, repairs take steel, and work leaves traces on its cell. */
+/** Last moved by D-86 to D-88: calls that carry by the height of both antennas and relays that keep them, a cheaper relay, filter towers that thin fog and dust and catch residue, ground held by their fields and no longer by current, notices to guests and rivals; the scripted builder now also raises a filter_tower, and its node links up before it orders, as the server does. Before that by D-83 and D-84: masts that feed the cells around them and span 8 km, one charge for a whole grid, tools that run on the wire, ground held by current, and fog with a depth that thins out with height. Before that by D-73 to D-82: harder deposits, crowded collectors, four kinds of seed, cover that filters fog, banks that wait for each other, stronger pads, parked chassis that charge themselves, receipts on the radio, calls of flat chassis, the hood of a seed_bed, refusals that name the real reason, gifts of charge without a floor, and relays that need power and send on what they hear. */
 const PINNED = [
-  [7, "41ce9eddee538d5ef1985d9e50159e8d36de0a660a695b9797a32af325c88a93"],
-  [42, "d188d2e1c7da1838f851997b941329e9749476a1f80cab4ae3e25edfb757aea8"],
-  [2427, "6e2b6d3d0f3ce296098abb78d478f6dda8444243c50361f0c0b0ee3f179d81af"],
+  [7, "d575513dc54c104f9249e4896a177ec39e07f7b8985f8fee1e9dc823c88a3a50"],
+  [42, "cd1043ff17321205661872f6fcff843ea883fba14ceb49a6857ec278b5b4b84b"],
+  [2427, "2dd2c8c16250f3030a317b960a2c2a29a257be0fd305c6b40d77b52e38e77f50"],
 ] as const;
 
+/** One run takes some 3 s, and longer beside other work: the usual 5 s cut it short now and then. */
 test.each(PINNED)("seed %i replays to the pinned world history", (seed, pinned) => {
   const result = run(seed);
   expect(result.templates).toBe(DESIGNS.length);
@@ -137,4 +140,4 @@ test.each(PINNED)("seed %i replays to the pinned world history", (seed, pinned) 
   expect(result.history).toContain("STRIP_MINED");
   expect(result.history).toContain("UNIT_SERVICED");
   expect(result.hash).toBe(pinned);
-});
+}, 20_000);

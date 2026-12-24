@@ -25,10 +25,11 @@ import {
   type TaskReport,
 } from "../commands/index";
 import { isEscrowOp } from "../guards/index";
+import { drawWorkKwh } from "../helpers/cell-bus";
 import { computeChassisStats } from "../helpers/chassis-math";
 import { clamp, emitEvent } from "../helpers/state-utils";
 import { describeProcess } from "../helpers/structure-report";
-import { endStandby } from "../helpers/unit-power";
+import { endStandby, isUnderWay } from "../helpers/unit-power";
 import { nextChance } from "../prng";
 import type { AgentUnit, CatalogueData, DomainEvent, QueuedTask, WorldState } from "../types/index";
 
@@ -50,7 +51,7 @@ export function advanceActiveTask(state: WorldState, agent: AgentUnit, stepMin: 
     }
   }
   const wantMin = Math.min(stepMin, task.remainingMin);
-  const workMin = spendEnergy(agent, task, wantMin);
+  const workMin = spendEnergy(state, agent, task, wantMin, catalogue);
   if (task.input.tool === "build") {
     advanceBuildTask(state, agent, task, workMin, events);
   }
@@ -71,18 +72,21 @@ export function advanceActiveTask(state: WorldState, agent: AgentUnit, stepMin: 
 }
 
 /**
- * Work is paid for from the battery as it is done. Returns the minutes of work the charge covers:
- * fewer than asked means the battery is empty and the task cannot go on.
+ * Work is paid for as it is done: over the wire where the chassis stands on its own grid, from the battery for the
+ * rest and for every drive. Returns the minutes of work the charge covers: fewer than asked means the battery is
+ * empty and the task cannot go on.
  */
-function spendEnergy(agent: AgentUnit, task: QueuedTask, wantMin: number): number {
+function spendEnergy(state: WorldState, agent: AgentUnit, task: QueuedTask, wantMin: number, catalogue: CatalogueData): number {
   const kwhPerMin = task.estimatedKwh / Math.max(task.totalMin, 1);
-  const wantKwh = kwhPerMin * wantMin;
+  const wiredKwh = isUnderWay(agent) ? 0 : drawWorkKwh(state, agent, kwhPerMin * wantMin, catalogue);
+  const wantKwh = kwhPerMin * wantMin - wiredKwh;
+  task.spentKwh += wiredKwh;
   if (wantKwh <= agent.chassis.batteryKwh) {
     agent.chassis.batteryKwh -= wantKwh;
     task.spentKwh += wantKwh;
     return wantMin;
   }
-  const workMin = agent.chassis.batteryKwh / kwhPerMin;
+  const workMin = (wiredKwh + agent.chassis.batteryKwh) / kwhPerMin;
   task.spentKwh += agent.chassis.batteryKwh;
   agent.chassis.batteryKwh = 0;
   return workMin;

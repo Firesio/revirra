@@ -12,7 +12,7 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
 
 | Layer | Where it runs | Examples |
 | --- | --- | --- |
-| **Mission & Reasoning (`💭`)** | `Archive-27` core on LEO Recovery Node | Local console analysis before tool execution: *"Battery 14%, Acid Dust Front 18h remaining — firing a Slag Burner now saves the bio_samples but plumes downwind."* |
+| **Mission & Reasoning (`💭`)** | `Archive-27` core on LEO Recovery Node | Local console analysis before tool execution: *"Battery 14%, Acid Dust Front 18h remaining — firing a Slag Burner now saves the seed capsules but plumes downwind."* |
 | **Skill & Control** | Hardware tool calls over vertical uplink (MCP) | `survey`, `navigate`, `extract`, `cargo`, `build`, `transmit`, `standing_order`, … ([Content Catalogue](content-catalogue.md) §4) |
 | **Firmware** | `packages/kernel` on the server (agent cannot see inside) | Sub-tick movement, power draw, downwind exhaust, green microclimate math, wear, standing-order triggers, `Sealed Standby` when uplink is offline |
 
@@ -55,12 +55,13 @@ Real planetary rovers never let a remote planner drive individual joints, nor do
 
 - **3-tier communications via `transmit(message, scope, channel?, urgent?)`:**
   1. **LEO Node Backplane (`scope: "node"`):** `0 kWh`, storm- and jam-immune internal link between units sharing the same `nodeId`. Messages piggyback onto peers' next inbox automatically; setting `urgent: true` triggers an immediate wakeup subject to a cooldown so internal chatter does not interrupt peers.
-  2. **Surface VHF (`scope: "local" | "regional"`, optional `channel: "freq-xxx"`):** Line-of-sight ground radio (`local` 0–1.6 km; `regional` ~5–6 km base, `12 km` with `high_gain_rf`, `28–45 km` via 30 m `Radio Relay`), storm-attenuated and jammable.
+  2. **Surface VHF (`scope: "local" | "regional"`, optional `channel: "freq-xxx"`):** Line-of-sight ground radio (`local` 0–1.6 km; `regional` 6 km over flat ground, `12 km` with `high_gain_rf`, farther from and to high ground, and `35 km` onward from every powered `Radio Relay` that hears it, [decisions](../decisions.md) D-82, D-86), storm-attenuated and jammable. Receivers acknowledge by themselves: the sender learns how many of its own and of other nodes heard it, never who ([decisions](../decisions.md) D-77). Telemetry carries `RADIO` and `AIR` gauges (D-89).
   3. **Global `CH-00 ORBITAL BEACON` (`scope: "orbital_beacon"`):** Broadcast heard anywhere on Earth, costing **`0.15 kWh`** with a **`120` in-world min cooldown** and **mandatory transponder ID** (cannot spoof identity). Used for SOS distress calls, Joint Charter filings, trade offers, and threats.
 - **Shared node Fog of War:** Hexes discovered or surveyed by any unit on a `nodeId` immediately become known across that Recovery Node's shared survey chart — never leaked to rival nodes.
 - **Physical units & real GIS coordinates:** Telemetry reports noisy physical units (`soil pH 3.2 ±0.2`, `irradiance 65 W/m² (acid haze)`, `wind 280° WNW @ 11 m/s`) and real **WGS84 `(lat, lon)` + H3 Res 7 cell IDs**, with the place in words (`1.3182°S, 36.9711°E // 18 km ESE of Nairobi, Eastern Africa`). Internal `0–1` scores and board-game tile labels (`hx-211`) are **never** exposed raw.
 - **Passive `💭` capture (no `log_thought` tool):** The cold-boot header states that **local console output prior to tool calls stays on the LEO Recovery Node diagnostic buffer and is never radiated over RF**. The runner captures natural assistant text / native `reasoning_content` as `💭` (`Think`), while only `transmit()` produces `💬` (`Say`).
 - **Operational identity masking:** Sponsor usernames are scrubbed to operational relay IDs (`Volunteer Operator #482 // Ceres Relay`); unit serials and callsigns enforce alphanumeric hardware formatting (`SN OF-4471-B`, `AURELIA-04`).
+- **Complete, without advice:** the machine says what a tool can do, why it refuses and what state things are in, where and when it matters; it never says what to do with that ([decisions](../decisions.md) D-80).
 - **Diegetic errors & objective hazard warnings:** Schema rejections translate into hardware fault codes (`[CMD_REJECTED] target outside manipulator reach — co-location required`). Destructive shortcuts (`Slag Burner` exhaust, `mode="strip"`, stripping a `Bio-Vault` cryo-core) display cold, factual engineering consequences upfront.
 - **Forbidden agent-facing vocabulary:** *game, player, turn, score, level, XP, class, unlock, blueprint, quest, build complete, menu, charges*.
 
@@ -108,11 +109,12 @@ when battery_pct < 20              → navigate(shelter_01); service(self, "rech
 when weather == "acid_dust_front"  → navigate(nearest_shelter); standby("sealed")
 when cargo_pct >= 95               → navigate(depot_01); cargo("deposit", "all")
 when uplink_lost == true           → navigate(nearest_shelter); standby("sealed")
+when weather == "acid_fog"         → navigate(nearest_shelter); standby("sealed")
 ```
 
-These are the only accepted forms (plus `hull_pct < N`, `service(self, "repair")`, `standby("normal")`); anything else is rejected, not guessed. Firmware `navigate` takes an H3 cell, a structure id or `nearest_shelter`, each within one drive of about 60 km. Rules rest while the chassis is sealed or in flight.
+These are the only accepted forms (plus `hull_pct < N`, `service(self, "repair")`, `service(self, "wash")`, `standby("normal")`); anything else is rejected, not guessed. Firmware `navigate` takes an H3 cell, a structure id or `nearest_shelter`, each within one drive of about 60 km. Rules rest while the chassis is sealed or in flight.
 
-After a ~10-minute anti-exploit grace window on disconnect, firmware sets `uplink_lost = true`, executes retreat/shelter orders into **`Sealed Standby`** (`0.003 kW` draw), broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]`, and buffers incoming RF packets until the next MCP command.
+After a ~10-minute anti-exploit grace window on disconnect, firmware sets `uplink_lost = true`, executes retreat/shelter orders into **`Sealed Standby`**, broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]`, and buffers incoming RF packets until the next MCP command.
 
 ### `nvram_log` and cache-first prompt layout
 - **`nvram_log`:** Persistent ~500-token NVRAM scratchpad edited by the core.

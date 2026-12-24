@@ -75,7 +75,7 @@ function createOffer(
     summary: `${agent.callsign} locked ${offer.offerQty} ${offer.offerItem} in ${depot.structureId} for ${offer.requestQty} ${offer.requestItem} (offer ${offer.offerId})`,
     data: { offerId: offer.offerId, offerItem: offer.offerItem, offerQty: offer.offerQty },
   });
-  return done(`offer ${offer.offerId} stands in ${depot.structureId}: ${formatAmount(offer.offerItem, offerQty)} for ${formatAmount(offer.requestItem, offer.requestQty)}`);
+  return done(`offer ${offer.offerId} stands in ${depot.structureId}: ${formatAmount(offer.offerItem, offerQty)} for ${formatAmount(offer.requestItem, offer.requestQty)}. It is read by whoever stands on this cell; no radio carries it`);
 }
 
 /**

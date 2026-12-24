@@ -19,6 +19,7 @@ import type { McpTelemetryDelta } from "../mcp/types.ts";
 import type { JsonRecord } from "../util.ts";
 import { SUBTICK_INTERVAL_MS } from "./alarm-mux.ts";
 import { buildNodeOverview, prepareChassis, summarizeChassis, type DeployError } from "./chassis.ts";
+import { parseDealings, recordDealings, recordTalk, type DealingsLog } from "./dealings.ts";
 import { getDevPacingProfile, parseDevPacingMode, stepRealtimeMcpTask, type DevPacingMode } from "./dev-pacing.ts";
 import { translateMcpToolCall } from "./mcp-tool-bridge.ts";
 import { NodeCharts, type ChartEntry } from "./node-charts.ts";
@@ -74,6 +75,8 @@ function formatToolResult(toolName: string, res: StepResult): string {
   return message.startsWith("[") ? message : `[${outcome?.fault?.code ?? "CMD_REJECTED"}] ${message}`;
 }
 
+const OLD_FOG = { depthM: CATALOGUE.fog.depthM[1] };
+
 export class WorldKernel {
   private readonly catalogue: CatalogueData = CATALOGUE;
   private readonly describePlace: PlaceDescriber;
@@ -81,6 +84,7 @@ export class WorldKernel {
   private charts = new NodeCharts();
   private readonly unsavedCells = new Set<string>();
   private readonly observerLog: ObserverLog = { thoughts: [], transmissions: [], commandOutcomes: [] };
+  private readonly book: DealingsLog = { dealings: [], bonds: {} };
   private kernelState: WorldState;
   private devPacingMode: DevPacingMode | null = null;
 
@@ -91,9 +95,13 @@ export class WorldKernel {
 
   static restore(saved: SavedWorld, charted: readonly ChartEntry[], describePlace: PlaceDescriber): WorldKernel {
     const kernel = new WorldKernel({ seed: saved.kernelState.seed, startRealTimeMs: 0, describePlace });
-    kernel.kernelState = saved.kernelState;
+    // A world saved before a field existed starts it empty.
+    kernel.kernelState = { ...kernel.kernelState, ...saved.kernelState };
+    // Banks that rose before fog had a depth are as deep as banks get.
+    kernel.kernelState.acidFogs = kernel.kernelState.acidFogs.map((fog) => ({ ...OLD_FOG, ...fog }));
     kernel.charts = NodeCharts.restore(charted);
     Object.assign(kernel.observerLog, parseObserverLog(saved.observerLog));
+    Object.assign(kernel.book, parseDealings(saved.dealings));
     kernel.setDevPacing(parseDevPacingMode(saved.devPacingMode));
     return kernel;
   }
@@ -110,11 +118,16 @@ export class WorldKernel {
   takeChanges(): WorldChanges {
     const ground = [...this.unsavedCells].flatMap((h3) => this.kernelState.cells[h3] ?? []);
     this.unsavedCells.clear();
-    return { kernelState: this.kernelState, observerLog: this.observerLog, devPacingMode: this.devPacingMode, ground, charted: this.charts.takeUnsaved() };
+    return { kernelState: this.kernelState, observerLog: this.observerLog, dealings: this.book, devPacingMode: this.devPacingMode, ground, charted: this.charts.takeUnsaved() };
+  }
+
+  /** What a node has charted: only that can be passed on. */
+  hasCharted(nodeId: string, h3: string): boolean {
+    return this.charts.knownTo(nodeId).has(h3);
   }
 
   viewer(): ViewerContext {
-    return { state: this.kernelState, log: this.observerLog, charted: this.charts.union(), placeOf: this.describePlace };
+    return { state: this.kernelState, log: this.observerLog, book: this.book, charted: this.charts.union(), placeOf: this.describePlace };
   }
 
   /** Charted ground of one region, for the public map. */
@@ -133,6 +146,7 @@ export class WorldKernel {
 
   private absorb(res: StepResult): void {
     this.kernelState = res.state;
+    recordDealings(this.book, res);
     for (const h3 of res.state.dirtyCells) this.unsavedCells.add(h3);
     const cutoff = res.state.clock.epochMin - ENDED_EVENT_RETENTION_MIN;
     res.state.activeEvents = res.state.activeEvents.filter((e) => !e.endedEmitted || e.endsAtEpochMin > cutoff);
@@ -245,6 +259,8 @@ export class WorldKernel {
       if (shared.length > 0) for (const receiver of stringsOf(ev.data?.["recipientIds"])) this.reveal(receiver, shared);
     }
     const agent = res.state.agents[unitId];
-    if (agent) recordTransmissions(this.observerLog, agent, res);
+    if (!agent) return;
+    const spoken = recordTransmissions(this.observerLog, agent, res);
+    for (const addressed of spoken) recordTalk(this.book, res.state, agent, addressed);
   }
 }

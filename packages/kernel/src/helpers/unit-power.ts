@@ -1,12 +1,16 @@
-import type { AgentUnit, DomainEvent, WorldState } from "../types/index";
+import type { AgentUnit, CatalogueData, Class2ToolInput, DomainEvent, WorldState } from "../types/index";
 import { emitEvent, markDirtyAgent } from "./state-utils";
 
-/** Charge at which a shut-down core can boot again. */
-const RESTART_KWH = 0.5;
+export const PEER_TRANSFER_EFFICIENCY = 0.9;
+/** What one transfer brings at most. */
+export const PEER_GIFT_KWH = 2.7;
 
-/** A chassis that ran flat boots by itself once anything (solar skin, shelter, peer) recharges it. */
-export function restartIfCharged(state: WorldState, unit: AgentUnit, events: DomainEvent[]): void {
-  if (unit.lifecycleState !== "SHUTDOWN" || unit.chassis.batteryKwh < RESTART_KWH) {
+/** What another chassis could receive from this battery in one transfer. */
+export const passableKwh = (donor: AgentUnit): number => Math.min(PEER_GIFT_KWH, donor.chassis.batteryKwh * PEER_TRANSFER_EFFICIENCY);
+
+/** A chassis that ran flat boots once somebody or a shelter recharged it: its own skin feeds nothing while the core is down. */
+export function restartIfCharged(state: WorldState, unit: AgentUnit, catalogue: CatalogueData, events: DomainEvent[]): void {
+  if (unit.lifecycleState !== "SHUTDOWN" || unit.chassis.batteryKwh < catalogue.power.restartKwh) {
     return;
   }
   unit.lifecycleState = "ACTIVE";
@@ -17,6 +21,15 @@ export function restartIfCharged(state: WorldState, unit: AgentUnit, events: Dom
     h3Index: unit.h3Index,
     summary: `${unit.callsign} core restarted at ${unit.chassis.batteryKwh.toFixed(1)} kWh`,
   });
+}
+
+/** Work that leaves the cell, with nothing plugged in. */
+export function movesOff(input: Class2ToolInput): boolean {
+  return input.tool === "navigate" || (input.tool === "service" && input.action === "tow");
+}
+
+export function isUnderWay({ taskQueue: [head] }: AgentUnit): boolean {
+  return head !== undefined && movesOff(head.input);
 }
 
 /** Ends a wait: the hatches open, unless the chassis sealed itself because its owner fell silent. */

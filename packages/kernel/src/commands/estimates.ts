@@ -8,6 +8,7 @@ import type { AgentUnit, CatalogueData, Class2ToolInput, WorldState } from "../t
 import { POD_DESCENT_MIN } from "./lift";
 import { estimateJourney, estimateLeg, type EffortEstimate } from "./navigation";
 import { CHARGE_CYCLE_MIN, minutesToCharge } from "./task-exec-charge";
+import { digEffort } from "../helpers/deposits";
 import { diggableKg } from "./task-exec-extract";
 
 /** Forcing somebody else's steel costs more than any honest work. */
@@ -24,7 +25,7 @@ export function estimateTask(state: WorldState, agent: AgentUnit, input: Class2T
     case "lift":
       return { minutes: POD_DESCENT_MIN, kwh: 0.2 };
     case "extract":
-      return estimateDig(diggableKg(state, agent, input, catalogue), input.mode === "strip", stats);
+      return estimateDig(diggableKg(state, agent, input, catalogue), input.mode === "strip", stats, depthOf(state, agent, input, catalogue));
     case "build":
       return estimateBuild(state, agent, input.template, catalogue, stats);
     case "standby":
@@ -83,9 +84,14 @@ function estimateService(
   return { minutes: input.action === "retrofit" ? 15 : 9, kwh: 0.2 };
 }
 
+function depthOf(state: WorldState, agent: AgentUnit, input: Extract<Class2ToolInput, { tool: "extract" }>, catalogue: CatalogueData): number {
+  const cell = state.cells[agent.h3Index];
+  return cell && input.material !== "biomass" ? digEffort(cell, input.material, catalogue) : 1;
+}
+
 /** Strip work is twice as fast for the same energy; what it saves in time it wastes in the ground. */
-function estimateDig(targetKg: number, isStrip: boolean, stats: EffectiveChassisStats): EffortEstimate {
-  const kg = Math.max(1, targetKg);
+function estimateDig(targetKg: number, isStrip: boolean, stats: EffectiveChassisStats, depth: number): EffortEstimate {
+  const kg = Math.max(1, targetKg) * depth;
   return {
     minutes: Math.max(6, Math.round((kg * 0.25) / (stats.extractSpeedMult * (isStrip ? 2 : 1)))),
     kwh: Number(((kg * 0.018) / stats.extractSpeedMult).toFixed(3)),

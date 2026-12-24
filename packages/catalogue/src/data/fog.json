@@ -1,0 +1,20 @@
+{
+  "firstDelayHours": [5, 9],
+  "everyHours": [14, 26],
+  "radiusKm": [2.5, 4.5],
+  "depthM": [18, 45],
+  "kmPerHour": [1.2, 2.4],
+  "approachKm": [10, 16],
+  "apartKm": 10,
+  "missKm": 3,
+  "closesInKm": 6,
+  "sightKm": 3,
+  "hullPctPerHour": 12,
+  "sealedFactor": 0.35,
+  "filmPerHour": 0.25,
+  "filmHullPctPerHour": 0.5,
+  "washWaterKg": 12,
+  "structurePctPerHour": 1.5,
+  "openGoodsLossPerHour": 0.08,
+  "coverLossPerHour": 0.09
+}

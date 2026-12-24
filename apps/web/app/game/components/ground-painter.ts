@@ -9,7 +9,7 @@ import { buildHeights, buildSurface, slotOf, type TilePos, tileKey, wantedTiles 
 import { stormPatches } from "../fronts.js";
 import { distanceKm, type LatLon, smoothstep } from "../geo.js";
 import { CHART_DIST_KM, CHART_PX, chartHalfKm, type ChartPlace, isChartStale, paintChart } from "../overlay/chart.js";
-import { type MapScene, worldMinute } from "../scene.js";
+import { frontsNow, type MapScene, worldMinute } from "../scene.js";
 import { sunInFrame } from "../sun.js";
 import type { GroundMap } from "../world-state.js";
 
@@ -109,7 +109,7 @@ export class GroundPainter {
   private restMs(view: View, scene: MapScene): number {
     if (scene.reducedMotion) return 5000;
     const stormNear = scene.world.fronts.some((f) => distanceKm(f, view.camera) < f.radiusKm + view.camera.distKm);
-    return view.camera.distKm > 3000 ? 500 : stormNear ? 125 : 1000;
+    return view.camera.distKm > 3000 ? 500 : stormNear ? (view.camera.distKm < 120 ? 62 : 125) : 1000;
   }
 
   /** Draws when needed; the result says whether to come back on the very next frame. */
@@ -135,7 +135,7 @@ export class GroundPainter {
   private earthScene(view: View, scene: MapScene, nowMs: number): EarthScene {
     const strength = 1 - smoothstep(350, CHART_DIST_KM, view.camera.distKm);
     return {
-      sun: sunInFrame(worldMinute(scene, nowMs), view.frame), storms: stormPatches(scene.world.fronts, view.camera),
+      sun: sunInFrame(worldMinute(scene, nowMs), view.frame), storms: stormPatches(frontsNow(scene, nowMs), view.camera),
       timeMs: scene.reducedMotion ? 0 : nowMs, nowMs, chart: this.chart && strength > 0 ? { ...this.chart, strength } : null,
     };
   }
@@ -148,5 +148,9 @@ export class GroundPainter {
 
   terrainAt(at: LatLon): GroundSample | undefined {
     return this.tiles.sample(at);
+  }
+
+  reliefAt(at: LatLon): number | undefined {
+    return this.tiles.relief(at);
   }
 }

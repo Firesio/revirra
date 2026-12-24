@@ -1,0 +1,9 @@
+{
+  "depthEffort": 2,
+  "springKgPerHour": 8,
+  "springFullKg": 400,
+  "filterPerKm": 0.22,
+  "mixedKindBonus": 0.25,
+  "airPerHour": 0.05,
+  "filteredAir": 0.75
+}

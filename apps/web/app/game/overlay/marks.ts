@@ -48,7 +48,7 @@ export interface Tag {
   /** Where the upper edge goes, just below what is named. */
   readonly y: number;
   /** Second choice: where the lower edge goes, just above what is named. */
-  readonly altY: number;
+  readonly altY?: number;
   readonly text: string;
   readonly accent: string;
   readonly priority: number;
@@ -75,7 +75,7 @@ export function drawTags(frame: Frame, tags: readonly Tag[]): void {
     const h = fs + (tag.progress !== undefined ? 13 : 9);
     const x = Math.max(8, Math.min(width - w - 8, tag.x - w / 2));
     // Only what must be shown may stand a line away from what it names.
-    const rows = [tag.y, tag.altY - h, ...(must ? [tag.y + h + 4] : [])].map((y) => ({ x, y, w, h }));
+    const rows = [tag.y, ...(tag.altY === undefined ? [] : [tag.altY - h]), ...(must ? [tag.y + h + 4] : [])].map((y) => ({ x, y, w, h }));
     const spot = rows.find((box) => !taken.some((t) => boxesOverlap(box, t))) ?? (must ? rows[0] : undefined);
     if (!spot) continue;
     taken.push(spot);

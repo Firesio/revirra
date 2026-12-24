@@ -6,6 +6,7 @@
 import { DEFAULT_GUARD_PIPELINE, getToolMeta, runGuardPipeline } from "../guards/index";
 import { deductBomMaterials, findUnfinished } from "../guards/bom-and-power";
 import { allocateId, markDirtyStructure } from "../helpers/state-utils";
+import { newStructure } from "../helpers/structure-start";
 import { beginStandby } from "../helpers/unit-power";
 import { estimateTask } from "./estimates";
 import { plotNextLeg } from "./navigation";
@@ -17,8 +18,6 @@ import type {
   CatalogueData,
   DiegeticFault,
   QueuedTask,
-  StructureDesignSpec,
-  StructureInstance,
   WorldState,
 } from "../types/index";
 
@@ -63,39 +62,8 @@ function stageBuildStructure(
   const design = catalogue.designs[input.template];
   if (!design) return undefined;
   deductBomMaterials(state, agent, design.bom);
-  const instance = newStructure(allocateId(state, "str"), agent, input, design);
+  const instance = newStructure(allocateId(state, "str"), agent, design);
   state.structures[instance.structureId] = instance;
   markDirtyStructure(state, instance.structureId);
   return instance.structureId;
-}
-
-function newStructure(
-  structureId: string,
-  agent: AgentUnit,
-  input: BuildInput,
-  design: StructureDesignSpec,
-): StructureInstance {
-  return {
-    structureId,
-    template: input.template,
-    ownerAgentId: agent.agentId,
-    ownerNodeId: agent.nodeId,
-    tier: 1,
-    allowedNodes: [],
-    ...(agent.gridTag ? { gridTag: agent.gridTag } : {}),
-    h3Index: agent.h3Index,
-    integrityPct: 100,
-    status: "IN_PROGRESS",
-    buildStagesTotal: design.buildStages,
-    buildStagesDone: 0,
-    buildProgressMin: 0,
-    buildTotalMin: design.buildMinutes,
-    materialCostPaid: { ...design.bom },
-    locked: false,
-    storedKwh: 0,
-    storageInventory: {},
-    activeBurnFuel: null,
-    seedBedSeeded: false,
-    offshootProgressHours: 0,
-  };
 }

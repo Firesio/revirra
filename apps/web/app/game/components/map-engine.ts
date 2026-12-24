@@ -9,13 +9,18 @@ import type { Canvas2DSink } from "../canvas-port.js";
 import { weatherOver } from "../fronts.js";
 import { clamp, type LatLon } from "../geo.js";
 import type { InputMode } from "../input.js";
+import { isSpeaking } from "../overlay/bubbles.js";
+import { HANDOVER_MIN } from "../overlay/links.js";
 import { type Frame, spaceUnderHud } from "../overlay/marks.js";
 import { TOUCHDOWN_MS, type Touchdown } from "../overlay/flights.js";
 import { drawOverlay, hitKey, pickHit, showsPictures } from "../overlay/overlay.js";
 import type { HitArea, MapHit } from "../overlay/units.js";
-import type { MapScene } from "../scene.js";
+import { fogBanks } from "../overlay/fog.js";
+import { frontsNow, type MapScene, worldMinute } from "../scene.js";
+import type { GroundView } from "../types.js";
 import { canvasSink } from "./canvas-sink.js";
 import { CameraRig } from "./camera-rig.js";
+import { FogPainter } from "./fog-painter.js";
 import { GroundPainter } from "./ground-painter.js";
 import { MapInput } from "./map-input.js";
 
@@ -33,9 +38,15 @@ const REPORT_MS = 180;
 /** Frames longer than this while moving mean the screen has too many pixels for the machine. */
 const SLOW_MS = 27;
 
+/** Words or goods on their way between two robots, which move even from afar. */
+function hasExchange({ world }: MapScene): boolean {
+  return world.units.some((u) => (u.latestRadioTo?.length ?? 0) > 0 && isSpeaking(u, world.epochMin)) || (world.deals ?? []).some((d) => world.epochMin - d.epochMin <= HANDOVER_MIN);
+}
+
 export class MapEngine {
   readonly rig = new CameraRig();
   private readonly ground: GroundPainter;
+  private readonly fog = FogPainter.create();
   private readonly top: Canvas2DSink;
   private readonly topCanvas: HTMLCanvasElement;
   private readonly topCtx: CanvasRenderingContext2D;
@@ -57,6 +68,8 @@ export class MapEngine {
   private lastTopMs = 0;
   private lastReportMs = 0;
   private slowness = 12;
+  private grownFrom: MapScene["ground"] | null = null;
+  private grown: readonly GroundView[] = [];
 
   constructor(groundCanvas: HTMLCanvasElement, topCanvas: HTMLCanvasElement, scene: MapScene, events: MapEvents) {
     const ctx = topCanvas.getContext("2d");
@@ -99,6 +112,11 @@ export class MapEngine {
   /** The terrain under a point, once its tile is here. */
   terrainAt(at: LatLon): GroundSample | undefined {
     return this.ground.terrainAt(at);
+  }
+
+  /** Metres it stands over the land around, once the tiles are here. */
+  reliefAt(at: LatLon): number | undefined {
+    return this.ground.reliefAt(at);
   }
 
   zoomBy(ratio: number): void {
@@ -153,7 +171,7 @@ export class MapEngine {
     if (this.scene.reducedMotion) return CALM_FRAME_MS;
     // Pins seen from afar stand still: only pictures, flights, a pinged marker and the air near the ground move.
     const moving = (this.hits.length > 0 && showsPictures(view)) || this.scene.marker !== null;
-    const alive = moving || this.scene.world.units.some((u) => u.transit) || this.touchdowns.length > 0 || view.camera.distKm < 45;
+    const alive = moving || this.scene.world.units.some((u) => u.transit) || this.touchdowns.length > 0 || view.camera.distKm < 45 || hasExchange(this.scene);
     return alive ? FAST_FRAME_MS : CALM_FRAME_MS;
   }
 
@@ -167,7 +185,7 @@ export class MapEngine {
     const view = this.rig.view();
     const again = this.ground.draw({ view, destination: this.rig.destination(), moved: moving }, this.scene, nowMs);
     const restMs = this.restMs(view);
-    if (moving || this.sceneChanged || nowMs - this.lastTopMs >= restMs - 4) this.drawTop(view, nowMs);
+    if (moving || this.sceneChanged || nowMs - this.lastTopMs >= restMs - 4) this.drawTop(view, nowMs, moving);
     this.report(nowMs, moving);
     if (this.rig.isMoving || again) this.wake();
     else this.restTimer = window.setTimeout(() => { this.wake(); }, Math.max(0, restMs - 8));
@@ -176,12 +194,13 @@ export class MapEngine {
   /** Fewer pixels for machines that cannot keep up. */
   private fitScale(dtMs: number): void {
     this.slowness = this.slowness * 0.92 + dtMs * 0.08;
-    if (this.slowness < SLOW_MS || this.ground.scale <= 0.6) return;
+    if (this.slowness < SLOW_MS) return;
+    this.fog?.lighten();
     this.ground.scale = Math.max(0.6, this.ground.scale * 0.8);
     this.slowness = 14;
   }
 
-  private drawTop(view: View, nowMs: number): void {
+  private drawTop(view: View, nowMs: number, moved: boolean): void {
     this.lastTopMs = nowMs; this.sceneChanged = false;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.round(view.width * dpr); const h = Math.round(view.height * dpr);
@@ -189,7 +208,14 @@ export class MapEngine {
     this.topCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const frame: Frame = { ctx: this.top, width: view.width, height: view.height, timeMs: nowMs, still: this.scene.reducedMotion, textScale: this.scene.textScale, taken: spaceUnderHud(view.width) };
     this.touchdowns = this.touchdowns.filter((t) => nowMs - t.startMs < TOUCHDOWN_MS);
-    this.hits = drawOverlay(frame, view, { scene: this.scene, hovered: this.hovered, touchdowns: this.touchdowns, weather: weatherOver(this.scene.world.fronts, view.camera) });
+    const vapour = this.fog?.draw(view, fogBanks(frontsNow(this.scene, nowMs)), this.growing(), { epochMin: worldMinute(this.scene, nowMs), nowMs, moved, still: this.scene.reducedMotion }, (at) => this.ground.reliefAt(at)) ?? null;
+    this.hits = drawOverlay(frame, view, { scene: this.scene, vapour, hovered: this.hovered, touchdowns: this.touchdowns, weather: weatherOver(this.scene.world.fronts, view.camera) });
+  }
+
+  /** Plants thin the vapour; the list is made again only when the ground has changed. */
+  private growing(): readonly GroundView[] {
+    if (this.grownFrom !== this.scene.ground) { this.grownFrom = this.scene.ground; this.grown = [...this.scene.ground.values()].filter((cell) => cell.biomass > 0.02); }
+    return this.grown;
   }
 
   private report(nowMs: number, moving: boolean): void {

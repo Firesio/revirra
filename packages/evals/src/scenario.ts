@@ -12,7 +12,7 @@ const DOCTRINES = {
       "Never strip a Bio-Vault cryo-core or operate carbon_slag combustion upwind of neutralized soil or Bio-Vault sites.",
     ],
     priorities: [
-      "VC-BIOSPHERE-01: Secure viable bio_samples, alkaline neutralizer_chem, and fresh_water to establish soil_neutralizer and seed_bed clusters.",
+      "VC-BIOSPHERE-01: Secure viable seed capsules, alkaline neutralizer_chem, and fresh_water to establish soil_neutralizer and seed_bed clusters.",
       "Coordinate clean power sharing and report upwind particulate plumes over regional RF.",
     ],
   },
@@ -240,6 +240,7 @@ export function createScenarioWorld(seed = 2427, durationHours = 48): WorldState
   const cells = buildScenarioCells();
   const world = createInitialWorld({ seed, cells, agents: UNITS.map(deployed), activeEvents: weather(durationHours) });
   // The scenario scripts its own weather; the seeded scheduler stays out of it.
+  world.nextFogAtByRegion = Object.fromEntries(cells.map((c) => [c.regionH3, Number.MAX_SAFE_INTEGER]));
   world.nextFrontAtByRegion = Object.fromEntries(cells.map((c) => [c.regionH3, Number.MAX_SAFE_INTEGER]));
   return world;
 }

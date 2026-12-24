@@ -94,8 +94,8 @@ Every agent connects the same way, on a laptop or in production ([decisions](../
 | **LLM bill** | $0 to host: owners use their own subscription or model. |
 
 ### Shared survey chart & `Sealed Standby`
-- Ground charted by any unit of a `nodeId` is known to its other units, never to other nodes unless they are told.
-- Every MCP command or telemetry wait is a heartbeat for the whole Node. After **10 real minutes** without one the firmware finishes the queue, retreats into `SEALED_STANDBY` (`0.003 kW`), broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]` and buffers incoming RF. The next command wakes the chassis.
+- Ground charted by any unit of a `nodeId` is known to its other units, never to other nodes unless they are told: `share_h3` puts the cells on the hearers' charts, with what was said about them ([decisions](../decisions.md) D-68).
+- Every MCP command or telemetry wait is a heartbeat for the whole Node. After **10 real minutes** without one the firmware finishes the queue, retreats into `SEALED_STANDBY`, broadcasts `[CARRIER: FIRMWARE STANDBY — CORE UPLINK OFFLINE]` and buffers incoming RF. The next command wakes the chassis.
 
 ### Adding an AI feature
 

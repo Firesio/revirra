@@ -1,13 +1,18 @@
 import {
   addMaterial,
   clamp,
+  getMaterialQty,
   hasActiveWeather,
   markDirtyCell,
   markDirtyStructure,
 } from "../helpers/state-utils";
+import { dustLeftAt } from "../helpers/air-filter";
+import { cutCover, sow } from "../helpers/living-cover";
+import { SEEDS } from "../types/index";
 import type {
   BiomassGrowthChannelSpec,
   EmissionChannelSpec,
+  HexCell,
   SoilRemediationChannelSpec,
 } from "../types/index";
 import { countHexMaterial, drawHexMaterial } from "./power-channels";
@@ -30,11 +35,7 @@ export function handleEmission(
     0,
     1,
   );
-  ctx.cell.revivalMetrics.biomass = clamp(
-    ctx.cell.revivalMetrics.biomass - biomassDecayDelta * 0.5 * inversionMult,
-    0,
-    1,
-  );
+  cutCover(ctx.cell, biomassDecayDelta * 0.5 * inversionMult);
   markDirtyCell(ctx.state, ctx.cell.h3Index);
 
   ctx.hexPool.emissions.push({
@@ -47,11 +48,16 @@ export function handleEmission(
   });
 }
 
+/** Nothing is left here for the lime to bind. */
+export function isNeutral(cell: HexCell): boolean {
+  return cell.revivalMetrics.soilHealth >= 0.9 && cell.tailingsLoad <= 0;
+}
+
 export function handleSoilRemediation(
   spec: SoilRemediationChannelSpec,
   ctx: ChannelContext,
 ): void {
-  if (!hasPowerFor(spec.powerKw, ctx)) {
+  if (!hasPowerFor(spec.powerKw, ctx) || isNeutral(ctx.cell)) {
     return;
   }
   const tailingsPenalty = ctx.cell.tailingsLoad > 0.05 ? 3.0 : 1.0;
@@ -100,18 +106,15 @@ export function handleBiomassGrowth(
   if (ctx.cell.revivalMetrics.soilHealth < spec.minSoilHealth) {
     return;
   }
-  if (!ensureSeedBedSeeded(ctx)) {
+  if (!sowWhatLiesHere(ctx)) {
     return;
   }
   const storm = hasActiveWeather(ctx.state, "acid_dust_front", ctx.cell);
-  const powerNeed = storm ? spec.stormHeatPowerKw : spec.powerKw;
+  const dust = storm ? dustLeftAt(ctx.cell) : 0;
+  const powerNeed = spec.powerKw + (spec.stormHeatPowerKw - spec.powerKw) * dust;
   if (!hasPowerFor(powerNeed, ctx)) {
     if (storm) {
-      ctx.cell.revivalMetrics.biomass = clamp(
-        ctx.cell.revivalMetrics.biomass - 0.02 * ctx.dtHours,
-        0,
-        1,
-      );
+      cutCover(ctx.cell, 0.02 * dust * ctx.dtHours, spec.hoodedCover);
       markDirtyCell(ctx.state, ctx.cell.h3Index);
     }
     return;
@@ -144,6 +147,7 @@ function splashBiomassToNeighbors(
       continue;
     }
     nb.revivalMetrics.biomass = clamp(nb.revivalMetrics.biomass + delta, 0, 1);
+    sow(nb, ctx.cell.flora ?? []);
     if (!nb.revivedByNodeId) {
       nb.revivedByNodeId = ctx.structure.ownerNodeId;
     }
@@ -151,17 +155,16 @@ function splashBiomassToNeighbors(
   }
 }
 
-function ensureSeedBedSeeded(ctx: ChannelContext): boolean {
-  if (ctx.structure.seedBedSeeded) {
-    return true;
-  }
-  const taken = drawHexMaterial(ctx, "bio_sample", 1);
-  if (taken >= 1) {
-    ctx.structure.seedBedSeeded = true;
+/** One capsule of every kind that does not grow here yet; false while nothing does. */
+function sowWhatLiesHere(ctx: ChannelContext): boolean {
+  for (const seed of SEEDS) {
+    if (ctx.cell.flora?.includes(seed) || countHexMaterial(ctx, seed) < 1) continue;
+    drawHexMaterial(ctx, seed, 1);
+    sow(ctx.cell, [seed]);
+    markDirtyCell(ctx.state, ctx.cell.h3Index);
     markDirtyStructure(ctx.state, ctx.structure.structureId);
-    return true;
   }
-  return false;
+  return ctx.cell.flora !== undefined;
 }
 
 function advanceBioSampleOffshoot(
@@ -174,7 +177,9 @@ function advanceBioSampleOffshoot(
   ctx.structure.offshootProgressHours += ctx.dtHours * spec.offshootYieldPerHour;
   if (ctx.structure.offshootProgressHours >= 1.0) {
     ctx.structure.offshootProgressHours -= 1.0;
-    addMaterial(ctx.structure.storageInventory, "bio_sample", 1);
+    const held = ctx.structure.storageInventory;
+    const [scarcest = "seed_moss"] = [...(ctx.cell.flora ?? [])].sort((a, b) => getMaterialQty(held, a) - getMaterialQty(held, b));
+    addMaterial(held, scarcest, 1);
     markDirtyStructure(ctx.state, ctx.structure.structureId);
   }
 }

@@ -109,13 +109,30 @@ test("a chassis lost by an absent owner does not keep the world awake", () => {
   expect(after.agents.u1!.lifecycleState).toBe("DESTROYED");
 });
 
-test("a flat battery recovers from sunlight and the core restarts by itself", () => {
-  const unit = makeUnit("u1", "FLAT-1");
-  unit.chassis.batteryKwh = 0;
-  unit.lifecycleState = "SHUTDOWN";
-  const { state } = advanceSubticks(createFixtureWorld([unit]), 480);
+test("a flat chassis lies where it stopped, whatever the sun does, until somebody charges it", () => {
+  const flat = makeUnit("u1", "FLAT-1");
+  flat.chassis.batteryKwh = 0;
+  flat.lifecycleState = "SHUTDOWN";
+  const world = createFixtureWorld([flat, makeUnit("u2", "PASSER-1", H3_CENTER, "HAULER", "node-b")]);
+  const later = advanceSubticks(world, 240).state;
+  expect(later.agents.u1!).toMatchObject({ lifecycleState: "SHUTDOWN", chassis: { batteryKwh: 0 } });
+  const helped = runBatch(later, "u2", 2_000_000, [{ tool: "service", targetId: "u1", action: "recharge" }]);
+  const { state } = advanceSubticks(helped.state, 20, 2_000_000);
   expect(state.agents.u1!.lifecycleState).toBe("ACTIVE");
   expect(state.agents.u1!.pendingEvents.some((e) => e.type === "UNIT_RESTARTED")).toBe(true);
+});
+
+test("standing still costs more than the skin gives, sealed far less than awake", () => {
+  const sleeper = makeUnit("u2", "SLEEPER-1");
+  sleeper.lifecycleState = "SEALED_STANDBY";
+  sleeper.uplinkLost = true;
+  const world = createFixtureWorld([makeUnit("u1", "AWAKE-1"), sleeper]);
+  const startKwh = 8;
+  for (const unit of Object.values(world.agents)) unit.chassis.batteryKwh = startKwh;
+  const { state } = advanceSubticks(world, 480);
+  const spent = (id: string): number => startKwh - state.agents[id]!.chassis.batteryKwh;
+  expect(spent("u2")).toBeGreaterThan(0);
+  expect(spent("u1") - spent("u2")).toBeCloseTo(24 * (CATALOGUE.power.idleKw - CATALOGUE.power.sealedKw), 6);
 });
 
 test("one navigate order covers a whole journey and drives around a held pass", () => {

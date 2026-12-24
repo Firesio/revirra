@@ -1,0 +1,8 @@
+{
+  "id": "power_line",
+  "name": "Power Line",
+  "bom": { "copper": 10, "scrap_steel": 20 },
+  "buildMinutes": 15,
+  "buildStages": 1,
+  "channels": [{ "type": "PowerLine", "spanKm": 8 }]
+}

@@ -6,17 +6,6 @@ import type { ObserverLog } from "./observer-log.ts";
 import { publicText } from "./public-text.ts";
 import { epochLabel } from "./viewer-text.ts";
 
-const TERRITORY_PALETTE = [
-  "#38bdf8",
-  "#34d399",
-  "#fbbf24",
-  "#fb7185",
-  "#a78bfa",
-  "#2dd4bf",
-  "#f97316",
-  "#60a5fa",
-] as const;
-
 const MILESTONE_LABELS: Readonly<Record<string, string>> = {
   green_1: "First Living Ground",
   cluster_3: "Living Cluster of 3",
@@ -25,14 +14,6 @@ const MILESTONE_LABELS: Readonly<Record<string, string>> = {
   vault_stabilized: "Bio-Vault Stabilized",
   joint_compact: "Joint Compact Established",
 };
-
-export function nodeTerritoryColor(nodeId: string): string {
-  let hash = 0;
-  for (let i = 0; i < nodeId.length; i += 1) {
-    hash = (hash * 31 + nodeId.charCodeAt(i)) >>> 0;
-  }
-  return TERRITORY_PALETTE[hash % TERRITORY_PALETTE.length] ?? "#38bdf8";
-}
 
 export type HabitableStats = ReturnType<typeof computeHabitableStats>;
 

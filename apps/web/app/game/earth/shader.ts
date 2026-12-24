@@ -2,6 +2,7 @@
 
 import { HEIGHT_SLOT, SLOTS, SURFACE_BORDER, SURFACE_SLOT } from "./tile-atlas.js";
 import { GROUND_GLSL } from "./shader-ground.js";
+import { WEATHER_GLSL } from "./shader-weather.js";
 
 export const MAX_FRONTS = 6;
 
@@ -125,4 +126,4 @@ void main() {
   outColor = vec4(pow(clamp(color, 0.0, 1.0), vec3(0.4545)), 1.0);
 }`;
 
-export const FRAGMENT_SHADER = HEADER + HELPERS + GROUND_GLSL + MAIN;
+export const FRAGMENT_SHADER = HEADER + HELPERS + GROUND_GLSL + WEATHER_GLSL + MAIN;

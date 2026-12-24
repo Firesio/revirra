@@ -2,18 +2,25 @@
 
 import { project, type View } from "../camera.js";
 import { namesNear } from "../place-names.js";
-import type { MapScene } from "../scene.js";
+import { frontsNow, type MapScene } from "../scene.js";
 import type { GroundView, WeatherKind } from "../types.js";
 import { drawAir } from "./air.js";
 import { drawUnitBubbles, pickUnitBubbles } from "./bubbles.js";
 import { cellScale, drawThings, PICTURES_FROM_PX } from "./cell-layout.js";
+import { drawDealCards } from "./deal-cards.js";
+import { drawDeposits } from "./deposits.js";
+import { drawFlags, drawFlagsFar } from "./flags.js";
+import { drawFogs, drawVapour } from "./fog.js";
 import { drawFlights, drawTouchdowns, type Touchdown } from "./flights.js";
+import { drawHandovers, drawTalks } from "./links.js";
 import { drawTags, type Frame, glow } from "./marks.js";
 import { drawNames } from "./names.js";
 import { drawOutlines } from "./outlines.js";
 import { drawPins } from "./pins.js";
-import { cellsInView, drawGroundCover, drawSitesFar, placeSites, siteThings } from "./sites.js";
+import { cellsInView, drawGroundCover, drawSitesFar, placeSites, siteThings, stageOf } from "./sites.js";
+import { drawSmoke } from "./smoke.js";
 import { drawRoutes, type HitArea, type MapHit, placeRobots, robotThings, type UnitFocus, type UnitsLayer } from "./units.js";
+import { drawWires } from "./wires.js";
 
 export interface OverlayState {
   readonly scene: MapScene;
@@ -21,7 +28,12 @@ export interface OverlayState {
   readonly touchdowns: readonly Touchdown[];
   /** Weather over the middle of the view. */
   readonly weather: WeatherKind;
+  /** The painted banks of fog, as large as the page; null when none is in view. */
+  readonly vapour: unknown;
 }
+
+/** How much of the bank hangs in front of what stands in it. */
+const VAPOUR_OVER = 0.5;
 
 /** Closer than this the air itself shows. */
 const AIR_DIST_KM = 45;
@@ -47,7 +59,9 @@ function drawClose(frame: Frame, view: View, state: OverlayState, focus: UnitFoc
   const robots = placeRobots(frame, view, scene, focus.selectedId);
   drawGroundCover(frame, sites);
   drawRoutes(frame, view, robots);
-  drawThings(frame.ctx, [...siteThings({ frame, layer, hovered }, view, scene, sites), ...robotThings(frame, scene, robots, focus, layer)]);
+  drawThings(frame.ctx, [...siteThings(stageOf(frame, layer, scene, hovered), view, sites), ...robotThings(frame, scene, robots, focus, layer)]);
+  drawDeposits(frame, scene, sites, hovered);
+  if (scene.showFlags) drawFlags(frame, layer, sites, hovered, scene.world.epochMin);
 }
 
 /** Close enough that robots and buildings are pictures, which move, and not pins, which do not. */
@@ -67,16 +81,25 @@ export function drawOverlay(frame: Frame, view: View, state: OverlayState): HitA
   if (pxPerKm > 6) drawOutlines(frame, view, scene);
   if (selection.kind === "ground") drawPlaceRing(frame, view, selection.at, "253, 224, 71", false);
   if (scene.marker) drawPlaceRing(frame, view, scene.marker, "56, 189, 248", true);
+  drawVapour(frame, state.vapour, 1);
   if (close) {
     drawClose(frame, view, state, focus, layer, cells);
   } else {
-    drawSitesFar(frame, view, cells, pxPerKm);
+    drawSitesFar(frame, view, scene, cells, pxPerKm);
+    if (scene.showFlags) drawFlagsFar(frame, view, layer, cells, hovered, pxPerKm, scene.world.epochMin);
     drawPins(frame, view, scene, focus, layer);
   }
+  if (pxPerKm > 5) drawWires(frame, view, scene, close);
+  if (pxPerKm > 5) drawSmoke(frame, view, cells, close);
+  drawVapour(frame, state.vapour, VAPOUR_OVER);
+  drawFogs(frame, view, frontsNow(scene, frame.timeMs), layer.tags);
+  drawTalks(frame, view, scene, layer.anchors);
+  const cards = drawHandovers(frame, view, scene, layer.anchors);
   drawFlights(frame, view, scene, layer.tags);
   drawTouchdowns(frame, view, state.touchdowns);
   if (view.camera.distKm < AIR_DIST_KM) drawAir(frame, state.weather);
-  if (scene.showBubbles) drawUnitBubbles(frame, pickUnitBubbles(scene.world.units, focus.selectedId, scene.world.epochMin, frame.width < 700 ? 1 : 3), layer.anchors, layer.pictures);
+  drawDealCards(frame, cards);
+  if (scene.showBubbles) drawUnitBubbles(frame, pickUnitBubbles(scene.world.units, focus.selectedId, scene.world.epochMin, frame.width < 700 ? 1 : 3), scene.world.units, layer.anchors, layer.pictures);
   drawTags(frame, layer.tags);
   frame.taken.push(...layer.pictures);
   drawNames(frame, view, namesNear(scene.names, view.camera, view.camera.distKm, frame.width < 700 ? 24 : 50));

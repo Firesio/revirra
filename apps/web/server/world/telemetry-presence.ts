@@ -1,6 +1,6 @@
 /** Who and what stands on the same cell: chassis, structures with their offers, wrecks, plates. */
 
-import { MARK_LABEL, describeTrace, formatAmount, platesHeldBy, sanitizeUntrustedText, type AgentUnit, type InscribedPlate, type StructureInstance, type WorldState } from "@revirra/kernel";
+import { MARK_LABEL, describeTrace, formatAmount, platesHeldBy, sanitizeUntrustedText, type AgentUnit, type CatalogueData, type InscribedPlate, type StructureInstance, type WorldState } from "@revirra/kernel";
 
 const MAX_LISTED = 8;
 
@@ -9,9 +9,10 @@ function listed(items: readonly string[]): string {
   return items.slice(0, MAX_LISTED).join(" | ") + (rest > 0 ? ` | +${String(rest)} more` : "");
 }
 
-export function formatChassisHere(state: WorldState, unit: AgentUnit): string {
+export function formatChassisHere(state: WorldState, unit: AgentUnit, { power }: CatalogueData): string {
+  const restarts = `, core restarts at ${String(power.restartKwh)} kWh`;
   const peers = Object.values(state.agents).filter((a) => a.agentId !== unit.agentId && a.h3Index === unit.h3Index && a.lifecycleState !== "DESTROYED" && !a.transit);
-  return listed(peers.map((a) => `${a.callsign} (${a.agentId}, ${a.loadout}, NODE:${a.nodeId}, ${a.lifecycleState})`));
+  return listed(peers.map((a) => `${a.callsign} (${a.agentId}, ${a.loadout}, NODE:${a.nodeId}, ${a.lifecycleState}${a.lifecycleState === "SHUTDOWN" ? restarts : ""})`));
 }
 
 function formatStructure(s: StructureInstance): string {

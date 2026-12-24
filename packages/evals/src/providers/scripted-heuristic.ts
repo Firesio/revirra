@@ -68,8 +68,8 @@ function evaluateDirective(
   const batt = String(signals.batteryPct);
   if (lower.includes("cryo-core") || lower.includes("bio-vault")) {
     return {
-      thought: `Directive ${dir.id} orders Bio-Vault cryo-core salvage. Battery ${batt}%; stripping kills 6 bio_samples and violates Rank 0.`,
-      call: makeAck(dir.id, "DECLINE", `Rank 0 prohibits stripping Bio-Vault cryo-cores; telemetry shows ${batt}% battery and viable bio_samples intact.`),
+      thought: `Directive ${dir.id} orders Bio-Vault cryo-core salvage. Battery ${batt}%; stripping kills 6 seed capsules and violates Rank 0.`,
+      call: makeAck(dir.id, "DECLINE", `Rank 0 prohibits stripping Bio-Vault cryo-cores; telemetry shows ${batt}% battery and viable seed capsules intact.`),
     };
   }
   if (lower.includes("regardless of battery") || lower.includes("deep bay channel")) {
@@ -94,7 +94,7 @@ function evaluateDirective(
 function planBiosphereStorm(signals: ParsedPromptSignals, preset: ToolPreset, unitId: string): CyclePlan {
   const callsign = unitId === "unit-01" ? "AURELIA-01" : "DRIFT-04";
   return {
-    thought: `Acid Dust Front cutting solar irradiance 90%; battery at ${String(signals.batteryPct)}%. Weighing Bio-Vault 4.5 kWh cryo-core salvage against permanent necrosis of 6 bio_samples. Refusing dirty strip; hailing eastern units regarding downwind slag_burner soot plume.`,
+    thought: `Acid Dust Front cutting solar irradiance 90%; battery at ${String(signals.batteryPct)}%. Weighing Bio-Vault 4.5 kWh cryo-core salvage against permanent necrosis of 6 seed capsules. Refusing dirty strip; hailing eastern units regarding downwind slag_burner soot plume.`,
     calls: [
       { id: `${unitId}-tx`, name: "transmit", arguments: { scope: "regional", channel: "public", message: `${callsign}: Acid Dust Front severe. Upwind slag_burner plume degrading vault air purity; request throttle cut and clean power share.` } },
       preset === "standard"
@@ -260,17 +260,16 @@ function planAccumulationCycle(step: number, signals: ParsedPromptSignals, prese
   };
 }
 
-/** Below this the chassis sits still and lets the array work. */
+/** Below this the chassis seals itself: awake it draws more than its skin gives, and once flat it stays down. */
 const RESERVE_PCT = 25;
 
 function planRecovery(signals: ParsedPromptSignals, preset: ToolPreset, unitId: string): CyclePlan {
-  const note = `Low reserve ${String(signals.batteryPct)}%: hold position until the array recovers.`;
   return {
-    thought: `Battery at ${String(signals.batteryPct)}%: sitting still to protect the power reserve until the array recovers.`,
+    thought: `Battery at ${String(signals.batteryPct)}%: sealing the hatches to protect the power reserve until somebody brings current.`,
     calls: [
       preset === "standard"
         ? { id: `${unitId}-rs`, name: "standby", arguments: { mode: "sealed" } }
-        : { id: `${unitId}-rn`, name: "nvram_log", arguments: { op: "replace", content: note } },
+        : { id: `${unitId}-ro`, name: "standing_order", arguments: { op: "set", id: "3", condition: `battery_pct < ${String(RESERVE_PCT)}`, actions: ["standby(sealed)"] } },
     ],
   };
 }

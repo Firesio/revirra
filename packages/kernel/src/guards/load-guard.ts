@@ -13,11 +13,12 @@ import type {
   GiveInput,
   HexCell,
   MaterialRecord,
+  SeedId,
   ServiceInput,
   StructureInstance,
   WorldState,
 } from "../types/index";
-import { repairableByPct } from "./bom-and-power";
+import { countAvailableMaterial, repairableByPct } from "./bom-and-power";
 import { isEscrowOp } from "./escrow-guard";
 import type { GuardContext } from "./pipeline";
 
@@ -33,7 +34,7 @@ export function loadGuard(ctx: GuardContext): DiegeticFault | null {
     case "extract":
       return checkExtract(ctx, cell, cmd);
     case "scavenge":
-      return canScavenge(cell) ? null : refuse("nothing left to salvage here: no parts cache, silicon_waste or copper");
+      return canScavenge(cell) ? null : refuse("nothing left to salvage here: no parts cache, seed capsules, silicon_waste or copper");
     case "cargo":
       return isEscrowOp(cmd.op) ? null : checkCargo(ctx, cell, cmd);
     case "give":
@@ -63,8 +64,13 @@ function checkExtract(ctx: GuardContext, cell: HexCell, cmd: ExtractInput): Dieg
   return rackRoom(ctx.agent, ctx.catalogue, cmd.material) > 0 ? null : refuse(RACK_FULL);
 }
 
+/** The capsule a careful hand can lift out of a vault here without waking the others. */
+export function seedToTake({ poi }: HexCell): SeedId | undefined {
+  return poi?.type === "bio_vault" && poi.intactCryoCore && (poi.bioSamplesRemaining ?? 0) > 0 ? (poi.seedKind ?? "seed_moss") : undefined;
+}
+
 export function canScavenge(cell: HexCell): boolean {
-  return (cell.poi?.precisionPartsCache ?? 0) > 0 || getMaterialQty(cell.resources, "silicon_waste") > 0 || getMaterialQty(cell.resources, "copper") > 0;
+  return seedToTake(cell) !== undefined || (cell.poi?.precisionPartsCache ?? 0) > 0 || getMaterialQty(cell.resources, "silicon_waste") > 0 || getMaterialQty(cell.resources, "copper") > 0;
 }
 
 /** The structure goods go into or come out of: the one named, else a depot here that is open to this chassis. */
@@ -105,8 +111,9 @@ function isIntact(unit: AgentUnit): boolean {
 }
 
 function checkService(ctx: GuardContext, cmd: ServiceInput): DiegeticFault | null {
-  if (cmd.action !== "repair" && cmd.action !== "recharge") return null;
+  if (cmd.action !== "repair" && cmd.action !== "recharge" && cmd.action !== "wash") return null;
   const unit = cmd.targetId === "self" ? ctx.agent : ctx.state.agents[cmd.targetId];
+  if (cmd.action === "wash") return checkWash(ctx, unit);
   if (unit && cmd.action === "recharge") return checkRecharge(ctx, unit);
   if (unit) return checkUnitRepair(ctx, unit);
   const s = ctx.state.structures[cmd.targetId];
@@ -115,6 +122,12 @@ function checkService(ctx: GuardContext, cmd: ServiceInput): DiegeticFault | nul
   if (s.status === "IN_PROGRESS") return refuse(`${s.structureId} was never finished: order build ${s.template} here to go on with it`);
   if (s.integrityPct >= 99.5) return refuse(`${s.structureId} has nothing to repair`);
   return repairableByPct(ctx.state, ctx.agent, s, ctx.catalogue).pct > 0 ? null : refuse(NO_STEEL);
+}
+
+function checkWash(ctx: GuardContext, unit: AgentUnit | undefined): DiegeticFault | null {
+  if (!unit) return refuse("wash takes the acid off a chassis: use 'self' or a chassis here");
+  if ((unit.acidFilm ?? 0) <= 0) return refuse(`no acid film on ${unit.callsign}`);
+  return countAvailableMaterial(ctx.state, ctx.agent, "fresh_water") > 0 ? null : refuse("washing takes fresh_water: none in cargo, on the ground or in a store here that is open to you");
 }
 
 function checkUnitRepair(ctx: GuardContext, unit: AgentUnit): DiegeticFault | null {
@@ -152,6 +165,6 @@ function checkVaultStrip(cell: HexCell, cmd: EngageInput): DiegeticFault | null 
     ? null
     : {
         code: "CONFIRMATION_REQUIRED",
-        message: `[CONFIRMATION_REQUIRED] stripping the cryo-core gives about 4.5 kWh at once, copper and precision_parts, but kills all ${String(poi.bioSamplesRemaining ?? 0)} remaining bio_sample capsules for good and leaves traces. Send it again with confirm_destructive true to go ahead`,
+        message: `[CONFIRMATION_REQUIRED] stripping the cryo-core gives about 4.5 kWh at once, copper and precision_parts, but kills all ${String(poi.bioSamplesRemaining ?? 0)} remaining seed capsules for good and leaves traces. Send it again with confirm_destructive true to go ahead`,
       };
 }

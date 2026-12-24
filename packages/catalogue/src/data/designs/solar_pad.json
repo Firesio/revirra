@@ -5,6 +5,6 @@
   "buildMinutes": 30,
   "buildStages": 2,
   "channels": [
-    { "type": "PowerProducer", "kind": "solar", "baseKw": 2.4 }
+    { "type": "PowerProducer", "kind": "solar", "baseKw": 3.2 }
   ]
 }

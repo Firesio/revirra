@@ -23,7 +23,7 @@ function describeState(state: WorldState, agent: AgentUnit): string {
       return `chassis is sealed${left}: abort('all') opens it at once`;
     }
     case "SHUTDOWN":
-      return "chassis is shut down with an empty battery: it restarts by itself once sunlight or another chassis brings it to 0.5 kWh";
+      return "chassis is shut down with an empty battery and lies where it stopped: its core starts again once another chassis or a shelter brings it to 0.5 kWh";
     case "IN_TRANSIT":
       return `chassis is in flight, touchdown in ${String(Math.max(1, Math.ceil((agent.transit?.landsAtEpochMin ?? now) - now)))} min`;
     default:

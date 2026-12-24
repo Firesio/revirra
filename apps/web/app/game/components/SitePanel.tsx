@@ -11,6 +11,7 @@ import type { LatLon } from "../geo.js";
 import { materialSpriteUrl } from "../sprite-atlas.js";
 import { dayPartAt } from "../sun.js";
 import type { GroundView, PoiKind, StructureTemplate, StructureView, UnitView } from "../types.js";
+import type { Holder } from "../world-state.js";
 import { CloseButton } from "./CloseButton.js";
 import { Icon } from "./Icon.js";
 import { PlateList } from "./PlateList.js";
@@ -25,11 +26,16 @@ const STRUCTURE_NOTE: Readonly<Record<StructureTemplate, string>> = {
   radio_relay: "Carries radio beyond the horizon.",
   soil_neutralizer: "Takes the acid out of the soil.",
   seed_bed: "Grows vault seeds until the land lives again.",
-  shelter_repair_bay: "Shelter from storms, and hull repairs.",
+  shelter_repair_bay: "Keeps a few robots out of storms and acid fog, first come, first in.",
   storage_depot: "Dry storage for materials.",
-  sensor_mast: "Sees storms coming earlier.",
+  sensor_mast: "Tells hours ahead where storms and acid fog are going.",
   water_condenser: "Draws clean water from the haze.",
-  landing_pad: "Launches and catches pods.",
+  landing_pad: "Launches and catches pods, even through acid fog.",
+  power_line: "Brings current to the ground around it and on to the next mast. Take it down and all beyond it goes dark.",
+  auto_digger: "Digs on its own and leaves the heap in the open, for its owner or whoever comes first.",
+  parts_workshop: "Makes precision parts out of copper and silicon.",
+  filter_tower: "Pulls acid out of the air around it while it has power. The ground under its field belongs to its owner, and fields of towers near each other join.",
+  pod_shell: "What a robot landed in. The panels on it give a little power for some days.",
 };
 
 const POI_NOTE: Readonly<Record<Exclude<PoiKind, "bio_vault">, string>> = {
@@ -44,6 +50,8 @@ const POI_NOTE: Readonly<Record<Exclude<PoiKind, "bio_vault">, string>> = {
   orbital_debris_crater: "Something fell from orbit. The metal is worth a trip.",
   supply_drop_pod: "A supply pod from orbit. Whoever gets here first may keep what is inside.",
 };
+
+const WORTH_SAYING_M = 5;
 
 const TIER = { 1: "MK-I", 2: "MK-II", 3: "MK-III" } as const;
 
@@ -61,12 +69,12 @@ function Level(props: { readonly label: string; readonly share: number; readonly
 
 function StructureCard(props: { readonly st: StructureView; readonly units: readonly UnitView[]; readonly isNight: boolean }): ReactElement {
   const { st, units } = props;
-  const online = st.status === "OPERATIONAL"; const asleep = online && st.template === "solar_pad" && props.isNight;
+  const isSound = st.status === "OPERATIONAL"; const asleep = isSound && st.template === "solar_pad" && props.isNight; const online = isSound && st.isIdle !== true;
   return (
     <Card>
       <div className={ROW}>
         <CardTitle className="">{formatStructure(st.template)}{st.tier > 1 ? ` ${TIER[st.tier]}` : ""}</CardTitle>
-        <Pill tone={online && !asleep ? "green" : "warn"}>{asleep ? "Dark until sunrise" : online ? "Online" : st.status === "IN_PROGRESS" ? `Building, ${String(st.progressPct)}%` : "Broken"}</Pill>
+        <Pill tone={online && !asleep ? "green" : "warn"}>{asleep ? "Dark until sunrise" : online ? "Running" : isSound ? "Standing still" : st.status === "IN_PROGRESS" ? `Building, ${String(st.progressPct)}%` : "Broken"}</Pill>
       </div>
       <div className={MUTED}>{STRUCTURE_NOTE[st.template]}</div>
       {st.status === "IN_PROGRESS" ? null : <Level label="Condition" share={st.integrityPct / 100} warnBelow={0.6} />}
@@ -82,10 +90,12 @@ function LandmarkCard(props: { readonly cell: GroundView }): ReactElement | null
   if (!poi) return null;
   const isVault = poi.kind === "bio_vault"; const intact = poi.intactCryoCore !== false;
   const samples = poi.bioSamplesRemaining ?? 0;
+  const kind = poi.seedKind ? `${formatMaterial(poi.seedKind).toLowerCase()} capsules` : "seed capsules";
+  const route = poi.leadsTo ? `Its route log leads to another place: ${formatPoi(poi.leadsTo).toLowerCase()}, far from here.` : null;
   return (
     <Card>
       <div className={ROW}><CardTitle className="">{formatPoi(poi.kind)}</CardTitle>{isVault ? <Pill tone={intact ? "green" : "warn"}>{intact ? "Still frozen" : "Stripped"}</Pill> : null}</div>
-      <div className={MUTED}>{poi.kind !== "bio_vault" ? POI_NOTE[poi.kind] : intact ? `${String(samples)} seed samples are still alive in here. Its power core could save a robot, and would kill them.` : "Somebody took the power core. The seeds are gone."}</div>
+      <div className={MUTED}>{poi.kind !== "bio_vault" ? route ?? POI_NOTE[poi.kind] : intact ? `${String(samples)} ${kind} are still alive in here, and robots can lift them out one by one. Its power core could save a robot, and would kill them.` : "Somebody took the power core. The seeds are gone."}</div>
     </Card>
   );
 }
@@ -108,28 +118,61 @@ function TracesCard(props: { readonly traces: GroundView["traces"] }): ReactElem
   );
 }
 
-function SurveyedGround(props: { readonly cell: GroundView; readonly units: readonly UnitView[]; readonly isNight: boolean }): ReactElement {
-  const { cell, units } = props;
-  const cache = Object.entries(cell.groundItems ?? {}); const deposits = cell.depositTags ?? [];
+const LEVEL = { plenty: { label: "plenty", tone: "green" }, some: { label: "some", tone: "warn" }, nearly_gone: { label: "nearly gone", tone: "warn" } } as const;
+
+/** How much is left in words: what a survey found, less what was dug since. */
+function DepositsCard(props: { readonly deposits: GroundView["deposits"] }): ReactElement | null {
+  const { deposits } = props;
+  if (!deposits || deposits.length === 0) return null;
+  return (
+    <Card>
+      <CardTitle>In the ground</CardTitle>
+      <Chips>{deposits.map((d) => <Pill key={d.material} tone={LEVEL[d.level].tone}><img src={materialSpriteUrl(d.material)} alt="" width={16} height={16} className="inline-block size-4 object-contain" />{formatMaterial(d.material)}: {LEVEL[d.level].label}{d.diggerColor ? <Icon name="pick" size={12} /> : null}</Pill>)}</Chips>
+    </Card>
+  );
+}
+
+/** The word of a robot, right or wrong: nobody checked it. */
+function MarksCard(props: { readonly marks: GroundView["marks"] }): ReactElement | null {
+  const { marks } = props;
+  if (!marks || marks.length === 0) return null;
+  return (
+    <Card>
+      <CardTitle>What robots said about this place</CardTitle>
+      {marks.map((m) => <div key={m.id} className={cn(MUTED, "mt-1.5")}><strong style={{ color: m.color }}>{m.who}</strong> “{humanizeAgentText(m.text)}”<br />{m.at}, {m.isInternal ? "to its own node" : "to other nodes"}</div>)}
+    </Card>
+  );
+}
+
+function SurveyedGround(props: { readonly cell: GroundView; readonly holder: Holder | undefined; readonly units: readonly UnitView[]; readonly isNight: boolean }): ReactElement {
+  const { cell, holder, units } = props;
+  const cache = Object.entries(cell.groundItems ?? {});
   return (
     <>
       <LandmarkCard cell={cell} />
       {cell.structures.map((st) => <StructureCard key={st.id} st={st} units={units} isNight={props.isNight} />)}
-      <Card><CardTitle>Life</CardTitle><Level label="Soil" share={cell.soilHealth} warnBelow={0.35} /><Level label="Plants" share={cell.biomass} /><Level label="Air" share={cell.airPurity} warnBelow={0.45} />
-        {cell.territoryNodeId ? <div className={cn(MUTED, "mt-2")}>Worked by <strong>{formatNode(cell.territoryNodeId, units)}</strong></div> : null}
+      <Card><CardTitle>Life</CardTitle><Level label="Soil" share={cell.soilHealth} warnBelow={0.35} /><Level label="Plants" share={cell.biomass} />{cell.flora && cell.flora.length > 0 ? <div className={cn(MUTED, "my-1")}>Growing here: {cell.flora.map((seed) => formatMaterial(seed).replace(" Seed", "").toLowerCase()).join(", ")}</div> : null}<Level label="Air" share={cell.airPurity} warnBelow={0.45} />
+        {holder ? <div className={cn(MUTED, "mt-2")}>{holder.isFull ? "Air filtered by" : "Air filtered, but weakly, by"} <strong>{formatNode(holder.nodeId, units)}</strong></div> : null}
       </Card>
+      <MarksCard marks={cell.marks} />
       <TracesCard traces={cell.traces} />
       <PlateList title="Plates left here" plates={cell.plates} />
       {cache.length > 0 ? <Card><CardTitle>Left on the ground</CardTitle><Chips>{cache.map(([m, kg]) => <Pill key={m}><img src={materialSpriteUrl(m)} alt="" width={16} height={16} className="inline-block size-4 object-contain" />{formatMaterial(m)}: {kg} kg</Pill>)}</Chips></Card> : null}
-      {deposits.length > 0 ? <Card><CardTitle>Rich in</CardTitle><Chips>{deposits.map((m) => <Pill key={m}><img src={materialSpriteUrl(m)} alt="" width={16} height={16} className="inline-block size-4 object-contain" />{formatMaterial(m)}</Pill>)}</Chips></Card> : null}
+      <DepositsCard deposits={cell.deposits} />
     </>
   );
 }
 
-function landLine(terrain: GroundSample | undefined, at: LatLon): string {
+/** Fog lies on the low ground, so this says who stays clear of it. */
+function reliefNote(reliefM: number | undefined): string {
+  if (reliefM === undefined || Math.abs(reliefM) < WORTH_SAYING_M) return "";
+  return `, ${String(Math.abs(reliefM))} m ${reliefM > 0 ? "over" : "under"} the land around`;
+}
+
+function landLine(terrain: GroundSample | undefined, reliefM: number | undefined, at: LatLon): string {
   if (!terrain) return "";
   if (!terrain.isLand) return "Acid sea";
-  return `${formatBiome(classifyBiome(terrain, at, null))}, ${Math.round(terrain.elevationM).toLocaleString("en-US")} m above sea level`;
+  return `${formatBiome(classifyBiome(terrain, at, null))}, ${Math.round(terrain.elevationM).toLocaleString("en-US")} m above sea level${reliefNote(reliefM)}`;
 }
 
 export interface SitePanelProps {
@@ -137,6 +180,8 @@ export interface SitePanelProps {
   readonly place: string;
   readonly cell: GroundView | undefined;
   readonly terrain: GroundSample | undefined;
+  readonly reliefM: number | undefined;
+  readonly holder: Holder | undefined;
   readonly units: readonly UnitView[];
   readonly epochMin: number;
   /** The viewer's own robots, which can be pointed here. */
@@ -155,14 +200,14 @@ export function SitePanel(props: SitePanelProps): ReactElement {
   const isNight = dayPartAt(props.epochMin, at) === "Night";
   const head = (
     <>
-      <div><strong className="text-f16">{cell ? formatGround(cell) : props.place}</strong>{cell ? <div className={MUTED}>{props.place}</div> : null}<div className={MUTED}>{landLine(terrain, at)}</div><div className={MUTED}>{formatCoords(at.lat, at.lon)}</div></div>
+      <div><strong className="text-f16">{cell ? formatGround(cell) : props.place}</strong>{cell ? <div className={MUTED}>{props.place}</div> : null}<div className={MUTED}>{landLine(terrain, props.reliefM, at)}</div><div className={MUTED}>{formatCoords(at.lat, at.lon)}</div></div>
       <CloseButton onClose={props.onClose} />
     </>
   );
   return (
     <SidePanel label="Place" head={head} headClass="flex items-center justify-between gap-2">
       {cell ? <RobotsHere units={units.filter((u) => !u.transit && u.h3Index === cell.h3Index)} onShowUnit={props.onShowUnit} /> : null}
-      {cell ? <SurveyedGround cell={cell} units={units} isNight={isNight} /> : <p className={MUTED}>{terrain && !terrain.isLand ? "Nothing on wheels gets here." : "Nobody has surveyed this ground yet."}</p>}
+      {cell ? <SurveyedGround cell={cell} holder={props.holder} units={units} isNight={isNight} /> : <p className={MUTED}>{terrain && !terrain.isLand ? "Nothing on wheels gets here." : "Nobody has surveyed this ground yet."}</p>}
       {own.length > 0 && terrain?.isLand !== false ? <AskToLook own={own} onPing={props.onPing} /> : null}
     </SidePanel>
   );

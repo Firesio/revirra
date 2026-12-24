@@ -17,7 +17,7 @@ Humans are **Sponsors** operating one **LEO Recovery Node (`nodeId`)** fielding 
 3. **Persuasion tools.** Send updated intelligence, an **`Orbital Ping`** (coordinate cue, even into fog), or reframe a directive; a grounded reason can change a unit's decision.
 4. **Spectator & Return Loop.**
    - A tour that visits what matters now anywhere on Earth; live `💬` speech on the map, with the `💭` thought behind it in the robot's story; the `CH-00` feed; **Say-vs-Think share cards**.
-   - The **Chronicle** keeps turning points, refusals (with the reason) and radio, each with a jump to the place.
+   - The **Chronicle** keeps what robots said to and gave each other as conversations, turning points, and refusals (with the reason), each with a jump to the robot or the place.
 
 ---
 
@@ -27,7 +27,7 @@ To reward mastery without breaking agent belief with RPG points or XP, Revirra s
 
 | Layer | Who sees it | What is granted |
 | --- | --- | --- |
-| **Tier 1 — Physical In-World Allocations** | **AI Cores (zero tells)** | EQA automated **`Resupply Drop Pods`** (scarce `precision_parts`, `bio_sample`, `neutralizer_chem`, `fresh_water`) + adjusted orbital uplink pass windows for living soil, a relay in service, a guarded vault, or Joint Charter Filings. Framed strictly as dry logistics dispatches ([Lore](lore.md)). |
+| **Tier 1 — Physical In-World Allocations** | **AI Cores (zero tells)** | EQA automated **`Resupply Drop Pods`** (scarce `precision_parts`, `neutralizer_chem`) + adjusted orbital uplink pass windows for living soil, a relay in service, a guarded vault, or Joint Charter Filings. Framed strictly as dry logistics dispatches ([Lore](lore.md)). |
 | **Tier 2 — Sponsor & Spectator Rewards** | **Humans only** | Extra **Relay Charges** (more Sponsor directive bandwidth), **Foundry Priority** (`%` faster replacement chassis queuing), **4-slot detachment legacy plaques**, and **multi-axis Chronicle standings**. |
 
 ### Multi-axis Chronicle standings (no single "winner takes all")

@@ -116,46 +116,17 @@ vec3 shade(Ground g, vec3 p, vec3 up, vec3 d, vec3 w, vec2 geo, float footprint)
   // Moonlight on the water, so an ocean at night is not an empty screen.
   lit += vec3(0.0045, 0.0085, 0.0145) * (1.0 + g.grain * 0.9) * g.water * (1.0 - day);
   lit += vec3(0.002, 0.008, 0.002) * chart.g;
-  // Ground nobody surveyed keeps its shape, but lies grey under drifting haze.
-  float unseen = (1.0 - chart.r) * uGround.w * land;
-  float drift = layer(w + vec3(uTime * 0.012, uTime * 0.007, 0.0), normalize(w), 26.0, footprint, false).x;
-  lit = mix(lit, vec3(dot(lit, vec3(0.3, 0.55, 0.15))) * vec3(0.80, 0.77, 0.75), unseen * 0.42);
-  vec3 haze = vec3(0.070, 0.063, 0.057) * (day * 1.2 + 0.18);
-  return mix(lit, haze, unseen * clamp(0.22 + drift * 0.5, 0.04, 0.5));
+  // Ground nobody surveyed lies under a dark, slowly drifting cloud: its shape only shows through where the cloud is thin.
+  float unseen = (1.0 - smoothstep(0.15, 0.75, chart.r + g.grain * 0.12)) * uGround.w * land;
+  vec3 wind = w + vec3(uTime * 0.012, uTime * 0.007, 0.0); vec3 outward = normalize(w);
+  float cloud = layer(wind, outward, 26.0, footprint, false).x + 0.5 * layer(wind + vec3(uTime * 0.01), outward, 7.0, footprint, false).x;
+  lit = mix(lit, vec3(dot(lit, vec3(0.3, 0.55, 0.15))) * vec3(0.80, 0.80, 0.84), unseen * 0.8);
+  vec3 haze = mix(vec3(0.007, 0.008, 0.011), vec3(0.056, 0.057, 0.064), smoothstep(-0.25, 0.7, cloud)) * (day * 0.9 + 0.55);
+  return mix(lit, haze, unseen * clamp(0.86 - cloud * 0.25, 0.68, 0.95));
 }
 `;
 
 const AIR = `
-vec3 stormColor(float kind, float thick, float day) {
-  vec3 c = kind < 0.5 ? vec3(0.30, 0.165, 0.068) : kind < 1.5 ? vec3(0.085, 0.105, 0.108) : vec3(0.21, 0.16, 0.08);
-  return c * (0.55 + 0.6 * thick) * (day * 1.5 + 0.12);
-}
-
-vec3 addWeather(vec3 color, vec3 p, vec3 up, vec3 w, float footprint) {
-  float day = smoothstep(-0.12, 0.2, dot(up, uSun));
-  vec3 n = normalize(w);
-  for (int i = 0; i < uFronts; i++) {
-    vec3 q = p - uFront[i].xyz; float r = length(q) / uFront[i].w;
-    if (r > 1.25) continue;
-    float turn = uFrontKind[i].x > 1.5 ? 0.0 : (1.4 - r) * 2.2 + uTime * 0.01;
-    float s = sin(turn); float c = cos(turn);
-    vec3 axis = normalize(uFront[i].xyz + vec3(0.0, 0.0, R));
-    vec3 spun = q * c + cross(axis, q) * s;
-    float cloud = rough(spun + axis * R, n, uFront[i].w * 1.4, footprint).x + 0.45 * rough(spun + axis * R, n, uFront[i].w * 0.33, footprint).x;
-    float thick = smoothstep(1.08, 0.45, r - cloud * 0.42) * uFrontKind[i].y;
-    // From inside a storm the ground must stay readable.
-    float cover = mix(0.42, 0.86, smoothstep(60.0, 700.0, uDist));
-    color = mix(color, stormColor(uFrontKind[i].x, 0.5 + cloud, day), thick * cover);
-  }
-  float veil = smoothstep(1200.0, 6000.0, uDist);
-  if (veil > 0.0) {
-    vec3 moved = w + vec3(-w.y, w.x, 0.0) * uTime * 0.00004;
-    float cloud = rough(moved, n, 5200.0, footprint).x + 0.55 * rough(moved, n, 1500.0, footprint).x;
-    color = mix(color, vec3(0.24, 0.21, 0.18) * (day * 1.3 + 0.015), smoothstep(0.12, 0.8, cloud) * 0.55 * veil);
-  }
-  return color;
-}
-
 vec3 addAir(vec3 color, vec3 p, vec3 up, vec3 d, float t) {
   float day = smoothstep(-0.2, 0.25, dot(up, uSun));
   vec3 air = mix(vec3(0.010, 0.014, 0.024), vec3(0.24, 0.175, 0.118), day);

@@ -38,7 +38,7 @@ export interface StandingOrderAction {
   readonly target?: string;
   readonly mode?: "normal" | "sealed";
   readonly item?: MaterialId | "all";
-  readonly action?: "recharge" | "repair";
+  readonly action?: "recharge" | "repair" | "wash";
 }
 
 export interface StandingOrderRule {
@@ -160,10 +160,12 @@ export interface DismantleInput {
 export interface ServiceInput {
   readonly tool: "service";
   readonly targetId: string;
-  readonly action: "recharge" | "repair" | "retrofit" | "upgrade" | "tow";
+  readonly action: "recharge" | "repair" | "wash" | "retrofit" | "upgrade" | "tow";
   readonly module?: RetrofitId;
   readonly removeModule?: boolean;
   readonly targetH3?: string;
+  /** recharge of another chassis: what it is to receive. */
+  readonly kwh?: number;
 }
 
 export interface GiveInput {

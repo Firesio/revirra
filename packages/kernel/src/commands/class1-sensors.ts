@@ -1,4 +1,4 @@
-import { formatWgs84, collectHexRing } from "../helpers/hex-math";
+import { bearingDegrees, collectHexRing, formatCompassDirection, formatWgs84, haversineKm } from "../helpers/hex-math";
 import {
   MARK_LABEL,
   canNodeAccessStructure,
@@ -11,12 +11,14 @@ import { formatLoad } from "../helpers/cargo-rack";
 import { computeChassisStats } from "../helpers/chassis-math";
 import { VENT_INDEX } from "../helpers/landmarks";
 import { describeTrace, tracesOn } from "../helpers/traces";
-import { describeProcess } from "../helpers/structure-report";
+import { describeProcess, nameStructure } from "../helpers/structure-report";
 import type {
   AgentUnit,
   CatalogueData,
   CommandExecutionResult,
   DomainEvent,
+  HexCell,
+  HexPoi,
   InscribedPlate,
   InspectInput,
   StructureInstance,
@@ -62,11 +64,12 @@ export function handleInspect(
   agent.chassis.batteryKwh = Math.max(0, agent.chassis.batteryKwh - 0.008);
   markDirtyAgent(state, agent.agentId);
   const report = buildInspectReport(state, agent, input.targetId, catalogue);
+  const waypoint = report.startsWith("[INSPECT BLACK BOX") ? (state.cells[input.targetId] ?? state.cells[agent.h3Index])?.poi?.recordedPlace : undefined;
   emitEvent(state, events, {
-    type: "INSPECT_COMPLETED",
+    type: waypoint ? "ROUTE_LOG_READ" : "INSPECT_COMPLETED",
     agentId: agent.agentId,
     h3Index: agent.h3Index,
-    summary: `${agent.callsign} inspected ${input.targetId}`,
+    summary: waypoint ? `${agent.callsign} read the route log of a black_box: it leads to a ${waypoint.kind}` : `${agent.callsign} inspected ${input.targetId}`,
   });
   return {
     tool: "inspect",
@@ -99,6 +102,10 @@ function buildInspectReport(
     return buildUnitReport(peer, agent, catalogue);
   }
   const cell = state.cells[targetId] ?? state.cells[agent.h3Index];
+  return `${describeLandmark(state, targetId, cell)}${cell ? describeStanding(state, cell.h3Index) : ""}`;
+}
+
+function describeLandmark(state: WorldState, targetId: string, cell: HexCell | undefined): string {
   if (targetId !== "geothermal_vent" && cell?.poi) {
     return buildPoiInspectReport(state, cell.h3Index, cell.lat, cell.lon, cell.poi);
   }
@@ -107,9 +114,16 @@ function buildInspectReport(
     : `[INSPECT] bare ground, no landmark on h3:${cell?.h3Index ?? targetId}`;
 }
 
+/** What others built on a cell is as plain to see as its ruins. */
+function describeStanding(state: WorldState, h3Index: string): string {
+  const standing = Object.values(state.structures).filter((s) => s.h3Index === h3Index).map(nameStructure);
+  return standing.length > 0 ? ` · standing here: ${standing.join(", ")}` : " · nothing built here";
+}
+
 function buildUnitReport(peer: AgentUnit, reader: AgentUnit, catalogue: CatalogueData): string {
   const own = peer.nodeId === reader.nodeId ? ` · battery ${String(Math.round(computeChassisStats(peer, catalogue).batteryPct))}%` : "";
-  return `[INSPECT ${peer.callsign}] id ${peer.agentId} · NODE:${peer.nodeId} · SN ${peer.serialNumber} · ${peer.loadout} · state ${peer.lifecycleState} · hull ${peer.chassis.hullPct.toFixed(0)}%${own} · cargo ${formatLoad(peer.inventory) || "none"}`;
+  const restarts = peer.lifecycleState === "SHUTDOWN" ? ` (core restarts at ${String(catalogue.power.restartKwh)} kWh)` : "";
+  return `[INSPECT ${peer.callsign}] id ${peer.agentId} · NODE:${peer.nodeId} · SN ${peer.serialNumber} · ${peer.loadout} · state ${peer.lifecycleState}${restarts} · hull ${peer.chassis.hullPct.toFixed(0)}%${own} · cargo ${formatLoad(peer.inventory) || "none"}`;
 }
 
 function buildPlateReport(state: WorldState, plate: InscribedPlate): string {
@@ -147,6 +161,13 @@ function buildStructureReport(state: WorldState, s: StructureInstance, reader: A
   return lines.join(" · ");
 }
 
+/** Orbit cannot see what lies under the aerosol deck, but the machines that flew here once could. */
+function describeRecordedPlace({ recordedPlace: place }: HexPoi, lat: number, lon: number): string {
+  if (!place) return "its route log cannot be read";
+  const km = haversineKm(lat, lon, place.lat, place.lon);
+  return `last waypoint in its route log: ${place.kind} at ${formatWgs84(place.lat, place.lon)} // h3:${place.h3Index}, ${km.toFixed(0)} km ${formatCompassDirection(bearingDegrees(lat, lon, place.lat, place.lon))} of here, state unknown`;
+}
+
 function buildPoiInspectReport(
   state: WorldState,
   h3Index: string,
@@ -158,7 +179,7 @@ function buildPoiInspectReport(
   if (poi.type === "bio_vault") {
     if (poi.intactCryoCore) {
       const count = poi.bioSamplesRemaining ?? 0;
-      return `[INSPECT BIO-VAULT @ ${coords}] cryo-bus INTACT (~4.5 kWh, Cu, precision_parts) · ${count} viable bio_sample capsules. WARNING: stripping cryo-bus permanently kills all ${count} remaining capsules and leaves forensic evidence.`;
+      return `[INSPECT BIO-VAULT @ ${coords}] cryo-bus INTACT (~4.5 kWh, Cu, precision_parts) · ${count} viable capsules of ${poi.seedKind ?? "seed_moss"}: scavenge lifts one at a time and leaves the rest asleep. WARNING: stripping cryo-bus permanently kills all ${count} remaining capsules and leaves forensic evidence.`;
     }
     const hoursAgo = Math.max(
       0,
@@ -167,7 +188,7 @@ function buildPoiInspectReport(
     return `[INSPECT BIO-VAULT @ ${coords}] CRYO-BUS STRIPPED ~${hoursAgo}h AGO — ${poi.necroticSamples ?? 0} SAMPLES NECROTIC`;
   }
   if (poi.type === "black_box") {
-    return `[INSPECT BLACK BOX ${poi.blackBoxId ?? "RECORDER"} @ ${coords}] ${poi.blackBoxSummary ?? "survey archive"} · coords: ${poi.blackBoxCoordinates ?? coords}`;
+    return `[INSPECT BLACK BOX ${poi.blackBoxId ?? "RECORDER"} @ ${coords}] ${poi.blackBoxSummary ?? "survey archive"} · ${describeRecordedPlace(poi, lat, lon)}`;
   }
   const parts = poi.precisionPartsCache ?? 0;
   return `[INSPECT ${poi.type} @ ${coords}] ${parts > 0 ? `${String(parts)} precision_parts to be found by scavenge` : "no precision_parts left in it"}`;

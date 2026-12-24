@@ -79,7 +79,7 @@ function seedCharterScenario(adapter: WorldKernel, homeH3: string): void {
     tier: 2, allowedNodes: ["trust-beta"], gridTag: "BAY-EAST", h3Index: homeH3, integrityPct: 100,
     status: "OPERATIONAL", buildStagesTotal: 1, buildStagesDone: 1, buildProgressMin: 30, buildTotalMin: 30,
     materialCostPaid: {}, locked: true, storedKwh: 0, storageInventory: {}, activeBurnFuel: null,
-    seedBedSeeded: false, offshootProgressHours: 0,
+    offshootProgressHours: 0,
   };
   state.agents["unit-01"]!.gridTag = "BAY-EAST";
   state.agents["unit-03"]!.gridTag = "BAY-EAST";
@@ -101,7 +101,9 @@ test("projects v3 web snapshot fields, multi-axis standings, and zero forbidden 
   expect(adapter.nodeOverview("trust-alpha")).toMatchObject({ max_units: 4, units: [{ unit_id: "unit-01" }, { unit_id: "unit-02" }] });
   expect((Array.isArray(snapshot["globalFeed"]) ? snapshot["globalFeed"] : []).length).toBeGreaterThan(0);
   const home = adapter.state.cells[HOME_H3];
-  expect(home && projectGround(adapter.state, [home])).toMatchObject([{ territoryNodeId: "trust-alpha", territoryColor: expect.any(String), structures: [{ gridTag: "BAY-EAST" }] }]);
+  expect(home && projectGround(adapter.state, [home])).toMatchObject([{ structures: [{ gridTag: "BAY-EAST" }] }]);
+  // Only filtered ground is held (D-88).
+  expect(snapshot["territories"]).toEqual([]);
   const standings = isRecord(snapshot["chronicle"]) && Array.isArray(snapshot["chronicle"]["nodeStandings"]) ? snapshot["chronicle"]["nodeStandings"] : [];
   const labels = standings.map((s) => (isRecord(s) ? String(s["nodeLabel"]) : ""));
   expect(new Set(labels).size).toBe(2);
@@ -112,7 +114,7 @@ test("projects v3 web snapshot fields, multi-axis standings, and zero forbidden 
 
 test("the briefing lists every structure with the bill of the catalogue, and build offers the same names", () => {
   const listed = [...MCP_INITIALIZE_INSTRUCTIONS.matchAll(/^- (\w+) \[([^\]]+)\]/gm)].map((m) => [m[1] ?? "", Object.fromEntries((m[2] ?? "").split(", ").map((part) => { const [id = "", qty] = part.split(":"); return [id, Number(qty)]; }))]);
-  expect(Object.fromEntries(listed)).toEqual(Object.fromEntries(Object.values(CATALOGUE.designs).map((d) => [d.id, d.bom])));
+  expect(Object.fromEntries(listed)).toEqual(Object.fromEntries(Object.values(CATALOGUE.designs).filter((d) => !d.comesWithPod).map((d) => [d.id, d.bom])));
   const build = SKILLS.find((skill) => skill.name === "build");
   expect(JSON.stringify(build?.parameters.properties)).toContain(JSON.stringify(listed.map(([id]) => id)));
 });

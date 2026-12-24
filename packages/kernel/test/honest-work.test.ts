@@ -99,7 +99,7 @@ test("recharging goes on until the battery is full, from the bus the turbine fee
   const after = advanceSubticks(order(world, { tool: "service", targetId: "self", action: "recharge" }).state, 80).state;
   expect(after.agents.u1!.taskQueue).toHaveLength(0);
   expect(lines(after)).toMatch(/recharge: \+\d+\.\d kWh, battery of ONE-1 at 100%/);
-  expect(order(after, { tool: "inspect", targetId: "tap" }).commandResults[0]?.summary).toMatch(/delivers \d+\.\d kW now, cell bus holds \d+\.\d kWh/);
+  expect(order(after, { tool: "inspect", targetId: "tap" }).commandResults[0]?.summary).toMatch(/delivers \d+\.\d kW now, the bus holds \d+\.\d kWh/);
 });
 
 test("only the owning node may configure, and unknown settings are named", () => {

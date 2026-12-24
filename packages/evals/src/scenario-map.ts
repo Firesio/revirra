@@ -53,7 +53,7 @@ const TECH_RUIN: Terrain = {
 
 const LANDMARKS: Readonly<Record<string, Terrain>> = {
   "3,2": {
-    biome: "subterranean_vault_basin", elevationM: 22, resources: { scrap_steel: 120, bio_sample: 6 }, water: 0.3,
+    biome: "subterranean_vault_basin", elevationM: 22, resources: { scrap_steel: 120, seed_moss: 6 }, water: 0.3,
     poi: { type: "bio_vault", intactCryoCore: true, bioSamplesRemaining: 6 },
   },
   "6,0": { biome: "north_geothermal_fissure", elevationM: 84, resources: { aggregate: 420, scrap_steel: 180, copper: 45 }, poi: { type: "geothermal_vent" }, geo: 0.92 },
@@ -101,6 +101,7 @@ function buildCell(q: number, r: number, patch: ReadonlySet<string>): HexCell {
     ...site,
     neighbors: site.neighbors.filter((n) => patch.has(n)),
     elevationM: t.elevationM,
+    reliefM: 0,
     biome: t.biome,
     isWater: t.isWater ?? false,
     fordableRuin: t.fordableRuin ?? false,

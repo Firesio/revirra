@@ -36,6 +36,69 @@ test("the first reading is complete, later ones carry only what changed", () => 
   expect(kernel.readTelemetry("unit-01").telemetry).toContain("POSITION:");
 });
 
+test("fog is told once, and again only when it arrives; film and shelter are told too", () => {
+  const kernel = makeKernel();
+  kernel.readTelemetry("unit-01");
+  const unit = kernel.state.agents["unit-01"]; const here = kernel.state.cells[unit?.h3Index ?? ""];
+  if (!unit || !here) throw new Error("missing unit");
+  kernel.state.acidFogs.push({ fogId: "fog_1", lat: here.lat, lon: here.lon - 5 / (111.2 * Math.cos((here.lat * Math.PI) / 180)), radiusKm: 3, depthM: 30, towardDeg: 90, kmPerHour: 1, endsAtEpochMin: 99_999, warnedUnitIds: [] });
+  expect(kernel.readTelemetry("unit-01").telemetry).toMatch(/WEATHER: .*acid fog/);
+  kernel.stepSubtick(START_MS + 15_000);
+  expect(kernel.readTelemetry("unit-01").telemetry).not.toContain("WEATHER:");
+  for (let i = 2; i <= 60; i += 1) kernel.stepSubtick(START_MS + i * 15_000);
+  const inside = kernel.readTelemetry("unit-01").telemetry;
+  expect(inside).toMatch(/WEATHER: .*acid fog overhead, moving E at 1\.0 km\/h/);
+  expect(inside).toMatch(/COVER: acid film on \d+% of the hull/);
+  expect(buildWorldSnapshot(kernel.viewer()).fronts).toContainEqual(expect.objectContaining({ kind: "acid_fog", towardDeg: 90, kmPerHour: 1 }));
+});
+
+/** A mast stands on the cell, live from the start. */
+function raiseMast(kernel: WorldKernel, structureId: string, h3Index: string, ownerNodeId: string, template = "power_line"): void {
+  kernel.state.structures[structureId] = {
+    structureId, template, ownerAgentId: "unit-01", ownerNodeId, tier: 1, allowedNodes: [], h3Index, integrityPct: 100, status: "OPERATIONAL",
+    buildStagesTotal: 1, buildStagesDone: 1, buildProgressMin: 15, buildTotalMin: 15, materialCostPaid: {}, locked: false, storedKwh: 0,
+    storageInventory: {}, activeBurnFuel: null, offshootProgressHours: 0,
+  };
+}
+
+test("a grid is read in telemetry, told again when it changes, and sent to the map as ground and wires", () => {
+  const kernel = makeKernel();
+  const first = kernel.readTelemetry("unit-01").telemetry;
+  expect(first).toMatch(/GRID: none here/);
+  expect(first).toMatch(/AIR: nothing filters the air here/);
+  expect(first).toMatch(/RADIO: a regional call from here carries \d+\.\d km over flat ground/);
+  raiseMast(kernel, "s1", HOME_H3, "mars-trust");
+  raiseMast(kernel, "s2", FAR_H3, "ceres-bloc");
+  raiseMast(kernel, "s3", HOME_H3, "mars-trust", "solar_pad");
+  raiseMast(kernel, "s4", HOME_H3, "mars-trust", "filter_tower");
+  raiseMast(kernel, "s5", FAR_H3, "ceres-bloc", "filter_tower");
+  for (const id of ["s4", "s5"]) Object.assign(kernel.state.structures[id] ?? {}, { fieldStrength: 1 });
+  const read = kernel.readTelemetry("unit-01").telemetry;
+  expect(read).toMatch(/GRID: this cell is on it \| 2 power_line feed \d+ cells/);
+  expect(read).toContain("NODE:ceres-bloc has power_line, filter_tower on it");
+  expect(read).toMatch(/AIR: filtered by filter_tower s4 of NODE:mars-trust .* \| joined with the field of s5 of NODE:ceres-bloc/);
+  expect(kernel.readTelemetry("unit-01").telemetry).not.toContain("GRID:");
+
+  kernel.executeTool("unit-01", "survey", { radius: 2 }, undefined, START_MS);
+  const charted = kernel.viewer().charted;
+  const view = buildWorldSnapshot(kernel.viewer());
+  expect(view.wires).toMatchObject([{ kind: "power", from: { h3Index: HOME_H3, structureId: "s1" }, to: { h3Index: FAR_H3, structureId: "s2" } }, { kind: "field", from: { structureId: "s4" }, to: { structureId: "s5" } }]);
+  expect(view.territories.map((t) => t.nodeId).sort()).toEqual(["ceres-bloc", "mars-trust"]);
+  for (const h3 of view.territories.flatMap((t) => t.full)) expect(charted.has(h3)).toBe(true);
+});
+
+test("a height over the land around is told, and a bank below it is no weather up there", () => {
+  const kernel = makeKernel();
+  const here = kernel.state.cells[HOME_H3];
+  if (!here) throw new Error("missing cell");
+  kernel.state.cells[HOME_H3] = { ...here, reliefM: 40 };
+  kernel.state.acidFogs.push({ fogId: "fog_1", lat: here.lat, lon: here.lon, radiusKm: 3, depthM: 25, towardDeg: 90, kmPerHour: 1, endsAtEpochMin: 99_999, warnedUnitIds: [] });
+  const read = kernel.readTelemetry("unit-01").telemetry;
+  expect(read).toContain("40 m over the land around");
+  expect(read).toContain("acid fog lies below this ground");
+  expect(buildWorldSnapshot(kernel.viewer()).units[0]?.weather).toBe("clear");
+});
+
 test("an operator packet is delivered once and counts as news until then", () => {
   const kernel = makeKernel();
   kernel.readTelemetry("unit-01");

@@ -1,6 +1,7 @@
 /** What a chassis knows about the ground: its own cell, charted cells and the uncharted edge. */
 
-import { MAX_DRIVE_KM, bearingDegrees, formatCompassDirection, formatLoad, haversineKm, soilPhOf, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
+import { cellCentre } from "./earth-grid.ts";
+import { describeCover, marksKnownTo, nameStructure, fogOver, wrapUntrustedRf, MAX_DRIVE_KM, bearingDegrees, formatCompassDirection, formatLoad, haversineKm, soilPhOf, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
 
 const MAX_KNOWN_CELLS = 10;
 const MAX_BEARINGS = 4;
@@ -12,9 +13,10 @@ export function formatPoi(cell: HexCell): string {
   if (!cell.poi) return "";
   if (cell.poi.type === "bio_vault") {
     return cell.poi.intactCryoCore
-      ? `bio_vault — CRYO-CORE INTACT (4.5 kWh, ${String(cell.poi.bioSamplesRemaining ?? 0)} viable bio_samples; salvage strips cryo-bus and permanently kills remaining capsules)`
+      ? `bio_vault — CRYO-CORE INTACT (4.5 kWh, ${String(cell.poi.bioSamplesRemaining ?? 0)} viable capsules of ${cell.poi.seedKind ?? "seed_moss"}, scavenge lifts one unharmed; salvage strips the cryo-bus and kills all that are left)`
       : "bio_vault — CRYO-BUS STRIPPED, SAMPLES NECROTIC";
   }
+  if (cell.poi.type === "black_box") return `black_box, inspect reads its route log`;
   const parts = cell.poi.precisionPartsCache ?? 0;
   return `${cell.poi.type}${parts > 0 ? `, ${String(parts)} precision_parts to scavenge` : ""}`;
 }
@@ -32,13 +34,20 @@ function describePosition(from: HexCell, c: HexCell): string {
   return from.neighbors.includes(c.h3Index) ? `adjacent ${bearing(from, c)}` : `${bearing(from, c)} ${kmBetween(from, c).toFixed(1)} km`;
 }
 
+/** Vapour and water lie by this, not by the height above the sea. */
+export function describeRelief({ reliefM }: HexCell): string {
+  if (reliefM === 0) return "as high as the land around";
+  return `${String(Math.abs(reliefM))} m ${reliefM > 0 ? "over" : "under"} the land around`;
+}
+
 function formatCell(from: HexCell, c: HexCell, extra: readonly string[] = []): string {
   const vault = c.poi?.type === "bio_vault" ? (c.poi.intactCryoCore ? " (cryo-core intact)" : " (stripped)") : "";
   const facts = [
-    `${c.biome} ${String(c.elevationM)} m`,
+    `${c.biome} ${String(c.elevationM)} m, ${describeRelief(c)}`,
     c.fordableRuin ? "ford" : c.isWater ? "deep water" : "",
     c.poi ? `${c.poi.type}${vault}` : "",
     formatLoad(c.resources),
+    describeCover(c),
     ...extra,
   ].filter((t) => t.length > 0);
   return `- h3:${c.h3Index} ${describePosition(from, c)} · ${facts.join(" · ")}`;
@@ -70,11 +79,45 @@ export function describeKnownCells(state: WorldState, unit: AgentUnit, known: Re
   };
 }
 
+const MAX_MARKS_LISTED = 8;
+const MAX_MARK_CHARS = 140;
+
+/** What others said about places within one drive, newest first. The words are theirs, so they stay fenced. */
+export function describeMarks(state: WorldState, unit: AgentUnit): KnownCells {
+  const cur = cellCentre(unit.h3Index);
+  const near = marksKnownTo(state, unit).flatMap((mark) => {
+    const at = cellCentre(mark.h3Index);
+    const km = haversineKm(cur.lat, cur.lon, at.lat, at.lon);
+    return km <= MAX_DRIVE_KM ? [{ mark, where: km < 0.1 ? "here" : `${formatCompassDirection(bearingDegrees(cur.lat, cur.lon, at.lat, at.lon))} ${km.toFixed(1)} km` }] : [];
+  }).slice(0, MAX_MARKS_LISTED);
+  const lines = near.map(({ mark, where }) => {
+    const hours = Math.round((state.clock.epochMin - mark.epochMin) / 60);
+    return `- h3:${mark.h3Index} ${where}, ${String(hours)}h ago: ${wrapUntrustedRf(`${mark.byCallsign} // NODE:${mark.byNodeId}`, mark.text.slice(0, MAX_MARK_CHARS))}`;
+  });
+  return { text: lines.length > 0 ? `\n${lines.join("\n")}` : "", key: near.map(({ mark }) => mark.markId).join() };
+}
+
 function presenceOn(state: WorldState, unit: AgentUnit, h3Index: string): string[] {
-  const structures = Object.values(state.structures).filter((s) => s.h3Index === h3Index).map((s) => `${s.template} ${s.structureId} (NODE:${s.ownerNodeId})`);
+  const structures = Object.values(state.structures).filter((s) => s.h3Index === h3Index).map(nameStructure);
   const chassis = Object.values(state.agents).filter((a) => a.h3Index === h3Index && a.agentId !== unit.agentId && a.lifecycleState !== "DESTROYED" && !a.transit).map((a) => `chassis ${a.callsign}`);
   const wrecks = Object.values(state.wrecks).filter((w) => w.h3Index === h3Index).map((w) => `wreck ${w.wreckId}`);
   return [...structures, ...chassis, ...wrecks];
+}
+
+/** A column of soot stands high above the haze: from this far one sees who burns something. */
+const SMOKE_SEEN_KM = 12;
+const MAX_SMOKES = 4;
+
+export function describeSmoke(state: WorldState, unit: AgentUnit): KnownCells {
+  const here = cellCentre(unit.h3Index);
+  const cell = state.cells[unit.h3Index];
+  if (cell && fogOver(state, cell)) return { text: "", key: "" };
+  const seen = Object.values(state.structures).filter((s) => s.template === "slag_burner" && (s.outputKw ?? 0) > 0 && s.h3Index !== unit.h3Index).flatMap((s) => {
+    const at = cellCentre(s.h3Index);
+    const km = haversineKm(here.lat, here.lon, at.lat, at.lon);
+    return km <= SMOKE_SEEN_KM ? [{ s, km, text: `smoke of a burning slag_burner ${formatCompassDirection(bearingDegrees(here.lat, here.lon, at.lat, at.lon))} ${km.toFixed(0)} km, h3:${s.h3Index}` }] : [];
+  }).sort((a, b) => a.km - b.km).slice(0, MAX_SMOKES);
+  return { text: seen.map((one) => one.text).join(" | "), key: seen.map(({ s }) => s.structureId).join() };
 }
 
 /** Every cell of a scan, with what stands on it. */

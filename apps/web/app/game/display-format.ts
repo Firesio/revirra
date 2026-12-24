@@ -46,6 +46,11 @@ const STRUCTURE_LABEL: Readonly<Record<StructureTemplate, string>> = {
   sensor_mast: "Sensor Mast",
   water_condenser: "Water Condenser",
   landing_pad: "Landing Pad",
+  power_line: "Power Line",
+  auto_digger: "Automatic Digger",
+  parts_workshop: "Parts Workshop",
+  filter_tower: "Filter Tower",
+  pod_shell: "Pod Shell",
 };
 
 const MATERIAL_LABEL: Readonly<Record<string, string>> = {
@@ -56,8 +61,12 @@ const MATERIAL_LABEL: Readonly<Record<string, string>> = {
   carbon_slag: "Carbon Slag",
   precision_parts: "Precision Parts",
   neutralizer_chem: "Neutralizer",
+  acid_residue: "Acid Residue",
   fresh_water: "Fresh Water",
-  bio_sample: "Bio Samples",
+  seed_moss: "Moss Seed",
+  seed_reed: "Reed Seed",
+  seed_grass: "Grass Seed",
+  seed_shrub: "Shrub Seed",
 };
 
 const RETROFIT_LABEL: Readonly<Record<AuxRetrofitId, string>> = {
@@ -98,6 +107,7 @@ export function formatRetrofit(id: AuxRetrofitId | null): string {
 export function formatWeather(weather: FrontView["kind"]): string {
   if (weather === "orbital_debris_reentry") return "Falling Debris";
   if (weather === "subsurface_collapse") return "Ground Collapse";
+  if (weather === "acid_fog") return "Acid Fog";
   if (weather === "acid_dust_front") return "Acid Dust";
   if (weather === "acid_monsoon") return "Acid Monsoon";
   if (weather === "thermal_inversion") return "Thermal Haze";
@@ -108,6 +118,20 @@ export function formatWeather(weather: FrontView["kind"]): string {
 export function formatGround(cell: GroundView): string {
   if (cell.living) return "Living ground";
   return cell.poi ? formatPoi(cell.poi.kind) : formatBiome(cell.biome);
+}
+
+export function lowerFirst(text: string): string {
+  return `${text.slice(0, 1).toLowerCase()}${text.slice(1)}`;
+}
+
+/** What viewers call a node: the name its robots share, such as `MERIDIAN` for `MERIDIAN-S` and `MERIDIAN-B`. */
+export function nodeName(nodeId: string, units: readonly UnitView[]): string {
+  const [first, ...others] = units.filter((u) => u.nodeId === nodeId).map((u) => u.callsign);
+  if (first === undefined) return "A node no longer here";
+  let shared = first;
+  for (const name of others) while (!name.startsWith(shared)) shared = shared.slice(0, -1);
+  const trimmed = shared.replace(/[-_ ]+\S?$/, "");
+  return trimmed.length >= 3 ? trimmed : others.length > 0 ? `${first} and ${String(others.length)} more` : first;
 }
 
 /** Who runs a node. The raw id is an account name, so it never reaches the screen. */
@@ -128,6 +152,14 @@ const HUMAN_TERM_RULES: readonly (readonly [RegExp, string])[] = [
   [/\bacid_dust_front\b/gi, "Acid Dust Storm"],
   [/\bacid_monsoon\b/gi, "Acid Monsoon"],
   [/\bthermal_inversion\b/gi, "Thermal Haze"],
+  [/\bacid_fog\b/gi, "acid fog"],
+  [/\bpower_line\b/gi, "power line"],
+  [/\bauto_digger\b/gi, "automatic digger"],
+  [/\bparts_workshop\b/gi, "parts workshop"],
+  [/\bfilter_tower\b/gi, "filter tower"],
+  [/\bpod_shell\b/gi, "pod shell"],
+  [/\bacid_residue\b/gi, "acid residue"],
+  [/\blanding_pad\b/gi, "landing pad"],
   [/\bsolar_pad\b/gi, "solar array"],
   [/\bshelter_repair_bay\b|\bshelter_bay\b/gi, "repair shelter"],
   [/\bwind_turbine\b/gi, "wind turbine"],
@@ -141,7 +173,9 @@ const HUMAN_TERM_RULES: readonly (readonly [RegExp, string])[] = [
   [/\bgeothermal_tap\b/gi, "geothermal tap"],
   [/\bseed_bed\b/gi, "seed bed"],
   [/\bbio_vault\b/gi, "Bio-Vault"],
-  [/\bbio_samples\b/gi, "bio samples"],
+  [/\bseed_(moss|reed|grass|shrub)\b/gi, "$1 seed"],
+  [/\bblack_box\b/gi, "black box"],
+  [/\balkaline_ridge\b/gi, "alkaline ridge"],
   [/\burban_ruin\b/gi, "urban ruin"],
   [/\bscrap_steel\b/gi, "steel"],
   [/\bsilicon_waste\b/gi, "silicon"],
@@ -157,16 +191,36 @@ const HUMAN_TERM_RULES: readonly (readonly [RegExp, string])[] = [
 ];
 
 /** An H3 index, whole or cut short, with whatever marks it as one. */
-const CELL_ID = /@?\b(?:h3:)?8[0-9a-f]{6,14}\b|@[0-9a-f]{5,10}\b/gi;
+const CELL_ID = "@?\\b(?:h3:)?8(?=[0-9a-f]*[a-f])[0-9a-f]{6,14}\\b|@[0-9a-f]{5,10}\\b";
+/** The last few signs of one, as robots shorten them among themselves: `42c`, `4594e`, `4a2/4a3`. */
+const SHORT_ID = "\\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{3,5}\\b";
+/** Only digits are left of some: `at 434`. A number that counts something is followed by what it counts. */
+const COUNTS = "(?!\\s*(?:%|[-–]|to\\s+\\d|[a-zA-Z]{1,4}\\d|k?[gmWVA]\\b|k?Wh?\\b|km|min|hours?|h\\b|d\\b|s\\b|L\\b|[Uu]TC|pct|percent|units?|cells?|deg|°|x\\b)|[.:,]\\d)";
+const DIGITS_ID = `\\b(?!\\d?\\d00\\b)\\d{3,5}\\b${COUNTS}`;
+const NEXT = "(?:\\s*(?:,|/|&|\\+|and|or)\\s*)";
+const CELLS = new RegExp(`(?:\\b(?:cells?|hex(?:es)?|site)\\s+)?(?:${CELL_ID}|${SHORT_ID})(?:${NEXT}(?:${CELL_ID}|${SHORT_ID}))*`, "gi");
+const CELLS_IN_DIGITS = new RegExp(`(?<=\\b(?:at|on|cells?|near|towards?|reach|inside|(?:mov(?:e|ed|ing)|head(?:ed|ing)?|go(?:ing)?|driv(?:e|ing)|run|trip|come|back|return(?:ing)?)(?:\\s\\w+)?\\s(?:to|for|from))\\s)${DIGITS_ID}(?:${NEXT}${DIGITS_ID})*`, "g");
+
+/** After these a place is awaited; after a noun its number only repeats what was said: `the spring 877a6e4a6ffffff`. */
+const AWAITS_PLACE = /(?:^|[.:;!?(]\s*|\b(?:at|on|in|to|from|near|into|onto|towards?|via|around|of|for|reach|is|inside|past|and|than|both|leave|scout|try|dig|survey|visit)\s+)$/i;
+
+function placeWords(found: string, at: number, whole: string): string {
+  const before = whole.slice(0, at);
+  if (!AWAITS_PLACE.test(before)) return "";
+  const words = /[,/&+]|\band\b|\bor\b/.test(found) ? "sites nearby" : "a site nearby";
+  return /(?:^|[.!?]\s*)$/.test(before) ? `${words.slice(0, 1).toUpperCase()}${words.slice(1)}` : words;
+}
+
+/** Numbers of places mean nothing to a viewer, and no raw id reaches the screen. */
+function withoutCells(text: string): string {
+  return text.replace(CELLS, placeWords).replace(CELLS_IN_DIGITS, "a site nearby").replace(/\b(cells?|at|on) a site nearby/gi, (all, word: string) => (/^cell/i.test(word) ? "a site nearby" : all));
+}
 
 export function humanizeAgentText(raw: string): string {
-  let out = raw
-    .replace(/^[A-Z]+-\d+\s*(?:->\s*[A-Z0-9,\s-]+)?\s*(?:@?(?:h3:)?[0-9a-f]{7,15})?\s*:\s*/i, "")
-    .replace(/\b(?:cell|hex)\s+(?=@?(?:h3:)?8[0-9a-f]{6,14}\b)/gi, "")
-    .replace(CELL_ID, (id) => (/[a-f]/i.test(id) ? "a site nearby" : id))
+  let out = withoutCells(raw.replace(/^[A-Z]+-\d+\s*(?:->\s*[A-Z0-9,\s-]+)?\s*(?:@?(?:h3:)?[0-9a-f]{7,15})?\s*:\s*/i, ""))
     .replace(/\bstr_\d+\s*/gi, "")
     .replace(/\s*->\s*/g, " → ")
     .replace(/\(\s*\)/g, "");
   for (const [re, replacement] of HUMAN_TERM_RULES) out = out.replace(re, replacement);
-  return out.replace(/\s{2,}/g, " ").trim();
+  return out.replace(/\s{2,}/g, " ").replace(/ (?=[,.;:!?)](?:\s|$))/g, "").trim();
 }

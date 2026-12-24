@@ -8,12 +8,19 @@ import {
   removeMaterial,
 } from "../helpers/state-utils";
 import type {
+  CatalogueData,
+  HexCell,
   MaterialId,
   PowerProducerChannelSpec,
   PowerStorageChannelSpec,
+  StructureInstance,
   WaterCondenserChannelSpec,
+  WorldState,
 } from "../types/index";
-import { daylightAt } from "../helpers/sky";
+import { dustLeftAt } from "../helpers/air-filter";
+import { fogAcidAt } from "../helpers/acid-fog";
+import { crowdingFactor } from "../helpers/crowding";
+import { daylightAt, meanDaylightAt } from "../helpers/sky";
 import type { ChannelContext } from "./registry";
 
 export function handlePowerProducer(
@@ -26,13 +33,37 @@ export function handlePowerProducer(
     ctx.structure.activeBurnFuel = null;
     return;
   }
-  const tierMult = ctx.structure.tier === 3 ? 1.6 : 1.0;
-  const kw = computeProducerKw(spec, ctx) * integrityFactor * tierMult;
+  const kw = computeProducerKw(spec, ctx) * soundness(ctx.state, ctx.structure, spec, ctx.catalogue);
   ctx.structure.outputKw = Number(kw.toFixed(2));
   ctx.hexPool.generatedKw += kw;
   if (ctx.structure.tier >= 2) {
     ctx.hexPool.hasTier2Producer = true;
   }
+}
+
+/** Wear, mark and neighbours of the same kind. */
+function soundness(state: WorldState, s: StructureInstance, spec: PowerProducerChannelSpec, catalogue: CatalogueData): number {
+  return Math.max(0, s.integrityPct / 100) * (s.tier === 3 ? 1.6 : 1.0) * crowdingFactor(state, s, spec, catalogue);
+}
+
+/** What a producer brings on average over a day and a night: a collector of sun under a clear sky, any other as it runs now. */
+export function meanProducerKw(state: WorldState, s: StructureInstance, catalogue: CatalogueData): number {
+  const cell = state.cells[s.h3Index];
+  const spec = catalogue.designs[s.template]?.channels.find((c) => c.type === "PowerProducer");
+  if (!cell || spec?.type !== "PowerProducer") return 0;
+  if (spec.kind !== "solar") return s.outputKw ?? 0;
+  return clearSkyKw(spec.baseKw, cell) * meanDaylightAt(state.clock.epochMin, cell) * soundness(state, s, spec, catalogue);
+}
+
+/** What a producer of this kind, not yet built, would bring on this ground in a day of clear weather; a fire brings what it is fed. */
+export function clearDayKwh(state: WorldState, cell: HexCell, spec: PowerProducerChannelSpec): number {
+  if (spec.kind === "solar") return clearSkyKw(spec.baseKw, cell) * meanDaylightAt(state.clock.epochMin, cell) * 24;
+  return spec.baseKw * (spec.kind === "wind" ? cell.windIndex : spec.kind === "geothermal" ? Math.max(0.25, cell.geothermalIndex) : 1) * 24;
+}
+
+function clearSkyKw(baseKw: number, cell: HexCell): number {
+  const { airPurity } = cell.revivalMetrics;
+  return baseKw * cell.sunlightIndex * (0.5 + 0.5 * airPurity) * (airPurity >= 0.7 ? 1.25 : 1.0);
 }
 
 function computeProducerKw(
@@ -53,19 +84,19 @@ function computeProducerKw(
 
 function computeSolarKw(baseKw: number, ctx: ChannelContext): number {
   const daylight = daylightAt(ctx.state, ctx.cell);
-  let weatherFactor = 1.0;
+  // Vapour takes the light with its acid: where cover has thinned it, the sun comes through.
+  let weatherFactor = 1 - fogAcidAt(ctx.state, ctx.cell, ctx.catalogue);
   if (hasActiveWeather(ctx.state, "acid_dust_front", ctx.cell)) {
-    weatherFactor = ctx.structure.tier === 3 ? 0.35 : 0.1;
+    weatherFactor *= 1 - (1 - (ctx.structure.tier === 3 ? 0.35 : 0.1)) * dustLeftAt(ctx.cell);
   } else if (hasActiveWeather(ctx.state, "thermal_inversion", ctx.cell)) {
-    weatherFactor = 1.3;
+    weatherFactor *= 1.3;
   }
-  const cleanAirBonus = ctx.cell.revivalMetrics.airPurity >= 0.7 ? 1.25 : 1.0;
-  const sootPenalty = 0.5 + 0.5 * ctx.cell.revivalMetrics.airPurity;
-  return baseKw * ctx.cell.sunlightIndex * daylight * weatherFactor * sootPenalty * cleanAirBonus;
+  return clearSkyKw(baseKw, ctx.cell) * daylight * weatherFactor;
 }
 
 function computeWindKw(baseKw: number, ctx: ChannelContext): number {
-  if (hasActiveWeather(ctx.state, "thermal_inversion", ctx.cell)) {
+  // The air inside a bank of fog stands still, and acid shorts what turns in it.
+  if (hasActiveWeather(ctx.state, "thermal_inversion", ctx.cell) || hasActiveWeather(ctx.state, "acid_fog", ctx.cell)) {
     return 0;
   }
   const stormBoost = hasActiveWeather(ctx.state, "acid_dust_front", ctx.cell) ? 1.25 : 1.0;

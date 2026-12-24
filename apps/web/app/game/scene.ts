@@ -2,7 +2,8 @@
 
 import { alongPath, clamp, distanceKm, type LatLon } from "./geo.js";
 import type { Names } from "./place-names.js";
-import type { UnitView, WorldView } from "./types.js";
+import { driftedFront } from "./fronts.js";
+import type { FrontView, UnitView, WorldView } from "./types.js";
 import type { GroundMap } from "./world-state.js";
 
 export type Selection =
@@ -24,6 +25,9 @@ export interface MapScene {
   readonly hasPanel: boolean;
   readonly showBubbles: boolean;
   readonly showTerritory: boolean;
+  /** Signs on all deposits, not only on those that matter right now. */
+  readonly showDeposits: boolean;
+  readonly showFlags: boolean;
   readonly showCells: boolean;
   readonly reducedMotion: boolean;
   readonly textScale: number;
@@ -37,6 +41,12 @@ const STEP_MIN = 3;
 /** World time now, running on smoothly between two updates. */
 export function worldMinute(scene: Pick<MapScene, "world" | "receivedAtMs">, nowMs: number): number {
   return scene.world.epochMin + clamp(((nowMs - scene.receivedAtMs) / 60_000) * TIME_SCALE, 0, STEP_MIN);
+}
+
+/** The weather at this moment: what drifts has moved on since the last update. */
+export function frontsNow(scene: Pick<MapScene, "world" | "receivedAtMs">, nowMs: number): FrontView[] {
+  const minutes = worldMinute(scene, nowMs) - scene.world.epochMin;
+  return scene.world.fronts.map((front) => driftedFront(front, minutes));
 }
 
 export interface UnitSpot extends LatLon {

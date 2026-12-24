@@ -1,9 +1,9 @@
 /** What sponsors and their agents ask of the running world, over RPC. */
 
 import type { DeployRequest, OrderReply } from "@revirra/contract";
-import { plannedH3, type AgentUnit } from "@revirra/kernel";
+import { MAX_SHARED_H3, plannedH3, type AgentUnit } from "@revirra/kernel";
 import type { McpReply, NodeBriefing } from "../mcp/types.ts";
-import type { JsonRecord } from "../util.ts";
+import { readStringArray, type JsonRecord } from "../util.ts";
 import type { DeployError } from "./chassis.ts";
 import { cellsWithin } from "./earth-grid.ts";
 import { routeCells } from "./ground-loader.ts";
@@ -87,8 +87,14 @@ function refuseUnit(host: WorldHost, sponsorId: string, requested: string | unde
   return { ok: false, result, delta: { telemetry: "", rf_messages: [] }, unitId: undefined };
 }
 
+/** Places passed on by radio may lie far from any chassis; only charted ground is worth loading for them. */
+function sharedCells(kernel: WorldKernel, unit: AgentUnit, args: JsonRecord): string[] {
+  return (readStringArray(args, "share_h3") ?? []).map((h) => h.trim().replace(/^h3:/i, "")).filter((h3) => kernel.hasCharted(unit.nodeId, h3)).slice(0, MAX_SHARED_H3);
+}
+
 /** Ground a command reaches beyond the surroundings that are always loaded. */
-function groundForCommand(unit: AgentUnit | undefined, toolName: string, args: JsonRecord): string[] {
+function groundForCommand(kernel: WorldKernel, unit: AgentUnit | undefined, toolName: string, args: JsonRecord): string[] {
+  if (unit && toolName === "transmit") return sharedCells(kernel, unit, args);
   const target = toolName === "navigate" || toolName === "lift" ? readTargetCell(args) : null;
   if (!unit || !target) return [];
   return toolName === "lift" ? cellsWithin(target, LANDING_RINGS) : routeCells(plannedH3(unit), target);
@@ -98,7 +104,7 @@ export async function executeCommand(host: WorldHost, sponsorId: string, command
   const owned = host.kernel.ownedChassis(sponsorId, command.unitId);
   if (!owned.ok) return refuseUnit(host, sponsorId, command.unitId);
   await linkNode(host, sponsorId);
-  await host.cover(groundForCommand(host.kernel.state.agents[owned.unitId], command.toolName, command.args));
+  await host.cover(groundForCommand(host.kernel, host.kernel.state.agents[owned.unitId], command.toolName, command.args));
   const out = host.kernel.executeTool(owned.unitId, command.toolName, command.args, command.diagNote, host.nowMs);
   await host.commit();
   return { ok: true, result: out.result, delta: out.delta, unitId: owned.unitId };

@@ -25,6 +25,8 @@ interface ObserverTransmission {
   channel: string;
   message: string;
   recipients: number;
+  /** Chassis that heard it and were named in it. */
+  to?: string[];
 }
 
 interface ObserverCommandOutcome {
@@ -67,10 +69,24 @@ export function stringsOf(value: unknown): string[] {
 /** Call sign and node that the orbital beacon puts before every message; the log keeps them apart. */
 const BEACON_HEADER = /^\[CH-00 [^\]]*\]\s*/;
 
-export function recordTransmissions(log: ObserverLog, agent: AgentUnit, res: StepResult): void {
+/** Whom the words were meant for: those who heard them and were called by name. */
+function addressees(res: StepResult, heardBy: readonly string[], message: string): string[] {
+  const words = message.toUpperCase();
+  return heardBy.filter((id) => {
+    const callsign = res.state.agents[id]?.callsign.toUpperCase();
+    return callsign !== undefined && words.includes(callsign);
+  });
+}
+
+/** Returns, for each message, the chassis it was addressed to. */
+export function recordTransmissions(log: ObserverLog, agent: AgentUnit, res: StepResult): string[][] {
+  const addressed: string[][] = [];
   for (const ev of res.events) {
     if (ev.type !== "RF_TRANSMITTED") continue;
     const data = ev.data ?? {};
+    const message = typeof data["message"] === "string" ? data["message"].replace(BEACON_HEADER, "") : "";
+    const to = addressees(res, stringsOf(data["recipientIds"]), message);
+    addressed.push(to);
     pushCapped(log.transmissions, {
       subtick: res.state.clock.subtickCount,
       epochMin: res.state.clock.epochMin,
@@ -78,10 +94,12 @@ export function recordTransmissions(log: ObserverLog, agent: AgentUnit, res: Ste
       fromCallsign: agent.callsign,
       scope: typeof data["scope"] === "string" ? data["scope"] : "local",
       channel: typeof data["channel"] === "string" ? data["channel"] : "local",
-      message: typeof data["message"] === "string" ? data["message"].replace(BEACON_HEADER, "") : "",
+      message,
       recipients: typeof data["recipients"] === "number" ? data["recipients"] : 0,
+      to,
     }, MAX_TRANSMISSIONS);
   }
+  return addressed;
 }
 
 function records(raw: unknown): Record<string, unknown>[] {
@@ -98,7 +116,7 @@ export function parseObserverLog(raw: unknown): ObserverLog {
     })),
     transmissions: records(source["transmissions"]).map((r) => ({
       subtick: num(r, "subtick"), epochMin: num(r, "epochMin"), fromUnitId: str(r, "fromUnitId"), fromCallsign: str(r, "fromCallsign"),
-      scope: str(r, "scope", "local"), channel: str(r, "channel", "local"), message: str(r, "message"), recipients: num(r, "recipients"),
+      scope: str(r, "scope", "local"), channel: str(r, "channel", "local"), message: str(r, "message"), recipients: num(r, "recipients"), to: stringsOf(r["to"]),
     })),
     commandOutcomes: records(source["commandOutcomes"]).map((r) => ({
       subtick: num(r, "subtick"), epochMin: num(r, "epochMin"), unitId: str(r, "unitId"), tool: str(r, "tool"), ok: r["ok"] === true, summary: str(r, "summary"), action: str(r, "action"),

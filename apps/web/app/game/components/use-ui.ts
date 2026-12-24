@@ -46,7 +46,7 @@ function panelsOf(link: LinkState, go: GoTo) {
     selectUnit: (unitId: string): void => { go({ robot: unitId, cell: null, join: null }); },
     selectGround: (at: LatLon): void => { go({ robot: null, cell: at }); },
     clearSelection: (): void => { go(CLOSED); },
-    toggleChronicle: (): void => { go({ ...CLOSED, chronicle: hasSelection || !link.chronicle ? link.chronicle ?? "stories" : null }); },
+    toggleChronicle: (): void => { go({ ...CLOSED, chronicle: hasSelection || !link.chronicle ? link.chronicle ?? "radio" : null }); },
     setChronicleTab: (chronicle: ChronicleTab | null): void => { go({ chronicle }); },
     closePanels: (): void => { go({ ...CLOSED, chronicle: null }); },
     setJoinTab: (join: JoinTab | null): void => { go({ join }); },

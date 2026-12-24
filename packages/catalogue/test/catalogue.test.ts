@@ -10,12 +10,12 @@ test("covers every id the kernel knows", () => {
   expect(Object.keys(CATALOGUE.materials)).toEqual([...ALL_MATERIALS]);
   expect(Object.keys(CATALOGUE.loadouts)).toEqual([...LOADOUT_IDS]);
   expect(Object.keys(CATALOGUE.retrofits)).toEqual([...RETROFIT_IDS]);
-  expect(Object.keys(CATALOGUE.designs)).toHaveLength(13);
+  expect(Object.keys(CATALOGUE.designs)).toHaveLength(18);
 });
 
-test("only the three advanced structures are gated by precision_parts", () => {
+test("only the four advanced structures are gated by precision_parts", () => {
   const gated = Object.values(CATALOGUE.designs).flatMap((d) => (d.bom.precision_parts ? [[d.id, d.bom.precision_parts]] : []));
-  expect(Object.fromEntries(gated)).toEqual({ wind_turbine: 2, battery_bank: 2, sensor_mast: 1 });
+  expect(Object.fromEntries(gated)).toEqual({ wind_turbine: 2, battery_bank: 2, sensor_mast: 1, auto_digger: 1 });
 });
 
 test("publishes exactly the kernel's commands as tools, in two presets", () => {
@@ -28,6 +28,11 @@ test("publishes exactly the kernel's commands as tools, in two presets", () => {
 
 test("no name or description reads like a game", () => {
   expect(JSON.stringify([Object.values(CATALOGUE.designs).map((d) => d.name), SKILLS])).not.toMatch(GAME_WORDS);
+});
+
+test("the wait tool names what a chassis draws while it waits", () => {
+  const { description } = SKILLS.find((s) => s.name === "standby")!;
+  expect(description).toContain(`'normal' draws ${String(CATALOGUE.power.idleKw)} kW, 'sealed' ${String(CATALOGUE.power.sealedKw)} kW`);
 });
 
 test("rejects a dead field, a misfiled entry and a preset naming nothing", () => {

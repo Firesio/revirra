@@ -1,7 +1,8 @@
 import { LIFT_MAX_CARGO_KG, LIFT_MIN_RANGE_KM, isStormOver, nextPodAtEpochMin } from "../commands/lift";
 import { computeChassisStats } from "../helpers/chassis-math";
 import { haversineKm } from "../helpers/hex-math";
-import type { DiegeticFault } from "../types/index";
+import { fogOver } from "../helpers/acid-fog";
+import type { DiegeticFault, HexCell } from "../types/index";
 import type { CommandGuard, GuardContext } from "./pipeline";
 
 const refuse = (message: string, code: DiegeticFault["code"] = "CMD_REJECTED"): DiegeticFault => ({
@@ -12,6 +13,8 @@ const refuse = (message: string, code: DiegeticFault["code"] = "CMD_REJECTED"): 
 export const liftGuard: CommandGuard = (ctx) =>
   ctx.command.tool === "lift" ? (checkRoute(ctx, ctx.command.targetH3) ?? checkPodAndLoad(ctx)) : null;
 
+const overhead = (ctx: GuardContext, cell: HexCell): string => (fogOver(ctx.state, cell) ? "acid fog, which pods pass only to a landing_pad," : "storm");
+
 function checkRoute(ctx: GuardContext, targetH3: string): DiegeticFault | null {
   const from = ctx.state.cells[ctx.agent.h3Index];
   const to = ctx.state.cells[targetH3];
@@ -21,8 +24,8 @@ function checkRoute(ctx: GuardContext, targetH3: string): DiegeticFault | null {
   if (km < LIFT_MIN_RANGE_KM) {
     return refuse(`landing cell is ${km.toFixed(0)} km away; pods cannot fly arcs under ${String(LIFT_MIN_RANGE_KM)} km, drive there instead`);
   }
-  if (isStormOver(ctx.state, from)) return refuse("storm overhead: pods cannot launch until it clears");
-  if (isStormOver(ctx.state, to)) return refuse("storm over the landing ground: wait for it to clear or pick another cell");
+  if (isStormOver(ctx.state, from)) return refuse(`${overhead(ctx, from)} overhead: pods cannot launch until it clears`);
+  if (isStormOver(ctx.state, to)) return refuse(`${overhead(ctx, to)} over the landing ground: wait for it to clear or pick another cell`);
   return null;
 }
 

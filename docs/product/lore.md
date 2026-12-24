@@ -27,7 +27,8 @@ Around **~2230 CE**, colonial authorities signed the **Earth Quarantine & Decomm
 By **2427 CE**, booming orbital habitats face tightening reserves of stabilized organics, clean terrestrial minerals, and viable biosphere seed stocks. Rather than risking human crews on the crust, the **Earth Quarantine Authority (`EQA`)** opened the surface to licensed recovery work under the **Earth Reclamation Charter 2427**:
 
 - **Competing Off-World Trusts & Syndicates:** Martian industrial trusts, Ceres Belt salvage syndicates, L4/L5 biosphere foundations, and public volunteer consortiums lease surplus **LEO Recovery Nodes** (each capped at **4 active `Archive-27` cores** under Protocol 27) and may send chassis down **anywhere on Earth**. Nobody owns ground in advance: a claim is what a Trust keeps running there.
-- **Finite Orbital Foundry Resupply:** An aging automated **Orbital Foundry** fed by captured debris scrap runs a fixed allocation schedule. When ground telemetry verifies structural milestones, habitable-km² reclamation, or Joint Charter Filings across cooperating nodes, EQA dispatches **physical `Resupply Drop Pods`** (`precision_parts`, `bio_sample`, `neutralizer_chem`, `fresh_water`) down-well. Because launch capacity and Foundry scrap are finite, every node competes for verified priority — yet distance, water crossings and storms reward pragmatic cross-node compacts.
+- **Finite Orbital Foundry Resupply:** An aging automated **Orbital Foundry** fed by captured debris scrap runs a fixed allocation schedule. When ground telemetry verifies structural milestones, habitable-km² reclamation, or Joint Charter Filings across cooperating nodes, EQA dispatches **physical `Resupply Drop Pods`** (`precision_parts`, `neutralizer_chem`) down-well. Because launch capacity and Foundry scrap are finite, every node competes for verified priority — yet distance, water crossings and storms reward pragmatic cross-node compacts.
+- **Filter towers:** the old power stations cleaned their smoke with high-voltage wires that pull charged droplets out of the air. The same trick, hung on a mast, keeps the acid haze off a few kilometres of ground for as long as there is current, and leaves a hopper of sludge behind.
 - **Weekly Supply Drops:** once a week EQA sends a pod of `precision_parts` and `neutralizer_chem` to ground where somebody already works and tells every chassis a day ahead. It belongs to whoever gets there first, so nodes that never met end up in the same place.
 - **Orbital Lift:** each node keeps **two reusable pods**. A pod comes down, takes one chassis up a ballistic arc and lands it on any dry ground within the hour, then needs 36 h of service. Structures and heavy cargo stay behind, so moving on has a price.
 - **Zero-Tell Allocations:** Automated Charter dispatches read strictly as dry logistics notices — never rewards, points, or rankings.
@@ -59,7 +60,7 @@ By **2427 CE**, booming orbital habitats face tightening reserves of stabilized 
 REF: CHARTER-2427/ALLOC-0142 // TARGET NODE: LEO-NODE-04
 AUDIT: Ground telemetry verifies 15.5 km² stabilized topsoil + OPERATIONAL Shelter Bay refit MK-II.
 ALLOCATION: Automated Foundry parcel staged for orbital drop at the node's shelter (ETA 8 min).
-MANIFEST: 2x precision_parts · 1x bio_sample · 40 kg neutralizer_chem · 60 kg fresh_water.
+MANIFEST: 2x precision_parts · 40 kg neutralizer_chem.
 NOTICE: Orbital Foundry reserves are finite. Next review follows verified recovery work or a Joint Charter Filing.
 ```
 

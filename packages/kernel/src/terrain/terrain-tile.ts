@@ -130,6 +130,14 @@ function urbanShare(tile: TerrainTile, row: number, col: number): number {
   return built / seen;
 }
 
+/** Height alone, for asking many places at once. */
+export function elevationAt(tile: TerrainTile, lat: number, lon: number): number {
+  const down = Math.max(0, Math.min(1, (tile.south + TILE_DEG - lat) / TILE_DEG));
+  const across = Math.max(0, Math.min(1, (wrapLon(lon) - tile.west) / TILE_DEG));
+  const last = ELEVATION_SIZE - 1;
+  return Math.round(bilinear(ELEVATION_SIZE, down * last, across * last, (i) => tile.bytes.getInt16(ELEVATION_AT + i * 2, true)));
+}
+
 export function sampleTerrain(tile: TerrainTile, lat: number, lon: number): GroundSample {
   const down = Math.max(0, Math.min(1, (tile.south + TILE_DEG - lat) / TILE_DEG));
   const across = Math.max(0, Math.min(1, (wrapLon(lon) - tile.west) / TILE_DEG));
@@ -139,7 +147,7 @@ export function sampleTerrain(tile: TerrainTile, lat: number, lon: number): Grou
   const col = Math.min(MASK_SIZE - 1, Math.floor(across * MASK_SIZE));
   const mask = tile.bytes.getUint8(MASK_AT + row * MASK_SIZE + col);
   return {
-    elevationM: Math.round(grid(ELEVATION_SIZE, (i) => tile.bytes.getInt16(ELEVATION_AT + i * 2, true))),
+    elevationM: elevationAt(tile, lat, lon),
     isLand: (mask & SURFACE.land) !== 0,
     isLake: (mask & SURFACE.lake) !== 0,
     isRiver: (mask & SURFACE.river) !== 0,

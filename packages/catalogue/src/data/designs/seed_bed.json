@@ -5,6 +5,6 @@
   "buildMinutes": 30,
   "buildStages": 2,
   "channels": [
-    { "type": "BiomassGrowth", "minSoilHealth": 0.5, "biomassGainPerHour": 0.05, "waterKgPerHour": 6, "powerKw": 0.35, "stormHeatPowerKw": 1.2, "offshootMinBiomass": 0.75, "offshootYieldPerHour": 0.1 }
+    { "type": "BiomassGrowth", "minSoilHealth": 0.5, "biomassGainPerHour": 0.1, "waterKgPerHour": 6, "powerKw": 0.35, "stormHeatPowerKw": 1.2, "offshootMinBiomass": 0.75, "offshootYieldPerHour": 0.1, "hoodedCover": 0.15 }
   ]
 }

@@ -1,3 +1,4 @@
+import { fogOver } from "./acid-fog";
 import { haversineKm } from "./hex-math";
 import type {
   ActiveWorldEvent,
@@ -21,6 +22,7 @@ function cloneCell(cell: HexCell): HexCell {
     ...cell,
     poi: cell.poi ? { ...cell.poi } : null,
     resources: { ...cell.resources },
+    ...(cell.dug ? { dug: { ...cell.dug } } : {}),
     groundItems: { ...cell.groundItems },
     revivalMetrics: { ...cell.revivalMetrics },
   };
@@ -142,8 +144,9 @@ export function isInsideArea(area: GeoArea, at: { readonly lat: number; readonly
 export function hasActiveWeather(
   state: WorldState,
   kind: WeatherEventKind,
-  at: { readonly lat: number; readonly lon: number } | undefined,
+  at: Pick<HexCell, "lat" | "lon" | "reliefM"> | undefined,
 ): boolean {
+  if (kind === "acid_fog") return fogOver(state, at) !== undefined;
   return at !== undefined && getActiveWeatherEvents(state, kind).some((front) => isInsideArea(front.area, at));
 }
 
@@ -232,6 +235,9 @@ export function canStructureShareWith(
   }
   return target.ownerNodeId === requester.ownerNodeId || target.allowedNodes.includes(requester.ownerNodeId);
 }
+
+/** Neither of the two has locked the other out. */
+export const areOpenToEachOther = (a: StructureInstance, b: StructureInstance): boolean => canStructureShareWith(a, b) && canStructureShareWith(b, a);
 
 export function hasLandingPad(state: WorldState, h3Index: H3Index): boolean {
   return Object.values(state.structures).some(

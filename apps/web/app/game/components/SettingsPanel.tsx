@@ -22,6 +22,8 @@ export function SettingsPanel(props: { readonly settings: ViewSettings; readonly
       {byTouch ? null : <><div className={LABEL}>Scroll with</div><ToggleGroup label="Scroll with" className="mb-2.5" options={INPUT_MODES} value={s.inputMode} onChange={(inputMode) => { set({ inputMode }); }} /></>}
       <SwitchRow label="Speech bubbles" on={s.showBubbles} onChange={(showBubbles) => { set({ showBubbles }); }} />
       <SwitchRow label="Territory borders" on={s.showTerritory} onChange={(showTerritory) => { set({ showTerritory }); }} />
+      <SwitchRow label="Flags of robots" on={s.showFlags} onChange={(showFlags) => { set({ showFlags }); }} />
+      <SwitchRow label="All deposits" on={s.showDeposits} onChange={(showDeposits) => { set({ showDeposits }); }} />
       <SwitchRow label="Cell outlines" on={s.showCells} onChange={(showCells) => { set({ showCells }); }} />
       <SwitchRow label="Sound" on={s.sfxEnabled} onChange={(sfxEnabled) => { set({ sfxEnabled }); }} />
       <SwitchRow label="Reduced motion" on={s.reducedMotion} onChange={(reducedMotion) => { set({ reducedMotion }); }} />

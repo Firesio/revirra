@@ -4,10 +4,10 @@ import type { LatLon } from "./geo.js";
 import type { UnitView } from "./types.js";
 
 export type JoinTab = "agent" | "deploy";
-export type ChronicleTab = "stories" | "radio" | "robots" | "charter";
+export type ChronicleTab = "stories" | "radio" | "robots" | "trusts" | "charter";
 
 const JOIN_TABS: readonly JoinTab[] = ["agent", "deploy"];
-const CHRONICLE_TABS: readonly ChronicleTab[] = ["stories", "radio", "robots", "charter"];
+const CHRONICLE_TABS: readonly ChronicleTab[] = ["stories", "radio", "robots", "trusts", "charter"];
 /** Public unit ids only: nothing about a node or a sponsor ever goes into the address. */
 const UNIT_ID = /^[A-Za-z0-9_-]{1,40}$/;
 

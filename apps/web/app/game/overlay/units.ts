@@ -4,7 +4,7 @@ import { project, type View } from "../camera.js";
 import type { Canvas2DSink } from "../canvas-port.js";
 import type { MapScene } from "../scene.js";
 import { unitSpot } from "../scene.js";
-import { drawSpriteFrame, getAnimSheet, getSprite, unitAnimKey, unitFooting, unitSpriteKey } from "../sprite-atlas.js";
+import { drawSpriteFrame, getAnimSheet, getSprite, unitAnimKey, unitFooting, unitHeight, unitSpriteKey } from "../sprite-atlas.js";
 import type { UnitView, VisorState } from "../types.js";
 import { jobText, resolveUnitStatus, taskProgressRatio, taskTool } from "../unit-status-badge.js";
 import { drawUnitVariantLayers, resolveUnitVisualState } from "../unit-visual-variants.js";
@@ -17,7 +17,8 @@ export type MapHit =
   | { readonly kind: "unit"; readonly unitId: string }
   | { readonly kind: "cluster"; readonly unitIds: readonly string[] }
   | { readonly kind: "structure"; readonly h3Index: string; readonly structureId: string }
-  | { readonly kind: "landmark"; readonly h3Index: string };
+  | { readonly kind: "landmark"; readonly h3Index: string }
+  | { readonly kind: "flag"; readonly h3Index: string };
 
 /** What a tap at a place on the screen means. */
 export interface HitArea {
@@ -221,7 +222,7 @@ export function robotThings(frame: Frame, scene: MapScene, robots: readonly Plac
     const bob = frame.still || resolveUnitStatus(unit).quiet ? 0 : Math.sin(frame.timeMs / 240 + x) * 1.2 * z;
     const pose: Pose = { x, y: y + bob, z, size, selected, hovered };
     layer.tags.push(tagFor(robot, pose, roomy ? 0 : scene.ground.get(unit.h3Index)?.structures.length ?? 0));
-    layer.anchors.set(unit.unitId, { x, topY: y - size * 0.78 - 3 });
+    layer.anchors.set(unit.unitId, { x, topY: y + 4 * z - size * unitHeight(unit.loadout) - 3 });
     for (const mate of robot.crew) layer.hits.push({ x, y: y - size * 0.32, r: Math.max(20, size * 0.5), hit: { kind: "unit", unitId: mate.unitId } });
     const box = pictureBox(x, y, robot.size);
     frame.taken.push({ ...box, h: box.h + 8 * z });

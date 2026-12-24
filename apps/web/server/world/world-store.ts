@@ -14,6 +14,7 @@ import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "../db/world-migrations/migrations.js";
 import { worldCharted, worldGround, worldMeta } from "../db/world-schema.ts";
 import { isRecord, parseJson, readNumber, readString, type JsonRecord } from "../util.ts";
+import type { DealingsLog } from "./dealings.ts";
 import { isAlive } from "./ground-loader.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import type { WorldMode } from "./world-types.ts";
@@ -23,6 +24,7 @@ const COLLECTIONS = [
   { name: "agents", idField: "agentId", perRow: 10 },
   { name: "structures", idField: "structureId", perRow: 50 },
   { name: "plates", idField: "plateId", perRow: 200 },
+  { name: "marks", idField: "markId", perRow: 200 },
 ] as const;
 
 /** SQLite in a Durable Object binds at most 100 values per statement. */
@@ -32,25 +34,28 @@ export interface SavedWorld {
   /** Without its ground: cells are read one by one as they are needed. */
   kernelState: WorldState;
   observerLog: ObserverLog;
+  /** Checked by `parseDealings`: missing in worlds saved before it was kept. */
+  dealings?: unknown;
   devPacingMode: string | null;
 }
 
 export interface WorldChanges extends SavedWorld {
+  dealings: DealingsLog;
   /** Cells that changed since the last save. */
   ground: readonly HexCell[];
   /** Cells charted since the last save. */
   charted: readonly { readonly nodeId: string; readonly h3: string }[];
 }
 
-type SavedCell = Omit<HexCell, "h3Index" | "lat" | "lon" | "neighbors" | "regionH3" | "elevationM" | "biome" | "isWater" | "fordableRuin" | "ambientAir">;
+type SavedCell = Omit<HexCell, "h3Index" | "lat" | "lon" | "neighbors" | "regionH3" | "elevationM" | "reliefM" | "biome" | "isWater" | "fordableRuin" | "ambientAir">;
 
 /** What can change about a cell; the rest always follows from its place on Earth. */
 function toSavedCell(cell: HexCell): SavedCell {
   const { sunlightIndex, windIndex, geothermalIndex, waterAvailability, urbanRuinDensity, poi, resources, groundItems } = cell;
-  const { revivalMetrics, tailingsLoad, busBufferKwh, occupiedByUnitId, isGreenHex, revivedByNodeId, traces } = cell;
+  const { revivalMetrics, tailingsLoad, busBufferKwh, occupiedByUnitId, isGreenHex, revivedByNodeId, traces, dug, flora } = cell;
   return {
     sunlightIndex, windIndex, geothermalIndex, waterAvailability, urbanRuinDensity, poi, resources, groundItems,
-    revivalMetrics, tailingsLoad, busBufferKwh, occupiedByUnitId, isGreenHex, revivedByNodeId, traces,
+    revivalMetrics, tailingsLoad, busBufferKwh, occupiedByUnitId, isGreenHex, revivedByNodeId, traces, dug, flora,
   };
 }
 
@@ -66,7 +71,7 @@ function isSavedWorld(value: unknown): value is SavedWorld {
 
 const rowKey = (name: string, index: number): string => `${name}:${String(index)}`;
 
-function toRows(world: SavedWorld): Map<string, string> {
+function toRows(world: WorldChanges): Map<string, string> {
   const rows = new Map<string, string>();
   const rowCounts: Record<string, number> = {};
   for (const { name, perRow } of COLLECTIONS) {
@@ -75,8 +80,9 @@ function toRows(world: SavedWorld): Map<string, string> {
     for (let i = 0; i < count; i += 1) rows.set(rowKey(name, i), JSON.stringify(entries.slice(i * perRow, (i + 1) * perRow)));
     rowCounts[name] = count;
   }
-  const kernelState = { ...world.kernelState, cells: {}, agents: {}, structures: {}, plates: {}, dirtyCells: [] };
+  const kernelState = { ...world.kernelState, cells: {}, agents: {}, structures: {}, plates: {}, marks: {}, dirtyCells: [] };
   rows.set("observer", JSON.stringify(world.observerLog));
+  rows.set("dealings", JSON.stringify(world.dealings));
   rows.set("core", JSON.stringify({ kernelState, devPacingMode: world.devPacingMode, rowCounts }));
   return rows;
 }
@@ -151,7 +157,7 @@ export class WorldStore {
     if (!isRecord(core) || !isRecord(core["kernelState"]) || !isRecord(core["rowCounts"])) return null;
     const kernelState: JsonRecord = { ...core["kernelState"] };
     for (const { name, idField } of COLLECTIONS) kernelState[name] = this.readCollection(name, idField, readNumber(core["rowCounts"], name) ?? 0);
-    const world: unknown = { kernelState, observerLog: parseJson(this.readValue("observer") ?? ""), devPacingMode: core["devPacingMode"] ?? null };
+    const world: unknown = { kernelState, observerLog: parseJson(this.readValue("observer") ?? ""), dealings: parseJson(this.readValue("dealings") ?? ""), devPacingMode: core["devPacingMode"] ?? null };
     return isSavedWorld(world) ? world : null;
   }
 

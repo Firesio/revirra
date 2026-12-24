@@ -11,8 +11,20 @@ export * from "./helpers/cargo-rack";
 export * from "./helpers/chassis-math";
 export * from "./helpers/sky";
 export * from "./helpers/state-utils";
-export { soilPhOf } from "./helpers/structure-report";
+export { nameStructure, soilPhOf } from "./helpers/structure-report";
+export { busHoldsKwh, busOutputKw, producersOnBus } from "./helpers/cell-bus";
+export { describePowerHere } from "./helpers/power-report";
 export * from "./helpers/plate-store";
+export { describeCover } from "./helpers/living-cover";
+export { fogAcidAt, fogOver, kmToFogEdge } from "./helpers/acid-fog";
+export { fieldLinks, filteredCells, type FieldLink } from "./helpers/air-filter";
+export { describeAir } from "./helpers/air-report";
+export { podsReady } from "./commands/lift";
+export { describeRadio } from "./helpers/radio-report";
+export { describeFog } from "./systems/acid-fog";
+export { cellsOnBus, gridsOf, wiresOf, type GridWire, type PowerGrid } from "./helpers/power-grid";
+export { describeGrid } from "./helpers/grid-report";
+export { marksKnownTo } from "./helpers/place-marks";
 export { describeTrace } from "./helpers/traces";
 export * from "./helpers/unit-buffers";
 export * from "./helpers/world-interval";
@@ -23,5 +35,6 @@ export {
   type InitialWorldConfig,
 } from "./world-factory";
 export { stepKernel } from "./kernel";
+export * from "./terrain/relief";
 export * from "./terrain/terrain-tile";
 export * from "./terrain/ground-cell";

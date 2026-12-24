@@ -102,7 +102,7 @@ test("3-tier comms: orbital_beacon costs 0.15 kWh, prefixes transponder, enforce
   expect(tx2.commandResults[0]?.ok).toBe(true);
 });
 
-test("territory & perimeter: radii, tier boost, intrusion alert throttle, and compact exemptions", () => {
+test("perimeter: intrusion alert throttle and compact exemptions, and an instrument holds no ground (D-88)", () => {
   const owner = makeUnit("o1", "OWN-1", H3_CENTER, "BUILDER", "node-a");
   const guest = makeUnit("g1", "GUEST-1", H3_WEST, "SURVEYOR", "node-b");
   const world = createFixtureWorld([owner, guest]);
@@ -114,8 +114,8 @@ test("territory & perimeter: radii, tier boost, intrusion alert throttle, and co
     h3Index: H3_CENTER,
     tier: 1,
   });
-  const terr = computeOperationalTerritory(world);
-  expect(terr[H3_WEST]?.ownerNodeId).toBe("node-a");
+  const territory = computeOperationalTerritory(world, CATALOGUE);
+  expect(Object.keys(territory)).toEqual([]);
 
   const t1 = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
   expect(t1.events.some((e) => e.type === "PERIMETER_INTRUSION")).toBe(true);
@@ -190,7 +190,7 @@ function buildEqMilestoneScenario(): WorldState {
 
 test("EQA milestones: green_1, cluster_3, relay_online, vault_stabilized, joint_compact with zero tells", () => {
   const world = buildEqMilestoneScenario();
-  const stats = computeHabitableStats(world);
+  const stats = computeHabitableStats(world, CATALOGUE);
   expect(stats.byNode["node-a"]?.largestCluster).toBe(3);
 
   const tick = stepKernel(world, { type: "SUBTICK", nowMs: 1_015_000 }, CATALOGUE);
@@ -286,7 +286,7 @@ test("SOS beacon, HAULER tow, and a shelter that shortens the wait for a new cha
 test("tier-2 soil_neutralizer and seed_bed splash 25% effect to eligible neighbors", () => {
   const u1 = makeUnit("u1", "BIO-1", H3_CENTER, "BUILDER", "node-a");
   const cells: HexCell[] = [
-    makeCell(H3_CENTER, { neighbors: [H3_EAST], revivalMetrics: { soilHealth: 0.55, biomass: 0.1, airPurity: 0.7 }, groundItems: { neutralizer_chem: 50, fresh_water: 50, bio_sample: 2 } }),
+    makeCell(H3_CENTER, { neighbors: [H3_EAST], revivalMetrics: { soilHealth: 0.55, biomass: 0.1, airPurity: 0.7 }, groundItems: { neutralizer_chem: 50, fresh_water: 50, seed_moss: 2 } }),
     makeCell(H3_EAST, { neighbors: [H3_CENTER], revivalMetrics: { soilHealth: 0.55, biomass: 0.1, airPurity: 0.7 } }),
   ];
   const world = createFixtureWorld([u1]);

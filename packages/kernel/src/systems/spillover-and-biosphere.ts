@@ -7,9 +7,12 @@ import {
 import {
   clamp,
   emitEvent,
+  getMaterialQty,
   hasActiveWeather,
   markDirtyCell,
 } from "../helpers/state-utils";
+import { refillDeposit } from "../helpers/deposits";
+import { cutCover, sow } from "../helpers/living-cover";
 import { windAt } from "../helpers/sky";
 import { crossedInterval } from "../helpers/world-interval";
 import type { CatalogueData, DomainEvent, HexCell, WorldState } from "../types/index";
@@ -30,7 +33,8 @@ export function runSpilloverAndBiosphereSystem(
   propagateEmissionPlumes(state, emissions, events);
   propagateMonsoonRunoff(state, dtHours, events);
   if (crossedInterval(state, stepMin, AIR_RECOVERY_INTERVAL_MIN)) {
-    passiveAirRecovery(state, AIR_RECOVERY_INTERVAL_MIN / 60);
+    passiveAirRecovery(state, AIR_RECOVERY_INTERVAL_MIN / 60, catalogue);
+    fillSprings(state, AIR_RECOVERY_INTERVAL_MIN / 60, catalogue);
   }
   updateGreenHexStates(state, catalogue, events);
   propagateClusterPollination(state, dtHours, catalogue, events);
@@ -39,10 +43,9 @@ export function runSpilloverAndBiosphereSystem(
 /** True when the cell changed: ground that is already as poisoned as it gets is not written again. */
 function foulCell(cell: HexCell, airDrop: number, bioDrop: number): boolean {
   const air = clamp(cell.revivalMetrics.airPurity - airDrop, 0, 1);
-  const biomass = clamp(cell.revivalMetrics.biomass - bioDrop, 0, 1);
-  const changed = air !== cell.revivalMetrics.airPurity || biomass !== cell.revivalMetrics.biomass;
+  const changed = air !== cell.revivalMetrics.airPurity || (cell.revivalMetrics.biomass > 0 && bioDrop > 0);
   cell.revivalMetrics.airPurity = air;
-  cell.revivalMetrics.biomass = biomass;
+  cutCover(cell, bioDrop);
   return changed;
 }
 
@@ -117,11 +120,23 @@ function propagateMonsoonRunoff(
   }
 }
 
-function passiveAirRecovery(state: WorldState, dtHours: number): void {
+/** Roots hold the rain: under living cover fresh water wells up again after it was taken. */
+function fillSprings(state: WorldState, dtHours: number, { ground }: CatalogueData): void {
   for (const cell of Object.values(state.cells)) {
-    const resting = cell.revivedByNodeId ? Math.max(TENDED_AIR, cell.ambientAir) : cell.ambientAir;
+    const room = ground.springFullKg - getMaterialQty(cell.resources, "fresh_water");
+    if (!cell.isGreenHex || room <= 0) continue;
+    refillDeposit(cell, "fresh_water", Math.min(room, ground.springKgPerHour * dtHours));
+    markDirtyCell(state, cell.h3Index);
+  }
+}
+
+function passiveAirRecovery(state: WorldState, dtHours: number, { ground }: CatalogueData): void {
+  for (const cell of Object.values(state.cells)) {
+    const strength = cell.filter?.strength ?? 0;
+    const tended = cell.revivedByNodeId ? Math.max(TENDED_AIR, cell.ambientAir) : cell.ambientAir;
+    const resting = Math.max(tended, cell.ambientAir + (ground.filteredAir - cell.ambientAir) * strength);
     if (cell.revivalMetrics.airPurity < resting) {
-      const rate = hasActiveWeather(state, "acid_monsoon", cell) ? 0.015 : 0.003;
+      const rate = (hasActiveWeather(state, "acid_monsoon", cell) ? 0.015 : 0.003) + ground.airPerHour * Math.max(cell.revivalMetrics.biomass, strength);
       cell.revivalMetrics.airPurity = clamp(cell.revivalMetrics.airPurity + rate * dtHours, 0, resting);
       markDirtyCell(state, cell.h3Index);
     }
@@ -216,6 +231,7 @@ function seedAdjacentNeutralizedHexes(
       const nb = state.cells[nbH3];
       if (nb && !nb.isWater && nb.revivalMetrics.soilHealth >= 0.5 && nb.revivalMetrics.biomass < 0.8) {
         nb.revivalMetrics.biomass = clamp(nb.revivalMetrics.biomass + 0.02 * dtHours, 0, 1);
+        sow(nb, cell.flora ?? []);
         markDirtyCell(state, nb.h3Index);
         seededAny = true;
       }

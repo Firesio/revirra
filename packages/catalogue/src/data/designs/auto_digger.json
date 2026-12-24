@@ -1,0 +1,8 @@
+{
+  "id": "auto_digger",
+  "name": "Automatic Digger",
+  "bom": { "precision_parts": 1, "scrap_steel": 110, "copper": 20 },
+  "buildMinutes": 40,
+  "buildStages": 3,
+  "channels": [{ "type": "AutoDigger", "kgPerHour": 25, "powerKw": 1.2 }]
+}

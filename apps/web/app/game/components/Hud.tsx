@@ -9,7 +9,7 @@ import { REGION_DIST_KM } from "../heading.js";
 import type { SponsorSession } from "../sponsor-client.js";
 import type { SponsorNodeView } from "../types.js";
 import { linkedRobot } from "../url-state.js";
-import { groundAt } from "../world-state.js";
+import { groundAt, holdersOf } from "../world-state.js";
 import { CameraControls } from "./CameraControls.js";
 import { FleetBar } from "./FleetBar.js";
 import { showsMiniGlobe } from "./ground-painter.js";
@@ -88,13 +88,15 @@ function UnitPanel(props: Stage & { readonly unitId: string }): ReactElement | n
 function OpenPanel(props: Stage): ReactElement | null {
   const { data, ui, moves, node, ownedIds } = props;
   const { selection } = ui;
-  const { units, epochMin } = data.live.world;
+  const { units, epochMin, territories } = data.live.world;
   if (selection.kind === "unit") return <UnitPanel key={selection.unitId} {...props} unitId={selection.unitId} />;
   if (selection.kind === "ground") {
     const place = props.describe(selection.at);
+    const cell = groundAt(data.ground, selection.at);
     return (
       <SitePanel
-        at={selection.at} place={place} cell={groundAt(data.ground, selection.at)} terrain={props.engine.current?.terrainAt(selection.at)} units={units} epochMin={epochMin}
+        at={selection.at} place={place} cell={cell} holder={cell && holdersOf(territories).get(cell.h3Index)}
+        terrain={props.engine.current?.terrainAt(selection.at)} reliefM={props.engine.current?.reliefAt(selection.at)} units={units} epochMin={epochMin}
         own={units.filter((u) => ownedIds.includes(u.unitId))} onPing={(unitId) => { props.pingFrom(unitId, selection.at); }} onShowUnit={moves.showUnit} onClose={ui.clearSelection}
       />
     );

@@ -1,0 +1,17 @@
+{
+  "id": "parts_workshop",
+  "name": "Parts Workshop",
+  "bom": { "scrap_steel": 150, "copper": 35, "silicon_waste": 50, "aggregate": 100 },
+  "buildMinutes": 50,
+  "buildStages": 4,
+  "channels": [
+    {
+      "type": "Workshop",
+      "makes": "precision_parts",
+      "takes": { "copper": 10, "silicon_waste": 14 },
+      "hoursPerUnit": 5,
+      "powerKw": 2.5,
+      "offcuts": "aggregate"
+    }
+  ]
+}

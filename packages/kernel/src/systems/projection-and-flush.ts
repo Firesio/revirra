@@ -12,9 +12,17 @@ export function runProjectionAndFlushSystem(state: WorldState, events: readonly 
       pushUnitEvent(unit, evt);
     }
   }
-  state.recentHighlights = [...state.recentHighlights, ...scoreHighlightEvents(events)].slice(
-    -MAX_RECENT_HIGHLIGHTS,
-  );
+  const fresh = scoreHighlightEvents(events.filter((evt) => !isWithinOneNode(state, evt)));
+  if (fresh.length === 0) return;
+  const told = new Set(fresh.map((h) => h.summary));
+  state.recentHighlights = [...state.recentHighlights.filter((h) => !told.has(h.summary)), ...fresh].slice(-MAX_RECENT_HIGHLIGHTS);
+}
+
+/** Goods moving between two chassis of one node are housekeeping, no turning point. */
+function isWithinOneNode(state: WorldState, evt: DomainEvent): boolean {
+  if (evt.type !== "CARGO_TRANSFERRED") return false;
+  const from = state.agents[evt.agentId ?? ""];
+  return from !== undefined && from.nodeId === state.agents[evt.targetAgentId ?? ""]?.nodeId;
 }
 
 function isWitness(state: WorldState, evt: DomainEvent, unit: AgentUnit): boolean {

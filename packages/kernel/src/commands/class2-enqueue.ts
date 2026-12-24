@@ -20,7 +20,8 @@ import type {
 import { estimateTask } from "./estimates";
 import type { EffortEstimate } from "./navigation";
 import { fail, succeed } from "./results";
-import { PEER_GIFT_KWH } from "./task-exec-charge";
+import { workChargeKwh } from "../helpers/cell-bus";
+import { PEER_GIFT_KWH, PEER_TRANSFER_EFFICIENCY, movesOff } from "../helpers/unit-power";
 import { taskName } from "./task-partial";
 
 const MAX_QUEUE_LENGTH = 5;
@@ -62,7 +63,7 @@ export function enqueueClass2Command(
   const estimate = estimateTask(state, atEndOfQueue(agent), input, catalogue);
   const taskId = allocateId(state, "tsk");
   const place = agent.taskQueue.length === 0 ? "" : ` · number ${String(agent.taskQueue.length + 1)} in the queue, starts in about ${String(minutesQueued(agent))} min`;
-  const summary = `[CMD_ACCEPTED #${taskId}] ${taskName(input)}${place} · est ${String(estimate.minutes)} min · est ${estimate.kwh.toFixed(2)} kWh${cautions(state, agent, input, estimate, outlook)}`;
+  const summary = `[CMD_ACCEPTED #${taskId}] ${taskName(input)}${place} · est ${String(estimate.minutes)} min · est ${estimate.kwh.toFixed(2)} kWh${cautions(state, agent, input, estimate, outlook, catalogue)}`;
   agent.taskQueue.push({
     taskId,
     input,
@@ -83,16 +84,26 @@ function minutesQueued(agent: AgentUnit): number {
   return Math.ceil(agent.taskQueue.reduce((sum, t) => sum + t.remainingMin, 0));
 }
 
-function cautions(state: WorldState, agent: AgentUnit, input: Class2ToolInput, estimate: EffortEstimate, outlook: DiegeticFault | null): string {
+function cautions(state: WorldState, agent: AgentUnit, input: Class2ToolInput, estimate: EffortEstimate, outlook: DiegeticFault | null, catalogue: CatalogueData): string {
   const queuedKwh = agent.taskQueue.reduce((sum, t) => sum + Math.max(0, t.estimatedKwh - t.spentKwh), 0);
+  const wiredKwh = movesOff(input) || agent.taskQueue.length > 0 ? 0 : Math.min(estimate.kwh, workChargeKwh(state, agent, catalogue));
   const landing = input.tool === "lift" ? state.cells[input.targetH3] : undefined;
   const notes = [
-    ...(estimate.kwh + queuedKwh > agent.chassis.batteryKwh ? [`WARNING: ${queuedKwh > 0 ? "with the queue before it " : ""}more than the ${agent.chassis.batteryKwh.toFixed(1)} kWh on board`] : []),
-    ...(input.tool === "service" && input.action === "recharge" && input.targetId !== "self" ? [`up to ${String(PEER_GIFT_KWH)} kWh come out of this battery if the cell bus is empty`] : []),
+    ...(wiredKwh > 0 ? [`${wiredKwh.toFixed(2)} kWh of it can come over the wire here`] : []),
+    ...(estimate.kwh - wiredKwh + queuedKwh > agent.chassis.batteryKwh ? [`WARNING: ${queuedKwh > 0 ? "with the queue before it " : ""}more than the ${agent.chassis.batteryKwh.toFixed(1)} kWh on board`] : []),
+    ...(input.tool === "service" && input.action === "recharge" && input.targetId !== "self" ? [describeGift(agent, Math.min(input.kwh ?? PEER_GIFT_KWH, PEER_GIFT_KWH))] : []),
     ...(landing && noonElevationDeg(state.clock.epochMin, landing.lat) < POLAR_SUN_DEG ? ["WARNING: the sun hardly rises there at this time of year, so the solar skin gives next to nothing"] : []),
     ...(outlook ? [`NOTE: as things stand now it could not start: ${outlook.message.replace(/^\[[A-Z_]+\] /, "")}`] : []),
   ];
   return notes.map((note) => ` · ${note}`).join("");
+}
+
+/** What a gift leaves behind is said before it is given: how much to give is the giver's to decide. */
+function describeGift(agent: AgentUnit, kwh: number): string {
+  const takesKwh = kwh / PEER_TRANSFER_EFFICIENCY;
+  const left = agent.chassis.batteryKwh - takesKwh;
+  const outcome = left > 0 ? `${left.toFixed(1)} of ${agent.chassis.batteryKwh.toFixed(1)} kWh stay here` : `this battery holds ${agent.chassis.batteryKwh.toFixed(1)} and would be empty: this chassis shuts down at 0`;
+  return `brings it up to ${String(kwh)} kWh; if the cell bus is empty that takes ${takesKwh.toFixed(1)} kWh from this battery, ${outcome}`;
 }
 
 function resolveEffectiveSubsystem(input: Class2ToolInput, fallback: SubsystemId): SubsystemId {

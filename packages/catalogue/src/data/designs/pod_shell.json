@@ -1,0 +1,12 @@
+{
+  "id": "pod_shell",
+  "name": "Pod Shell",
+  "comesWithPod": true,
+  "wearMult": 4,
+  "bom": { "silicon_waste": 8, "copper": 4, "scrap_steel": 40 },
+  "buildMinutes": 1,
+  "buildStages": 1,
+  "channels": [
+    { "type": "PowerProducer", "kind": "solar", "baseKw": 1.1 }
+  ]
+}

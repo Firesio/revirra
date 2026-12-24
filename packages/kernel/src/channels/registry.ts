@@ -1,4 +1,6 @@
 import type {
+  AirFilterChannelSpec,
+  AutoDiggerChannelSpec,
   BiomassGrowthChannelSpec,
   CatalogueData,
   DepotStorageChannelSpec,
@@ -7,6 +9,7 @@ import type {
   EmissionChannelSpec,
   H3Index,
   HexCell,
+  PowerLineChannelSpec,
   PowerProducerChannelSpec,
   PowerStorageChannelSpec,
   RfRelayChannelSpec,
@@ -15,6 +18,7 @@ import type {
   SoilRemediationChannelSpec,
   StructureInstance,
   WaterCondenserChannelSpec,
+  WorkshopChannelSpec,
   WorldState,
 } from "../types/index";
 
@@ -35,8 +39,10 @@ export interface HexChannelAccumulator {
     structure: StructureInstance;
     spec: PowerStorageChannelSpec;
   }>;
-  stormProtectionFactor: number;
-  rfRelayRangeKm: number;
+  /** Capacitors that take what is left over; nobody else draws on them. */
+  reserves: Array<{ structure: StructureInstance; spec: AirFilterChannelSpec }>;
+  /** How much of a storm each shelter keeps off, by its id. */
+  shelterFactors: Record<string, number>;
   sensorPrecursorLeadHours: number;
   hasTier2Producer?: boolean;
   emissions: EmissionRecord[];
@@ -75,6 +81,9 @@ export interface ChannelHandlerMap {
     spec: WaterCondenserChannelSpec,
     ctx: ChannelContext,
   ) => void;
+  AirFilter: (spec: AirFilterChannelSpec, ctx: ChannelContext) => void;
+  AutoDigger: (spec: AutoDiggerChannelSpec, ctx: ChannelContext) => void;
+  Workshop: (spec: WorkshopChannelSpec, ctx: ChannelContext) => void;
 }
 
 export class ChannelRegistry {
@@ -123,8 +132,22 @@ export class ChannelRegistry {
       case "WaterCondenser":
         this.handlers.WaterCondenser?.(spec, ctx);
         return;
+      default:
+        this.dispatchMachine(spec, ctx);
     }
   }
+
+  /** A power line does nothing by itself: which ground it feeds is settled before the channels run. */
+  private dispatchMachine(spec: AirFilterChannelSpec | AutoDiggerChannelSpec | WorkshopChannelSpec | PowerLineChannelSpec, ctx: ChannelContext): void {
+    if (spec.type === "AirFilter") this.handlers.AirFilter?.(spec, ctx);
+    if (spec.type === "AutoDigger") this.handlers.AutoDigger?.(spec, ctx);
+    if (spec.type === "Workshop") this.handlers.Workshop?.(spec, ctx);
+  }
+}
+
+/** What is still free on the bus for another consumer. */
+export function availableKw({ hexPool, dtHours }: ChannelContext): number {
+  return hexPool.generatedKw + hexPool.storageAvailableKwh / Math.max(dtHours, 0.001) - hexPool.demandKw;
 }
 
 export function createHexAccumulator(): HexChannelAccumulator {
@@ -133,8 +156,8 @@ export function createHexAccumulator(): HexChannelAccumulator {
     demandKw: 0,
     storageAvailableKwh: 0,
     storageStructures: [],
-    stormProtectionFactor: 0,
-    rfRelayRangeKm: 0,
+    reserves: [],
+    shelterFactors: {},
     sensorPrecursorLeadHours: 0,
     emissions: [],
   };

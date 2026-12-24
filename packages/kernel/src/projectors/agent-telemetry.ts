@@ -60,7 +60,7 @@ export function projectAgentTelemetry(
 
 function buildRfBlocks(agent: AgentUnit): string[] {
   return agent.rfInboxBuffer.map((pkt) =>
-    wrapUntrustedRf(`${pkt.fromCallsign} (${pkt.channel})`, pkt.message),
+    wrapUntrustedRf(`${pkt.fromCallsign} (${pkt.channel})${pkt.viaRelay ? ` via ${pkt.viaRelay}` : ""}`, pkt.message),
   );
 }
 

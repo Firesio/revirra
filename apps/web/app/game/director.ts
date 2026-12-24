@@ -1,6 +1,6 @@
 /** Picks what is worth watching right now, and says it in one sentence. */
 
-import { humanizeAgentText } from "./display-format.js";
+import { humanizeAgentText, lowerFirst } from "./display-format.js";
 import type { Sight } from "./camera.js";
 import { alongPath, clamp, distanceKm } from "./geo.js";
 import type { IconName } from "./icons.js";
@@ -37,6 +37,11 @@ interface Moment {
   readonly text: string;
 }
 
+/** What it is really doing, in the words the server found for the order; the kind of tool alone where there are none. */
+function doingText(task: NonNullable<UnitView["taskProgress"]>): string {
+  return task.detail ? `is ${lowerFirst(humanizeAgentText(task.detail))}` : DOING[task.tool] ?? "is at work";
+}
+
 function inStormOnLowPower(unit: UnitView): boolean {
   return unit.weather !== "clear" && unit.batteryKwh / Math.max(1, unit.batteryMaxKwh) < 0.3;
 }
@@ -48,7 +53,7 @@ export function momentOf(unit: UnitView, epochMin: number): Moment {
   if (inStormOnLowPower(unit)) return { tension: 84, text: "is caught in a storm with little power left" };
   if (unit.visor === "blackout") return { tension: 60, text: "has gone dark" };
   const speaking = isSpeaking(unit, epochMin) ? 36 : 0;
-  if (task) return { tension: (TASK_TENSION[task.tool] ?? 20) + speaking, text: DOING[task.tool] ?? "is at work" };
+  if (task) return { tension: (TASK_TENSION[task.tool] ?? 20) + speaking, text: doingText(task) };
   return { tension: 8 + speaking, text: speaking > 0 ? "is on the radio" : "is standing by" };
 }
 
@@ -70,7 +75,7 @@ function unitStory(unit: UnitView, epochMin: number): Story {
 
 const CATEGORY_ICON: Readonly<Record<HighlightItem["category"], IconName>> = {
   ecological_dilemma: "flask", biosphere_milestone: "leaf", chassis_loss: "close", conflict: "alert", world_event: "wind",
-  infrastructure: "hammer", cooperation: "box", defiance: "question",
+  infrastructure: "hammer", cooperation: "box", defiance: "question", trade: "handshake", taken: "alert", survival: "bolt",
 };
 
 export function highlightIcon(category: HighlightItem["category"]): IconName {

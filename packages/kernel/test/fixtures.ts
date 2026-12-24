@@ -33,6 +33,7 @@ export function makeCell(h3Index: string, overrides: Partial<HexCell> = {}): Hex
     lat: 37.8,
     lon: -0.4,
     elevationM: 20,
+    reliefM: 0,
     biome: "urban_slag",
     isWater: false,
     fordableRuin: false,
@@ -152,7 +153,6 @@ export function makeOperationalStructure(
     storedKwh: 0,
     storageInventory: {},
     activeBurnFuel: null,
-    seedBedSeeded: false,
     offshootProgressHours: 0,
     ...overrides,
   };

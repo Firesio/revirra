@@ -184,7 +184,7 @@ function checkInspectReach(
   if (targetH3 === null) {
     return {
       code: "INVALID_TARGET",
-      message: `[CMD_REJECTED] nothing called ${targetId} here. Use the id of a structure, chassis, wreck or plate, or the name of the landmark on this cell`,
+      message: `[CMD_REJECTED] nothing called ${targetId} here. Use the id of a structure, chassis, wreck or plate, or the name of the landmark on this cell; anything farther off by its cell id`,
     };
   }
   const plate = ctx.state.plates[targetId];

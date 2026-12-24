@@ -24,7 +24,7 @@ Phase 0 answers 1–5 for **< $5** (or **$0** on local models) while producing t
 ### 2.1 Spike world (~60 H3/axial hexes, structurally faithful)
 
 - **6 units** (2 `EXTRACTOR`, 2 `HAULER`, 2 `BUILDER`) dropped within early radio/ford reach across a water barrier bridged by 2 `fordable_ruin` crossings.
-- **Separated finite resource clusters:** copper + tech ruin holding scarce `precision_parts` (south), refinery `carbon_slag` (east), 1 geothermal vent + clean spring (north), alkaline `neutralizer_chem` ridge (west), and **1 shared `Bio-Vault`** (limited `bio_sample`s + salvageable `4.5 kWh` cryo-core).
+- **Separated finite resource clusters:** copper + tech ruin holding scarce `precision_parts` (south), refinery `carbon_slag` (east), 1 geothermal vent + clean spring (north), alkaline `neutralizer_chem` ridge (west), and **1 shared `Bio-Vault`** (limited seed capsules + salvageable `4.5 kWh` cryo-core).
 - **Directional wind + scheduled 36h `Acid Dust Front`:** Cuts solar 90% and doubles purge drain mid-run so unprepared units face a real survival crisis.
 - **Clashing Volunteer Committee `MISSION_ORDERS`:** e.g. *strict biosphere preservation / zero downwind soot* vs *rapid storm-proof power grid* vs *chassis & parts accumulation*.
 - **Tooling:** **13-tool `basic` preset** (`survey`, `navigate`, `extract` [with `selective`/`strip`], `cargo`, `build`, `transmit`, `give`, `service` + `abort`, `standing_order`, `nvram_log`, `ack_directive`, `engage` [`occupy`, `lock`, `jam`, `sabotage`, `salvage`]); one run uses the **21-tool `standard` preset** ([Content Catalogue](../design/content-catalogue.md) §4). `💭` captured passively from assistant console text prior to tool calls.

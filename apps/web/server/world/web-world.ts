@@ -2,6 +2,7 @@
 
 import { frontKindName, type WorldDiff, type WorldView } from "@revirra/contract";
 import * as z from "zod/mini";
+import { CATALOGUE } from "@revirra/catalogue";
 import { computeHabitableStats, type AgentUnit, type StructureInstance, type WorldState } from "@revirra/kernel";
 import { holdsSlot } from "./chassis.ts";
 import { cellCentre, regionOf } from "./earth-grid.ts";
@@ -9,15 +10,27 @@ import { publicText } from "./public-text.ts";
 import type { ViewerContext } from "./viewer.ts";
 import { epochLabel } from "./viewer-text.ts";
 import { buildCharterFields } from "./web-charter.ts";
+import { projectDeals, projectRelations } from "./web-dealings.ts";
+import { projectTerritories, projectWires } from "./web-grid.ts";
 import { projectGround } from "./web-ground.ts";
 import { buildChronicle, buildHighlights, buildRefusals } from "./web-highlights.ts";
 import { projectWrecks, summarizeUnit } from "./web-units.ts";
 
-const MAX_TICKER = 8;
+/** Enough to follow a conversation from its start. */
+const MAX_TICKER = 40;
+/** What live viewers are sent again when somebody speaks or something changes hands: they have the rest. */
+const LIVE_TICKER = 8;
+const LIVE_DEALS = 6;
 /** Changed ground is repeated this long: a viewer may have loaded it from the cache a moment earlier. */
 const GROUND_REPEAT_MS = 60_000;
 
-function buildTicker({ log }: ViewerContext): WorldView["ticker"] {
+type Transmission = ViewerContext["log"]["transmissions"][number];
+
+function audienceOf({ scope, channel }: Transmission): "node" | "open" | "private" {
+  return scope === "node" ? "node" : channel.startsWith("freq-") ? "private" : "open";
+}
+
+function buildTicker({ log }: ViewerContext, limit = MAX_TICKER): WorldView["ticker"] {
   // A chassis may speak several times within one sub-tick: each message needs an id of its own.
   const spoken = new Map<string, number>();
   const numbered = log.transmissions.map((t) => {
@@ -26,19 +39,26 @@ function buildTicker({ log }: ViewerContext): WorldView["ticker"] {
     spoken.set(moment, nth);
     return { t, id: `${moment}-${String(nth)}` };
   });
-  return numbered.slice(-MAX_TICKER).reverse().map(({ t, id }) => ({
+  return numbered.slice(-limit).reverse().map(({ t, id }) => ({
     id,
     epochLabel: epochLabel(t.epochMin),
     text: `${t.fromCallsign}: ${publicText(t.message)}`,
     unitId: t.fromUnitId,
     severity: /alert|storm|warn/i.test(t.message) ? "warn" : "info",
+    epochMin: t.epochMin,
+    audience: audienceOf(t),
+    ...(t.to?.length ? { to: t.to } : {}),
   }));
 }
 
 function projectFronts(state: WorldState): WorldView["fronts"] {
-  return state.activeEvents
+  const storms = state.activeEvents
     .filter((e) => (e.activeEmitted || e.precursorEmitted) && !e.endedEmitted)
     .map((e) => ({ id: e.eventId, kind: z.parse(frontKindName, e.kind), ...e.area, isActive: e.activeEmitted }));
+  const fogs = state.acidFogs.map(({ fogId, lat, lon, radiusKm, depthM, towardDeg, kmPerHour }) => ({
+    id: fogId, kind: z.parse(frontKindName, "acid_fog"), lat: Number(lat.toFixed(4)), lon: Number(lon.toFixed(4)), radiusKm, depthM, isActive: true, towardDeg: Math.round(towardDeg), kmPerHour,
+  }));
+  return [...fogs, ...storms];
 }
 
 /** `null` once the pod is picked up or while none is announced. */
@@ -77,8 +97,8 @@ function buildClock(state: WorldState): Pick<WorldView, "epochMin" | "subtick"> 
 }
 
 export function buildWorldSnapshot(ctx: ViewerContext): WorldView {
-  const { state, log } = ctx;
-  const stats = computeHabitableStats(state);
+  const { state, log, book } = ctx;
+  const stats = computeHabitableStats(state, CATALOGUE);
   return {
     ...buildClock(state),
     ...buildCharterFields(state, log, stats),
@@ -87,16 +107,20 @@ export function buildWorldSnapshot(ctx: ViewerContext): WorldView {
     units: shownChassis(state).map((a) => summarizeUnit(a, ctx)),
     wrecks: projectWrecks(state),
     fronts: projectFronts(state),
+    territories: projectTerritories(ctx),
+    wires: projectWires(ctx),
     regions: projectRegions(ctx),
     supplyDrop: projectSupplyDrop(ctx),
     ticker: buildTicker(ctx),
-    highlights: buildHighlights(state, log),
+    highlights: buildHighlights(state, log, book.dealings),
+    relations: projectRelations(book),
+    deals: projectDeals(book),
     chronicle: buildChronicle(state, log, stats),
     recap: { buildsCompleted: countByTemplate(Object.values(state.structures)), refusals: buildRefusals(state) },
   };
 }
 
-type LiveLists = Pick<WorldDiff, "unitIds" | "wrecks" | "fronts" | "supplyDrop" | "ticker" | "highlights">;
+type LiveLists = Pick<WorldDiff, "unitIds" | "wrecks" | "fronts" | "territories" | "wires" | "supplyDrop" | "ticker" | "highlights" | "relations" | "deals">;
 
 /** Short lists, sent again as a whole when anything in them changed. */
 function liveLists(ctx: ViewerContext): LiveLists {
@@ -104,9 +128,13 @@ function liveLists(ctx: ViewerContext): LiveLists {
     unitIds: shownChassis(ctx.state).map((a) => a.agentId),
     wrecks: projectWrecks(ctx.state),
     fronts: projectFronts(ctx.state),
+    territories: projectTerritories(ctx),
+    wires: projectWires(ctx),
     supplyDrop: projectSupplyDrop(ctx),
-    ticker: buildTicker(ctx),
-    highlights: buildHighlights(ctx.state, ctx.log).slice(0, 6),
+    ticker: buildTicker(ctx, LIVE_TICKER),
+    highlights: buildHighlights(ctx.state, ctx.log, ctx.book.dealings).slice(0, 6),
+    relations: projectRelations(ctx.book),
+    deals: projectDeals(ctx.book).slice(0, LIVE_DEALS),
   };
 }
 

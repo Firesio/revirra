@@ -31,7 +31,7 @@ const CATALOGUE_TOOLS: readonly {
 
 const AWAIT_TELEMETRY_TOOL: McpToolDefinition = {
   name: "await_telemetry",
-  description: "Hold the uplink open until this chassis reports something new (finished work, radio, an alarm) or the time runs out, then return what changed. A quiet answer says when the current work ends: one call then beats many before.",
+  description: "Hold the uplink open until this chassis reports something new (finished work, radio, an alarm) or the time runs out, then return what changed.",
   inputSchema: {
     type: "object",
     properties: { max_wait_s: { type: "integer", minimum: 1, maximum: MAX_AWAIT_TELEMETRY_S }, unit_id: UNIT_ID_PROP },

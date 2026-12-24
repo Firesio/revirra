@@ -1,3 +1,4 @@
+import { markPlaces } from "../helpers/place-marks";
 import {
   allocateId,
   emitEvent,
@@ -19,6 +20,18 @@ const ORBITAL_BEACON_COST_KWH = 0.15;
 const ORBITAL_BEACON_COOLDOWN_MIN = 120;
 const ORBITAL_BEACON_MAX_CHARS = 240;
 
+/** Minutes until the node may use the beacon again; 0 when it may now. */
+export function beaconRestMin(state: WorldState, nodeId: string): number {
+  const last = state.nodeBeaconCooldownEpochMin?.[nodeId];
+  return last === undefined ? 0 : Math.max(0, ORBITAL_BEACON_COOLDOWN_MIN - (state.clock.epochMin - last));
+}
+
+/** Where the one channel that reaches everybody stands for this node: a reading, no advice. */
+export function describeBeacon(state: WorldState, nodeId: string): string {
+  const restMin = beaconRestMin(state, nodeId);
+  return `CH-00 orbital_beacon reaches every receiver on Earth for ${String(ORBITAL_BEACON_COST_KWH)} kWh, ${restMin > 0 ? `free again for this node in ${String(restMin)} min` : "free now"}`;
+}
+
 export function handleNodeBackplaneTransmit(
   state: WorldState,
   agent: AgentUnit,
@@ -36,6 +49,7 @@ export function handleNodeBackplaneTransmit(
     agent.lastUrgentNodeMsgMs = nowMs;
   }
   const recipientIds = deliverNodePackets(state, agent, cleanMsg, urgentWakes, nowMs, sharedH3);
+  markPlaces(state, agent, { text: cleanMsg, cells: sharedH3, isInternal: true, heardBy: recipientIds });
   markDirtyAgent(state, agent.agentId);
   emitEvent(state, events, {
     type: "RF_TRANSMITTED",
@@ -51,7 +65,7 @@ export function handleNodeBackplaneTransmit(
   return {
     tool: "transmit",
     ok: true,
-    summary: `[RF_TX] node backplane delivered to ${recipients} of your chassis${urgentWakes ? ", as an alarm" : input.urgent === true ? "; no alarm, one was raised within the last 3 minutes of your core's time" : ""}`,
+    summary: `[RF_TX] node backplane delivered to ${recipients} of your chassis, no other node hears it${urgentWakes ? ", as an alarm" : input.urgent === true ? "; no alarm, one was raised within the last 3 minutes of your core's time" : ""}`,
     data: { recipients, urgent: urgentWakes },
   };
 }
@@ -110,6 +124,7 @@ export function handleOrbitalBeaconTransmit(
   const formatted = `[CH-00 // NODE:${agent.nodeId} // ${agent.callsign}] ${cleanBody}`;
   const sharedH3 = resolveSharedH3(state, input.shareH3);
   const recipientIds = broadcastOrbitalBeacon(state, agent, formatted, nowMs, sharedH3);
+  markPlaces(state, agent, { text: cleanBody, cells: sharedH3, isInternal: false, heardBy: recipientIds });
   markDirtyAgent(state, agent.agentId);
   emitEvent(state, events, {
     type: "RF_TRANSMITTED",
@@ -139,9 +154,8 @@ function checkOrbitalBeaconGates(
   state: WorldState,
   agent: AgentUnit,
 ): CommandExecutionResult | null {
-  const last = state.nodeBeaconCooldownEpochMin?.[agent.nodeId];
-  if (last !== undefined && state.clock.epochMin - last < ORBITAL_BEACON_COOLDOWN_MIN) {
-    const remainingMin = ORBITAL_BEACON_COOLDOWN_MIN - (state.clock.epochMin - last);
+  const remainingMin = beaconRestMin(state, agent.nodeId);
+  if (remainingMin > 0) {
     return {
       tool: "transmit",
       ok: false,

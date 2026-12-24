@@ -1,14 +1,23 @@
 /** The one source of authored world data, validated when it is loaded. */
 
+import fog from "./data/fog.json" with { type: "json" };
 import greenHexThresholds from "./data/green-hex.json" with { type: "json" };
+import ground from "./data/ground.json" with { type: "json" };
 import loadouts from "./data/loadouts.json" with { type: "json" };
 import materials from "./data/materials.json" with { type: "json" };
+import power from "./data/power.json" with { type: "json" };
+import residue from "./data/residue.json" with { type: "json" };
 import retrofits from "./data/retrofits.json" with { type: "json" };
 import tools from "./data/skills.json" with { type: "json" };
 import wear from "./data/wear.json" with { type: "json" };
+import autoDigger from "./data/designs/auto_digger.json" with { type: "json" };
 import batteryBank from "./data/designs/battery_bank.json" with { type: "json" };
+import filterTower from "./data/designs/filter_tower.json" with { type: "json" };
 import geothermalTap from "./data/designs/geothermal_tap.json" with { type: "json" };
 import landingPad from "./data/designs/landing_pad.json" with { type: "json" };
+import partsWorkshop from "./data/designs/parts_workshop.json" with { type: "json" };
+import podShell from "./data/designs/pod_shell.json" with { type: "json" };
+import powerLine from "./data/designs/power_line.json" with { type: "json" };
 import radioRelay from "./data/designs/radio_relay.json" with { type: "json" };
 import seedBed from "./data/designs/seed_bed.json" with { type: "json" };
 import sensorMast from "./data/designs/sensor_mast.json" with { type: "json" };
@@ -36,9 +45,14 @@ const designs = {
   wind_turbine: windTurbine,
   battery_bank: batteryBank,
   sensor_mast: sensorMast,
+  power_line: powerLine,
+  auto_digger: autoDigger,
+  parts_workshop: partsWorkshop,
+  filter_tower: filterTower,
+  pod_shell: podShell,
 };
 
-export const CATALOGUE = catalogueSchema.parse({ materials, loadouts, retrofits, designs, greenHexThresholds, wear });
+export const CATALOGUE = catalogueSchema.parse({ materials, loadouts, retrofits, designs, greenHexThresholds, ground, power, wear, fog, residue });
 
 export const { skills: SKILLS, presets: TOOL_PRESETS } = toolsSchema.parse(tools);
 

@@ -2,11 +2,11 @@
 
 import { computeChassisStats } from "./chassis-math";
 import { addMaterial, getMaterialQty, markDirtyAgent, markDirtyCell } from "./state-utils";
-import { ALL_MATERIALS } from "../types/index";
+import { ALL_MATERIALS, SEEDS } from "../types/index";
 import type { AgentUnit, CatalogueData, MaterialId, MaterialRecord, StructureInstance, WorldState } from "../types/index";
 
 /** Counted by the piece; everything else is weighed. */
-const COUNTED: ReadonlySet<MaterialId> = new Set(["precision_parts", "bio_sample"]);
+const COUNTED: ReadonlySet<MaterialId> = new Set(["precision_parts", ...SEEDS]);
 /** What a structure without a store of its own can hold for its process. */
 const HOPPER_KG = 500;
 

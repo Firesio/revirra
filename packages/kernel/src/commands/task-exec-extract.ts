@@ -1,6 +1,8 @@
-import { canScavenge } from "../guards/load-guard";
+import { canScavenge, seedToTake } from "../guards/load-guard";
 import { describeRack, formatAmount, formatLoad, rackRoom } from "../helpers/cargo-rack";
-import { addMaterial, clamp, emitEvent, getMaterialQty, markDirtyAgent, markDirtyCell, removeMaterial } from "../helpers/state-utils";
+import { digEffort, takeFromDeposit } from "../helpers/deposits";
+import { cutCover } from "../helpers/living-cover";
+import { addMaterial, clamp, emitEvent, getMaterialQty, markDirtyAgent, markDirtyCell } from "../helpers/state-utils";
 import { leaveTrace } from "../helpers/traces";
 import type { AgentUnit, CatalogueData, DomainEvent, ExtractInput, HexCell, MaterialId, MaterialRecord, WorldState } from "../types/index";
 import { done, undone, type TaskReport } from "./task-report";
@@ -53,13 +55,13 @@ export function digDeposit(state: WorldState, agent: AgentUnit, input: DigInput,
   }
   const { material, targetKg } = input;
   const roomBefore = rackRoom(agent, catalogue, material);
-  const dug = removeMaterial(cell.resources, material, Math.min(targetKg, roomBefore));
+  const dug = takeFromDeposit(cell, material, Math.min(targetKg, roomBefore));
   if (dug <= 0) {
     return undone(roomBefore <= 0 ? "the cargo rack is full" : `no ${material} left in this cell`);
   }
   addMaterial(agent.inventory, material, dug);
   if (input.mode === "strip") {
-    removeMaterial(cell.resources, material, dug * STRIP_WASTE);
+    takeFromDeposit(cell, material, dug * STRIP_WASTE);
     cell.revivalMetrics.soilHealth = clamp(cell.revivalMetrics.soilHealth - 0.18, 0, 1);
     cell.tailingsLoad = clamp(cell.tailingsLoad + 0.35, 0, 1);
   }
@@ -67,7 +69,9 @@ export function digDeposit(state: WorldState, agent: AgentUnit, input: DigInput,
   markDirtyCell(state, cell.h3Index);
   markDirtyAgent(state, agent.agentId);
   const short = dug + 0.05 >= targetKg ? "" : ` of ${String(targetKg)} asked, ${roomBefore <= targetKg && rackRoom(agent, catalogue, material) < 1 ? "no room for more in the rack" : "the deposit is worked out"}`;
-  return done(`${formatAmount(material, dug)} loaded${short}, ${describeRack(agent, catalogue)}`);
+  const effort = getMaterialQty(cell.resources, material) > 0 ? digEffort(cell, material, catalogue) : 1;
+  const deeper = effort >= 1.2 ? `; the rest lies deeper and takes ${effort.toFixed(1)}x the time and charge of fresh ground` : "";
+  return done(`${formatAmount(material, dug)} loaded${short}, ${describeRack(agent, catalogue)}${deeper}`);
 }
 
 function harvestBiomassAsFuel(state: WorldState, agent: AgentUnit, cell: HexCell, targetKg: number): TaskReport {
@@ -75,7 +79,7 @@ function harvestBiomassAsFuel(state: WorldState, agent: AgentUnit, cell: HexCell
   if (harvest <= 0) {
     return undone("nothing grows on this cell");
   }
-  cell.revivalMetrics.biomass = clamp(cell.revivalMetrics.biomass - harvest, 0, 1);
+  cutCover(cell, harvest);
   leaveTrace(state, agent, "cut the living cover");
   const slag = Number((harvest * 40).toFixed(2));
   addMaterial(agent.inventory, "carbon_slag", slag);
@@ -95,8 +99,15 @@ export function completeScavenge(state: WorldState, agent: AgentUnit, catalogue:
     addMaterial(agent.inventory, "precision_parts", 1);
     addMaterial(found, "precision_parts", 1);
   }
+  const seed = seedToTake(cell);
+  if (cell.poi && seed && rackRoom(agent, catalogue, seed) >= 1) {
+    cell.poi.bioSamplesRemaining = (cell.poi.bioSamplesRemaining ?? 1) - 1;
+    addMaterial(agent.inventory, seed, 1);
+    addMaterial(found, seed, 1);
+    emitEvent(state, events, { type: "SEED_RECOVERED", agentId: agent.agentId, h3Index: cell.h3Index, summary: `${agent.callsign} lifted a living ${seed} capsule out of a bio_vault` });
+  }
   for (const material of ["silicon_waste", "copper"] as const) {
-    const taken = removeMaterial(cell.resources, material, Math.min(SCAVENGE_KG[material], rackRoom(agent, catalogue, material)));
+    const taken = takeFromDeposit(cell, material, Math.min(SCAVENGE_KG[material], rackRoom(agent, catalogue, material)));
     addMaterial(agent.inventory, material, taken);
     addMaterial(found, material, taken);
   }
@@ -109,5 +120,5 @@ export function completeScavenge(state: WorldState, agent: AgentUnit, catalogue:
   leaveTrace(state, agent, "searched the ruins");
   emitEvent(state, events, { type: "SCAVENGE_COMPLETED", agentId: agent.agentId, h3Index: cell.h3Index, summary: `${agent.callsign} salvaged ${load}` });
   const partsLeft = cell.poi?.precisionPartsCache ?? 0;
-  return done(`${load} found${partsLeft > 0 ? `, ${String(partsLeft)} precision_parts still in there` : ""}, ${describeRack(agent, catalogue)}`);
+  return done(`${load} found${partsLeft > 0 ? `, ${String(partsLeft)} precision_parts still in there` : ""}${seed ? `, ${String(cell.poi?.bioSamplesRemaining ?? 0)} capsules left asleep in the vault` : ""}, ${describeRack(agent, catalogue)}`);
 }

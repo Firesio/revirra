@@ -60,6 +60,7 @@ export function completeDismantle(
     structureId,
     h3Index: s.h3Index,
     summary: `${agent.callsign} dismantled ${s.template} (${structureId})`,
+    data: { ownerAgentId: s.ownerAgentId },
   });
   if (s.ownerNodeId !== agent.nodeId && !seenBy.targetNodeId) {
     emitEvent(state, events, {

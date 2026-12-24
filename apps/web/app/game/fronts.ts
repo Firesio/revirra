@@ -1,18 +1,28 @@
 /** Weather fronts as the map sees them. */
 
-import { distanceKm, type LatLon } from "./geo.js";
+import { distanceKm, type LatLon, RAD, wrapLon } from "./geo.js";
 import type { FrontView, WeatherKind } from "./types.js";
 
 export interface StormPatch extends LatLon {
   readonly radiusKm: number;
-  /** 0 dust, 1 rain, 2 haze. */
-  readonly kind: 0 | 1 | 2;
+  /** 0 dust, 1 rain, 2 haze, 3 acid fog. */
+  readonly kind: 0 | 1 | 2 | 3;
   readonly strength: number;
 }
 
-const KIND = { acid_dust_front: 0, acid_monsoon: 1, thermal_inversion: 2 } as const;
+const KIND = { acid_dust_front: 0, acid_monsoon: 1, thermal_inversion: 2, acid_fog: 3 } as const;
+const KM_PER_DEG = 111.2;
 
 type SkyFront = FrontView & { readonly kind: keyof typeof KIND };
+
+/** Where a drifting front is this many world minutes after the update that told of it. */
+export function driftedFront(front: FrontView, minutes: number): FrontView {
+  const { towardDeg, kmPerHour, lat, lon } = front;
+  if (towardDeg === undefined || kmPerHour === undefined) return front;
+  const km = (kmPerHour * minutes) / 60;
+  const east = (km * Math.sin(towardDeg * RAD)) / (KM_PER_DEG * Math.max(0.05, Math.cos(lat * RAD)));
+  return { ...front, lat: lat + (km * Math.cos(towardDeg * RAD)) / KM_PER_DEG, lon: wrapLon(lon + east) };
+}
 
 /** Falling debris and collapsing ground are events, not weather: nothing in the air to paint. */
 function isStorm(front: FrontView): front is SkyFront {

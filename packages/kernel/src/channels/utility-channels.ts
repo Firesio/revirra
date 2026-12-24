@@ -3,7 +3,7 @@ import type {
   SensorPrecursorChannelSpec,
   ShelterRetrofitBayChannelSpec,
 } from "../types/index";
-import type { ChannelContext } from "./registry";
+import { availableKw, type ChannelContext } from "./registry";
 
 /** Depot capacity is enforced at cargo deposit time; a depot draws no idle power. */
 export function handleDepotStorage(): void {
@@ -14,37 +14,14 @@ export function handleShelterRetrofitBay(
   spec: ShelterRetrofitBayChannelSpec,
   ctx: ChannelContext,
 ): void {
-  const availKw =
-    ctx.hexPool.generatedKw +
-    ctx.hexPool.storageAvailableKwh / Math.max(ctx.dtHours, 0.001) -
-    ctx.hexPool.demandKw;
-  if (availKw >= spec.idlePowerKw) {
-    ctx.hexPool.demandKw += spec.idlePowerKw;
-    ctx.hexPool.stormProtectionFactor = Math.max(
-      ctx.hexPool.stormProtectionFactor,
-      spec.stormProtectionFactor,
-    );
-  } else {
-    ctx.hexPool.stormProtectionFactor = Math.max(
-      ctx.hexPool.stormProtectionFactor,
-      spec.stormProtectionFactor * 0.5,
-    );
-  }
+  const isPowered = availableKw(ctx) >= spec.idlePowerKw;
+  if (isPowered) ctx.hexPool.demandKw += spec.idlePowerKw;
+  ctx.hexPool.shelterFactors[ctx.structure.structureId] = spec.stormProtectionFactor * (isPowered ? 1 : spec.unpoweredShare);
 }
 
-export function handleRfRelay(
-  spec: RfRelayChannelSpec,
-  ctx: ChannelContext,
-): void {
-  const availKw =
-    ctx.hexPool.generatedKw +
-    ctx.hexPool.storageAvailableKwh / Math.max(ctx.dtHours, 0.001) -
-    ctx.hexPool.demandKw;
-  if (availKw < spec.upkeepKw) {
-    return;
-  }
-  ctx.hexPool.demandKw += spec.upkeepKw;
-  ctx.hexPool.rfRelayRangeKm = Math.max(ctx.hexPool.rfRelayRangeKm, spec.rangeKm);
+export function handleRfRelay(spec: RfRelayChannelSpec, ctx: ChannelContext): void {
+  ctx.structure.isOnAir = availableKw(ctx) >= spec.upkeepKw;
+  if (ctx.structure.isOnAir) ctx.hexPool.demandKw += spec.upkeepKw;
 }
 
 export function handleSensorPrecursor(

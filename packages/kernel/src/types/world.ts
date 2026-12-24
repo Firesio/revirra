@@ -3,19 +3,27 @@ import type {
   DirectiveAckStatus,
   LifecycleState,
   LoadoutId,
-  MaterialId,
   MaterialRecord,
   PoiType,
   RetrofitId,
+  SeedId,
   SubsystemId,
-  WeatherEventKind,
 } from "./materials";
 import type { InscribedPlate, PlateTally } from "./plates";
+import type { StructureInstance } from "./structures";
+import type { AcidFog, ActiveWorldEvent, GeoArea } from "./weather";
 
 export type H3Index = string;
 export type AgentId = string;
 export type StructureId = string;
 export type WreckId = string;
+
+export interface RecordedPlace {
+  readonly h3Index: H3Index;
+  readonly lat: number;
+  readonly lon: number;
+  readonly kind: PoiType;
+}
 
 export interface HexPoi {
   readonly type: PoiType;
@@ -24,8 +32,11 @@ export interface HexPoi {
   cryoCoreStrippedBy?: AgentId;
   necroticSamples?: number;
   bioSamplesRemaining?: number;
+  /** The one kind of seed this vault keeps. */
+  readonly seedKind?: SeedId;
   blackBoxId?: string;
-  blackBoxCoordinates?: string;
+  /** The last waypoint in the recorder; `null` when its route log cannot be read. */
+  recordedPlace?: RecordedPlace | null;
   blackBoxSummary?: string;
   precisionPartsCache?: number;
   scavenged?: boolean;
@@ -37,11 +48,23 @@ export interface RevivalMetrics {
   airPurity: number;
 }
 
+/** What the fields of filter towers do to the air over a cell. */
+export interface CellFilter {
+  /** Acid taken out along each kilometre: fields over one cell add up. */
+  readonly perKm: number;
+  /** How full the field is, 0..1. */
+  readonly strength: number;
+  /** The tower whose field is the strongest here. */
+  readonly structureId: StructureId;
+}
+
 export interface HexCell {
   readonly h3Index: H3Index;
   readonly lat: number;
   readonly lon: number;
   readonly elevationM: number;
+  /** Metres it stands over the land around; below 0 in a hollow. */
+  readonly reliefM: number;
   readonly biome: string;
   readonly isWater: boolean;
   readonly fordableRuin: boolean;
@@ -57,13 +80,21 @@ export interface HexCell {
   urbanRuinDensity: number;
   poi: HexPoi | null;
   resources: MaterialRecord;
+  /** What was taken out of each deposit so far: the more is gone, the deeper lies the rest. */
+  dug?: MaterialRecord;
   groundItems: MaterialRecord;
   revivalMetrics: RevivalMetrics;
   tailingsLoad: number;
   busBufferKwh: number;
+  /** What the structures on its bus drew in the last cycle; read off, never stored. */
+  busTakesKw?: number;
+  /** Laid anew in every cycle; read off, never stored. */
+  filter?: CellFilter;
   occupiedByUnitId: AgentId | null;
   isGreenHex: boolean;
   revivedByNodeId?: string;
+  /** Which kinds of seed the living cover came from. */
+  flora?: readonly SeedId[];
   /** What was done here and by whom, oldest first. Traces fade like everything else. */
   traces?: readonly GroundTrace[];
 }
@@ -74,6 +105,21 @@ export interface GroundTrace {
   readonly byNodeId: string;
   readonly act: string;
   readonly epochMin: number;
+}
+
+/** Something said over the radio about one place, as the charts of its hearers keep it. */
+export interface PlaceMark {
+  readonly markId: string;
+  readonly h3Index: H3Index;
+  readonly byAgentId: AgentId;
+  readonly byCallsign: string;
+  readonly byNodeId: string;
+  readonly text: string;
+  readonly epochMin: number;
+  /** Said to the own node only. */
+  readonly isInternal: boolean;
+  /** Nodes that heard it. */
+  nodeIds: string[];
 }
 
 export interface MissionOrders {
@@ -124,6 +170,7 @@ export interface RfPacket {
   readonly addressed: boolean;
   readonly carrierOffline?: boolean;
   readonly jammed?: boolean;
+  readonly viaRelay?: string;
   readonly piggybackOnly?: boolean;
   readonly urgent?: boolean;
   readonly sharedH3?: readonly string[];
@@ -200,58 +247,16 @@ export interface AgentUnit {
   occupyingH3: H3Index | null;
   jammingUntilEpochMin: number | null;
   jammingRadiusKm: number;
+  /** Set while acid fog stands over the chassis. */
+  fogSinceEpochMin?: number;
+  /** Acid clinging to the hull, 0 to 1; it goes on eating until it is washed off. */
+  acidFilm?: number;
+  /** The shelter whose place this chassis holds. */
+  shelteredIn?: StructureId;
   directives: SponsorDirective[];
   pendingEvents: DomainEvent[];
   /** When each firmware rule last fired; cleared once its condition stops holding. */
   standingOrderFiredAtMin: Record<string, number>;
-}
-
-export type StructureStatus = "IN_PROGRESS" | "OPERATIONAL" | "FAULTED";
-
-export type StructureTier = 1 | 2 | 3;
-
-export interface EscrowOffer {
-  readonly offerId: string;
-  readonly structureId: StructureId;
-  readonly sellerAgentId: AgentId;
-  readonly sellerNodeId: string;
-  readonly offerItem: MaterialId;
-  readonly offerQty: number;
-  readonly requestItem: MaterialId;
-  readonly requestQty: number;
-  readonly createdAtEpochMin: number;
-  readonly targetNodeId?: string;
-  /** A payment kept for the seller of a settled offer: nobody can accept it, only the seller's node collects it. */
-  readonly isPayment?: true;
-}
-
-export interface StructureInstance {
-  readonly structureId: StructureId;
-  readonly template: string;
-  readonly ownerAgentId: AgentId;
-  ownerNodeId: string;
-  tier: StructureTier;
-  allowedNodes: string[];
-  gridTag?: string;
-  readonly h3Index: H3Index;
-  integrityPct: number;
-  status: StructureStatus;
-  readonly buildStagesTotal: number;
-  buildStagesDone: number;
-  buildProgressMin: number;
-  readonly buildTotalMin: number;
-  materialCostPaid: MaterialRecord;
-  locked: boolean;
-  storedKwh: number;
-  storageInventory: MaterialRecord;
-  /** Fuel feed of a burner in percent; full when absent. */
-  throttlePct?: number;
-  /** What a producer delivered in the last step. */
-  outputKw?: number;
-  activeBurnFuel: MaterialId | "biomass" | null;
-  seedBedSeeded: boolean;
-  offshootProgressHours: number;
-  escrowOffers?: EscrowOffer[];
 }
 
 export interface Wreck {
@@ -264,29 +269,6 @@ export interface Wreck {
   recoverableScrapSteel: number;
   inventory: MaterialRecord;
   auxRetrofits: RetrofitId[];
-}
-
-/** A circle on the globe. */
-export interface GeoArea {
-  readonly lat: number;
-  readonly lon: number;
-  readonly radiusKm: number;
-}
-
-export interface ActiveWorldEvent {
-  readonly eventId: string;
-  readonly kind: WeatherEventKind;
-  readonly startedAtEpochMin: number;
-  readonly endsAtEpochMin: number;
-  readonly precursorAtEpochMin: number;
-  precursorEmitted: boolean;
-  activeEmitted: boolean;
-  endedEmitted: boolean;
-  /** Units whose own instruments already reported this front. */
-  warnedUnitIds: AgentId[];
-  /** Ground under the front; nothing outside it feels the weather. */
-  readonly area: GeoArea;
-  readonly targetH3?: H3Index;
 }
 
 export type TimerKind = "DISCONNECT_GRACE" | "FOUNDRY_REBUILD";
@@ -352,6 +334,8 @@ export interface WorldState {
   structures: Record<StructureId, StructureInstance>;
   wrecks: Record<WreckId, Wreck>;
   plates: Record<string, InscribedPlate>;
+  /** What was said about places, by mark id. */
+  marks: Record<string, PlaceMark>;
   plateTally: PlateTally;
   /** When the next seeded weather front is drawn, for each region somebody works in. */
   nextFrontAtByRegion: Record<H3Index, number>;
@@ -359,6 +343,9 @@ export interface WorldState {
   /** The announced EQA supply pod, until it is down. */
   supplyDrop?: { readonly h3Index: H3Index; readonly landsAtEpochMin: number };
   activeEvents: ActiveWorldEvent[];
+  acidFogs: AcidFog[];
+  /** When the next bank of acid fog rises near worked ground, for each region. */
+  nextFogAtByRegion: Record<H3Index, number>;
   /** When each lift pod a node has sent out is ready to fly again. */
   podsReturningByNode: Record<string, number[]>;
   timers: ScheduledTimer[];

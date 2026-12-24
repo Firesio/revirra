@@ -55,10 +55,10 @@ function useGroundInView({ lookAt, live }: ReturnType<typeof useWorld>, camera: 
 function useScene(data: ReturnType<typeof useWorld>, ui: Ui, ownedIds: readonly string[]): MapScene {
   const { live, ground, names } = data;
   const { selection, marker, hasPanel } = ui;
-  const { showBubbles, showTerritory, showCells, reducedMotion, textSize } = ui.settings;
+  const { showBubbles, showTerritory, showDeposits, showFlags, showCells, reducedMotion, textSize } = ui.settings;
   return useMemo(
-    () => ({ ...live, ground, names, ownedIds, selection, marker, hasPanel, showBubbles, showTerritory, showCells, reducedMotion, textScale: textScaleOf(textSize) }),
-    [live, ground, names, ownedIds, selection, marker, hasPanel, showBubbles, showTerritory, showCells, reducedMotion, textSize],
+    () => ({ ...live, ground, names, ownedIds, selection, marker, hasPanel, showBubbles, showTerritory, showDeposits, showFlags, showCells, reducedMotion, textScale: textScaleOf(textSize) }),
+    [live, ground, names, ownedIds, selection, marker, hasPanel, showBubbles, showTerritory, showDeposits, showFlags, showCells, reducedMotion, textSize],
   );
 }
 

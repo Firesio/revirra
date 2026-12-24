@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { fetchWorld, reconnectDelays, WorldStream } from "../../app/game/world-client.js";
-import { applyDiff, groundAt, mergeGround, regionsToLoad } from "../../app/game/world-state.js";
+import { applyDiff, groundAt, holdersOf, mergeGround, regionsToLoad } from "../../app/game/world-state.js";
 import type { WorldDiff } from "../../app/game/types.js";
 import { cell, highlight, unit, world } from "./samples.js";
 
@@ -32,6 +32,16 @@ describe("live changes", () => {
     expect(busy.supplyDrop).toBeNull();
     expect(busy.highlights.map((h) => h.id)).toEqual(["h2", "h1"]);
     expect(applyDiff(before, diff({ subtick: 5 }))).toBe(before);
+  });
+
+  test("ground that lost its filter field changes hands without the ground itself being sent again", () => {
+    const [near, far] = [cell("near", 0, 0), cell("far", 0, 1)];
+    const held = [{ nodeId: "n1", color: "#fff", full: [near.h3Index, far.h3Index], weak: [] }];
+    const before = applyDiff(world(), diff({ territories: held }));
+    expect(holdersOf(before.territories).get("far")).toEqual({ nodeId: "n1", color: "#fff", isFull: true });
+    const cut = applyDiff(before, diff({ epochMin: 606, subtick: 202, territories: [{ nodeId: "n1", color: "#fff", full: ["near"], weak: [] }] }));
+    expect(holdersOf(cut.territories).get("far")).toBeUndefined();
+    expect(applyDiff(before, diff({ epochMin: 606, subtick: 202 })).territories).toBe(before.territories);
   });
 
   test("ground is found under a tap and kept when nothing came", () => {

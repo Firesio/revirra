@@ -160,12 +160,14 @@ function mapBuild({ a }: CallContext): MappedCall {
 }
 
 function mapService({ a, state }: CallContext): MappedCall {
-  const action = oneOf(["recharge", "repair", "retrofit", "upgrade", "tow"], text(a, "action"));
-  if (!action) return refuse("action must be recharge, repair, retrofit, upgrade or tow");
+  const action = oneOf(["recharge", "repair", "wash", "retrofit", "upgrade", "tow"], text(a, "action"));
+  if (!action) return refuse("action must be recharge, repair, wash, retrofit, upgrade or tow");
   const module = oneOf(RETROFIT_IDS, text(a, "module"));
   if (action === "retrofit" && !module) return refuse(`retrofit needs module, one of ${RETROFIT_IDS.join(", ")}`);
   const targetH3 = readCellId(a, "target_h3");
   if (action === "tow" && !isGroundCell(targetH3)) return refuse("tow needs target_h3, the id of a cell next to this one");
+  const kwh = readNumber(a, "kwh");
+  if (kwh !== undefined && kwh <= 0) return refuse("kwh must be above 0");
   return {
     tool: "service",
     targetId: peerId(state, text(a, "target")),
@@ -173,6 +175,7 @@ function mapService({ a, state }: CallContext): MappedCall {
     ...(module ? { module } : {}),
     removeModule: text(a, "retrofit_op") === "remove",
     ...(targetH3 ? { targetH3 } : {}),
+    ...(kwh === undefined ? {} : { kwh }),
   };
 }
 

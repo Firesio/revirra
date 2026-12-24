@@ -32,7 +32,9 @@ export function nextPodAtEpochMin(state: WorldState, nodeId: string): number | n
   return podsReady(state, nodeId) > 0 ? null : Math.min(...(state.podsReturningByNode[nodeId] ?? []));
 }
 
+/** Through acid fog a pod finds only the beacon of a landing pad. */
 export function isStormOver(state: WorldState, cell: HexCell): boolean {
+  if (hasActiveWeather(state, "acid_fog", cell) && !hasLandingPad(state, cell.h3Index)) return true;
   return hasActiveWeather(state, "acid_dust_front", cell) || hasActiveWeather(state, "acid_monsoon", cell);
 }
 

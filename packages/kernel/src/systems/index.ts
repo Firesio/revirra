@@ -1,5 +1,7 @@
 export * from "./clock-and-events";
 export * from "./weather-scheduler";
+export { describeFog, runAcidFogSystem } from "./acid-fog";
+export { runAirFilterSystem } from "./air-filter";
 export * from "./timers";
 export * from "./uplink";
 export * from "./power-and-structures";

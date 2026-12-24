@@ -8,16 +8,16 @@ import { CATALOGUE } from "@revirra/catalogue";
 import type { UnitDetail, UnitView } from "@revirra/contract";
 import { computeMaterialMassKg, hasActiveWeather, minutesToFinish, platesHeldBy, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
 import { cellCentre } from "./earth-grid.ts";
+import { nodeColors } from "./node-colors.ts";
 import { publicChannel, publicText } from "./public-text.ts";
 import type { ViewerContext } from "./viewer.ts";
 import { describeAction, epochLabel } from "./viewer-text.ts";
-import { nodeTerritoryColor } from "./web-charter.ts";
 import { projectPlates } from "./web-ground.ts";
 import { buildUnitStory } from "./web-story.ts";
 
-const WEATHER_KINDS = ["acid_monsoon", "acid_dust_front", "thermal_inversion"] as const;
+const WEATHER_KINDS = ["acid_fog", "acid_monsoon", "acid_dust_front", "thermal_inversion"] as const;
 
-function weatherAt(state: WorldState, cell: Pick<HexCell, "lat" | "lon"> | undefined): UnitView["weather"] {
+function weatherAt(state: WorldState, cell: Pick<HexCell, "lat" | "lon" | "reliefM"> | undefined): UnitView["weather"] {
   return WEATHER_KINDS.find((kind) => hasActiveWeather(state, kind, cell)) ?? "clear";
 }
 
@@ -55,12 +55,12 @@ function projectTransit({ transit }: AgentUnit): Pick<UnitView, "transit"> {
   return { transit: { from: cellCentre(fromH3), to: cellCentre(toH3), launchedAtEpochMin, landsAtEpochMin } };
 }
 
-function projectLatestWords(a: AgentUnit, ctx: ViewerContext): Pick<UnitView, "latestThought" | "latestRadio" | "latestRadioChannel" | "latestRadioAtMin"> {
+function projectLatestWords(a: AgentUnit, ctx: ViewerContext): Pick<UnitView, "latestThought" | "latestRadio" | "latestRadioChannel" | "latestRadioAtMin" | "latestRadioTo"> {
   const thought = ctx.log.thoughts.findLast((t) => t.unitId === a.agentId)?.diagNote;
   const radio = ctx.log.transmissions.findLast((t) => t.fromUnitId === a.agentId);
   return {
     ...(thought ? { latestThought: publicText(thought) } : {}),
-    ...(radio ? { latestRadio: publicText(radio.message), latestRadioChannel: publicChannel(radio.channel), latestRadioAtMin: radio.epochMin } : {}),
+    ...(radio ? { latestRadio: publicText(radio.message), latestRadioChannel: publicChannel(radio.channel), latestRadioAtMin: radio.epochMin, ...(radio.to?.length ? { latestRadioTo: radio.to } : {}) } : {}),
   };
 }
 
@@ -68,10 +68,10 @@ export function summarizeUnit(a: AgentUnit, ctx: ViewerContext): UnitView {
   const at = cellCentre(a.h3Index);
   const cargoKg = computeMaterialMassKg(a.inventory, CATALOGUE);
   return {
-    unitId: a.agentId, nodeId: a.nodeId, color: nodeTerritoryColor(a.nodeId), ...(a.gridTag ? { gridTag: publicText(a.gridTag) } : {}),
+    unitId: a.agentId, nodeId: a.nodeId, color: nodeColors(ctx.state)(a.nodeId), ...(a.gridTag ? { gridTag: publicText(a.gridTag) } : {}),
     callsign: a.callsign, sponsorTag: a.sponsorOperatorTag, loadout: a.loadout,
     h3Index: a.h3Index, ...at, place: ctx.placeOf(a.h3Index),
-    weather: weatherAt(ctx.state, at), ...projectTransit(a),
+    weather: weatherAt(ctx.state, ctx.state.cells[a.h3Index]), ...projectTransit(a),
     batteryKwh: Number(a.chassis.batteryKwh.toFixed(1)), batteryMaxKwh: a.chassis.batteryMaxKwh, hullPct: Math.round(a.chassis.hullPct),
     cargoKg: Math.round(cargoKg), cargoCapKg: a.chassis.cargoCapacityKg,
     visor: unitVisor(a), auxRetrofits: a.auxRetrofits,

@@ -13,7 +13,7 @@ export type StandingRuleParse =
 export const STANDING_CONDITION_FORMS =
   "battery_pct < N | cargo_pct >= N | hull_pct < N | weather == <event> | uplink_lost == true";
 export const STANDING_ACTION_FORMS =
-  "navigate(<h3 cell | structure id | nearest_shelter>) | service(self, recharge|repair) | standby(sealed|normal) | cargo(deposit, <material|all>)";
+  "navigate(<h3 cell | structure id | nearest_shelter>) | service(self, recharge|repair|wash) | standby(sealed|normal) | cargo(deposit, <material|all>)";
 
 type Trigger = Pick<StandingOrderRule, "condition" | "threshold" | "weatherKind">;
 
@@ -69,9 +69,8 @@ function parseAction(text: string): StandingOrderAction | null {
   if (target !== undefined) {
     return { tool: "navigate", target };
   }
-  if (text === "service(self,recharge)" || text === "service(self,repair)") {
-    return { tool: "service", target: "self", action: text.includes("recharge") ? "recharge" : "repair" };
-  }
+  const service = (["recharge", "repair", "wash"] as const).find((action) => text === `service(self,${action})`);
+  if (service) return { tool: "service", target: "self", action: service };
   if (text === "standby(sealed)" || text === "standby(normal)") {
     return { tool: "standby", mode: text.includes("sealed") ? "sealed" : "normal" };
   }

@@ -30,16 +30,16 @@ export interface CellScale {
 
 export function cellScale(at: LatLon, pxPerKm: number): CellScale {
   const w = cellKmAt(at) * pxPerKm;
-  if (w < ROOMY_FROM_PX) return { widthPx: w, roomy: false, robotPx: 46, buildingPx: 36, ruinPx: 30, wreckPx: 26 };
-  return { widthPx: w, roomy: true, robotPx: Math.min(150, Math.max(46, w * 0.33)), buildingPx: Math.min(120, w * 0.26), ruinPx: Math.min(130, w * 0.29), wreckPx: Math.min(110, w * 0.25) };
+  if (w < ROOMY_FROM_PX) return { widthPx: w, roomy: false, robotPx: 46, buildingPx: 46, ruinPx: 24, wreckPx: 26 };
+  return { widthPx: w, roomy: true, robotPx: Math.min(150, Math.max(46, w * 0.33)), buildingPx: Math.min(158, w * 0.3), ruinPx: Math.min(92, w * 0.2), wreckPx: Math.min(110, w * 0.25) };
 }
 
-export const RUIN_PLACE: Place = { x: 0, y: -0.12 };
+export const RUIN_PLACE: Place = { x: 0, y: -0.2 };
 export const WRECK_PLACE: Place = { x: 0.3, y: 0.28 };
 /** In a small cell the one thing shown stands in the middle. */
 export const MIDDLE: Place = { x: 0, y: 0.08 };
 
-export const BUILDING_PLACES: readonly Place[] = [{ x: -0.31, y: -0.04 }, { x: 0.31, y: -0.04 }, { x: 0.34, y: 0.15 }, { x: -0.34, y: 0.15 }];
+export const BUILDING_PLACES: readonly Place[] = [{ x: -0.38, y: 0 }, { x: 0.38, y: 0 }, { x: 0.3, y: 0.24 }, { x: -0.3, y: 0.24 }];
 
 const ROBOT_PLACES: Readonly<Record<1 | 2 | 3, readonly Place[]>> = {
   1: [{ x: 0, y: 0.18 }],

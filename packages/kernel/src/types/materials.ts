@@ -1,3 +1,6 @@
+/** What the vaults kept alive. Each vault holds one kind; mixed cover stands more than cover of one kind. */
+export const SEEDS = ["seed_moss", "seed_reed", "seed_grass", "seed_shrub"] as const;
+
 export const BASE_MATERIALS = [
   "scrap_steel",
   "copper",
@@ -7,7 +10,7 @@ export const BASE_MATERIALS = [
   "precision_parts",
   "neutralizer_chem",
   "fresh_water",
-  "bio_sample",
+  ...SEEDS,
 ] as const;
 
 export const DERIVED_MATERIALS = [
@@ -17,6 +20,7 @@ export const DERIVED_MATERIALS = [
   "battery_cell",
   "filter_media",
   "fertilizer_mix",
+  "acid_residue",
 ] as const;
 
 export const ALL_MATERIALS = [
@@ -24,6 +28,7 @@ export const ALL_MATERIALS = [
   ...DERIVED_MATERIALS,
 ] as const;
 
+export type SeedId = (typeof SEEDS)[number];
 export type BaseMaterialId = (typeof BASE_MATERIALS)[number];
 export type DerivedMaterialId = (typeof DERIVED_MATERIALS)[number];
 export type MaterialId = (typeof ALL_MATERIALS)[number];
@@ -106,6 +111,7 @@ export const WEATHER_EVENT_KINDS = [
   "acid_dust_front",
   "acid_monsoon",
   "thermal_inversion",
+  "acid_fog",
   "orbital_debris_reentry",
   "subsurface_collapse",
 ] as const;

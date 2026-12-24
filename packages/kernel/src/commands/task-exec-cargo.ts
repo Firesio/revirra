@@ -1,7 +1,7 @@
 import { findStore } from "../guards/load-guard";
 import { describeRack, formatAmount, formatLoad, rackRoom, storeRoomKg } from "../helpers/cargo-rack";
 import { addMaterial, emitEvent, getMaterialQty, markDirtyAgent, markDirtyCell, markDirtyStructure, removeMaterial } from "../helpers/state-utils";
-import { leaveTrace } from "../helpers/traces";
+import { lastToSetDown, leaveTrace } from "../helpers/traces";
 import { ALL_MATERIALS } from "../types/index";
 import type {
   AgentUnit,
@@ -69,7 +69,9 @@ function reportMove(
   else markDirtyCell(state, cell.h3Index);
   const foreignOwner = store && store.ownerNodeId !== agent.nodeId ? store.ownerNodeId : undefined;
   const where = store?.structureId ?? "open ground";
-  const goods = ALL_MATERIALS.filter((m) => getMaterialQty(moved, m) >= 0.05).join(", ");
+  const materials = ALL_MATERIALS.filter((m) => getMaterialQty(moved, m) >= 0.05);
+  const goods = materials.join(", ");
+  const leftBy = input.op === "pickup" ? lastToSetDown(cell, materials) : undefined;
   leaveTrace(state, agent, `${TRACE_WORDS[input.op]} ${goods}${store ? ` ${isLoadingOp(input.op) ? "from" : "in"} ${store.template} ${store.structureId}` : ""}`);
   emitEvent(state, events, {
     type: "CARGO_MOVED",
@@ -78,7 +80,11 @@ function reportMove(
     ...(store ? { structureId: store.structureId } : {}),
     h3Index: agent.h3Index,
     summary: `${agent.callsign} ${input.op} @ ${where}: ${load}`,
-    ...(foreignOwner && store ? { data: { deed: `${TRACE_WORDS[input.op]} ${load} ${isLoadingOp(input.op) ? "from" : "in"} ${store.structureId}` } } : {}),
+    data: {
+      op: input.op, load,
+      ...(foreignOwner && store ? { deed: `${TRACE_WORDS[input.op]} ${load} ${isLoadingOp(input.op) ? "from" : "in"} ${store.structureId}` } : {}),
+      ...(leftBy ? { leftByAgentId: leftBy.byAgentId } : {}),
+    },
   });
   const short = input.item !== "all" && input.qty !== undefined && getMaterialQty(moved, input.item) + 0.05 < input.qty ? ` of ${String(input.qty)} asked` : "";
   return done(`${load} ${DONE_WORDS[input.op]}${short}${store ? ` (${where})` : ""}, ${describeRack(agent, catalogue)}`);

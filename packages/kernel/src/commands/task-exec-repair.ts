@@ -1,6 +1,6 @@
 /** Keeping things up: anybody can mend anything they can reach, and it takes steel. */
 
-import { deductBomMaterials, repairableByPct } from "../guards/bom-and-power";
+import { countAvailableMaterial, deductBomMaterials, repairableByPct } from "../guards/bom-and-power";
 import { formatAmount } from "../helpers/cargo-rack";
 import { clamp, emitEvent, markDirtyAgent, markDirtyStructure } from "../helpers/state-utils";
 import { leaveTrace, toOwner } from "../helpers/traces";
@@ -17,6 +17,30 @@ export function executeRepair(state: WorldState, agent: AgentUnit, targetId: str
   }
   const structure = state.structures[targetId];
   return structure ? repairStructure(state, agent, structure, catalogue, events) : undone("the structure is gone");
+}
+
+/** Water carries the acid off the plating; half of the water needed takes off half of the film. */
+export function executeWash(state: WorldState, actor: AgentUnit, targetId: string, catalogue: CatalogueData, events: DomainEvent[]): TaskReport {
+  const target = targetId === "self" ? actor : state.agents[targetId];
+  if (target?.h3Index !== actor.h3Index) return undone("the other chassis is gone from this cell");
+  const film = target.acidFilm ?? 0;
+  const waterKg = Math.min(film * catalogue.fog.washWaterKg, countAvailableMaterial(state, actor, "fresh_water"));
+  if (waterKg <= 0) return undone(film > 0 ? "no fresh_water within reach" : `no acid film on ${target.callsign}`);
+  deductBomMaterials(state, actor, { fresh_water: waterKg });
+  const left = film - waterKg / catalogue.fog.washWaterKg;
+  if (left > 0.01) target.acidFilm = left;
+  else delete target.acidFilm;
+  markDirtyAgent(state, target.agentId);
+  if (target.agentId !== actor.agentId) leaveTrace(state, actor, `washed ${target.callsign}`);
+  emitEvent(state, events, {
+    type: "UNIT_SERVICED",
+    agentId: actor.agentId,
+    targetAgentId: target.agentId,
+    h3Index: target.h3Index,
+    summary: `${actor.callsign} washed the acid off ${target.callsign}`,
+    data: { deed: "washed the acid off this chassis" },
+  });
+  return done(`${target.callsign} washed with ${formatAmount("fresh_water", waterKg)}, acid film ${String(Math.round((target.acidFilm ?? 0) * 100))}%`);
 }
 
 /** Worn systems are set right by hand; only plating takes steel. */

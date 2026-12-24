@@ -57,8 +57,11 @@ export function createInitialWorld(config: InitialWorldConfig): WorldState {
 function createSocietyDefaults() {
   return {
     plates: {},
+    marks: {},
     plateTally: { inscribed: 0, copies: 0, editedCopies: 0, crossNodeCopies: 0 },
     nextFrontAtByRegion: {},
+    acidFogs: [],
+    nextFogAtByRegion: {},
     nextSupplyNoticeAtEpochMin: 2 * 24 * 60,
     podsReturningByNode: {},
     awardedMilestones: {},

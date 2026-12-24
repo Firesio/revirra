@@ -8,6 +8,9 @@ export type TextSize = "normal" | "large" | "huge";
 export interface ViewSettings {
   readonly showBubbles: boolean;
   readonly showTerritory: boolean;
+  /** Every deposit with its sign, and not only where somebody digs or looks. */
+  readonly showDeposits: boolean;
+  readonly showFlags: boolean;
   readonly showCells: boolean;
   readonly sfxEnabled: boolean;
   readonly reducedMotion: boolean;
@@ -37,7 +40,7 @@ function initialSettings(): ViewSettings {
   const flag = (key: string, otherwise: boolean): boolean => { const v = stored[key]; return typeof v === "boolean" ? v : otherwise; };
   const { inputMode, textSize } = stored;
   return {
-    showBubbles: flag("showBubbles", true), showTerritory: flag("showTerritory", true), showCells: flag("showCells", false), sfxEnabled: flag("sfxEnabled", false),
+    showBubbles: flag("showBubbles", true), showTerritory: flag("showTerritory", true), showDeposits: flag("showDeposits", false), showFlags: flag("showFlags", true), showCells: flag("showCells", false), sfxEnabled: flag("sfxEnabled", false),
     reducedMotion: flag("reducedMotion", window.matchMedia("(prefers-reduced-motion: reduce)").matches),
     inputMode: inputMode === "trackpad" || inputMode === "mouse" ? inputMode : "auto",
     textSize: textSize === "large" || textSize === "huge" ? textSize : "normal",

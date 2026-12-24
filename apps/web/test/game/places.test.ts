@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { dayNumber, describePoint, headingFor, scaleBar } from "../../app/game/heading.js";
 import { formatGround, humanizeAgentText } from "../../app/game/display-format.js";
-import { stormPatches, weatherOver } from "../../app/game/fronts.js";
+import { driftedFront, stormPatches, weatherOver } from "../../app/game/fronts.js";
+import { makeView } from "../../app/game/camera.js";
+import { bankBox, fogHeightKm, fogSeed } from "../../app/game/overlay/fog.js";
 import { namesNear, nearestSettlement, NO_NAMES, parseNames, searchSettlements } from "../../app/game/place-names.js";
 import { dayPartAt, solarClock } from "../../app/game/sun.js";
 import { cell } from "./samples.js";
@@ -41,6 +43,28 @@ describe("where on Earth", () => {
     const far = namesNear(names, { lat: 50, lon: -95 }, 19_000, 40).map((n) => n.text);
     expect(new Set(far).size).toBe(far.length);
     expect(namesNear(names, { lat: 48.8, lon: 2.3 }, 19_000, 40).some((n) => n.kind === "settlement")).toBe(false);
+  });
+});
+
+describe("fog", () => {
+  test("a bank of fog creeps on between two updates, other fronts stay", () => {
+    const fog = { id: "f", kind: "acid_fog" as const, lat: 0, lon: 179.99, radiusKm: 3, isActive: true, towardDeg: 90, kmPerHour: 2 };
+    const later = driftedFront(fog, 90);
+    expect(later.lat).toBeCloseTo(0, 6);
+    expect(later.lon).toBeCloseTo(-179.983, 2);
+    const storm = { id: "s", kind: "acid_monsoon" as const, lat: 1, lon: 2, radiusKm: 9, isActive: true };
+    expect(driftedFront(storm, 90)).toEqual(storm);
+  });
+
+  test("fog is painted only where a bank is in sight and large enough to have a shape", () => {
+    const bank = { id: "fog_1", kind: "acid_fog" as const, lat: 45, lon: 9, radiusKm: 4, isActive: true, towardDeg: 30, kmPerHour: 2 };
+    const box = bankBox(makeView({ lat: 45, lon: 9, distKm: 40 }, 1000, 800), bank);
+    expect(box && box.x < 500 && box.x + box.w > 500 && box.y < 400 && box.y + box.h > 400).toBe(true);
+    expect(bankBox(makeView({ lat: 45, lon: 9, distKm: 9000 }, 1000, 800), bank)).toBeNull();
+    expect(bankBox(makeView({ lat: 45, lon: 12, distKm: 40 }, 1000, 800), bank)).toBeNull();
+    expect(bankBox(makeView({ lat: -45, lon: -171, distKm: 40 }, 1000, 800), bank)).toBeNull();
+    expect(fogHeightKm(4)).toBeLessThan(4);
+    expect(fogSeed("fog_1")).not.toBe(fogSeed("fog_2"));
   });
 });
 

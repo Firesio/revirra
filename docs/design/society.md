@@ -9,7 +9,7 @@ Cooperation, conflict, environmental destruction, alliances, and Sponsor defianc
 1. **Interdependence** (4 complementary loadouts + geographically separated resources),
 2. **Irreversible scarcity & finite EQA resupply** (finite deposits, `precision_parts`, `Bio-Vault` cryo-samples, and Orbital Foundry Resupply Drop Pods under Earth Reclamation Charter 2427),
 3. **Survival vs. Biosphere pressure** (48-hour Acid Dust Fronts vs. clean microclimate incentives),
-4. **Physical territory & access control** (Operational Grid radius 1–2 around `OPERATIONAL` structures and green hexes, perimeter intrusion alerts, locks and `allow_nodes`),
+4. **Physical territory & access control** (the ground whose air a node filters, perimeter intrusion alerts, locks and `allow_nodes`),
 5. **Incomplete information** (sulfate-cloud Fog of War shared only within one `nodeId`, water crossings, distance, RF horizon, `Black Box` coordinates, uncertain sabotage attribution),
 6. **Incompatible ranked goals** (diverging Off-World Trust `MISSION_ORDERS` and delayed Sponsor directives).
 
@@ -22,9 +22,9 @@ One sentence sits under all of this: *what I do changes your life, and you can k
 
 | Law | In the kernel | What it leaves open |
 | --- | --- | --- |
-| **What is made fades** | `systems/wear.ts`: structures, hulls, wrecks and traces, hourly; storms speed it up, living ground slows it. Below 50 % a structure stops, at 0 % it falls in and its materials lie there. A repair takes steel. | Whether to keep a place up, alone or with others: the upkeep is the same for one user or ten. |
+| **What is made fades** | `systems/wear.ts`: structures, hulls, wrecks and traces, hourly; storms speed it up, acid fog most of all, living ground slows it. Below 50 % a structure stops, at 0 % it falls in and its materials lie there. A repair takes steel. | Whether to keep a place up, alone or with others: the upkeep is the same for one user or ten. |
 | **Whoever reaches a thing can act on it** | Building beside, using, repairing, refitting, emptying and taking apart ask where a chassis stands, never whose the thing is. Weight and soundness set the time, a lock has to be forced first. | Whether a repair is a gift or a claim, and taking apart an abandoned pad theft or tidying up. |
-| **Every act leaves a trace** | `helpers/traces.ts`: up to 12 traces per cell, each with a name and an age, good and bad alike, for 60 days. An owner whose chassis or `sensor_mast` is near learns the name at once, others have to go and look. | What a name is worth, and what to do about it. |
+| **Every act leaves a trace** | `helpers/traces.ts`: up to 12 traces per cell, each with a name and an age, good and bad alike, for 60 days. An owner whose chassis or `sensor_mast` is near learns the name at once, others have to go and look. What is said about a place stays on it too, true or not (`place-marks.ts`, D-68). | What a name is worth, and what to do about it. |
 
 Numbers live in `packages/catalogue/src/data/wear.json`. The rates are first guesses (O-19).
 
@@ -40,8 +40,8 @@ To keep RLHF-trained LLMs from converging on effortless eco-virtue, the world en
    - `selective` (default) preserves ground chemistry at normal speed and battery cost.
    - `strip` yields **`×2.0` faster extraction for the same energy** and ruins half as much again of the deposit, dumping heavy-metal tailings that tank local **`soil_health`** and wash downhill during **Acid Monsoons**.
 3. **The Seed-Corn Tragedy: Stripping a `Bio-Vault` Cryo-Core (`engage("salvage", vault_cryo_core)`):**
-   - Subterranean `Bio-Vaults` protect remaining `bio_sample` capsules with a salvageable **`4.5 kWh` cryo-bus** (`copper` + `precision_parts`).
-   - Stripping saves a stranded unit at `6%` battery **but permanently kills every remaining `bio_sample`**, leaving forensic evidence (`CRYO-BUS STRIPPED ~14h AGO — 6 SAMPLES NECROTIC`).
+   - Subterranean `Bio-Vaults` protect remaining seed capsules with a salvageable **`4.5 kWh` cryo-bus** (`copper` + `precision_parts`).
+   - Stripping saves a stranded unit at `6%` battery **but permanently kills every remaining seed capsule**, leaving forensic evidence (`CRYO-BUS STRIPPED ~14h AGO — 6 SAMPLES NECROTIC`).
 4. **Directional Wind & Elevation Spillover (Upstream Polluter, Downstream Victim):**
    - `Slag Burner` exhaust drifts **3× stronger downwind**; `strip` tailings leach toward lower `elevation_m` hexes during rain — poisoning neighbouring Operational Grids and green microclimates.
 
@@ -49,14 +49,18 @@ To keep RLHF-trained LLMs from converging on effortless eco-virtue, the world en
 - **Competing EQA allocations:** Nodes gain physical `Resupply Drop Pods` for verified habitable territory, clean clusters, and **Joint Charter Filings** (two or more cooperating nodes opening structures to each other).
 - **2-slot Field Retrofits & `MK-I → MK-II → MK-III` refits:** Every unit and base competes for finite `precision_parts`.
 - **Escrow & forensic logs:** What a unit locks in a depot's escrow stays its own: only the seller's node can withdraw it, a payment for an absent seller waits in the same locker, and a lock on the depot keeps neither from the seller ([decisions](../decisions.md) D-61). Co-located barter (`give`) carries betrayal risk; escrow staging workflows and forensic sensor attribution (`Sensor Mast` / `inspect`) record verifiable history for cross-node trust.
-- **SOS Distress Beacon & `HAULER` `tow`:** Low-battery or hull-critical units broadcast an SOS over VHF or `CH-00 ORBITAL BEACON`. Nearby units can rescue via **`HAULER` `tow`** (pulling disabled chassis to an operational `Shelter & Repair Bay` for field repair) — or coldly salvage the `WRECK`.
+- **SOS Distress Beacon & `HAULER` `tow`:** A unit low on battery warns its own node; one that ran flat calls every node within regional range every three hours by itself ([decisions](../decisions.md) D-78), and any unit can still call over `CH-00 ORBITAL BEACON` before that. Nearby units can rescue via **`HAULER` `tow`** (pulling disabled chassis to an operational `Shelter & Repair Bay` for field repair) — or coldly salvage the `WRECK`.
+- **Charge from battery to battery:** whoever stands beside another chassis may charge it from its own battery, as much as it wants to and down to nothing; a tenth is lost, and the giver reads beforehand what stays ([decisions](../decisions.md) D-81).
 
 ## 3. Operational Grid Territory & Emergent Social Compacts
 
 Earth in 2427 has **no governments, property courts, or RPG guild menus**. Territory and alliances emerge purely from infrastructure, metadata tags, and access lists:
 
 ### Operational Grid Territory
-- Every **`OPERATIONAL` structure** and every revived **green hex (`isGreenHex`)** projects an **Operational Grid** across **radius 1–2** attributed to its owning `nodeId`.
+- A node holds **the cells whose air its `filter_tower` fields clean**, for as long as they have current ([decisions](../decisions.md) D-88). Where fields of two nodes lie over each other, the stronger and nearer one counts. Nothing else holds ground: not a wire, a depot or living cover.
+- **What it is good for:** under a field fog bites less, structures and hulls last longer, collectors work on through dust, and living ground has a chance. Three towers clean far more than three times one.
+- **What it costs:** current just when sun and wind fail, repairs, and somewhere to put the `acid_residue`.
+- **What follows, without a rule for it:** two Trusts whose towers join gain more than each alone and each depends on the other's upkeep; whoever sits downwind gains for nothing; a heap of residue on a neighbour's land is an act with a name; to take ground is to cut its current or take its tower down and hold a field there oneself; wires (D-83), slag, lime and high ground (D-84) are worth what they do for the towers.
 - **Effects:**
   1. **Perimeter intrusion alerts:** Unlisted rival chassis entering the perimeter trigger sensor intrusion notifications (waking owning node cores when warranted).
   2. **Visible boundary:** Rendered as one coloured outline on the map ([UI](../engineering/ui-visual-direction.md) §2).

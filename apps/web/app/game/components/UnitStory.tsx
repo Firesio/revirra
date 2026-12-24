@@ -5,6 +5,7 @@ import { Button } from "../../ui/button.tsx";
 import { CARD_BOX, MUTED } from "../../ui/card.tsx";
 import { Meter } from "../../ui/meter.tsx";
 import { humanizeAgentText } from "../display-format.js";
+import { spokenWords } from "../speech.js";
 import type { StoryMomentView, UnitView } from "../types.js";
 import { jobText, resolveUnitStatus, taskProgressRatio } from "../unit-status-badge.js";
 import { Icon } from "./Icon.js";
@@ -28,7 +29,7 @@ export function Speech(props: { readonly text: string; readonly channel?: string
   return (
     <div className="mt-[5px] flex gap-[7px] leading-[1.45] wrap-anywhere text-ink" title={secret ? "Only its own side heard this over the radio. You can read it because you watch from outside." : undefined}>
       <span className="mt-[3px] text-teal"><Icon name="radio" size={14} /></span>
-      <span>“{humanizeAgentText(props.text)}”{secret ? <em className="text-f13 text-warn not-italic"> · said privately</em> : null}</span>
+      <span>“{spokenWords(props.text)}”{secret ? <em className="text-f13 text-warn not-italic"> · said privately</em> : null}</span>
     </div>
   );
 }

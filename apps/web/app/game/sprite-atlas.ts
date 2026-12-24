@@ -8,10 +8,14 @@ export type SpriteKey =
   | `struct-${Exclude<StructureTemplate, "landing_pad">}`
   | "poi-bio_vault" | "poi-urban_ruin" | "poi-refinery_slag" | "poi-fordable_ruin" | "poi-clean_spring" | "poi-tech_ruin";
 
+/** These have one picture and no moving sheet. */
+const STILL_STRUCTURES = ["power_line", "auto_digger", "parts_workshop", "filter_tower", "pod_shell"] as const;
+type StillStructure = (typeof STILL_STRUCTURES)[number];
+
 type UnitAnimState = "idle" | "move" | "work";
 export type AnimKey =
   | `unit-${"surveyor" | "extractor" | "hauler" | "builder"}-${UnitAnimState}`
-  | `struct-${Exclude<StructureTemplate, "landing_pad">}-active`;
+  | `struct-${Exclude<StructureTemplate, "landing_pad" | StillStructure>}-active`;
 
 export interface AnimSheet {
   readonly image: object;
@@ -32,7 +36,7 @@ function animSheetUrl(key: AnimKey): string {
 }
 
 export function materialSpriteUrl(mat: string): string {
-  return `/sprites/mat-${mat}.webp`;
+  return `/sprites/mat-${mat.startsWith("seed_") ? "bio_sample" : mat}.webp`;
 }
 
 function loadImage(url: string): object | null {
@@ -47,6 +51,10 @@ function loadImage(url: string): object | null {
     image = made;
   }
   return Reflect.get(image, "complete") === true && Reflect.get(image, "naturalWidth") !== 0 ? image : null;
+}
+
+export function getMaterialSprite(mat: string): object | null {
+  return loadImage(materialSpriteUrl(mat));
 }
 
 /** `null` until the picture is here; callers draw a plain shape meanwhile. */
@@ -99,6 +107,14 @@ const UNIT_PREFIX: Readonly<Record<LoadoutId, "surveyor" | "extractor" | "hauler
 /** Where the middle of the feet lies in the picture, as a share of its height: that point stands on the ground. */
 const UNIT_FOOTING: Readonly<Record<LoadoutId, number>> = { SURVEYOR: 0.86, EXTRACTOR: 0.74, HAULER: 0.74, BUILDER: 0.77 };
 
+/** How much of the picture is empty above the head. */
+const UNIT_HEADROOM: Readonly<Record<LoadoutId, number>> = { SURVEYOR: 0.05, EXTRACTOR: 0.2, HAULER: 0.2, BUILDER: 0.17 };
+
+/** Height of the head over the feet, as a share of the picture. */
+export function unitHeight(loadout: LoadoutId): number {
+  return UNIT_FOOTING[loadout] - UNIT_HEADROOM[loadout];
+}
+
 export function unitFooting(loadout: LoadoutId): number {
   return UNIT_FOOTING[loadout];
 }
@@ -122,8 +138,12 @@ export function structureSpriteKey(template: StructureTemplate): SpriteKey | nul
   return template === "landing_pad" ? null : `struct-${template}`;
 }
 
+function isStill(template: StructureTemplate): template is StillStructure {
+  return STILL_STRUCTURES.some((s) => s === template);
+}
+
 export function structureAnimKey(template: StructureTemplate): AnimKey | null {
-  return template === "landing_pad" ? null : `struct-${template}-active`;
+  return template === "landing_pad" || isStill(template) ? null : `struct-${template}-active`;
 }
 
 export function poiSpriteKey(kind: PoiKind): SpriteKey | null {

@@ -4,17 +4,18 @@ import type {
   HexChannelAccumulator,
 } from "../channels/index";
 import { createHexAccumulator } from "../channels/index";
-import {
-  clamp,
-  markDirtyCell,
-  markDirtyStructure,
-} from "../helpers/state-utils";
+import { fillReserves } from "../channels/air-filter-channel";
+import { fillBus } from "../helpers/cell-bus";
+import { gridsOf } from "../helpers/power-grid";
+import { markDirtyStructure } from "../helpers/state-utils";
 import type {
   CatalogueData,
   DomainEvent,
   H3Index,
   WorldState,
 } from "../types/index";
+
+type Buses = ReadonlyMap<H3Index, readonly H3Index[]>;
 
 export interface PowerTickOutput {
   readonly hexPools: Record<H3Index, HexChannelAccumulator>;
@@ -29,6 +30,7 @@ export function runPowerAndStructureSystem(
   events: DomainEvent[],
 ): PowerTickOutput {
   const hexPools: Record<H3Index, HexChannelAccumulator> = {};
+  const buses = openBuses(state, catalogue, hexPools);
   const emissions: EmissionRecord[] = [];
   const operational = Object.values(state.structures).filter(
     (s) => s.status === "OPERATIONAL",
@@ -40,10 +42,30 @@ export function runPowerAndStructureSystem(
   runChannelPass(state, operational, dtHours, catalogue, registry, hexPools, events, false);
 
   for (const [h3, pool] of Object.entries(hexPools)) {
-    settleHexPowerBus(state, h3, pool, dtHours);
+    const cells = buses.get(h3) ?? [h3];
+    if (cells[0] !== h3) continue;
+    settleHexPowerBus(state, cells, pool, dtHours, buses);
+    for (const on of cells) {
+      const cell = state.cells[on];
+      if (cell) cell.busTakesKw = Number(pool.demandKw.toFixed(2));
+    }
     emissions.push(...pool.emissions);
   }
   return { hexPools, emissions };
+}
+
+/** All cells of a grid keep one account between them; returns those cells, by each of them. */
+function openBuses(state: WorldState, catalogue: CatalogueData, hexPools: Record<H3Index, HexChannelAccumulator>): Buses {
+  const buses = new Map<H3Index, readonly H3Index[]>();
+  for (const { fedBy } of gridsOf(state, catalogue)) {
+    const cells = [...fedBy.keys()];
+    const pool = createHexAccumulator();
+    for (const h3 of cells) {
+      buses.set(h3, cells);
+      hexPools[h3] = pool;
+    }
+  }
+  return buses;
 }
 
 function runChannelPass(
@@ -85,12 +107,12 @@ function runChannelPass(
 
 function settleHexPowerBus(
   state: WorldState,
-  h3: H3Index,
+  cells: readonly H3Index[],
   pool: HexChannelAccumulator,
   dtHours: number,
+  buses: Buses,
 ): void {
   const netKwh = (pool.generatedKw - pool.demandKw) * dtHours;
-  const cell = state.cells[h3];
   if (netKwh >= 0) {
     let surplus = netKwh;
     for (const entry of pool.storageStructures) {
@@ -102,9 +124,10 @@ function settleHexPowerBus(
         markDirtyStructure(state, entry.structure.structureId);
       }
     }
-    if (cell && surplus > 0) {
-      distributeSurplusPower(state, cell, surplus, Boolean(pool.hasTier2Producer));
-    }
+    // Half to the capacitors of the towers while the bus fills, so neither they nor the chassis on it wait for the other.
+    surplus -= surplus / 2 - fillReserves(state, pool.reserves, surplus / 2);
+    surplus = fillReserves(state, pool.reserves, fillBus(state, cells, surplus));
+    if (pool.hasTier2Producer) shareWithNeighbors(state, cells, surplus, buses);
     return;
   }
   let deficit = -netKwh;
@@ -118,35 +141,10 @@ function settleHexPowerBus(
   }
 }
 
-function distributeSurplusPower(
-  state: WorldState,
-  cell: NonNullable<WorldState["cells"][string]>,
-  surplus: number,
-  shareToNeighbors: boolean,
-): void {
-  const localRoom = Math.max(0, 12 - cell.busBufferKwh);
-  const localTake = Math.min(localRoom, surplus);
-  if (localTake > 0) {
-    cell.busBufferKwh = clamp(cell.busBufferKwh + localTake, 0, 12);
-    markDirtyCell(state, cell.h3Index);
-  }
-  // A MK-II producer passes on what the bus here cannot hold: energy is never counted twice.
-  const leftover = surplus - localTake;
-  if (!shareToNeighbors || leftover <= 0) {
-    return;
-  }
-  const nbs = cell.neighbors
-    .map((id) => state.cells[id])
-    .filter((c): c is NonNullable<typeof c> => c !== undefined && !c.isWater);
-  if (nbs.length === 0) {
-    return;
-  }
-  const perNb = leftover / nbs.length;
-  for (const nb of nbs) {
-    const next = clamp(nb.busBufferKwh + perNb, 0, 12);
-    if (next > nb.busBufferKwh) {
-      nb.busBufferKwh = next;
-      markDirtyCell(state, nb.h3Index);
-    }
-  }
+/** A MK-II producer passes on what its own bus cannot hold: energy is never counted twice. */
+function shareWithNeighbors(state: WorldState, cells: readonly H3Index[], leftover: number, buses: Buses): void {
+  const around = new Set(cells.flatMap((h3) => state.cells[h3]?.neighbors ?? []));
+  const nbs = [...around].filter((h3) => !cells.includes(h3) && state.cells[h3]?.isWater === false);
+  if (leftover <= 0) return;
+  for (const h3 of nbs) fillBus(state, buses.get(h3) ?? [h3], leftover / nbs.length);
 }

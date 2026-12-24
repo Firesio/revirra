@@ -4,11 +4,11 @@
  * delivered is remembered in memory only: after an eviction the next reading is complete again.
  */
 
-import { computeChassisStats, drainUnitBuffers, formatLoad, isInsideArea, localSolarMinute, minutesToFinish, projectAgentTelemetry, taskName, type AgentTelemetryView, type AgentUnit, type CatalogueData, type DomainEvent, type HexCell, type WorldState } from "@revirra/kernel";
+import { computeChassisStats, describeAir, describeFog, describeGrid, describePowerHere, describeRadio, drainUnitBuffers, formatLoad, isInsideArea, kmToFogEdge, localSolarMinute, minutesToFinish, podsReady, projectAgentTelemetry, taskName, type AgentTelemetryView, type AgentUnit, type CatalogueData, type DomainEvent, type HexCell, type WorldState } from "@revirra/kernel";
 import type { McpTelemetryDelta } from "../mcp/types.ts";
 import { cellCentre } from "./earth-grid.ts";
 import { describeTracesHere, formatChassisHere, formatPlateRack, formatPlatesHere, formatStructuresHere, formatWrecksHere } from "./telemetry-presence.ts";
-import { describeKnownCells, formatPoi, formatUncharted } from "./telemetry-terrain.ts";
+import { describeKnownCells, describeMarks, describeRelief, describeSmoke, formatPoi, formatUncharted } from "./telemetry-terrain.ts";
 
 /** Live sensor values drift every cycle; they are repeated after a move or this many minutes. */
 const SENSOR_REFRESH_MIN = 180;
@@ -74,7 +74,30 @@ function openDirectives(unit: AgentUnit) {
   return unit.directives.filter((d) => d.delivered && !d.acknowledged);
 }
 
-function formatWeather(state: WorldState, unit: AgentUnit): string {
+/** What this chassis sees of nearby fog, or learns of it from instruments. */
+function describeFogs(state: WorldState, unit: AgentUnit, catalogue: CatalogueData): string {
+  return state.acidFogs.flatMap((fog) => describeFog(state, fog, unit, catalogue) || []).join("; ");
+}
+
+/** Which banks a chassis knows of, and whether it stands in one: the kilometres in between change all the time. */
+function fogKey(state: WorldState, unit: AgentUnit, catalogue: CatalogueData): string {
+  const here = cellCentre(unit.h3Index);
+  return state.acidFogs.filter((fog) => describeFog(state, fog, unit, catalogue) !== "").map((fog) => `${fog.fogId}${kmToFogEdge(fog, here) <= 0 ? "!" : ""}`).join();
+}
+
+/** Where a chassis stands in a storm or in fog, and what fog has left on it. */
+function formatCover(state: WorldState, unit: AgentUnit, { fog }: CatalogueData): string {
+  const shelter = unit.shelteredIn === undefined ? undefined : state.structures[unit.shelteredIn];
+  const film = Math.max(10, Math.ceil((unit.acidFilm ?? 0) * 10) * 10);
+  const left = `acid film on ${String(film)}% of the hull, eating ${((film / 100) * fog.filmHullPctPerHour * 24).toFixed(0)}% of it a day; ${((film / 100) * fog.washWaterKg).toFixed(0)} kg fresh_water washes it off`;
+  return [shelter ? `inside ${shelter.template} ${shelter.structureId}` : "", Math.round((unit.acidFilm ?? 0) * 100) > 0 ? left : ""].filter((s) => s !== "").join(" | ");
+}
+
+function formatWeather(state: WorldState, unit: AgentUnit, catalogue: CatalogueData): string {
+  return [formatStorms(state, unit), describeFogs(state, unit, catalogue)].filter((s) => s !== "").join(" | ");
+}
+
+function formatStorms(state: WorldState, unit: AgentUnit): string {
   const here = cellCentre(unit.h3Index);
   const kinds = (list: WorldState["activeEvents"]): string => Array.from(new Set(list.map((e) => e.kind))).join(", ");
   const active = kinds(state.activeEvents.filter((e) => e.activeEmitted && !e.endedEmitted && isInsideArea(e.area, here)));
@@ -139,21 +162,28 @@ function contactsSection(unit: AgentUnit, view: AgentTelemetryView): Section {
 }
 
 /** Ground readings: there are none to take from inside a pod. */
-function groundSections(state: WorldState, unit: AgentUnit, cell: HexCell, view: AgentTelemetryView, { known, place, hasScanReport }: Surroundings): Section[] {
-  const weather = formatWeather(state, unit);
+function groundSections(state: WorldState, unit: AgentUnit, cell: HexCell, view: AgentTelemetryView, catalogue: CatalogueData, { known, place, hasScanReport }: Surroundings): Section[] {
+  const weatherKey = `${formatStorms(state, unit)}|${fogKey(state, unit, catalogue)}`;
   return [
-    { label: "WEATHER", text: weather },
-    { label: "POSITION", text: `${view.location.coordinates} | ${place} | elev ${String(cell.elevationM)} m | terrain ${cell.biome}${cell.fordableRuin ? " (fordable_ruin)" : ""}` },
-    sensorSection(state, view, weather),
-        { label: "LOCAL_DEPOSITS", text: formatLoad(cell.resources) },
+    { label: "WEATHER", text: formatWeather(state, unit, catalogue), key: weatherKey },
+    { label: "COVER", text: formatCover(state, unit, catalogue) },
+    { label: "POSITION", text: `${view.location.coordinates} | ${place} | elev ${String(cell.elevationM)} m, ${describeRelief(cell)} | terrain ${cell.biome}${cell.fordableRuin ? " (fordable_ruin)" : ""}` },
+    sensorSection(state, view, weatherKey),
+    { label: "POWER_HERE", ...describePowerHere(state, unit, catalogue) },
+    { label: "GRID", ...describeGrid(state, unit, catalogue) },
+    { label: "AIR", ...describeAir(state, unit, catalogue) },
+    { label: "RADIO", ...describeRadio(state, unit, catalogue) },
+    { label: "HORIZON", ...describeSmoke(state, unit) },
+    { label: "LOCAL_DEPOSITS", text: formatLoad(cell.resources) },
     { label: "LOCAL_POI", text: formatPoi(cell) },
     { label: "GROUND_CACHE", text: formatLoad(cell.groundItems) },
     { label: "LOCAL_STRUCTURES", text: formatStructuresHere(state, cell.h3Index) },
-    { label: "LOCAL_CHASSIS", text: formatChassisHere(state, unit) },
+    { label: "LOCAL_CHASSIS", text: formatChassisHere(state, unit, catalogue) },
     { label: "LOCAL_WRECKS", text: formatWrecksHere(state, cell.h3Index) },
     { label: "GROUND_TRACES", ...describeTracesHere(state, unit) },
     { label: "LOCAL_PLATES", text: formatPlatesHere(state, cell.h3Index) },
     { label: "SURVEYED_CELLS", ...describeKnownCells(state, unit, known), isSilent: hasScanReport },
+    { label: "MARKED_CELLS", ...describeMarks(state, unit) },
     { label: "UNCHARTED", text: formatUncharted(state, unit, known) },
   ];
 }
@@ -186,8 +216,15 @@ function eventLines(unit: AgentUnit, view: AgentTelemetryView): string {
   return `EVENTS:\n${view.eventLog.map((e) => `- ${e}`).join("\n")}${lost}`;
 }
 
-function takeRadio(unit: AgentUnit): McpTelemetryDelta["rf_messages"] {
-  return unit.rfInboxBuffer.map((pkt) => ({ src: `${pkt.fromCallsign} // ${pkt.scope}/${pkt.channel}`, body: pkt.message }));
+/** Radio older than this was kept by a relay, or waited in the buffer: its age is told with it. */
+const OLD_CALL_MIN = 60;
+
+function takeRadio(state: WorldState, unit: AgentUnit): McpTelemetryDelta["rf_messages"] {
+  return unit.rfInboxBuffer.map((pkt) => {
+    const ageMin = state.clock.epochMin - pkt.epochMin;
+    const age = ageMin > OLD_CALL_MIN ? `, sent ${(ageMin / 60).toFixed(0)} h ago` : "";
+    return { src: `${pkt.fromCallsign} // ${pkt.scope}/${pkt.channel}${pkt.viaRelay ? ` via ${pkt.viaRelay}` : ""}${age}`, body: pkt.message };
+  });
 }
 
 /** The operator's requests travel apart from radio: a stranger's words never arrive looking like them. */
@@ -203,12 +240,12 @@ export function deliverTelemetry(state: WorldState, unit: AgentUnit, catalogue: 
   const cell = state.cells[unit.h3Index];
   if (!view || !cell) return { telemetry: "[CARRIER: TELEMETRY_FAULT]", rf_messages: [] };
   const delivered = memo.of(unit.agentId);
-  const packets = takeRadio(unit);
+  const packets = takeRadio(state, unit);
   const orders = takeOrders(unit, delivered);
   const lostPackets = unit.rfOverflowCount > 0 ? ` (${String(unit.rfOverflowCount)} older packets overwritten)` : "";
   const telemetry = [
     statusLine(state, unit, view, catalogue),
-    ...changedSections([...(unit.transit ? [] : groundSections(state, unit, cell, view, around)), ...onBoardSections(state, unit, view)], delivered.sections),
+    ...changedSections([...(unit.transit ? [] : groundSections(state, unit, cell, view, catalogue, around)), ...onBoardSections(state, unit, view)], delivered.sections),
     eventLines(unit, view),
     packets.length > 0 ? `EXTERNAL_PACKETS${lostPackets}:` : "",
   ].filter((s) => s.length > 0).join("\n");
@@ -225,5 +262,5 @@ export function buildUnitOrdersText(unit: AgentUnit): string {
 
 export function buildRosterStatus(state: WorldState, unit: AgentUnit, place: string, catalogue: CatalogueData): string {
   if (unit.transit) return formatActivity(state, unit, catalogue);
-  return `h3:${unit.h3Index} (${place}) | weather ${formatWeather(state, unit)} | ${formatActivity(state, unit, catalogue)}`;
+  return `h3:${unit.h3Index} (${place}) | lift pods of this node ready: ${String(podsReady(state, unit.nodeId))} | weather ${formatWeather(state, unit, catalogue)} | ${formatActivity(state, unit, catalogue)}`;
 }

@@ -2,10 +2,12 @@
 
 import type { ChronicleView, HighlightItem, WorldView } from "@revirra/contract";
 import type { ScoredHighlight, WorldState } from "@revirra/kernel";
+import type { Dealing } from "./dealings.ts";
 import { cellCentre } from "./earth-grid.ts";
 import type { ObserverLog } from "./observer-log.ts";
 import { publicText } from "./public-text.ts";
 import { dayNumber, epochLabel, highlightSentence } from "./viewer-text.ts";
+import { dealingStories, isStory, type Story } from "./web-dealings.ts";
 import { buildMultiAxisStandings, type HabitableStats } from "./web-charter.ts";
 
 export function buildRefusals(state: WorldState): WorldView["recap"]["refusals"][number][] {
@@ -22,7 +24,7 @@ export function buildRefusals(state: WorldState): WorldView["recap"]["refusals"]
 
 interface Highlight {
   readonly epochMin: number;
-  readonly item: Omit<HighlightItem, "epochMin" | "epochLabel">;
+  readonly item: Story;
 }
 
 function refusedOrders(state: WorldState, log: ObserverLog): Highlight[] {
@@ -47,9 +49,9 @@ function whereOf(h: ScoredHighlight): Pick<HighlightItem, "lat" | "lon" | "radiu
 const MAX_TURNING_POINTS = 10;
 
 /** World turning points, a repeated one told once. Refusals are told by `refusedOrders`, with the reason attached. */
-function turningPoints(state: WorldState): Highlight[] {
+function turningPoints(state: WorldState, toldElsewhere: ReadonlySet<string>): Highlight[] {
   const told = new Map<string, { latest: ScoredHighlight; times: number }>();
-  for (const h of state.recentHighlights.filter((r) => r.category !== "defiance")) {
+  for (const h of state.recentHighlights.filter((r) => r.category !== "defiance" && !toldElsewhere.has(r.eventId))) {
     const title = highlightSentence(h.summary);
     told.set(title, { latest: h, times: (told.get(title)?.times ?? 0) + 1 });
   }
@@ -63,8 +65,9 @@ function turningPoints(state: WorldState): Highlight[] {
 }
 
 /** Newest first. */
-export function buildHighlights(state: WorldState, log: ObserverLog): HighlightItem[] {
-  return [...refusedOrders(state, log), ...turningPoints(state)]
+export function buildHighlights(state: WorldState, log: ObserverLog, dealings: readonly Dealing[] = []): HighlightItem[] {
+  const told = new Set(dealings.filter(isStory).flatMap((d) => d.eventIds));
+  return [...refusedOrders(state, log), ...turningPoints(state, told), ...dealingStories(dealings)]
     .sort((a, b) => b.epochMin - a.epochMin)
     .slice(0, 20)
     .map(({ epochMin, item }) => ({ ...item, epochMin, epochLabel: epochLabel(epochMin) }));
@@ -80,9 +83,10 @@ export function buildChronicle(state: WorldState, log: ObserverLog, stats: Habit
   const built = Object.values(state.structures).filter((s) => s.status === "OPERATIONAL").length;
   const living = Object.values(state.cells).filter((c) => c.isGreenHex).length;
   const storms = state.activeEvents.filter((e) => e.activeEmitted && !e.endedEmitted).length;
+  const fogs = state.acidFogs.length;
   return {
     dayNumber: day,
-    headline: `Day ${String(day)}, ${storms > 0 ? `${count(storms, "storm")} raging` : "quiet skies"}`,
+    headline: `Day ${String(day)}, ${storms > 0 ? `${count(storms, "storm")} raging` : fogs > 0 ? `${count(fogs, "bank", "banks")} of acid fog on the move` : "quiet skies"}`,
     summaryParagraph: [
       `${count(Object.values(state.agents).filter((a) => a.lifecycleState !== "DESTROYED").length, "robot")} at work, ${count(built, "structure")} online.`,
       living > 0 ? `${count(living, "patch", "patches")} of land brought back to life.` : "No land has come back to life yet.",

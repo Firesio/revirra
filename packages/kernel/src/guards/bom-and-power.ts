@@ -85,10 +85,10 @@ function validateBuildCommand(
   template: string,
 ): DiegeticFault | null {
   const design = ctx.catalogue.designs[template];
-  if (!design) {
+  if (!design || design.comesWithPod) {
     return {
       code: "FAB_REJECTED",
-      message: `[FAB_REJECTED] no structure called ${template}. Known: ${Object.keys(ctx.catalogue.designs).join(", ")}`,
+      message: `[FAB_REJECTED] no structure called ${template}. Known: ${Object.values(ctx.catalogue.designs).filter((d) => !d.comesWithPod).map((d) => d.id).join(", ")}`,
     };
   }
   const cell = ctx.state.cells[ctx.agent.h3Index];

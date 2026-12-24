@@ -1,8 +1,9 @@
 import { advanceTransit } from "../commands/lift";
 import type { HexChannelAccumulator } from "../channels/index";
 import { describeQueue, releaseOccupation, settlePartialWork } from "../commands/index";
+import { dustLeftAt } from "../helpers/air-filter";
 import { computeChassisStats } from "../helpers/chassis-math";
-import { daylightAt } from "../helpers/sky";
+import { computeChassisSolarKw } from "../helpers/skin-power";
 import {
   allocateId,
   clamp,
@@ -20,8 +21,10 @@ import type {
   WorldState,
   Wreck,
 } from "../types/index";
-import { applyShelterAutoMaintenance, maybeEmitNodeSosBeacon } from "./node-support";
+import { applyShelterAutoMaintenance, callFromTheDark, maybeEmitNodeSosBeacon } from "./node-support";
 import { dropPlatesToGround } from "../helpers/plate-store";
+import { takeShelter } from "../helpers/shelter";
+import { exposeToFog, isClosed } from "./acid-fog";
 import { restartIfCharged } from "../helpers/unit-power";
 import { findNodeBestShelterTier } from "./eqa-milestones";
 import { evaluateStandingOrders } from "./standing-orders";
@@ -71,21 +74,24 @@ function applyIdleAndSolarPower(
   const cell = state.cells[agent.h3Index];
   const greenMult = cell?.isGreenHex ? { wear: 0.4, purge: 0.5 } : { wear: 1.0, purge: 1.0 };
   const storm = hasActiveWeather(state, "acid_dust_front", cell);
-  const shelterFactor = pool?.stormProtectionFactor ?? 0;
-  const sealed = agent.lifecycleState === "SEALED_STANDBY" || agent.standbyMode === "sealed";
+  const dust = dustLeftAt(cell);
+  const shelter = takeShelter(state, agent, catalogue);
+  const shelterFactor = shelter ? (pool?.shelterFactors[shelter.structureId] ?? 0) : 0;
+  const sealed = isClosed(agent);
   const shielded = agent.spawnShieldUntilEpochMin !== undefined && state.clock.epochMin < agent.spawnShieldUntilEpochMin;
 
   const dark = agent.lifecycleState === "SHUTDOWN";
-  const baseIdleKw = dark ? 0 : sealed ? 0.003 : 0.025;
-  const purgeKw = storm && !sealed && !dark ? 0.06 * stats.stormPurgeMult * greenMult.purge * (1 - shelterFactor) : 0;
-  const solarKw = computeChassisSolarKw(state, agent, stats.solarPeakW);
+  const baseIdleKw = dark ? 0 : sealed ? catalogue.power.sealedKw : catalogue.power.idleKw;
+  const purgeKw = storm && !sealed && !dark ? 0.06 * stats.stormPurgeMult * greenMult.purge * (1 - shelterFactor) * dust : 0;
+  const solarKw = dark ? 0 : computeChassisSolarKw(state, agent, stats.solarPeakW, catalogue);
   agent.chassis.batteryKwh = clamp(agent.chassis.batteryKwh + (solarKw - baseIdleKw - purgeKw) * dtHours, 0, stats.batteryMaxKwh);
-  if (storm && !sealed && !shielded && shelterFactor < 0.85) {
-    const hullWear = 1.6 * dtHours * stats.stormWearMult * greenMult.wear * (1 - shelterFactor);
+  if (!shielded) exposeToFog(state, agent, dtHours, shelterFactor, catalogue, events);
+  if (storm && !shielded && shelterFactor < 0.85) {
+    const hullWear = 1.6 * dtHours * (sealed ? catalogue.fog.sealedFactor : 1) * stats.stormWearMult * greenMult.wear * (1 - shelterFactor) * dust;
     agent.chassis.hullPct = clamp(agent.chassis.hullPct - hullWear, 0, 100);
   }
-  applyShelterAutoMaintenance(state, agent, dtHours, stats.batteryMaxKwh);
-  restartIfCharged(state, agent, events);
+  applyShelterAutoMaintenance(state, agent, dtHours, stats.batteryMaxKwh, catalogue);
+  restartIfCharged(state, agent, catalogue, events);
   if (agent.chassis.batteryKwh <= 0 && agent.lifecycleState !== "SHUTDOWN") {
     enterShutdownWithSos(state, agent, nowMs, catalogue, events);
   }
@@ -110,22 +116,8 @@ function enterShutdownWithSos(
     h3Index: agent.h3Index,
     summary: `${agent.callsign} shut down at 0% battery${lost}${kept ? ` (${kept})` : ""}`,
   });
-  maybeEmitNodeSosBeacon(state, agent, 0, nowMs, "SHUTDOWN (0% battery)", events);
-}
-
-function computeChassisSolarKw(
-  state: WorldState,
-  agent: AgentUnit,
-  solarPeakW: number,
-): number {
-  const cell = state.cells[agent.h3Index];
-  if (!cell) {
-    return 0;
-  }
-  const daylight = daylightAt(state, cell);
-  const stormMult = hasActiveWeather(state, "acid_dust_front", cell) ? 0.12 : 1.0;
-  const cleanAirBonus = cell.revivalMetrics.airPurity >= 0.7 ? 1.25 : 1.0;
-  return (solarPeakW / 1000) * cell.sunlightIndex * daylight * stormMult * cleanAirBonus;
+  delete agent.lastSosEpochMin;
+  callFromTheDark(state, agent, nowMs, catalogue, events);
 }
 
 function checkPowerAndHullThresholds(
@@ -136,7 +128,9 @@ function checkPowerAndHullThresholds(
   events: DomainEvent[],
 ): void {
   const stats = computeChassisStats(agent, catalogue);
-  if (stats.batteryPct < 10 && agent.lifecycleState !== "SHUTDOWN") {
+  if (agent.lifecycleState === "SHUTDOWN") {
+    callFromTheDark(state, agent, nowMs, catalogue, events);
+  } else if (stats.batteryPct < 10) {
     maybeEmitNodeSosBeacon(state, agent, stats.batteryPct, nowMs, "LOW BATTERY (<10%)", events);
   }
   if (agent.chassis.hullPct <= 0) {

@@ -1,0 +1,7 @@
+{
+  "leachKgPerHour": 4,
+  "soilPerKg": 0.003,
+  "tailingsPerKg": 0.001,
+  "boundPerChemKg": 4,
+  "bindKgPerHour": 20
+}

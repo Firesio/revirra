@@ -24,6 +24,7 @@ const FRONT_ADVICE: Readonly<Record<WeatherEventKind, string>> = {
   acid_dust_front: "acid dust front: hull corrosion, solar yield near zero, radio range cut",
   acid_monsoon: "acid monsoon: fordable crossings flood, tailings wash downhill",
   thermal_inversion: "thermal inversion: exhaust stops dispersing downwind and settles on every side",
+  acid_fog: "acid fog: hulls and open goods are eaten, wind and sun power stop",
   orbital_debris_reentry: "orbital debris re-entry: fresh alloy scrap at the impact site",
   subsurface_collapse: "subsurface collapse: ground opening over a buried cache",
 };
@@ -121,7 +122,8 @@ function isInMastRange(state: WorldState, unit: AgentUnit, mast: StructureInstan
   return here !== undefined && there !== undefined && haversineKm(here.lat, here.lon, there.lat, there.lon) <= (rings + 0.5) * CELL_SPACING_KM;
 }
 
-function precursorLeadHours(state: WorldState, unit: AgentUnit, catalogue: CatalogueData): number {
+/** How far ahead the instruments of a chassis, or of a mast it may use nearby, read the weather; 0 without any. */
+export function precursorLeadHours(state: WorldState, unit: AgentUnit, catalogue: CatalogueData): number {
   let lead = computeChassisStats(unit, catalogue).precursorLeadHours;
   for (const s of Object.values(state.structures)) {
     if (s.status !== "OPERATIONAL" || !isNodeAuthorizedForStructure(unit, s)) {

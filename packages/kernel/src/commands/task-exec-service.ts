@@ -19,7 +19,7 @@ import type {
   ServiceInput,
   WorldState,
 } from "../types/index";
-import { executeRepair } from "./task-exec-repair";
+import { executeRepair, executeWash } from "./task-exec-repair";
 import { done, undone, type TaskReport } from "./task-report";
 
 /** Every service but recharge, which runs in cycles of its own. */
@@ -37,6 +37,8 @@ export function completeService(
       return executeUpgrade(state, agent, input.targetId, events);
     case "tow":
       return executeTow(state, agent, input.targetId, input.targetH3, events);
+    case "wash":
+      return executeWash(state, agent, input.targetId, catalogue, events);
     default:
       return executeRepair(state, agent, input.targetId, catalogue, events);
   }

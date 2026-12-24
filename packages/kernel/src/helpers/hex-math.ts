@@ -3,6 +3,9 @@ import { isFordFlooded } from "./state-utils";
 
 const DEG_TO_RAD = Math.PI / 180;
 const EARTH_RADIUS_KM = 6371;
+export const KM_PER_DEG = 111.2;
+/** Half the width of a cell, taken as round. */
+export const CELL_RADIUS_KM = 1.28;
 
 /** The drive computer plans a route over at most this distance in a straight line. */
 export const MAX_DRIVE_KM = 60;
@@ -22,6 +25,13 @@ export function haversineKm(
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   return 2 * EARTH_RADIUS_KM * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/** A place this many kilometres away along a compass bearing. */
+export function placeAlong(from: { readonly lat: number; readonly lon: number }, bearingDeg: number, km: number): { lat: number; lon: number } {
+  const lat = Math.max(-89, Math.min(89, from.lat + (km * Math.cos(bearingDeg * DEG_TO_RAD)) / KM_PER_DEG));
+  const lon = from.lon + (km * Math.sin(bearingDeg * DEG_TO_RAD)) / (KM_PER_DEG * Math.max(0.05, Math.cos(from.lat * DEG_TO_RAD)));
+  return { lat, lon: ((lon + 540) % 360) - 180 };
 }
 
 export function bearingDegrees(

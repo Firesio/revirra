@@ -32,7 +32,7 @@ function makeCells(): HexCell[] {
     [HOME_H3]: { scrap_steel: 240, copper: 60 },
     [NEAR_H3]: { silicon_waste: 120 },
   };
-  return cellsWithin(HOME_H3, 3).map((h3) => ({ ...buildGroundCell(11, siteOf(h3), FLAT), poi: null, resources: resources[h3] ?? {} }));
+  return cellsWithin(HOME_H3, 3).map((h3) => ({ ...buildGroundCell(11, siteOf(h3), FLAT, 0), poi: null, resources: resources[h3] ?? {} }));
 }
 
 const describePlace: WorldKernelConfig["describePlace"] = () => "12 km SE of Nairobi, Eastern Africa";

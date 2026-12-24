@@ -5,9 +5,9 @@
 
 import {
   ArrowRight, BatteryMedium, Brain, Bridge, Building, CassetteTape, CircleDotDashed, CircleExclamationPoint, CircleQuestionMark, Cpu, Crosshair,
-  Droplet, Ellipsis, Factory, Flame, FlaskConical, Globe, Hammer, Hexagon, House, Leaf, LocateFixed, MessageSquareText, Minus, Mountain, Package, Pickaxe,
-  PlaneLanding, Plus, RadioTower, Rocket, SatelliteDish, ScrollText, Search, Share, Shield, SlidersHorizontal, Snowflake, Sprout, Sun, Video, Volcano,
-  Wind, X, Zap,
+  Droplet, Ellipsis, Factory, Fan, Flag, Flame, FlaskConical, Globe, Hammer, Handshake, Hexagon, House, Leaf, LocateFixed, MessageSquareText, Minus, Mountain, Package, Pickaxe,
+  PlaneLanding, Plus, Satellite, RadioTower, Rocket, SatelliteDish, ScrollText, Search, Share, Shield, SlidersHorizontal, Snowflake, Sprout, Sun, Video, Volcano,
+  Wind, X, Zap, ZapOff,
   type IconNode,
 } from "lucide";
 import type { Canvas2DSink } from "./canvas-port.js";
@@ -29,9 +29,12 @@ const ICONS = {
   drop: Droplet,
   earth: Globe,
   factory: Factory,
+  filter: Fan,
+  flag: Flag,
   flame: Flame,
   flask: FlaskConical,
   hammer: Hammer,
+  handshake: Handshake,
   hex: Hexagon,
   house: House,
   landing: PlaneLanding,
@@ -42,6 +45,7 @@ const ICONS = {
   pick: Pickaxe,
   ping: Crosshair,
   plus: Plus,
+  pod: Satellite,
   question: CircleQuestionMark,
   radio: MessageSquareText,
   recorder: CassetteTape,
@@ -58,6 +62,7 @@ const ICONS = {
   sun: Sun,
   target: LocateFixed,
   thought: Brain,
+  unpowered: ZapOff,
   wind: Wind,
 } as const satisfies Readonly<Record<string, IconNode>>;
 
@@ -77,6 +82,11 @@ const STRUCTURE_ICON: Readonly<Record<StructureView["template"], IconName>> = {
   sensor_mast: "signal",
   slag_burner: "flame",
   landing_pad: "landing",
+  power_line: "bolt",
+  auto_digger: "pick",
+  parts_workshop: "factory",
+  filter_tower: "filter",
+  pod_shell: "pod",
 };
 
 const POI_ICON: Readonly<Record<PoiKind, IconName>> = {

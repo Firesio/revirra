@@ -5,6 +5,6 @@
   "buildMinutes": 36,
   "buildStages": 3,
   "channels": [
-    { "type": "SoilRemediation", "soilGainPerHour": 0.06, "chemKgPerHour": 8, "waterKgPerHour": 10, "powerKw": 1 }
+    { "type": "SoilRemediation", "soilGainPerHour": 0.08, "chemKgPerHour": 8, "waterKgPerHour": 10, "powerKw": 1 }
   ]
 }

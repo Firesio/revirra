@@ -8,6 +8,8 @@ import {
   handlePowerStorage,
   handleWaterCondenser,
 } from "./power-channels";
+import { handleAirFilter } from "./air-filter-channel";
+import { handleAutoDigger, handleWorkshop } from "./machine-channels";
 import { ChannelRegistry } from "./registry";
 import {
   handleDepotStorage,
@@ -31,5 +33,8 @@ export function createDefaultChannelRegistry(): ChannelRegistry {
     RfRelay: handleRfRelay,
     SensorPrecursor: handleSensorPrecursor,
     WaterCondenser: handleWaterCondenser,
+    AirFilter: handleAirFilter,
+    AutoDigger: handleAutoDigger,
+    Workshop: handleWorkshop,
   });
 }

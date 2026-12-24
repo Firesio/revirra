@@ -1,6 +1,6 @@
 /** Everything about the Earth itself comes as files that never change, so the browser keeps them. */
 
-import { decodeTerrainTile, sampleTerrain, OPEN_OCEAN, type GroundSample, type TerrainTile } from "@revirra/kernel";
+import { decodeTerrainTile, elevationAt, placesAround, reliefOver, sampleTerrain, OPEN_OCEAN, type GroundSample, type TerrainTile } from "@revirra/kernel";
 import type { LatLon } from "../geo.js";
 import type { GlobeImages } from "./gl-earth.js";
 import { isLandTile, tileAt, tileKey, type TileLookup, type TilePos } from "../earth/tile-atlas.js";
@@ -64,6 +64,19 @@ export class TileStore {
       // The globe pictures stand in until the connection is back.
       setTimeout(() => this.pending.delete(id), RETRY_MS);
     }
+  }
+
+  private heightAt(at: LatLon): number | undefined {
+    const tile = this.lookup(tileAt(at));
+    return tile ? elevationAt(tile, at.lat, at.lon) : tile === null ? OPEN_OCEAN.elevationM : undefined;
+  }
+
+  /** How high a point stands over the land around it, or `undefined` while a tile it takes is not here. */
+  relief(at: LatLon): number | undefined {
+    const own = this.heightAt(at);
+    const places = placesAround(at);
+    const around = places.flatMap((place) => this.heightAt(place) ?? []);
+    return own === undefined || around.length < places.length ? undefined : reliefOver(own, around);
   }
 
   /** The ground at a point, or `undefined` while its tile is not here. */

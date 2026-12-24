@@ -58,7 +58,7 @@
     },
     {
       "name": "inspect",
-      "description": "Close-range reading of a structure, chassis, wreck or landmark on this cell or one next to it, or of an inscribed plate within reach (returns its text).",
+      "description": "Close reading of a structure, chassis, wreck or landmark on this cell or one next to it, or the text of a plate within reach.",
       "parameters": {
         "type": "object",
         "required": [
@@ -131,7 +131,7 @@
               "type": "string"
             },
             "maxItems": 6,
-            "description": "Up to 6 charted cells to add to the receivers' maps."
+            "description": "Up to 6 charted cells; the receivers chart them with your message (MARKED_CELLS)."
           }
         },
         "additionalProperties": false
@@ -139,7 +139,7 @@
     },
     {
       "name": "navigate",
-      "description": "Drive to a cell up to about 60 km away; the route is planned around deep water and driven cell by cell.",
+      "description": "Drive to a cell up to about 60 km away, cell by cell, around deep water.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -220,7 +220,7 @@
     },
     {
       "name": "scavenge",
-      "description": "Search this cell for precision_parts, silicon_waste and copper lying loose; ruins and debris craters hold most.",
+      "description": "Search this cell for precision_parts, silicon_waste and copper, or lift one seed capsule from a bio_vault.",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -256,7 +256,7 @@
           "qty": {
             "type": "number",
             "exclusiveMinimum": 0,
-            "description": "kg, or pieces of precision_parts and bio_sample. Omit for all there is."
+            "description": "kg, or pieces of precision_parts and seeds. Omit for all there is."
           },
           "target": {
             "type": "string",
@@ -346,7 +346,11 @@
               "soil_neutralizer",
               "seed_bed",
               "shelter_repair_bay",
-              "sensor_mast"
+              "sensor_mast",
+              "power_line",
+              "auto_digger",
+              "parts_workshop",
+              "filter_tower"
             ]
           }
         },
@@ -392,7 +396,11 @@
                 "type": "number",
                 "minimum": 0,
                 "maximum": 100,
-                "description": "Percent, slag_burner only."
+                "description": "Percent, slag_burner or filter_tower."
+              },
+              "dig": {
+                "type": "string",
+                "description": "Material, auto_digger only; default the richest salvage."
               }
             },
             "additionalProperties": false
@@ -421,7 +429,7 @@
     },
     {
       "name": "inscribe",
-      "description": "Cut a message into a steel plate (2 kg scrap_steel) and keep it in the cargo rack. Copy a plate within reach with copy_of; add text to amend the copy.",
+      "description": "Cut a message into a steel plate (2 kg scrap_steel) for the cargo rack. copy_of copies a plate within reach; add text to amend the copy.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -441,7 +449,7 @@
     },
     {
       "name": "service",
-      "description": "recharge from the power on this cell until full; repair with scrap_steel; retrofit AUX modules at a shelter_repair_bay; upgrade a structure to its next mark; tow a stranded chassis (HAULER).",
+      "description": "recharge a chassis from the power on this cell, another one also from your own battery; repair with scrap_steel; wash acid off with fresh_water; retrofit AUX modules at a shelter_repair_bay; upgrade a structure to its next mark; tow a stranded chassis (HAULER).",
       "parameters": {
         "type": "object",
         "required": [
@@ -459,6 +467,7 @@
             "enum": [
               "recharge",
               "repair",
+              "wash",
               "retrofit",
               "upgrade",
               "tow"
@@ -480,6 +489,11 @@
             "type": "string",
             "minLength": 5,
             "description": "tow: adjacent destination cell."
+          },
+          "kwh": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "recharge of another: kWh it receives, default and most 2.7."
           }
         },
         "additionalProperties": false
@@ -487,7 +501,7 @@
     },
     {
       "name": "standby",
-      "description": "Hold still: 'normal' draws 0.025 kW, 'sealed' 0.003 kW and rides out storms. A sealed chassis takes no other orders until the time is up or abort('all') opens it.",
+      "description": "Hold still: 'normal' draws 0.15 kW, 'sealed' 0.045 kW and takes under half the harm of storms and fog. A sealed chassis takes no other orders until the time is up or abort('all') opens it.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -510,7 +524,7 @@
     },
     {
       "name": "abort",
-      "description": "Stop a running or queued task. Energy already spent stays spent; what was dug so far is kept.",
+      "description": "Stop a running or queued task; what was dug so far is kept.",
       "parameters": {
         "type": "object",
         "required": [
@@ -528,7 +542,7 @@
     },
     {
       "name": "standing_order",
-      "description": "Up to 5 rules the chassis firmware checks by itself every cycle, also while you are away. A rule that fires replaces the queued work; it rests while the chassis is sealed or in flight.",
+      "description": "Up to 5 rules the firmware checks every cycle, also while you are away. A rule that fires replaces the queued work; rules rest while the chassis is sealed or in flight.",
       "parameters": {
         "type": "object",
         "required": [
@@ -556,14 +570,14 @@
           },
           "condition": {
             "type": "string",
-            "description": "set: 'battery_pct < N', 'cargo_pct >= N', 'hull_pct < N', 'uplink_lost == true' or 'weather == <event>': acid_dust_front, thermal_inversion, acid_monsoon."
+            "description": "set: 'battery_pct < N', 'cargo_pct >= N', 'hull_pct < N', 'uplink_lost == true' or 'weather == <event>': acid_fog, acid_dust_front, thermal_inversion, acid_monsoon."
           },
           "actions": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "set: run in order. 'navigate(<h3 cell | structure id | nearest_shelter>)', 'service(self, recharge)', 'service(self, repair)', 'standby(sealed)', 'standby(normal)', 'cargo(deposit, <material | all>)'.",
+            "description": "set: run in order. 'navigate(<h3 cell | structure id | nearest_shelter>)', 'service(self, <recharge | repair | wash>)', 'standby(<sealed | normal>)', 'cargo(deposit, <material | all>)'.",
             "maxItems": 5
           }
         },
@@ -572,7 +586,7 @@
     },
     {
       "name": "nvram_log",
-      "description": "Write to a notebook of 2000 characters that survives a cold restart of your core: coordinates, plans, agreements. Its text comes back as NVRAM_LOG in every complete reading (list_chassis asks for one).",
+      "description": "Write to a notebook of 2000 characters that survives a cold restart. It comes back as NVRAM_LOG in every complete reading (list_chassis).",
       "parameters": {
         "type": "object",
         "required": [

@@ -5,6 +5,7 @@ import type { StormPatch } from "../fronts.js";
 import { type LatLon, RAD, toLocal, type Vec3 } from "../geo.js";
 import { buildNoise, NOISE_SIZE } from "../earth/noise.js";
 import { FRAGMENT_SHADER, MAX_FRONTS, VERTEX_SHADER } from "../earth/shader.js";
+import { bindScreen, linkProgram } from "./gl-program.js";
 import { HEIGHT_SLOT, SLOTS, slotOf, SURFACE_SLOT, TILE_DIST_KM, type TilePos } from "../earth/tile-atlas.js";
 
 export interface GlobeImages {
@@ -37,23 +38,6 @@ const UNITS = ["uLand", "uHeight", "uDry", "uNoise", "uSurfaceTiles", "uHeightTi
 type UnitName = (typeof UNITS)[number];
 const FADE_MS = 450;
 
-function compile(gl: WebGL2RenderingContext): WebGLProgram {
-  const program = gl.createProgram();
-  for (const [kind, source] of [[gl.VERTEX_SHADER, VERTEX_SHADER], [gl.FRAGMENT_SHADER, FRAGMENT_SHADER]] as const) {
-    const shader = gl.createShader(kind);
-    if (!shader) throw new Error("WebGL context lost");
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    const logs = (gl.getAttachedShaders(program) ?? []).map((s) => gl.getShaderInfoLog(s)).join("\n");
-    throw new Error(`Earth shader: ${logs}${gl.getProgramInfoLog(program) ?? ""}`);
-  }
-  return program;
-}
-
 export class EarthGl {
   private readonly gl: WebGL2RenderingContext;
   private readonly program: WebGLProgram;
@@ -62,13 +46,9 @@ export class EarthGl {
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
-    this.program = compile(gl);
+    this.program = linkProgram(gl, "Earth", VERTEX_SHADER, FRAGMENT_SHADER);
     gl.useProgram(this.program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const at = gl.getAttribLocation(this.program, "aAt");
-    gl.enableVertexAttribArray(at);
-    gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+    bindScreen(gl);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     UNITS.forEach((name, i) => { this.texture(name, gl.LINEAR, gl.CLAMP_TO_EDGE); gl.uniform1i(this.at(name), i); });
     this.setNoise();

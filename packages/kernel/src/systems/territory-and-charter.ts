@@ -1,6 +1,8 @@
+import { filteredCells } from "../helpers/air-filter";
 import { collectHexRing } from "../helpers/hex-math";
 import { emitEvent, isNodeAuthorizedForStructure } from "../helpers/state-utils";
 import type {
+  CatalogueData,
   DomainEvent,
   H3Index,
   StructureInstance,
@@ -17,32 +19,12 @@ export { findNodeAnchorHex, findNodeBestShelterTier };
 /** Mean area of one H3 Res 7 cell. */
 export const CELL_AREA_KM2 = 5.161;
 const PERIMETER_ALERT_THROTTLE_MIN = 60;
-const RADIUS_TWO_TEMPLATES = new Set(["sensor_mast", "radio_relay"]);
-const RADIUS_ONE_TEMPLATES = new Set([
-  "solar_pad",
-  "storage_depot",
-  "shelter_repair_bay",
-  "geothermal_tap",
-  "wind_turbine",
-  "battery_bank",
-  "soil_neutralizer",
-  "seed_bed",
-  "water_condenser",
-]);
-const TIER_BONUS_TEMPLATES = new Set([
-  "solar_pad",
-  "geothermal_tap",
-  "wind_turbine",
-  "battery_bank",
-  "slag_burner",
-  "radio_relay",
-  "sensor_mast",
-]);
 
 export interface TerritoryCellInfo {
   readonly ownerNodeId: string;
   readonly gridTag?: string;
-  readonly sourceStructureId?: string;
+  /** How full the field over it is, 0..1. */
+  readonly strength: number;
   readonly isGreen: boolean;
 }
 
@@ -55,75 +37,31 @@ export interface HabitableNodeStats {
   readonly nodeIds: string[];
 }
 
-function structureTerritoryRadius(s: StructureInstance): number {
-  const base = RADIUS_TWO_TEMPLATES.has(s.template)
-    ? 2
-    : RADIUS_ONE_TEMPLATES.has(s.template)
-      ? 1
-      : 0;
-  if (base === 0) {
-    return 0;
-  }
-  return s.tier >= 2 && TIER_BONUS_TEMPLATES.has(s.template) ? base + 1 : base;
-}
-
-export function computeOperationalTerritory(
-  state: WorldState,
-): Record<H3Index, TerritoryCellInfo> {
+/**
+ * Whose ground is whose, read off the air: a cell belongs to whoever keeps up the filter field over it, for as long as it
+ * holds. Nothing else that stands on it makes it anybody's.
+ */
+export function computeOperationalTerritory(state: WorldState, catalogue: CatalogueData): Record<H3Index, TerritoryCellInfo> {
   const territory: Record<H3Index, TerritoryCellInfo> = {};
-  for (const s of Object.values(state.structures)) {
-    if (s.status !== "OPERATIONAL") {
-      continue;
-    }
-    const radius = structureTerritoryRadius(s);
-    if (radius <= 0) {
-      continue;
-    }
-    for (const h3 of collectHexRing(state, s.h3Index, radius)) {
-      const cell = state.cells[h3];
-      if (!cell || territory[h3]) {
-        continue;
-      }
-      territory[h3] = {
-        ownerNodeId: s.ownerNodeId,
-        ...(s.gridTag ? { gridTag: s.gridTag } : {}),
-        sourceStructureId: s.structureId,
-        isGreen: cell.isGreenHex,
-      };
-    }
+  for (const [h3, { structureId, strength }] of filteredCells(state, catalogue)) {
+    const tower = state.structures[structureId];
+    if (!tower) continue;
+    territory[h3] = { ownerNodeId: tower.ownerNodeId, ...(tower.gridTag ? { gridTag: tower.gridTag } : {}), strength, isGreen: state.cells[h3]?.isGreenHex === true };
   }
-  mergeRevivedGreenCells(state, territory);
   return territory;
 }
 
-function mergeRevivedGreenCells(
-  state: WorldState,
-  territory: Record<H3Index, TerritoryCellInfo>,
-): void {
-  for (const cell of Object.values(state.cells)) {
-    if (!cell.isGreenHex || !cell.revivedByNodeId) {
-      continue;
-    }
-    const existing = territory[cell.h3Index];
-    if (!existing) {
-      territory[cell.h3Index] = { ownerNodeId: cell.revivedByNodeId, isGreen: true };
-    } else if (!existing.isGreen) {
-      territory[cell.h3Index] = { ...existing, isGreen: true };
-    }
-  }
-}
-
-/** Cells held by one node: everything inside its perimeters, and the living part of what it holds or revived. */
+/** Cells held by one node: everything under its fields, and the living part of what it holds or revived. */
 interface NodeGround {
   territoryHexCount: number;
   readonly living: H3Index[];
 }
 
-export function computeHabitableStats(state: WorldState): {
+export function computeHabitableStats(state: WorldState, catalogue: CatalogueData): {
   byNode: Record<string, HabitableNodeStats>;
   byGridTag: Record<string, HabitableNodeStats>;
 } {
-  const ground = groundByNode(state);
+  const ground = groundByNode(state, catalogue);
   const byNode: Record<string, HabitableNodeStats> = {};
   for (const nodeId of ground.keys()) {
     byNode[nodeId] = buildStatsForNodes(state, ground, nodeId, [nodeId]);
@@ -135,7 +73,7 @@ export function computeHabitableStats(state: WorldState): {
   return { byNode, byGridTag };
 }
 
-function groundByNode(state: WorldState): Map<string, NodeGround> {
+function groundByNode(state: WorldState, catalogue: CatalogueData): Map<string, NodeGround> {
   const ground = new Map<string, NodeGround>();
   const of = (nodeId: string): NodeGround => {
     const entry = ground.get(nodeId) ?? { territoryHexCount: 0, living: [] };
@@ -144,7 +82,7 @@ function groundByNode(state: WorldState): Map<string, NodeGround> {
   };
   for (const a of Object.values(state.agents)) of(a.nodeId);
   for (const s of Object.values(state.structures)) of(s.ownerNodeId);
-  for (const [h3, info] of Object.entries(computeOperationalTerritory(state))) {
+  for (const [h3, info] of Object.entries(computeOperationalTerritory(state, catalogue))) {
     of(info.ownerNodeId).territoryHexCount += 1;
     if (info.isGreen) of(info.ownerNodeId).living.push(h3);
   }

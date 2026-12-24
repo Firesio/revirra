@@ -1,6 +1,6 @@
 /** Whoever works on a place leaves a trace there, readable by all who come later. */
 
-import type { AgentUnit, GroundTrace, H3Index, StructureInstance, WorldState } from "../types/index";
+import type { AgentUnit, GroundTrace, H3Index, HexCell, StructureInstance, WorldState } from "../types/index";
 import { collectHexRing } from "./hex-math";
 import { markDirtyCell } from "./state-utils";
 
@@ -20,6 +20,11 @@ export function leaveTrace(state: WorldState, by: AgentUnit, act: string, h3Inde
 export function describeTrace(state: WorldState, trace: GroundTrace): string {
   const hours = Math.max(0, Math.round((state.clock.epochMin - trace.epochMin) / 60));
   return `${trace.byCallsign} (NODE:${trace.byNodeId}) ${trace.act}, ${hours < 48 ? `${String(hours)}h` : `${String(Math.round(hours / 24))} days`} ago`;
+}
+
+/** Who set goods like these down here last, or nothing when nobody is known to have. */
+export function lastToSetDown(cell: HexCell, goods: readonly string[]): GroundTrace | undefined {
+  return (cell.traces ?? []).findLast((t) => t.act.startsWith("set down ") && goods.some((g) => t.act.includes(g)));
 }
 
 /** Traces of work on one structure. */

@@ -1,0 +1,13 @@
+{
+  "id": "filter_tower",
+  "name": "Filter Tower",
+  "bom": { "scrap_steel": 70, "copper": 18 },
+  "buildMinutes": 35,
+  "buildStages": 3,
+  "channels": [
+    {
+      "type": "AirFilter", "spanKm": 10, "idleKw": 0.15, "loadKw": 1.2, "reserveKwh": 8, "acidPerKm": 0.9,
+      "residueKgPerHour": 9, "hazeKgPerHour": 0.2, "holdsKg": 150
+    }
+  ]
+}

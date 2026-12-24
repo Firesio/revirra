@@ -25,7 +25,7 @@ function placeName(state: WorldState, h3: string, charted: ReadonlySet<string>):
   return poi ? `the ${poi}` : "a new site";
 }
 
-const SERVICE_PHRASE: Readonly<Record<string, string>> = { recharge: "Recharging", repair: "Repairing", retrofit: "Fitting a new module", upgrade: "Upgrading a structure", tow: "Towing another robot" };
+const SERVICE_PHRASE: Readonly<Record<string, string>> = { recharge: "Recharging", repair: "Repairing", retrofit: "Fitting a new module", upgrade: "Upgrading a structure", tow: "Towing another robot", wash: "Washing off acid" };
 const CARGO_PHRASE: Readonly<Record<string, string>> = { pickup: "Picking up", drop: "Dropping", deposit: "Storing", withdraw: "Taking out", escrow_offer: "Offering a trade of", escrow_accept: "Accepting a trade", escrow_cancel: "Withdrawing a trade" };
 const PLATE_PHRASE: Readonly<Record<string, string>> = { take: "Picking up a plate", put: "Leaving a plate", give: "Handing over a plate", break: "Breaking a plate" };
 const ENGAGE_PHRASE: Readonly<Record<string, string>> = { occupy: "Occupying a structure", jam: "Jamming the radio", sabotage: "Sabotaging a structure", salvage: "Salvaging parts" };
@@ -80,6 +80,11 @@ const HIGHLIGHT_RULES: readonly (readonly [RegExp, string])[] = [
   [/^EQA notice to all Trusts: supply pod due in (\d+) h.*$/, "A supply pod is due in $1 h, free to whoever gets there first"],
   [/^EQA supply pod is down.*$/, "The supply pod is down and up for grabs"],
   [/^(.+?) emptied the rack of (.+?), which was shut down: .*$/, "$1 robbed $2 while it was out of power"],
+  [/^(.+?) is caught in acid fog: .*$/, "$1 is caught in acid fog"],
+  [/^(.+?) is out of the acid fog, hull (\d+)%.*$/, "$1 made it out of the acid fog with $2% of its hull"],
+  [/^(.+?) charged from the bus fed by .*$/, "$1 charged from power somebody else makes"],
+  [/^Acid fog ate (.+?) lying in the open.*$/, "Acid fog ate $1 left lying in the open"],
+  [/^\S+ finished one (\w+); .*$/, "A workshop finished one of its $1"],
   [/^Orbital debris impacted.*$/, "Orbital debris crashed down and left scrap to salvage"],
   [/^Acidic exhaust plume.*$/, "Acid smoke from a burner drifted onto nearby land"],
   [/^Monsoon washed.*$/, "The monsoon washed mining waste downhill"],

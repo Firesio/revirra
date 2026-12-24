@@ -1,10 +1,10 @@
 {
   "id": "radio_relay",
   "name": "Radio Relay",
-  "bom": { "scrap_steel": 140, "copper": 24, "aggregate": 120 },
-  "buildMinutes": 45,
-  "buildStages": 4,
+  "bom": { "scrap_steel": 70, "copper": 12, "aggregate": 60 },
+  "buildMinutes": 30,
+  "buildStages": 3,
   "channels": [
-    { "type": "RfRelay", "rangeKm": 35, "upkeepKw": 0.25 }
+    { "type": "RfRelay", "rangeKm": 35, "upkeepKw": 0.25, "keepsHours": 24 }
   ]
 }

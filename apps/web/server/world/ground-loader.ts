@@ -3,7 +3,7 @@
  * the terrain tiles plus whatever was saved about it; ground nobody is near is let go again.
  */
 
-import { MAX_DRIVE_KM, buildGroundCell, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
+import { MAX_DRIVE_KM, buildGroundCell, pickRecordedPlace, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
 import { cellCentre, cellsBetween, cellsWithin, distanceKm, isGroundCell, siteOf } from "./earth-grid.ts";
 import type { TerrainTiles } from "./terrain-tiles.ts";
 import type { WorldStore } from "./world-store.ts";
@@ -13,6 +13,8 @@ const STRUCTURE_RINGS = 3;
 const ROUTE_RINGS = 3;
 /** Ground stays loaded this long after it was last needed. */
 const KEEP_MS = 10 * 60_000;
+/** How far from where it fell the route log of a recorder reaches, in rings of cells. */
+const ROUTE_LOG_RINGS = 18;
 
 /** Ground that changes by itself keeps being simulated even with nobody there. */
 export function isAlive(cell: HexCell): boolean {
@@ -74,7 +76,18 @@ export class GroundLoader {
       const state = read();
       for (const cell of cells) state.cells[cell.h3Index] ??= cell;
     }
+    await this.readRouteLogs(read);
     this.release(read(), nowMs);
+  }
+
+  /** A recorder names a real place that lies too far away to be loaded, so it is looked up here, once. */
+  private async readRouteLogs(read: () => WorldState): Promise<void> {
+    const unread = Object.values(read().cells).filter((c) => c.poi?.type === "black_box" && c.poi.recordedPlace === undefined);
+    for (const { h3Index } of unread) {
+      const around = await this.build(read().seed, cellsWithin(h3Index, ROUTE_LOG_RINGS));
+      const box = read().cells[h3Index];
+      if (box?.poi) box.poi.recordedPlace = pickRecordedPlace(box, around);
+    }
   }
 
   /** Ground for the public map: loaded cells as they are, the rest built without keeping it. */
@@ -85,11 +98,11 @@ export class GroundLoader {
 
   private async build(seed: number, cells: readonly string[]): Promise<HexCell[]> {
     const sites = cells.map(siteOf);
-    const ground = await this.tiles.sample(sites);
+    const [ground, relief] = await Promise.all([this.tiles.sample(sites), this.tiles.relief(sites)]);
     const saved = this.store.readGround(cells);
     return sites.flatMap((site, i) => {
       const sample = ground[i];
-      return sample ? [{ ...buildGroundCell(seed, site, sample), ...saved.get(site.h3Index) }] : [];
+      return sample ? [{ ...buildGroundCell(seed, site, sample, relief[i] ?? 0), ...saved.get(site.h3Index) }] : [];
     });
   }
 

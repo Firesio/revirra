@@ -107,6 +107,7 @@ function stripDisabledUnit(state: WorldState, agent: AgentUnit, disabled: AgentU
     targetAgentId: disabled.agentId,
     h3Index: agent.h3Index,
     summary: `${agent.callsign} emptied the rack of ${disabled.callsign}, which was shut down: ${load}`,
+    data: { load },
   });
   return done(`${load} taken from ${disabled.callsign}${leftBehindNote(left)}`);
 }
@@ -198,7 +199,7 @@ function stripBioVaultCryoCore(
     type: "VAULT_STRIPPED",
     agentId: agent.agentId,
     h3Index: cell.h3Index,
-    summary: `${agent.callsign} stripped Bio-Vault cryo-core (+4.5 kWh, Cu, precision_parts) — ${killed} bio_samples necrotic`,
+    summary: `${agent.callsign} stripped Bio-Vault cryo-core (+4.5 kWh, Cu, precision_parts) — ${killed} seed capsules necrotic`,
     data: { necroticSamples: killed },
   });
   return done(`cryo-core stripped: +4.5 kWh, 18 kg copper, 1 precision_parts${leftBehindNote(left)}; ${String(killed)} samples are dead`);

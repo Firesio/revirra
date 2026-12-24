@@ -7,7 +7,8 @@ import {
   markDirtyAgent,
 } from "../helpers/state-utils";
 import { pushRfPacket } from "../helpers/unit-buffers";
-import type { AgentUnit, DomainEvent, WorldState } from "../types/index";
+import { radiateDistress } from "../commands/class1-rf";
+import type { AgentUnit, CatalogueData, DomainEvent, WorldState } from "../types/index";
 
 const SOS_THROTTLE_MIN = 60;
 const SHELTER_AUTO_CHARGE_KWH_PER_H = 0.8;
@@ -37,6 +38,15 @@ export function maybeEmitNodeSosBeacon(
     summary: msg,
     data: { nodeId: agent.nodeId, recipients: delivered },
   });
+}
+
+/** A flat chassis is not silent: its beacon calls its own node and whoever is near, until somebody charges it. */
+export function callFromTheDark(state: WorldState, agent: AgentUnit, nowMs: number, catalogue: CatalogueData, events: DomainEvent[]): void {
+  const { sosEveryMin, restartKwh } = catalogue.power;
+  if (agent.lastSosEpochMin !== undefined && state.clock.epochMin - agent.lastSosEpochMin < sosEveryMin) return;
+  maybeEmitNodeSosBeacon(state, agent, 0, nowMs, "SHUTDOWN (0% battery)", events);
+  const call = `[SOS] ${agent.callsign} of NODE:${agent.nodeId} shut down @ h3:${agent.h3Index}, hull ${agent.chassis.hullPct.toFixed(0)}%, core restarts at ${String(restartKwh)} kWh`;
+  radiateDistress(state, agent, call, catalogue, nowMs, events);
 }
 
 function pushSosToNodePeers(
@@ -75,33 +85,33 @@ function pushSosToNodePeers(
 }
 
 /** The bay's tools run on the power of the cell: without current nothing is mended. */
-function mendHull(state: WorldState, agent: AgentUnit, dtHours: number): void {
+function mendHull(state: WorldState, agent: AgentUnit, dtHours: number, catalogue: CatalogueData): void {
   const wantedPct = Math.min(100 - agent.chassis.hullPct, SHELTER_AUTO_REPAIR_PCT_PER_H * dtHours);
   if (wantedPct <= 0) return;
-  const drawnKwh = drawLocalBusKwh(state, agent, agent.h3Index, wantedPct * SHELTER_REPAIR_KWH_PER_PCT);
+  const drawnKwh = drawLocalBusKwh(state, agent, agent.h3Index, wantedPct * SHELTER_REPAIR_KWH_PER_PCT, catalogue);
   agent.chassis.hullPct = clamp(agent.chassis.hullPct + drawnKwh / SHELTER_REPAIR_KWH_PER_PCT, 0, 100);
 }
 
-/** An MK-II shelter looks after whoever parks in it, from the power bus of its cell. */
+/** An MK-II shelter looks after those of its own and its guests who hold a place in it, from the power bus of its cell. */
 export function applyShelterAutoMaintenance(
   state: WorldState,
   agent: AgentUnit,
   dtHours: number,
   batteryMaxKwh: number,
+  catalogue: CatalogueData,
 ): void {
   const hasTier2Shelter = Object.values(state.structures).some(
     (s) =>
-      s.h3Index === agent.h3Index &&
+      s.structureId === agent.shelteredIn &&
       s.status === "OPERATIONAL" &&
-      s.template === "shelter_repair_bay" &&
       s.tier >= 2 &&
       isNodeAuthorizedForStructure(agent, s),
   );
   if (!hasTier2Shelter) {
     return;
   }
-  mendHull(state, agent, dtHours);
+  mendHull(state, agent, dtHours, catalogue);
   const room = Math.max(0, batteryMaxKwh - agent.chassis.batteryKwh);
-  agent.chassis.batteryKwh += drawLocalBusKwh(state, agent, agent.h3Index, Math.min(room, SHELTER_AUTO_CHARGE_KWH_PER_H * dtHours));
+  agent.chassis.batteryKwh += drawLocalBusKwh(state, agent, agent.h3Index, Math.min(room, SHELTER_AUTO_CHARGE_KWH_PER_H * dtHours), catalogue);
   markDirtyAgent(state, agent.agentId);
 }

@@ -1,7 +1,8 @@
 /** Things an agent could check against its own knowledge of the Earth. */
 
 import { env } from "cloudflare:test";
-import { cellToLatLng, isValidCell } from "h3-js";
+import { buildGroundCell, districtOf } from "@revirra/kernel";
+import { cellToChildren, cellToLatLng, cellToParent, gridDisk, isValidCell } from "h3-js";
 import { expect, test } from "vitest";
 import { translateMcpToolCall } from "../../server/world/mcp-tool-bridge.ts";
 import { cellAt, cellCentre, cellsWithin, distanceKm, pointAway, siteOf } from "../../server/world/earth-grid.ts";
@@ -92,4 +93,27 @@ test("jam needs no target, every other engagement does", () => {
   if (!unit) throw new Error("missing unit");
   expect(translateMcpToolCall("engage", { verb: "jam", radius_km: 5 }, state, unit)).toMatchObject({ tool: "engage", verb: "jam", radiusKm: 5 });
   expect(JSON.stringify(translateMcpToolCall("engage", { verb: "sabotage" }, state, unit))).toContain("target is missing");
+});
+
+test("no two neighbouring districts are rich in the same salvage, so whatever one lacks lies next door", () => {
+  const city = { elevationM: 60, isLand: true, isLake: false, isRiver: false, urbanShare: 1, aridity: 0.4, geothermal: 0 };
+  const richIn = (district: string): string | undefined => {
+    const [h3 = ""] = cellToChildren(district, 7);
+    const { resources } = buildGroundCell(2427, siteOf(h3), city, 0);
+    return (["scrap_steel", "copper", "silicon_waste"] as const).find((m) => (resources[m] ?? 0) >= (m === "scrap_steel" ? 400 : 40));
+  };
+  for (const at of [{ lat: -1.23, lon: 36.86 }, { lat: 45.46, lon: 9.19 }, { lat: 40.75, lon: -73.95 }, { lat: 35.7, lon: 139.7 }]) {
+    const home = cellToParent(cellAt(at), 5);
+    expect(districtOf(cellAt(at))).toBe((BigInt(`0x${cellAt(at)}`) >> 30n).toString(16));
+    for (const district of gridDisk(home, 3)) for (const next of gridDisk(district, 1)) {
+      if (next !== district) expect(richIn(next), `${district} and ${next}`).not.toBe(richIn(district));
+    }
+  }
+});
+
+test("height over the land around comes from the real Earth: hills stand out, a plain does not", async () => {
+  const [collserola = 0, plain = 0, sea = 0] = await tiles.relief([{ lat: 41.42, lon: 2.1 }, { lat: 45.1, lon: 10 }, { lat: 0, lon: -140 }]);
+  expect(collserola).toBeGreaterThan(50);
+  expect(Math.abs(plain)).toBeLessThan(5);
+  expect(sea).toBe(0);
 });

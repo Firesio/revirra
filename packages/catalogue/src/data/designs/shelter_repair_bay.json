@@ -5,6 +5,6 @@
   "buildMinutes": 48,
   "buildStages": 4,
   "channels": [
-    { "type": "ShelterRetrofitBay", "bays": 2, "stormProtectionFactor": 0.9, "idlePowerKw": 0.4 }
+    { "type": "ShelterRetrofitBay", "bays": 2, "stormProtectionFactor": 0.9, "unpoweredShare": 0.75, "idlePowerKw": 0.4 }
   ]
 }

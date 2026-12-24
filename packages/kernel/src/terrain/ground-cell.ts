@@ -3,10 +3,11 @@
  * so a cell nobody has changed never has to be stored: it can always be built again.
  */
 
+import { haversineKm } from "../helpers/hex-math";
 import { addMaterial, clamp } from "../helpers/state-utils";
 import { nextFloat } from "../prng";
-import { BASE_MATERIALS } from "../types/index";
-import type { HexCell, HexPoi, MaterialRecord } from "../types/index";
+import { BASE_MATERIALS, SEEDS } from "../types/index";
+import type { HexCell, HexPoi, MaterialRecord, RecordedPlace } from "../types/index";
 import type { GroundSample } from "./terrain-tile";
 
 export interface GroundSite {
@@ -56,7 +57,7 @@ function poiChances(ground: GroundSample): readonly PoiChance[] {
     ["tech_ruin", urban * 0.07],
     ["refinery_slag", urban * 0.05],
     ["urban_ruin", urban * 0.2],
-    ["black_box", 0.005 + urban * 0.01],
+    ["black_box", 0.013 + urban * 0.012],
     ["clean_spring", aridity < 0.6 ? 0.012 : 0.002],
     ["alkaline_ridge", ground.elevationM > 150 ? 0.016 : 0.004],
   ];
@@ -66,7 +67,7 @@ function furnishPoi(type: HexPoi["type"], h3Index: string, dice: () => number): 
   const parts = (max: number) => ({ precisionPartsCache: 1 + Math.floor(dice() * max) });
   switch (type) {
     case "bio_vault":
-      return { type, intactCryoCore: true, bioSamplesRemaining: 3 + Math.floor(dice() * 4), ...parts(2) };
+      return { type, intactCryoCore: true, bioSamplesRemaining: 3 + Math.floor(dice() * 4), seedKind: SEEDS[Math.floor(dice() * SEEDS.length)] ?? "seed_moss", ...parts(2) };
     case "black_box":
       return { type, blackBoxId: `rec-${h3Index.slice(3, 9)}`, blackBoxSummary: "Pre-exodus flight recorder, partly legible", ...parts(1) };
     case "tech_ruin":
@@ -97,7 +98,33 @@ const POI_DEPOSITS: Readonly<Partial<Record<HexPoi["type"], MaterialRecord>>> = 
   geothermal_vent: { neutralizer_chem: 60, aggregate: 200 },
 };
 
-function layDeposits(ground: GroundSample, poi: HexPoi | null, dice: () => number): MaterialRecord {
+/** What cities left behind. Each district made and stored its own kind, so one is plentiful there and the rest is traces. */
+const SALVAGE = ["scrap_steel", "copper", "silicon_waste"] as const;
+const PLENTY = 1.5;
+/** Steel is in every wall and every bridge: a first few structures can be raised anywhere. */
+const TRACES = { scrap_steel: 0.12, copper: 0.03, silicon_waste: 0.03 } as const;
+/** A district is one H3 resolution 5 parent, about 17 km across: the digits below it are cut off. */
+const DISTRICT_RES = 5;
+const DISTRICT_SHIFT = BigInt(45 - 3 * DISTRICT_RES);
+const BASE_CELL_SHIFT = 45n;
+
+export function districtOf(h3Index: string): string {
+  return (BigInt(`0x${h3Index}`) >> DISTRICT_SHIFT).toString(16);
+}
+
+function districtSalvage(seed: number, h3Index: string): (typeof SALVAGE)[number] | undefined {
+  // On a honeycomb three kinds are enough for no two neighbours to share one. Each digit of an H3 index is a
+  // step on that comb, and the number of its bits is how many kinds further the step leads.
+  const index = BigInt(`0x${h3Index}`);
+  let kind = Number((index >> BASE_CELL_SHIFT) & 127n) + Math.floor(cellDice(seed, "districts")() * SALVAGE.length);
+  for (let res = 1; res <= DISTRICT_RES; res += 1) {
+    const step = Number((index >> BigInt(45 - 3 * res)) & 7n);
+    kind += (step & 1) + ((step >> 1) & 1) + (step >> 2);
+  }
+  return SALVAGE[kind % SALVAGE.length];
+}
+
+function layDeposits(ground: GroundSample, poi: HexPoi | null, plenty: string | undefined, dice: () => number): MaterialRecord {
   const urban = ground.urbanShare;
   const kg = (base: number, spread: number) => Math.round(base + spread * dice());
   const base: MaterialRecord = {
@@ -111,11 +138,22 @@ function layDeposits(ground: GroundSample, poi: HexPoi | null, dice: () => numbe
   for (const material of BASE_MATERIALS) {
     addMaterial(base, material, Math.round((extra[material] ?? 0) * (0.7 + 0.6 * dice())));
   }
+  for (const material of SALVAGE) {
+    base[material] = Math.round((base[material] ?? 0) * (material === plenty ? PLENTY : TRACES[material]));
+  }
   return Object.fromEntries(Object.entries(base).filter(([, qty]) => qty > 0));
 }
 
-function climateIndices(ground: GroundSample, site: GroundSite, dice: () => number) {
-  const windy = 0.42 + 0.22 * Math.min(1, Math.abs(site.lat) / 55) + Math.min(0.2, Math.max(0, ground.elevationM) / 9000);
+/** So many metres over the land around would double the strongest wind. */
+const WIND_GAINS_ONE_PER_M = 200;
+
+/** Over the land around the wind blows free; a hollow lies in its lee. */
+function exposureToWind(reliefM: number): number {
+  return clamp(reliefM / WIND_GAINS_ONE_PER_M, -0.1, 0.25);
+}
+
+function climateIndices(ground: GroundSample, site: GroundSite, reliefM: number, dice: () => number) {
+  const windy = 0.42 + 0.22 * Math.min(1, Math.abs(site.lat) / 55) + Math.min(0.2, Math.max(0, ground.elevationM) / 9000) + exposureToWind(reliefM);
   return {
     sunlightIndex: Number(clamp(0.58 + 0.27 * ground.aridity + 0.06 * dice(), 0.4, 0.95).toFixed(3)),
     windIndex: Number(clamp(windy + 0.12 * dice(), 0.2, 0.95).toFixed(3)),
@@ -133,19 +171,20 @@ function soilCondition(ground: GroundSample, poi: HexPoi | null, dice: () => num
   return Number(clamp(0.05 + wet + height - 0.07 * ground.urbanShare + 0.08 * spread, 0.03, 0.34).toFixed(3));
 }
 
-export function buildGroundCell(seed: number, site: GroundSite, ground: GroundSample): HexCell {
+export function buildGroundCell(seed: number, site: GroundSite, ground: GroundSample, reliefM: number): HexCell {
   const dice = cellDice(seed, site.h3Index);
   const openWater = !ground.isLand || ground.isLake;
   const isWater = openWater || ground.isRiver;
   // Collapsed bridges and harbour works leave a way across inside former cities; rivers can be waded.
   const fordableRuin = isWater && (ground.isRiver || ground.urbanShare >= 0.3);
   const poi = isWater ? null : placePoi(ground, site.h3Index, dice);
-  const climate = climateIndices(ground, site, dice);
+  const climate = climateIndices(ground, site, reliefM, dice);
   const ambientAir = Number(clamp(0.6 - 0.16 * ground.urbanShare - 0.05 * dice(), 0.35, 0.62).toFixed(3));
   const biome = classifyBiome(ground, site, poi);
   return {
     ...site,
     elevationM: openWater && !ground.isLake ? Math.min(-1, ground.elevationM) : ground.elevationM,
+    reliefM,
     biome,
     isWater,
     fordableRuin,
@@ -154,7 +193,7 @@ export function buildGroundCell(seed: number, site: GroundSite, ground: GroundSa
     ...(poi?.type === "geothermal_vent" ? { geothermalIndex: Math.max(0.7, climate.geothermalIndex) } : {}),
     urbanRuinDensity: Number(ground.urbanShare.toFixed(3)),
     poi,
-    resources: isWater ? {} : layDeposits(ground, poi, dice),
+    resources: isWater ? {} : layDeposits(ground, poi, districtSalvage(seed, site.h3Index), dice),
     groundItems: {},
     revivalMetrics: { soilHealth: isWater ? 0 : soilCondition(ground, poi, dice), biomass: 0, airPurity: ambientAir },
     tailingsLoad: 0,
@@ -162,4 +201,19 @@ export function buildGroundCell(seed: number, site: GroundSite, ground: GroundSa
     occupiedByUnitId: null,
     isGreenHex: false,
   };
+}
+
+/** Closer than this the finder would have come upon it anyway. */
+const NEAREST_WAYPOINT_KM = 9;
+const WAYPOINTS: readonly HexPoi["type"][] = ["bio_vault", "alkaline_ridge", "black_box", "tech_ruin"];
+
+/** The last waypoint in a recorder: the nearest vault out there, else the next best place somebody flew to. */
+export function pickRecordedPlace(from: HexCell, around: readonly HexCell[]): RecordedPlace | null {
+  const km = (c: HexCell): number => haversineKm(from.lat, from.lon, c.lat, c.lon);
+  const far = around.filter((c) => km(c) >= NEAREST_WAYPOINT_KM).sort((a, b) => km(a) - km(b));
+  for (const kind of WAYPOINTS) {
+    const place = far.find((c) => c.poi?.type === kind);
+    if (place) return { h3Index: place.h3Index, lat: place.lat, lon: place.lon, kind };
+  }
+  return null;
 }

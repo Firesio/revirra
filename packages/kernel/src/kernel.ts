@@ -1,6 +1,8 @@
 import { createDefaultChannelRegistry } from "./channels/index";
 import { executeCommandBatch } from "./commands/index";
 import { touchDown } from "./commands/lift";
+import { leavePodShell } from "./helpers/pod-shell";
+import { replayKeptCalls } from "./helpers/relay-memory";
 import {
   cloneWorldState,
   emitEvent,
@@ -10,6 +12,8 @@ import {
 } from "./helpers/state-utils";
 import {
   relinkNode,
+  runAcidFogSystem,
+  runAirFilterSystem,
   runChassisTaskAndFirmwareSystem,
   runClockAndEventSystem,
   runPlateSystem,
@@ -23,6 +27,7 @@ import {
   runWeatherScheduler,
   startUplinkGrace,
 } from "./systems/index";
+import { chargeParkedChassis } from "./systems/plug-in";
 import type {
   AgentUnit,
   CatalogueData,
@@ -67,9 +72,13 @@ function advanceSubtick(
   runWeatherScheduler(state);
   runSupplyDropSystem(state, events);
   runClockAndEventSystem(state, nowMs, stepMin, catalogue, events);
+  runAcidFogSystem(state, stepMin, catalogue);
   runTimerSystem(state, nowMs, events);
   const powerOut = runPowerAndStructureSystem(state, dtHours, catalogue, DEFAULT_CHANNEL_REGISTRY, events);
+  runAirFilterSystem(state, stepMin, catalogue, events);
   runSpilloverAndBiosphereSystem(state, stepMin, powerOut.emissions, catalogue, events);
+  chargeParkedChassis(state, dtHours, catalogue);
+  replayKeptCalls(state, nowMs, catalogue);
   runChassisTaskAndFirmwareSystem(state, stepMin, nowMs, powerOut.hexPools, catalogue, events);
   runPlateSystem(state, stepMin, events);
   runWearSystem(state, stepMin, catalogue, events);
@@ -100,7 +109,7 @@ function handleExternalEnvelope(
       relinkNode(state, env.nodeId, env.nowMs, events);
       return [];
     case "DEPLOY_UNIT":
-      handleDeployUnit(state, env.agent, env.nowMs, events);
+      handleDeployUnit(state, env.agent, env.nowMs, catalogue, events);
       return [];
   }
 }
@@ -153,11 +162,12 @@ function handleOrbitalPing(
   });
 }
 
-function handleDeployUnit(state: WorldState, agent: AgentUnit, nowMs: number, events: DomainEvent[]): void {
+function handleDeployUnit(state: WorldState, agent: AgentUnit, nowMs: number, catalogue: CatalogueData, events: DomainEvent[]): void {
   const unit = structuredClone(agent);
   unit.sponsorOperatorTag = maskSponsorOperatorTag(unit.sponsorOperatorTag);
   state.agents[unit.agentId] = unit;
   touchDown(state, unit, unit.h3Index, events);
+  leavePodShell(state, unit, catalogue);
   startUplinkGrace(state, unit, nowMs);
   markDirtyAgent(state, unit.agentId);
 }
