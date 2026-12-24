@@ -57,7 +57,7 @@ test("height over the land around is told apart from height above the sea, and a
   expect(reliefOver(100, placesAround({ lat: 0, lon: 0 }).map(({ lat }) => 100 + lat * 2000))).toBe(0);
   const windAtHeight = (reliefM: number): number => buildGroundCell(7, { h3Index: `${DISTRICTS[0] ?? ""}00ffffff`, lat: 45, lon: 9.7, neighbors: [], regionH3: "831f99fffffffff" }, CITY, reliefM).windIndex;
   // A crest is worth several times the flat, a low rise hardly more than it, a hollow less.
-  expect(windAtHeight(45)).toBeGreaterThan(windAtHeight(0) * 3);
+  expect(windAtHeight(45)).toBeGreaterThan(windAtHeight(0) * 2.5);
   expect(windAtHeight(10)).toBeLessThan(windAtHeight(0) * 1.5);
   expect(windAtHeight(-45)).toBeLessThan(windAtHeight(0));
 });

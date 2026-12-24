@@ -146,10 +146,10 @@ function layDeposits(ground: GroundSample, poi: HexPoi | null, plenty: string | 
 }
 
 /** What turns a turbine where nothing lifts it out of the drag of the ground; the open plains of the high latitudes have more. */
-const WIND_ON_THE_FLAT = 0.1;
+const WIND_ON_THE_FLAT = 0.19;
 const WIND_BY_LATITUDE = 0.08;
 /** The force of the wind grows with its cube, so a crest gives several times what the land around it does. */
-const WIND_ON_A_CREST = 0.65;
+const WIND_ON_A_CREST = 0.56;
 const CREST_M = 45;
 /** A hollow lies in the lee of everything. */
 const LEE = 0.05;
