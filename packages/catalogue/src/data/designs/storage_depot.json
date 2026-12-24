@@ -5,6 +5,6 @@
   "buildMinutes": 30,
   "buildStages": 2,
   "channels": [
-    { "type": "DepotStorage", "capacityKg": 3000 }
+    { "type": "DepotStorage", "capacityKg": 3000, "offerKm": 6 }
   ]
 }

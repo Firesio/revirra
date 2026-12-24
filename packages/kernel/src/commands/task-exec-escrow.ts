@@ -8,6 +8,7 @@ import {
   markDirtyStructure,
   removeMaterial,
 } from "../helpers/state-utils";
+import { lockerAntenna } from "../helpers/offers";
 import { leaveTrace } from "../helpers/traces";
 import type {
   AgentUnit,
@@ -20,7 +21,7 @@ import type {
 } from "../types/index";
 import { done, undone, type TaskReport } from "./task-report";
 
-/** Executes `escrow_offer` / `escrow_accept` / `escrow_cancel` against a MK-II+ storage depot. */
+/** Executes `escrow_offer` / `escrow_accept` / `escrow_cancel` against a storage depot. */
 export function completeEscrow(state: WorldState, agent: AgentUnit, input: CargoInput, catalogue: CatalogueData, events: DomainEvent[]): TaskReport {
   const fault = validateEscrowCargo(state, agent, input);
   const depot = isEscrowOp(input.op) ? resolveEscrowDepot(state, agent, input.targetId, input.op) : null;
@@ -28,7 +29,7 @@ export function completeEscrow(state: WorldState, agent: AgentUnit, input: Cargo
     return undone(fault?.message ?? "the depot is gone");
   }
   if (input.op === "escrow_offer") {
-    return createOffer(state, agent, depot, input, events);
+    return createOffer(state, agent, depot, input, catalogue, events);
   }
   const offer = findOffer(depot, input.offerId);
   if (!offer) {
@@ -46,6 +47,7 @@ function createOffer(
   agent: AgentUnit,
   depot: StructureInstance,
   input: CargoInput,
+  catalogue: CatalogueData,
   events: DomainEvent[],
 ): TaskReport {
   if (input.item === "all" || !input.requestItem) {
@@ -75,7 +77,13 @@ function createOffer(
     summary: `${agent.callsign} locked ${offer.offerQty} ${offer.offerItem} in ${depot.structureId} for ${offer.requestQty} ${offer.requestItem} (offer ${offer.offerId})`,
     data: { offerId: offer.offerId, offerItem: offer.offerItem, offerQty: offer.offerQty },
   });
-  return done(`offer ${offer.offerId} stands in ${depot.structureId}: ${formatAmount(offer.offerItem, offerQty)} for ${formatAmount(offer.requestItem, offer.requestQty)}. It is read by whoever stands on this cell; no radio carries it`);
+  return done(`offer ${offer.offerId} stands in ${depot.structureId}: ${formatAmount(offer.offerItem, offerQty)} for ${formatAmount(offer.requestItem, offer.requestQty)}. The locker calls it out ${callsOutFor(state, depot, catalogue)}`);
+}
+
+/** Who can hear of it at all. */
+function callsOutFor(state: WorldState, depot: StructureInstance, catalogue: CatalogueData): string {
+  const km = (lockerAntenna(state, depot, catalogue)?.levelKm ?? 0).toFixed(0);
+  return `for ${km} km over flat ground${depot.locked ? ", to its own node and its allow_nodes" : ""}`;
 }
 
 /**

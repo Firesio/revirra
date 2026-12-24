@@ -2,10 +2,11 @@ import { describe, expect, test } from "vitest";
 import { closeUpKm, makeView } from "../../app/game/camera.js";
 import type { Canvas2DSink } from "../../app/game/canvas-port.js";
 import { cellKmAt } from "../../app/game/geo.js";
-import { berthsFor, cellScale, drawThings, pictureBox, type Thing } from "../../app/game/overlay/cell-layout.js";
+import { berthsFor, buildingsInOrder, cellScale, drawThings, pictureBox, type Thing } from "../../app/game/overlay/cell-layout.js";
 import { liftClear } from "../../app/game/overlay/bubbles.js";
 import { pickHit } from "../../app/game/overlay/overlay.js";
 import type { HitArea } from "../../app/game/overlay/units.js";
+import type { StructureView } from "../../app/game/types.js";
 
 const robot = (unitId: string, isDriving = false): { unitId: string; isDriving: boolean } => ({ unitId, isDriving });
 const ids = (berths: readonly { robot: { unitId: string } }[]): string[] => berths.map((b) => b.robot.unitId);
@@ -53,6 +54,21 @@ describe("several things in one cell", () => {
     expect(ids(berthsFor([robot("a"), robot("b")], false, null))).toEqual(["a"]);
   });
 
+});
+
+describe("more buildings than places", () => {
+  test("in a crowded cell a landing shell gives way, and the opened building always has a place", () => {
+    const st = (id: string, template: StructureView["template"]): StructureView => ({ id, template, ownerUnitId: "u", ownerNodeId: "n", tier: 1, allowedNodes: [], status: "OPERATIONAL", progressPct: 100, integrityPct: 100 });
+    const five = [st("pod", "pod_shell"), st("a", "solar_pad"), st("b", "radio_relay"), st("c", "storage_depot"), st("d", "wind_turbine")];
+    const order = (openedId: string | null, count = 5): string[] => buildingsInOrder(five.slice(0, count), openedId).map((s) => s.id);
+    expect(order(null, 4)).toEqual(["pod", "a", "b", "c"]);
+    expect(order(null)).toEqual(["a", "b", "c", "d", "pod"]);
+    expect(order("pod")).toEqual(["a", "b", "c", "pod", "d"]);
+    expect(order("b")).toEqual(["a", "b", "c", "d", "pod"]);
+  });
+});
+
+describe("what lies over what", () => {
   test("the nearer thing is drawn last, and lets a selected robot show through only where it covers it", () => {
     const drawn: [string, number][] = [];
     const thing = (id: string, x: number, y: number, isFocus = false): Thing => ({ depth: y, box: pictureBox(x, y, 80), isFocus, draw: (alpha) => { drawn.push([id, alpha]); } });
@@ -74,6 +90,7 @@ describe("several things in one cell", () => {
     expect(pickHit(hits, 0, 0)).toMatchObject({ unitId: "a" });
     expect(pickHit(hits, 0, 0, "a")).toMatchObject({ unitId: "b" });
     expect(pickHit(hits, 0, 0, "b")).toMatchObject({ kind: "structure" });
+    expect(pickHit(hits, 0, 0, "s1")).toMatchObject({ kind: "landmark" });
     expect(pickHit(hits, 0, 0, "cell")).toMatchObject({ unitId: "a" });
     expect(pickHit(hits, 500, 0)).toBeNull();
   });

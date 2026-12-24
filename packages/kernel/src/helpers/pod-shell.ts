@@ -11,6 +11,7 @@ export function leavePodShell(state: WorldState, unit: AgentUnit, catalogue: Cat
   const shell: StructureInstance = {
     ...newStructure(allocateId(state, "str"), unit, design), status: "OPERATIONAL",
     buildStagesDone: design.buildStages, buildProgressMin: design.buildMinutes,
+    storageInventory: { ...design.arrivesWith },
   };
   state.structures[shell.structureId] = shell;
   markDirtyStructure(state, shell.structureId);

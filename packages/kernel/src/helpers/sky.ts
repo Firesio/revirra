@@ -47,16 +47,26 @@ export function noonElevationDeg(epochMin: number, lat: number): number {
   return 90 - Math.abs(lat - subsolarPoint(epochMin).lat);
 }
 
-/** Share of overhead sunlight reaching flat ground: 0 at night. */
+/** Share of overhead sunlight reaching flat ground at some moment: 0 at night. */
+export function daylightWhen(epochMin: number, at: GeoPoint): number {
+  return Math.max(0, Math.sin(solarElevationDeg(epochMin, at) * DEG));
+}
+
+/** The same now. */
 export function daylightAt(state: WorldState, at: GeoPoint): number {
-  return Math.max(0, Math.sin(solarElevationDeg(state.clock.epochMin, at) * DEG));
+  return daylightWhen(state.clock.epochMin, at);
 }
 
 /** The same share averaged over the 24 hours from now. */
 export function meanDaylightAt(epochMin: number, at: GeoPoint): number {
   let sum = 0;
-  for (let hour = 0; hour < 24; hour++) sum += Math.max(0, Math.sin(solarElevationDeg(epochMin + hour * 60, at) * DEG));
+  for (let hour = 0; hour < 24; hour++) sum += daylightWhen(epochMin + hour * 60, at);
   return sum / 24;
+}
+
+/** What an instrument on this ground reads: a hollow is still while it blows on the crest. */
+export function windSpeedOn(state: WorldState, cell: GeoPoint & { readonly windIndex: number }): number {
+  return windAt(state, cell).speedMs * (0.5 + cell.windIndex);
 }
 
 /** Trade winds and westerlies by latitude, with weather systems passing over them. */

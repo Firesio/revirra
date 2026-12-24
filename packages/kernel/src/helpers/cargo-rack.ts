@@ -8,7 +8,7 @@ import type { AgentUnit, CatalogueData, MaterialId, MaterialRecord, StructureIns
 /** Counted by the piece; everything else is weighed. */
 const COUNTED: ReadonlySet<MaterialId> = new Set(["precision_parts", ...SEEDS]);
 /** What a structure without a store of its own can hold for its process. */
-const HOPPER_KG = 500;
+export const HOPPER_KG = 500;
 
 export function formatAmount(material: string, qty: number): string {
   const rounded = String(Math.round(qty * 10) / 10);

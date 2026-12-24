@@ -7,7 +7,7 @@ import { warningOver } from "../fronts.js";
 import type { LatLon } from "../geo.js";
 import { REGION_DIST_KM } from "../heading.js";
 import type { SponsorSession } from "../sponsor-client.js";
-import type { SponsorNodeView } from "../types.js";
+import type { SponsorNodeView, StructureDetail } from "../types.js";
 import { linkedRobot } from "../url-state.js";
 import { groundAt, holdersOf } from "../world-state.js";
 import { CameraControls } from "./CameraControls.js";
@@ -32,11 +32,14 @@ const UnknownRobot = lazy(() => import("./UnknownRobot.js").then((m) => ({ defau
 const ChroniclePanel = lazy(() => import("./ChroniclePanel.js").then((m) => ({ default: m.ChroniclePanel })));
 const UnitInspector = lazy(() => import("./UnitInspector.js").then((m) => ({ default: m.UnitInspector })));
 const SitePanel = lazy(() => import("./SitePanel.js").then((m) => ({ default: m.SitePanel })));
+const StructurePanel = lazy(() => import("./StructurePanel.js").then((m) => ({ default: m.StructurePanel })));
 const DeployModal = lazy(() => import("./Modals.js").then((m) => ({ default: m.DeployModal })));
 const SharePreviewModal = lazy(() => import("./Modals.js").then((m) => ({ default: m.SharePreviewModal })));
 
 export interface Stage {
   readonly data: ReturnType<typeof useWorld>;
+  /** The gauges of the opened building, once they are here. */
+  readonly building: StructureDetail | null;
   readonly ui: Ui;
   readonly tour: Tour;
   readonly moves: Moves;
@@ -85,11 +88,29 @@ function UnitPanel(props: Stage & { readonly unitId: string }): ReactElement | n
   );
 }
 
+/** From this many radii away the whole circle is on the screen, beside the panel. */
+const CIRCLE_FITS = 3.4;
+
+/** Nothing until the ground is here: only then is it known whether the building still stands. */
+function BuildingPanel(props: Stage & { readonly structureId: string; readonly at: LatLon }): ReactElement | null {
+  const { data, ui, moves, at } = props;
+  const cell = groundAt(data.ground, at);
+  if (!cell) return null;
+  return (
+    <StructurePanel
+      structureId={props.structureId} cell={cell} place={props.describe(at)} detail={props.building} world={data.live.world} ground={data.ground} isStill={ui.settings.reducedMotion}
+      onShowReach={(radiusKm) => { moves.approach(at, radiusKm * CIRCLE_FITS); }}
+      onShowUnit={moves.showUnit} onShowGround={() => { moves.openGround(at); }} onShowStructure={(id, there) => { moves.showStructure(id, { lat: there.lat, lon: there.lon }); }} onClose={ui.clearSelection}
+    />
+  );
+}
+
 function OpenPanel(props: Stage): ReactElement | null {
   const { data, ui, moves, node, ownedIds } = props;
   const { selection } = ui;
   const { units, epochMin, territories } = data.live.world;
   if (selection.kind === "unit") return <UnitPanel key={selection.unitId} {...props} unitId={selection.unitId} />;
+  if (selection.kind === "structure") return <BuildingPanel {...props} structureId={selection.structureId} at={selection.at} />;
   if (selection.kind === "ground") {
     const place = props.describe(selection.at);
     const cell = groundAt(data.ground, selection.at);
@@ -97,7 +118,7 @@ function OpenPanel(props: Stage): ReactElement | null {
       <SitePanel
         at={selection.at} place={place} cell={cell} holder={cell && holdersOf(territories).get(cell.h3Index)}
         terrain={props.engine.current?.terrainAt(selection.at)} reliefM={props.engine.current?.reliefAt(selection.at)} units={units} epochMin={epochMin}
-        own={units.filter((u) => ownedIds.includes(u.unitId))} onPing={(unitId) => { props.pingFrom(unitId, selection.at); }} onShowUnit={moves.showUnit} onClose={ui.clearSelection}
+        own={units.filter((u) => ownedIds.includes(u.unitId))} onPing={(unitId) => { props.pingFrom(unitId, selection.at); }} onShowUnit={moves.showUnit} onShowStructure={(id) => { moves.openStructure(id, selection.at); }} onClose={ui.clearSelection}
       />
     );
   }

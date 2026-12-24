@@ -5,11 +5,11 @@ import type { Canvas2DSink } from "../canvas-port.js";
 import { formatPoi, formatStructure, nodeName } from "../display-format.js";
 import { RAD, wrapLon } from "../geo.js";
 import { drawIcon, poiIcon, structureIcon } from "../icons.js";
-import type { MapScene } from "../scene.js";
+import { type MapScene, openedBuilding } from "../scene.js";
 import { getSprite, poiSpriteKey } from "../sprite-atlas.js";
 import type { GroundView, PoiKind, StructureView } from "../types.js";
 import { buildingColor, buildingHeight, drawBuilding, isNew, plateDepth } from "./buildings.js";
-import { BUILDING_PLACES, type CellScale, cellScale, MIDDLE, pictureBox, type Place, RUIN_PLACE, type Thing, WRECK_PLACE } from "./cell-layout.js";
+import { BUILDING_PLACES, buildingsInOrder, type CellScale, cellScale, MIDDLE, pictureBox, type Place, RUIN_PLACE, type Thing, WRECK_PLACE } from "./cell-layout.js";
 import { cellsLookedAt } from "./deposits.js";
 import type { Frame } from "./marks.js";
 import type { MapHit, UnitsLayer } from "./units.js";
@@ -20,14 +20,6 @@ export function cellsInView(view: View, scene: MapScene): GroundView[] {
   const reachKm = Math.min(900, view.kmPerPx * Math.hypot(view.width, view.height) * 0.9);
   const dLat = reachKm / 111; const dLon = dLat / Math.max(0.1, Math.cos(camera.lat * RAD));
   return [...scene.ground.values()].filter((c) => Math.abs(c.lat - camera.lat) < dLat && Math.abs(wrapLon(c.lon - camera.lon)) < dLon);
-}
-
-function drawPad(ctx: Canvas2DSink, x: number, y: number, size: number): void {
-  ctx.setFill("rgba(38, 42, 48, 0.92)"); ctx.setStroke("#fdba74", 2);
-  ctx.beginPath(); ctx.ellipse(x, y, size * 0.42, size * 0.24, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.setStroke("rgba(253, 186, 116, 0.7)", 1.4);
-  ctx.beginPath(); ctx.ellipse(x, y, size * 0.2, size * 0.11, 0, 0, Math.PI * 2);
-  ctx.moveTo(x - size * 0.42, y); ctx.lineTo(x + size * 0.42, y); ctx.stroke();
 }
 
 /** Marks drawn with a ruin are sized for a picture this wide. */
@@ -88,15 +80,28 @@ export function placeSites(frame: Frame, view: View, cells: readonly GroundView[
 }
 
 /** What lies flat or grows low: always under the things that stand. */
-export function drawGroundCover(frame: Frame, sites: readonly Site[]): void {
+export function drawGroundCover(stage: Stage, sites: readonly Site[]): void {
   for (const site of [...sites].sort((a, b) => a.y - b.y)) {
-    if (site.cell.living) drawGrowth(frame.ctx, site);
-    if (site.cell.structures.some((st) => st.template === "landing_pad")) drawPad(frame.ctx, site.x, site.y + PAD_PLACE.y * site.scale.widthPx, site.scale.buildingPx);
+    if (site.cell.living) drawGrowth(stage.frame.ctx, site);
+    const pad = site.cell.structures.find((st) => st.template === "landing_pad");
+    if (pad) layPad(stage, site, pad);
   }
 }
 
 /** Where a robot in its cell stands, so it lands on the pad. */
 const PAD_PLACE: Place = { x: 0, y: 0.18 };
+
+/** Whoever stands on the pad lies over it: a press takes them first, and the pad on the next. */
+function layPad(stage: Stage, { cell, x, y: cy, scale: { widthPx, buildingPx: size } }: Site, pad: StructureView): void {
+  const { frame, layer, scene } = stage;
+  const y = cy + PAD_PLACE.y * widthPx; const isHovered = isAt(stage.hovered, pad);
+  drawBuilding(frame, pad, { x, y, size, alpha: 1, isHovered, isSelected: isOpen(scene, pad), isWorkedOn: false, epochMin: scene.world.epochMin });
+  layer.hits.push({ x, y, r: Math.max(16, size * 0.42), hit: { kind: "structure", h3Index: cell.h3Index, structureId: pad.id } });
+  if (isHovered) layer.tags.push({ x, y: y + size * 0.24 + 5, altY: y - size * 0.3, text: formatStructure(pad.template), accent: buildingColor(pad), priority: 88 });
+}
+
+const isAt = (hovered: MapHit | null, st: StructureView): boolean => hovered?.kind === "structure" && hovered.structureId === st.id;
+const isOpen = (scene: MapScene, st: StructureView): boolean => openedBuilding(scene) === st.id;
 
 interface Stage {
   readonly frame: Frame;
@@ -142,16 +147,17 @@ function nameBuilding(stage: Stage, st: StructureView, at: { readonly x: number;
 }
 
 function buildingThing(stage: Stage, { cell, x: cx, y: cy, scale }: Site, st: StructureView, place: Place): Thing {
-  const { frame, layer, hovered, scene: { world } } = stage;
+  const { frame, layer, hovered, scene } = stage;
+  const { world } = scene;
   const x = cx + place.x * scale.widthPx; const y = cy + place.y * scale.widthPx; const size = scale.buildingPx;
-  const isHovered = hovered?.kind === "structure" && hovered.structureId === st.id;
+  const isHovered = isAt(hovered, st);
   const height = buildingHeight(st.template, size);
   const box = { x: x - size * 0.36, y: y - height, w: size * 0.72, h: height + plateDepth(st.template, size) };
   layer.pictures.push(box);
   layer.hits.push({ x, y: y - height * 0.4, r: Math.max(16, size * 0.42), hit: { kind: "structure", h3Index: cell.h3Index, structureId: st.id } });
   nameBuilding(stage, st, { x, y, size, widthPx: scale.widthPx }, isHovered);
   const isWorkedOn = world.units.some((u) => u.h3Index === cell.h3Index && u.taskProgress?.tool === "build");
-  return { depth: y, box, draw: (alpha) => { drawBuilding(frame, st, { x, y, size, alpha, isHovered, isWorkedOn, epochMin: world.epochMin }); } };
+  return { depth: y, box, draw: (alpha) => { drawBuilding(frame, st, { x, y, size, alpha, isHovered, isSelected: isOpen(scene, st), isWorkedOn, epochMin: world.epochMin }); } };
 }
 
 /** How many buildings there are, where not every one can be shown. */
@@ -161,7 +167,7 @@ function countBuildings(layer: UnitsLayer, { x, y, scale }: Site, count: number)
 
 function thingsOf(stage: Stage, site: Site, hasRobot: boolean): Thing[] {
   const { cell, scale } = site;
-  const buildings = cell.structures.filter((st) => st.template !== "landing_pad");
+  const buildings = buildingsInOrder(cell.structures, openedBuilding(stage.scene));
   if (scale.roomy) {
     if (buildings.length > BUILDING_PLACES.length) countBuildings(stage.layer, site, buildings.length);
     return [
@@ -193,9 +199,11 @@ export function siteThings(stage: Stage, view: View, sites: readonly Site[]): Th
 /** Nearer than this a building from afar shows by its icon what it is. */
 const ICONS_FROM_PX_PER_KM = 5;
 
-function drawFarBuilding({ ctx, taken }: Frame, structures: readonly StructureView[], x: number, y: number): void {
+/** One building opens its own panel; several share the square, so it opens the ground that lists them. */
+function drawFarBuilding({ ctx, taken }: Frame, layer: UnitsLayer, { h3Index, structures }: GroundView, x: number, y: number): void {
   const [first] = structures;
   if (!first) return;
+  layer.hits.push({ x, y, r: 15, hit: structures.length > 1 ? { kind: "landmark", h3Index } : { kind: "structure", h3Index, structureId: first.id } });
   const color = buildingColor(first); const half = 9.5;
   ctx.setFill("rgba(10, 14, 19, 0.92)"); ctx.beginPath(); ctx.roundRect(x - half, y - half, half * 2, half * 2, 5); ctx.fill();
   ctx.setStroke(color, 1.8); ctx.stroke();
@@ -204,7 +212,7 @@ function drawFarBuilding({ ctx, taken }: Frame, structures: readonly StructureVi
 }
 
 /** From afar a building is a square in the colour of its owner; ruins are left to those who come closer. */
-export function drawSitesFar(frame: Frame, view: View, scene: MapScene, cells: readonly GroundView[], pxPerKm: number): void {
+export function drawSitesFar(frame: Frame, view: View, scene: MapScene, layer: UnitsLayer, cells: readonly GroundView[], pxPerKm: number): void {
   if (pxPerKm < 1.2) return;
   const { ctx } = frame;
   const withRobot = new Set(scene.world.units.flatMap((u) => (u.transit ? [] : [u.h3Index])));
@@ -214,7 +222,7 @@ export function drawSitesFar(frame: Frame, view: View, scene: MapScene, cells: r
     if (!first || !p?.visible) continue;
     // Beside the pin of whoever stands there, not under it.
     const aside = withRobot.has(cell.h3Index) ? 15 : 0;
-    if (pxPerKm >= ICONS_FROM_PX_PER_KM) { drawFarBuilding(frame, cell.structures, p.x + aside, p.y - aside); continue; }
+    if (pxPerKm >= ICONS_FROM_PX_PER_KM) { drawFarBuilding(frame, layer, cell, p.x + aside, p.y - aside); continue; }
     ctx.setFill("rgba(6, 8, 11, 0.9)"); ctx.fillRect(p.x - 3.5, p.y - 3.5, 7, 7);
     ctx.setFill(buildingColor(first)); ctx.fillRect(p.x - 2.2, p.y - 2.2, 4.4, 4.4);
   }

@@ -6,7 +6,9 @@ import { isNeutral } from "../channels/biosphere-channels";
 import { digTarget } from "../channels/machine-channels";
 import { describeCrowding } from "./crowding";
 import { digEffort } from "./deposits";
+import { hasTank } from "./electrolyte";
 import { describeCover } from "./living-cover";
+import { lockerAntenna } from "./offers";
 import { busHoldsKwh } from "./cell-bus";
 import { cellsOnBus, gridAt } from "./power-grid";
 import { relayAntenna } from "./rf-reach";
@@ -35,7 +37,13 @@ export function describeProcess(state: WorldState, s: StructureInstance, catalog
   if (!cell || !design || s.status !== "OPERATIONAL") {
     return "";
   }
-  return design.channels.map((channel) => describeChannel(state, s, cell, channel, catalogue)).filter((line) => line.length > 0).join(" · ");
+  return [...design.channels.map((channel) => describeChannel(state, s, cell, channel, catalogue)), describeTank(s, catalogue)].filter((line) => line.length > 0).join(" · ");
+}
+
+/** The same on every power structure, whatever is in it: what is in it shows only to those it opens to. */
+function describeTank(s: StructureInstance, catalogue: CatalogueData): string {
+  const { kwhPerKg, fillKw } = catalogue.power.electrolyte;
+  return hasTank(s, catalogue) ? `has a tank: current the bus cannot hold turns spent_electrolyte in it into charged_electrolyte, ${String(kwhPerKg)} kWh in a kg, at up to ${String(fillKw)} kW` : "";
 }
 
 function describeChannel(state: WorldState, s: StructureInstance, cell: HexCell, channel: EffectChannelSpec, catalogue: CatalogueData): string {
@@ -55,7 +63,7 @@ function describeChannel(state: WorldState, s: StructureInstance, cell: HexCell,
     case "PowerLine":
       return describeLine(state, s, channel, catalogue);
     case "DepotStorage":
-      return s.tier < 2 ? "no escrow locker: that comes with MK-II" : "has an escrow locker";
+      return `has an escrow locker, its offers are heard ${(lockerAntenna(state, s, catalogue)?.levelKm ?? 0).toFixed(0)} km over flat ground`;
     case "AirFilter":
       return describeTower(state, s, channel, catalogue);
     case "AutoDigger": {

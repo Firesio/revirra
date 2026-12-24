@@ -17,6 +17,8 @@
   "battery_cell": { "id": "battery_cell", "densityKgPerUnit": 2, "isBase": false, "isEatenByAcid": true },
   "filter_media": { "id": "filter_media", "densityKgPerUnit": 1, "isBase": false, "isEatenByAcid": true },
   "fertilizer_mix": { "id": "fertilizer_mix", "densityKgPerUnit": 1, "isBase": false, "isEatenByAcid": true },
+  "spent_electrolyte": { "id": "spent_electrolyte", "densityKgPerUnit": 1, "isBase": false, "isEatenByAcid": true },
+  "charged_electrolyte": { "id": "charged_electrolyte", "densityKgPerUnit": 1, "isBase": false, "isEatenByAcid": true },
   "acid_residue": {
     "id": "acid_residue",
     "densityKgPerUnit": 1,

@@ -1,6 +1,6 @@
 import { computeChassisStats } from "../helpers/chassis-math";
 import { formatCompassDirection, formatWgs84 } from "../helpers/hex-math";
-import { daylightAt, windAt } from "../helpers/sky";
+import { daylightAt, windAt, windSpeedOn } from "../helpers/sky";
 import { soilPhOf } from "../helpers/structure-report";
 import {
   hasActiveWeather,
@@ -104,7 +104,7 @@ function projectSensorReading(
   const floraCoverGm2 = Math.max(0, Math.round(cell.revivalMetrics.biomass * 850));
 
   const wind = windAt(state, cell);
-  const windVector = `towards ${Math.round(wind.towardDeg)}° ${formatCompassDirection(wind.towardDeg)} @ ${wind.speedMs.toFixed(1)} m/s`;
+  const windVector = `towards ${Math.round(wind.towardDeg)}° ${formatCompassDirection(wind.towardDeg)} @ ${windSpeedOn(state, cell).toFixed(1)} m/s`;
 
   return {
     h3Index: cell.h3Index,

@@ -5,7 +5,7 @@
 
 import { CATALOGUE } from "@revirra/catalogue";
 import {
-  BASE_MATERIALS,
+  MATERIALS_ON_EARTH,
   RETROFIT_IDS,
   plannedH3,
   sanitizeNodeId,
@@ -39,7 +39,7 @@ function oneOf<T extends string>(known: readonly T[], raw: string): T | undefine
   return known.find((k) => k === raw);
 }
 
-const unknownMaterial = (raw: string): MappedCall => refuse(`${raw ? `no material called ${raw.slice(0, 40)}` : "say which material"}. Materials: ${BASE_MATERIALS.join(", ")}`);
+const unknownMaterial = (raw: string): MappedCall => refuse(`${raw ? `no material called ${raw.slice(0, 40)}` : "say which material"}. Materials: ${MATERIALS_ON_EARTH.join(", ")}`);
 
 /** Chassis answer to their id and to their callsign. An id wins, so no callsign can stand in for one. */
 function peerId(state: WorldState, ref: string): string {
@@ -107,10 +107,10 @@ function mapCargo({ a }: CallContext): MappedCall {
   const op = oneOf(["pickup", "drop", "deposit", "withdraw", "escrow_offer", "escrow_accept", "escrow_cancel"], text(a, "op"));
   if (!op) return refuse("op is missing");
   const settlesOffer = op === "escrow_accept" || op === "escrow_cancel";
-  const item = settlesOffer ? "all" : oneOf<MaterialId | "all">([...BASE_MATERIALS, "all"], text(a, "item"));
+  const item = settlesOffer ? "all" : oneOf<MaterialId | "all">([...MATERIALS_ON_EARTH, "all"], text(a, "item"));
   if (!item) return unknownMaterial(text(a, "item"));
   const wanted = text(a, "request_item");
-  const requestItem = oneOf(BASE_MATERIALS, wanted);
+  const requestItem = oneOf(MATERIALS_ON_EARTH, wanted);
   if (wanted && !requestItem) return unknownMaterial(wanted);
   const target = text(a, "target");
   const requestQty = readNumber(a, "request_qty");
@@ -128,7 +128,7 @@ function mapCargo({ a }: CallContext): MappedCall {
 }
 
 function mapExtract({ a }: CallContext): MappedCall {
-  const material = oneOf<MaterialId | "biomass">([...BASE_MATERIALS, "biomass"], text(a, "material"));
+  const material = oneOf<MaterialId | "biomass">([...MATERIALS_ON_EARTH, "biomass"], text(a, "material"));
   const targetKg = readNumber(a, "target_kg");
   if (!material) return unknownMaterial(text(a, "material"));
   return targetKg === undefined ? refuse("target_kg is missing") : { tool: "extract", material, targetKg, mode: text(a, "mode") === "strip" ? "strip" : "selective" };
@@ -180,7 +180,7 @@ function mapService({ a, state }: CallContext): MappedCall {
 }
 
 function mapGive({ a, state }: CallContext): MappedCall {
-  const item = oneOf(BASE_MATERIALS, text(a, "item"));
+  const item = oneOf(MATERIALS_ON_EARTH, text(a, "item"));
   const qty = readNumber(a, "qty");
   if (!item) return unknownMaterial(text(a, "item"));
   return qty === undefined ? refuse("qty is missing") : { tool: "give", targetAgentId: peerId(state, text(a, "target")), item, qty };

@@ -14,7 +14,7 @@ const BUCKET_DEG = 0.05;
 const FIELD_ALPHA = { full: 0.15, weak: 0.05 } as const;
 
 /** The six corners of a cell in order; side `i` runs from corner `i` to the next one. */
-interface CellShape {
+export interface CellShape {
   readonly h3Index: string;
   readonly corners: readonly LatLon[];
   /** The charted cell beyond each side. */
@@ -101,7 +101,7 @@ export function sidesOf({ corners, beyond }: CellShape, isWanted: (beyond: strin
   });
 }
 
-function strokeSides(frame: Frame, view: View, sides: readonly Side[]): void {
+export function strokeSides(frame: Frame, view: View, sides: readonly Side[]): void {
   const { ctx } = frame;
   ctx.beginPath();
   for (const [a, b] of sides) {
@@ -116,7 +116,7 @@ function strokeSides(frame: Frame, view: View, sides: readonly Side[]): void {
 const isNearPage = ({ width, height }: Frame, p: ReturnType<typeof project>): boolean => p.visible && p.x > -60 && p.x < width + 60 && p.y > -60 && p.y < height + 60;
 
 /** A breath of the holder's colour over the ground its fields clean. */
-function fillShapes(frame: Frame, view: View, shapes: readonly CellShape[], color: string, alpha: number): void {
+export function fillShapes(frame: Frame, view: View, shapes: readonly CellShape[], color: string, alpha: number): void {
   const { ctx } = frame;
   ctx.save(); ctx.setAlpha(alpha); ctx.setFill(color); ctx.beginPath();
   for (const { corners } of shapes) {

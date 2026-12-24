@@ -12,6 +12,8 @@ export * from "./helpers/chassis-math";
 export * from "./helpers/sky";
 export * from "./helpers/state-utils";
 export { nameStructure, soilPhOf } from "./helpers/structure-report";
+export { readStructure, type ReadingKind, type StructureReading } from "./helpers/structure-readings";
+export { reachesOf, type ReachKind, type StructureReach } from "./helpers/structure-reach";
 export { busHoldsKwh, busOutputKw, producersOnBus } from "./helpers/cell-bus";
 export { describePowerHere } from "./helpers/power-report";
 export * from "./helpers/plate-store";
@@ -21,6 +23,8 @@ export { fieldLinks, filteredCells, type FieldLink } from "./helpers/air-filter"
 export { describeAir } from "./helpers/air-report";
 export { podsReady } from "./commands/lift";
 export { describeRadio } from "./helpers/radio-report";
+export { describeOffer, describeOffersHeard, openOffers } from "./helpers/offers";
+export { clearDayKwh } from "./channels/power-channels";
 export { describeFog } from "./systems/acid-fog";
 export { cellsOnBus, gridsOf, wiresOf, type GridWire, type PowerGrid } from "./helpers/power-grid";
 export { describeGrid } from "./helpers/grid-report";

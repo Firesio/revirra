@@ -20,6 +20,8 @@ export const DERIVED_MATERIALS = [
   "battery_cell",
   "filter_media",
   "fertilizer_mix",
+  "spent_electrolyte",
+  "charged_electrolyte",
   "acid_residue",
 ] as const;
 
@@ -27,6 +29,9 @@ export const ALL_MATERIALS = [
   ...BASE_MATERIALS,
   ...DERIVED_MATERIALS,
 ] as const;
+
+/** Everything a chassis can come across today; the other derived materials have no source yet. */
+export const MATERIALS_ON_EARTH = [...BASE_MATERIALS, "spent_electrolyte", "charged_electrolyte", "acid_residue"] as const;
 
 export type SeedId = (typeof SEEDS)[number];
 export type BaseMaterialId = (typeof BASE_MATERIALS)[number];

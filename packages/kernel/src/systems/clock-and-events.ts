@@ -1,5 +1,6 @@
 import { computeChassisStats } from "../helpers/chassis-math";
 import { haversineKm } from "../helpers/hex-math";
+import { warningRangeKm } from "../helpers/structure-reach";
 import {
   addMaterial,
   allocateId,
@@ -112,14 +113,11 @@ function warnEquippedUnits(state: WorldState, front: ActiveWorldEvent, catalogue
   }
 }
 
-/** Neighbouring cells lie about this far apart. */
-const CELL_SPACING_KM = 2.4;
-
 /** A mast warns the chassis around it, not its node's chassis on the other side of the Earth. */
-function isInMastRange(state: WorldState, unit: AgentUnit, mast: StructureInstance, rings: number): boolean {
+function isInMastRange(state: WorldState, unit: AgentUnit, mast: StructureInstance, rangeKm: number): boolean {
   const here = state.cells[unit.h3Index];
   const there = state.cells[mast.h3Index];
-  return here !== undefined && there !== undefined && haversineKm(here.lat, here.lon, there.lat, there.lon) <= (rings + 0.5) * CELL_SPACING_KM;
+  return here !== undefined && there !== undefined && haversineKm(here.lat, here.lon, there.lat, there.lon) <= rangeKm;
 }
 
 /** How far ahead the instruments of a chassis, or of a mast it may use nearby, read the weather; 0 without any. */
@@ -130,7 +128,7 @@ export function precursorLeadHours(state: WorldState, unit: AgentUnit, catalogue
       continue;
     }
     for (const ch of catalogue.designs[s.template]?.channels ?? []) {
-      if (ch.type === "SensorPrecursor" && isInMastRange(state, unit, s, ch.scanRadiusHexes)) {
+      if (ch.type === "SensorPrecursor" && isInMastRange(state, unit, s, warningRangeKm(ch))) {
         lead = Math.max(lead, ch.precursorLeadHours);
       }
     }

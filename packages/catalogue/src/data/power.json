@@ -4,5 +4,6 @@
   "restartKwh": 0.5,
   "crowding": 0.5,
   "plugKw": 1,
-  "sosEveryMin": 180
+  "sosEveryMin": 180,
+  "electrolyte": { "kwhPerKg": 0.1, "fillKw": 2, "fillShare": 0.9, "leakPerDay": 0.04 }
 }

@@ -20,7 +20,7 @@ import type {
 import { dustLeftAt } from "../helpers/air-filter";
 import { fogAcidAt } from "../helpers/acid-fog";
 import { crowdingFactor } from "../helpers/crowding";
-import { daylightAt, meanDaylightAt } from "../helpers/sky";
+import { daylightAt, daylightWhen, meanDaylightAt } from "../helpers/sky";
 import type { ChannelContext } from "./registry";
 
 export function handlePowerProducer(
@@ -53,6 +53,15 @@ export function meanProducerKw(state: WorldState, s: StructureInstance, catalogu
   if (!cell || spec?.type !== "PowerProducer") return 0;
   if (spec.kind !== "solar") return s.outputKw ?? 0;
   return clearSkyKw(spec.baseKw, cell) * meanDaylightAt(state.clock.epochMin, cell) * soundness(state, s, spec, catalogue);
+}
+
+/** What a producer brings so many hours from now: a collector of sun under a clear sky, any other as it runs now. */
+export function producerKwIn(state: WorldState, s: StructureInstance, hours: number, catalogue: CatalogueData): number {
+  const cell = state.cells[s.h3Index];
+  const spec = catalogue.designs[s.template]?.channels.find((c) => c.type === "PowerProducer");
+  if (!cell || spec?.type !== "PowerProducer") return 0;
+  if (spec.kind !== "solar") return s.outputKw ?? 0;
+  return clearSkyKw(spec.baseKw, cell) * daylightWhen(state.clock.epochMin + hours * 60, cell) * soundness(state, s, spec, catalogue);
 }
 
 /** What a producer of this kind, not yet built, would bring on this ground in a day of clear weather; a fire brings what it is fed. */
@@ -199,6 +208,13 @@ export function handlePowerStorage(
   ctx.hexPool.storageStructures.push({ structure: ctx.structure, spec });
 }
 
+/** What the haze over a cell gives in this time: more in the monsoon, and more beside living ground. */
+export function condensedKg(state: WorldState, spec: WaterCondenserChannelSpec, cell: HexCell, dtHours: number): number {
+  const monsoonBoost = hasActiveWeather(state, "acid_monsoon", cell) ? spec.monsoonMultiplier : 1.0;
+  const nearGreen = cell.isGreenHex || cell.neighbors.some((nb) => state.cells[nb]?.isGreenHex === true);
+  return spec.waterKgPerHour * dtHours * Math.max(0.25, cell.waterAvailability) * monsoonBoost * (nearGreen ? 1.5 : 1.0);
+}
+
 export function handleWaterCondenser(
   spec: WaterCondenserChannelSpec,
   ctx: ChannelContext,
@@ -211,19 +227,7 @@ export function handleWaterCondenser(
     return;
   }
   ctx.hexPool.demandKw += spec.powerKw;
-  const monsoonBoost = hasActiveWeather(ctx.state, "acid_monsoon", ctx.cell)
-    ? spec.monsoonMultiplier
-    : 1.0;
-  const nearGreen =
-    ctx.cell.isGreenHex ||
-    ctx.cell.neighbors.some((nb) => ctx.state.cells[nb]?.isGreenHex === true);
-  const greenBoost = nearGreen ? 1.5 : 1.0;
-  const yieldKg =
-    spec.waterKgPerHour *
-    ctx.dtHours *
-    Math.max(0.25, ctx.cell.waterAvailability) *
-    monsoonBoost *
-    greenBoost;
+  const yieldKg = condensedKg(ctx.state, spec, ctx.cell, ctx.dtHours);
   addMaterial(ctx.structure.storageInventory, "fresh_water", yieldKg);
   markDirtyStructure(ctx.state, ctx.structure.structureId);
 }

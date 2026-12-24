@@ -6,6 +6,7 @@ import { type ObserverLog, recordTransmissions } from "../../server/world/observ
 import { publicChannel, publicText } from "../../server/world/public-text.ts";
 import type { WorldKernel } from "../../server/world/world-kernel.ts";
 import { projectGround } from "../../server/world/web-ground.ts";
+import { detailStructure } from "../../server/world/web-structure.ts";
 import { WorldDiffFeed, buildWorldSnapshot } from "../../server/world/web-world.ts";
 import { FAR_H3, HOME_H3, START_MS, bootWorld, command, makeKernel } from "./world-fixtures.ts";
 
@@ -85,6 +86,20 @@ test("a grid is read in telemetry, told again when it changes, and sent to the m
   expect(view.wires).toMatchObject([{ kind: "power", from: { h3Index: HOME_H3, structureId: "s1" }, to: { h3Index: FAR_H3, structureId: "s2" } }, { kind: "field", from: { structureId: "s4" }, to: { structureId: "s5" } }]);
   expect(view.territories.map((t) => t.nodeId).sort()).toEqual(["ceres-bloc", "mars-trust"]);
   for (const h3 of view.territories.flatMap((t) => t.full)) expect(charted.has(h3)).toBe(true);
+});
+
+test("the public view of one building has its gauges, says only roughly what it holds, and names charted ground only", () => {
+  const kernel = makeKernel();
+  raiseMast(kernel, "s1", HOME_H3, "mars-trust", "battery_bank"); raiseMast(kernel, "s2", HOME_H3, "mars-trust");
+  Object.assign(kernel.state.structures["s1"] ?? {}, { storedKwh: 33.3 });
+  kernel.executeTool("unit-01", "survey", { radius: 1 }, undefined, START_MS);
+  const read = (id: string) => { const s = kernel.state.structures[id]; if (!s) throw new Error("missing structure"); return detailStructure(s, kernel.viewer()); };
+  expect(read("s1").readings).toEqual([{ kind: "charge_kwh", amount: 32, most: 80 }]);
+  const { charted } = kernel.viewer();
+  expect(read("s2").reaches[0]?.cells).toContain(HOME_H3);
+  expect(read("s2").reaches.flatMap((r) => r.cells).every((h3) => charted.has(h3))).toBe(true);
+  const shown = projectGround(kernel.state, [kernel.state.cells[HOME_H3]].flatMap((c) => c ?? []))[0]?.structures;
+  expect(shown?.find((s) => s.id === "s1")?.levelPct).toBe(40);
 });
 
 test("a height over the land around is told, and a bank below it is no weather up there", () => {

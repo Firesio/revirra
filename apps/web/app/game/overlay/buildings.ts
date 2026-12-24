@@ -7,7 +7,9 @@
 import type { Canvas2DSink } from "../canvas-port.js";
 import { drawIcon } from "../icons.js";
 import { type AnimSheet, drawSpriteFrame, getAnimSheet, getSprite, structureAnimKey, structureSpriteKey } from "../sprite-atlas.js";
+import { NEEDS_SUN } from "../structure-facts.js";
 import type { StructureTemplate, StructureView } from "../types.js";
+import { drawFx, type FxSpot } from "./building-fx.js";
 import { type Frame, glow } from "./marks.js";
 
 /** Shares of the picture: how high the middle of its base lies, where it begins at the top, and how wide the base is. */
@@ -36,6 +38,7 @@ const FLAT = 0.46;
 const NEW_FOR_MIN = 12;
 const WORN_BELOW_PCT = 60;
 const STILL = "#64748b";
+const SELECTED = "#fde047";
 const TIER_COLOR = { 1: "#cbd5e1", 2: "#38bdf8", 3: "#f59e0b" } as const;
 const NO_OWNER = "#cbd5e1";
 
@@ -45,6 +48,8 @@ export interface BuildingPose {
   readonly size: number;
   readonly alpha: number;
   readonly isHovered: boolean;
+  /** Its panel is open. */
+  readonly isSelected: boolean;
   /** Somebody is at work on it right now. */
   readonly isWorkedOn: boolean;
   readonly epochMin: number;
@@ -166,24 +171,45 @@ function drawArrival({ ctx, timeMs, still }: Frame, st: StructureView, pose: Bui
   ring(ctx, pose, rx * (1 + share * 0.9));
 }
 
-/** What needs somebody: out of order, or without power. A solar array at night is only waiting for the sun. */
+/** What needs somebody: out of order, or without power. What lives on the sun is only waiting for it at night. */
 function drawTrouble(ctx: Canvas2DSink, st: StructureView, { x, y, size }: BuildingPose): void {
   const isBroken = st.status === "FAULTED";
-  if (!isBroken && !(st.isIdle && st.template !== "solar_pad")) return;
+  if (!isBroken && !(st.isIdle && !NEEDS_SUN.has(st.template))) return;
   const r = Math.max(8, size * 0.095); const at = { x: x + size * 0.3, y: y - buildingHeight(st.template, size) * 0.82 };
   ctx.setFill("rgba(6, 8, 11, 0.88)"); ctx.beginPath(); ctx.arc(at.x, at.y, r, 0, Math.PI * 2); ctx.fill();
   ctx.setStroke(isBroken ? "#f87171" : "#94a3b8", 1.3); ctx.stroke();
   drawIcon(ctx, isBroken ? "alert" : "unpowered", at.x, at.y, r * 1.25, isBroken ? "#f87171" : "#cbd5e1");
 }
 
+/** Flat on the ground, so that pods and robots stand on it. */
+function drawPad(frame: Frame, st: StructureView, { x, y, size, isSelected }: BuildingPose): void {
+  const { ctx } = frame; const rx = size * 0.42;
+  ctx.setFill("rgba(38, 42, 48, 0.92)"); ctx.setStroke(isSelected ? SELECTED : "#fdba74", isSelected ? 3 : 2);
+  ctx.beginPath(); ctx.ellipse(x, y, rx, size * 0.24, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.setStroke("rgba(253, 186, 116, 0.7)", 1.4);
+  ctx.beginPath(); ctx.ellipse(x, y, size * 0.2, size * 0.11, 0, 0, Math.PI * 2);
+  ctx.moveTo(x - rx, y); ctx.lineTo(x + rx, y); ctx.stroke();
+  if (st.status === "OPERATIONAL") drawFx("over", frame, { x, y, top: y, size, rx }, st);
+}
+
+/** The building somebody opened stands in a bright ring. */
+function drawSelection({ ctx, timeMs, still }: Frame, pose: BuildingPose, rx: number): void {
+  const breath = still ? 1 : 1 + 0.04 * Math.sin(timeMs / 320);
+  glow(ctx, pose.x, pose.y, rx * 1.6, "253, 224, 71", 0.28);
+  ctx.setStroke(SELECTED, 2.6); ring(ctx, pose, rx * 1.26 * breath);
+}
+
 export function drawBuilding(frame: Frame, st: StructureView, pose: BuildingPose): void {
   const { ctx } = frame;
   const key = structureSpriteKey(st.template);
-  if (!key) return;
+  if (!key) { drawPad(frame, st, pose); return; }
   const shape = shapeOf(st.template); const rx = pose.size * shape.width * RIM;
   const isRunning = st.status === "OPERATIONAL" && st.isIdle !== true;
+  const spot: FxSpot = { x: pose.x, y: pose.y, top: pose.y - buildingHeight(st.template, pose.size), size: pose.size, rx };
   if (isNew(st, pose.epochMin)) drawArrival(frame, st, pose, rx);
+  if (pose.isSelected) drawSelection(frame, pose, rx);
   drawPlate(ctx, st, pose, rx);
+  if (isRunning) drawFx("under", frame, spot, st);
   const animKey = isRunning ? structureAnimKey(st.template) : null;
   const picture: Picture = { still: getSprite(key), sheet: animKey ? getAnimSheet(animKey) : null };
   if (st.status === "IN_PROGRESS") {
@@ -194,6 +220,7 @@ export function drawBuilding(frame: Frame, st: StructureView, pose: BuildingPose
     drawSpriteFrame(ctx, picture.sheet, picture.still, pose.x - pose.size / 2, pose.y - pose.size * shape.foot, pose.size, pose.size, frame.timeMs, frame.still, pose.isHovered ? 1.7 : 1);
     ctx.setAlpha(pose.alpha);
   }
+  if (isRunning) drawFx("over", frame, spot, st);
   drawTier(ctx, st, pose, rx);
   drawTrouble(ctx, st, pose);
 }

@@ -89,12 +89,14 @@ test("escrow: offer locks goods, node-gated accept swaps atomically, cancel refu
   expect(refunded.state.structures.dep1!.escrowOffers).toEqual([]);
 });
 
-test("escrow: tier-1 depot and absent materials are rejected cleanly", () => {
-  const tier1 = runBatch(buildEscrowWorld(1), "sel", 1_001_000, [
+test("escrow: a worn-out depot and absent materials are rejected cleanly", () => {
+  const worn = buildEscrowWorld(1);
+  worn.structures.dep1!.status = "FAULTED";
+  const refused = runBatch(worn, "sel", 1_001_000, [
     { tool: "cargo", op: "escrow_offer", item: "copper", qty: 5, targetId: "dep1", requestItem: "scrap_steel", requestQty: 1 },
   ]);
-  expect(tier1.commandResults[0]?.ok).toBe(false);
-  expect(tier1.commandResults[0]?.fault?.message).toContain("MK-II");
+  expect(refused.commandResults[0]?.ok).toBe(false);
+  expect(refused.commandResults[0]?.fault?.message).toContain("it is FAULTED");
 
   const short = runBatch(buildEscrowWorld(2), "sel", 1_001_000, [
     { tool: "cargo", op: "escrow_offer", item: "copper", qty: 99, targetId: "dep1", requestItem: "scrap_steel", requestQty: 1 },

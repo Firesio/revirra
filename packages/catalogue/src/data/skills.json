@@ -229,7 +229,7 @@
     },
     {
       "name": "cargo",
-      "description": "Move material or an inscribed plate between cargo, the ground and a structure. MK-II depots hold escrow offers: goods change hands only when both sides are paid.",
+      "description": "Move material or an inscribed plate between cargo, the ground and a structure. A storage_depot holds escrow offers: goods change hands only when both sides are paid.",
       "parameters": {
         "type": "object",
         "required": [
@@ -449,7 +449,7 @@
     },
     {
       "name": "service",
-      "description": "recharge a chassis from the power on this cell, another one also from your own battery; repair with scrap_steel; wash acid off with fresh_water; retrofit AUX modules at a shelter_repair_bay; upgrade a structure to its next mark; tow a stranded chassis (HAULER).",
+      "description": "recharge a chassis from this cell or charged_electrolyte aboard, another also from your battery; repair with scrap_steel; wash acid off with fresh_water; retrofit AUX modules at a shelter_repair_bay; upgrade a structure to its next mark; tow a stranded chassis (HAULER).",
       "parameters": {
         "type": "object",
         "required": [

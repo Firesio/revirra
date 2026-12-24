@@ -1,7 +1,10 @@
-/** Filling a battery from the cell bus and the banks on it, until it is full or nothing comes any more. */
+/** Filling a battery from the cell bus, the banks on it and the electrolyte aboard, until it is full or nothing comes any more. */
 
 import { FULL_BATTERY_GAP_KWH, busOutputKw, canChargeHere, drawLocalBusKwh, heldOnBusKwh, missingChargeKwh, producersOnBus } from "../helpers/cell-bus";
+import { FORECAST_H, TRICKLE_KW, describeCurrentTaken, hoursToCharge } from "../helpers/charge-forecast";
 import { computeChassisStats } from "../helpers/chassis-math";
+import { carriedKwh, drawCarriedKwh } from "../helpers/electrolyte";
+import { formatAmount } from "../helpers/cargo-rack";
 import { clamp, emitEvent, isNodeAuthorizedForStructure, markDirtyAgent } from "../helpers/state-utils";
 import { leaveTrace, toOwner } from "../helpers/traces";
 import { PEER_GIFT_KWH, PEER_TRANSFER_EFFICIENCY, passableKwh, restartIfCharged } from "../helpers/unit-power";
@@ -19,7 +22,7 @@ export function runChargeCycle(state: WorldState, actor: AgentUnit, task: Queued
     return undone("the other chassis is gone from this cell");
   }
   const now = state.clock.epochMin;
-  const gained = chargeOnce(state, actor, target, input.kwh ?? PEER_GIFT_KWH, catalogue);
+  const gained = chargeOnce(state, actor, target, task, input.kwh ?? PEER_GIFT_KWH, catalogue);
   if (gained > 0.01) {
     task.chargedKwh = (task.chargedKwh ?? 0) + gained;
     task.lastChargeEpochMin = now;
@@ -29,17 +32,17 @@ export function runChargeCycle(state: WorldState, actor: AgentUnit, task: Queued
   if (missingChargeKwh(target, catalogue) > FULL_BATTERY_GAP_KWH && mayComeMore) {
     return null;
   }
-  return reportCharge(state, actor, target, task.chargedKwh ?? 0, catalogue, events);
+  return reportCharge(state, actor, target, task, catalogue, events);
 }
 
-function reportCharge(state: WorldState, actor: AgentUnit, target: AgentUnit, chargedKwh: number, catalogue: CatalogueData, events: DomainEvent[]): TaskReport {
+function reportCharge(state: WorldState, actor: AgentUnit, target: AgentUnit, { chargedKwh = 0, carriedKwh: fromRackKwh = 0 }: QueuedTask, catalogue: CatalogueData, events: DomainEvent[]): TaskReport {
   const isFull = missingChargeKwh(target, catalogue) <= FULL_BATTERY_GAP_KWH;
   if (chargedKwh <= 0) {
-    return isFull ? done(`battery of ${target.callsign} is full`) : undone(whyNoCurrent(actor, target));
+    return isFull ? done(`battery of ${target.callsign} is full`) : undone(whyNoCurrent(state, actor, target, catalogue));
   }
   restartIfCharged(state, target, catalogue, events);
   if (target.agentId !== actor.agentId) leaveTrace(state, actor, `charged ${target.callsign}`);
-  else noteForeignPower(state, actor, catalogue, events);
+  else if (chargedKwh > fromRackKwh) noteForeignPower(state, actor, catalogue, events);
   emitEvent(state, events, {
     type: "UNIT_SERVICED",
     agentId: actor.agentId,
@@ -50,7 +53,8 @@ function reportCharge(state: WorldState, actor: AgentUnit, target: AgentUnit, ch
   });
   const batteryPct = `${String(Math.round(computeChassisStats(target, catalogue).batteryPct))}%`;
   const left = target.agentId === actor.agentId ? "" : `; ${actor.chassis.batteryKwh.toFixed(1)} kWh left on ${actor.callsign}`;
-  return done(`+${chargedKwh.toFixed(1)} kWh, battery of ${target.callsign} at ${batteryPct}${isFull ? "" : "; no more comes for now"}${left}`);
+  const spent = fromRackKwh > 0 ? `; ${formatAmount("charged_electrolyte", fromRackKwh / catalogue.power.electrolyte.kwhPerKg)} aboard was spent for it` : "";
+  return done(`+${chargedKwh.toFixed(1)} kWh, battery of ${target.callsign} at ${batteryPct}${isFull ? "" : "; no more comes for now"}${left}${spent}`);
 }
 
 /** Current from a bus that only others feed: it stands open to all, but not unnoticed. */
@@ -70,15 +74,20 @@ function noteForeignPower(state: WorldState, actor: AgentUnit, catalogue: Catalo
   });
 }
 
-function whyNoCurrent(actor: AgentUnit, target: AgentUnit): string {
-  const dry = "no current came: nothing here delivers power now";
+function whyNoCurrent(state: WorldState, actor: AgentUnit, target: AgentUnit, catalogue: CatalogueData): string {
+  const dry = `no current came: ${describeCurrentTaken(state, actor, catalogue)}`;
   return actor.agentId === target.agentId ? dry : `${dry}, and the battery of ${actor.callsign} is empty`;
 }
 
-function chargeOnce(state: WorldState, actor: AgentUnit, target: AgentUnit, askedKwh: number, catalogue: CatalogueData): number {
+/** The bus first, then what the rack of the acting chassis holds, and for another one its own battery last. */
+function chargeOnce(state: WorldState, actor: AgentUnit, target: AgentUnit, task: QueuedTask, askedKwh: number, catalogue: CatalogueData): number {
   const isPeer = actor.agentId !== target.agentId;
   const room = missingChargeKwh(target, catalogue);
-  let added = drawLocalBusKwh(state, actor, target.h3Index, isPeer ? Math.min(room, askedKwh) : room, catalogue);
+  const wanted = isPeer ? Math.min(room, askedKwh) : room;
+  const fromBus = drawLocalBusKwh(state, actor, target.h3Index, wanted, catalogue);
+  const fromRack = drawCarriedKwh(actor.inventory, wanted - fromBus, catalogue);
+  if (fromRack > 0) task.carriedKwh = (task.carriedKwh ?? 0) + fromRack;
+  let added = fromBus + fromRack;
   if (added <= 0 && isPeer) {
     added = Math.min(passableKwh(actor), askedKwh, room);
     actor.chassis.batteryKwh -= added / PEER_TRANSFER_EFFICIENCY;
@@ -89,10 +98,10 @@ function chargeOnce(state: WorldState, actor: AgentUnit, target: AgentUnit, aske
   return added;
 }
 
-/** Roughly how much longer a charge takes with what the bus holds and receives. */
+/** How much longer a charge takes with what the bus holds, and with what others leave of what it receives. */
 export function minutesToCharge(state: WorldState, unit: AgentUnit, catalogue: CatalogueData): number {
-  const waitKwh = missingChargeKwh(unit, catalogue) - heldOnBusKwh(state, unit, catalogue);
-  const kw = busOutputKw(state, unit.h3Index, catalogue) ?? 0;
-  if (waitKwh <= 0) return CHARGE_CYCLE_MIN;
-  return kw > 0.05 ? CHARGE_CYCLE_MIN + Math.ceil((waitKwh / kw) * 60) : DRY_BUS_WAIT_MIN;
+  const waitKwh = missingChargeKwh(unit, catalogue) - heldOnBusKwh(state, unit, catalogue) - carriedKwh(unit.inventory, catalogue);
+  const kw = busOutputKw(state, unit.h3Index, catalogue);
+  if (waitKwh <= 0 || kw === null) return CHARGE_CYCLE_MIN;
+  return kw > TRICKLE_KW ? CHARGE_CYCLE_MIN + Math.ceil((hoursToCharge(state, unit, catalogue) ?? FORECAST_H) * 60) : DRY_BUS_WAIT_MIN;
 }

@@ -11,19 +11,20 @@ import { useTour } from "./components/use-tour.js";
 import { type Moves, useMoves } from "./components/use-moves.js";
 import { type Ui, useUi } from "./components/use-ui.js";
 import { textScaleOf } from "./components/view-settings.js";
-import { useWorld } from "./components/use-world.js";
+import { useStructureDetail, useWorld } from "./components/use-world.js";
 import { LAND_NEAR_OTHERS } from "./components/landing.js";
-import type { UnitView, WorldView } from "./types.js";
+import type { ReachView, StructureDetail, UnitView, WorldView } from "./types.js";
 import { describePoint } from "./heading.js";
 import type { LatLon } from "./geo.js";
 import type { MapHit } from "./overlay/units.js";
 import { dispatchKeyboardShortcut, type ShortcutHandlers } from "./shortcuts.js";
 import type { MapScene } from "./scene.js";
 import type { JoinTab } from "./url-state.js";
-import { groundAt } from "./world-state.js";
+import { groundAt, type GroundMap } from "./world-state.js";
 import { say, Toaster } from "../ui/toaster.tsx";
 
 const NO_IDS: readonly string[] = [];
+const NO_REACH: readonly ReachView[] = [];
 /** Closer than this a tap on bare ground asks about that ground. */
 const ASK_GROUND_KM = 2600;
 /** How long a place that was pointed out stays marked. */
@@ -52,13 +53,14 @@ function useGroundInView({ lookAt, live }: ReturnType<typeof useWorld>, camera: 
   useEffect(() => { lookAt(camera); }, [lookAt, camera, regions]);
 }
 
-function useScene(data: ReturnType<typeof useWorld>, ui: Ui, ownedIds: readonly string[]): MapScene {
+function useScene(data: ReturnType<typeof useWorld>, ui: Ui, ownedIds: readonly string[], building: StructureDetail | null): MapScene {
   const { live, ground, names } = data;
   const { selection, marker, hasPanel } = ui;
   const { showBubbles, showTerritory, showDeposits, showFlags, showCells, reducedMotion, textSize } = ui.settings;
+  const reaches = building?.reaches ?? NO_REACH;
   return useMemo(
-    () => ({ ...live, ground, names, ownedIds, selection, marker, hasPanel, showBubbles, showTerritory, showDeposits, showFlags, showCells, reducedMotion, textScale: textScaleOf(textSize) }),
-    [live, ground, names, ownedIds, selection, marker, hasPanel, showBubbles, showTerritory, showDeposits, showFlags, showCells, reducedMotion, textSize],
+    () => ({ ...live, ground, names, ownedIds, selection, reaches, marker, hasPanel, showBubbles, showTerritory, showDeposits, showFlags, showCells, reducedMotion, textScale: textScaleOf(textSize) }),
+    [live, ground, names, ownedIds, selection, reaches, marker, hasPanel, showBubbles, showTerritory, showDeposits, showFlags, showCells, reducedMotion, textSize],
   );
 }
 
@@ -102,6 +104,23 @@ function goToFirst(world: WorldView, ownedIds: readonly string[], moves: Moves):
   if (first) moves.showUnit(first.unitId); else moves.zoomOut(GLOBE_DIST_KM);
 }
 
+interface PickedFrom {
+  readonly ground: GroundMap;
+  readonly camera: Camera;
+  readonly moves: Moves;
+}
+
+/** What a press on the map opens; false where there is nothing to open. */
+function openPicked(hit: MapHit | null, at: LatLon | null, { ground, camera, moves }: PickedFrom): boolean {
+  if (hit?.kind === "unit") { moves.showUnit(hit.unitId); return true; }
+  if (hit?.kind === "cluster") { if (at) moves.approach(at, camera.distKm / 4); return true; }
+  if (!at || camera.distKm >= ASK_GROUND_KM) return false;
+  const cell = hit ? ground.get(hit.h3Index) : groundAt(ground, at);
+  if (hit?.kind === "structure" && cell) moves.openStructure(hit.structureId, { lat: cell.lat, lon: cell.lon });
+  else moves.openGround(cell ?? at);
+  return true;
+}
+
 export function App(): ReactElement {
   const engine = useRef<MapEngine | null>(null);
   const [camera, setCamera] = useState<Camera>({ lat: 18, lon: 20, distKm: GLOBE_DIST_KM });
@@ -112,14 +131,12 @@ export function App(): ReactElement {
   const moves = useMoves(ui, data.live.world.units, engine);
   const tour = useTour(data.phase === "ready" && !ui.hasPanel && !ui.joinTab && !ui.showIntro, world, ownedIds, (story) => engine.current?.flyTo(story));
   const actions = useSponsorActions(ui.settings.sfxEnabled, say, data.reload);
-  const scene = useScene(data, ui, ownedIds);
+  const building = useStructureDetail(ui.selection.kind === "structure" ? ui.selection.structureId : undefined, world.subtick);
+  const scene = useScene(data, ui, ownedIds, building);
   useGroundInView(data, camera);
   const onPick = (hit: MapHit | null, at: LatLon | null): void => {
     if (ui.picking !== "none") { if (at) ui.setMarker(at); return; }
-    if (hit?.kind === "unit") moves.showUnit(hit.unitId);
-    else if (hit?.kind === "cluster") { if (at) engine.current?.flyTo({ ...at, distKm: camera.distKm / 4 }); }
-    else if (at && camera.distKm < ASK_GROUND_KM) moves.openGround((hit ? data.ground.get(hit.h3Index) : groundAt(data.ground, at)) ?? at);
-    else { tour.stop(); ui.clearSelection(); }
+    if (!openPicked(hit, at, { ground: data.ground, camera, moves })) { tour.stop(); ui.clearSelection(); }
   };
   const goHome = (): void => { goToFirst(world, ownedIds, moves); };
   useShortcuts({
@@ -130,7 +147,7 @@ export function App(): ReactElement {
   const describe = useCallback((at: LatLon) => describePoint(data.names, at), [data.names]);
   const { onDeployed, pingFrom } = useFollowUps(ui, actions, world.units, { say, describe, showUnit: moves.showUnit, refreshSponsor: sponsor.refresh });
   const onConnect = (tab: JoinTab = "agent"): void => { ui.setJoinTab(tab); };
-  const stage: Stage = { data, ui, tour, moves, actions, camera, engine, session: sponsor.session, node, ownedIds, describe, goHome, onDeployed, onConnect, pingFrom };
+  const stage: Stage = { data, building, ui, tour, moves, actions, camera, engine, session: sponsor.session, node, ownedIds, describe, goHome, onDeployed, onConnect, pingFrom };
   return (
     <div className="relative size-full overflow-hidden" data-panel={ui.hasPanel ? "" : undefined} data-picking={ui.picking === "none" ? undefined : ""}>
       <EarthView scene={scene} inputMode={ui.settings.inputMode} engineRef={engine} onPick={onPick} onCamera={setCamera} onTouched={tour.stop} />

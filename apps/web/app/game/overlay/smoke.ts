@@ -2,8 +2,9 @@
 
 import { project, type View } from "../camera.js";
 import { cellKmAt, type LatLon, RAD } from "../geo.js";
+import { type MapScene, openedBuilding } from "../scene.js";
 import type { GroundView } from "../types.js";
-import { BUILDING_PLACES, MIDDLE } from "./cell-layout.js";
+import { BUILDING_PLACES, buildingsInOrder, MIDDLE } from "./cell-layout.js";
 import { type Frame, glow } from "./marks.js";
 
 const PUFFS = 9;
@@ -17,9 +18,9 @@ export function downwindOf(at: LatLon, towardDeg: number): LatLon {
   return { lat: at.lat + (Math.cos(a) * km) / KM_PER_DEG, lon: at.lon + (Math.sin(a) * km) / KM_PER_DEG / Math.max(0.05, Math.cos(at.lat * RAD)) };
 }
 
-export function drawSmoke(frame: Frame, view: View, cells: readonly GroundView[], isClose: boolean): void {
+export function drawSmoke(frame: Frame, view: View, scene: MapScene, cells: readonly GroundView[], isClose: boolean): void {
   for (const cell of cells) {
-    cell.structures.filter((st) => st.template !== "landing_pad").forEach((st, i) => {
+    buildingsInOrder(cell.structures, openedBuilding(scene)).forEach((st, i) => {
       if (st.smokeDeg === undefined) return;
       const from = project(view, cell); const to = project(view, downwindOf(cell, st.smokeDeg));
       if (!from.visible || !to.visible) return;

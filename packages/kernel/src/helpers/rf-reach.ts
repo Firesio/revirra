@@ -33,7 +33,7 @@ export interface RfHop {
 }
 
 /** `flatKm` is what the antenna covers between flat ground and flat ground; whatever it has over a plain aerial comes on top anywhere. */
-function antennaAt(state: WorldState, cell: HexCell, flatKm: number): RfHop {
+export function antennaOn(state: WorldState, cell: HexCell, flatKm: number): RfHop {
   const share = powerLeft(state, cell);
   return { cell, share, levelKm: (horizonKm(cell) + LEVEL_KM / 2 + flatKm - LEVEL_KM) * share };
 }
@@ -46,7 +46,7 @@ export function reachKm({ cell, levelKm, share, isShort }: RfHop, to: Pick<HexCe
 /** The antenna of a chassis where it stands. */
 export function ownAntenna(state: WorldState, unit: AgentUnit, flatKm: number): RfHop | undefined {
   const cell = state.cells[unit.h3Index];
-  return cell && antennaAt(state, cell, flatKm);
+  return cell && antennaOn(state, cell, flatKm);
 }
 
 /** The antenna of the sender first, then the relays in the order the call reaches them. */
@@ -74,7 +74,7 @@ export function relayAntenna(state: WorldState, s: StructureInstance, catalogue:
   const cell = state.cells[s.h3Index];
   const channel = relayChannel(s, catalogue);
   if (!cell || !channel || s.status !== "OPERATIONAL" || s.isOnAir !== true) return undefined;
-  return { ...antennaAt(state, cell, channel.rangeKm), relayId: s.structureId };
+  return { ...antennaOn(state, cell, channel.rangeKm), relayId: s.structureId };
 }
 
 function relaysOpenTo(state: WorldState, sender: AgentUnit, catalogue: CatalogueData): RfHop[] {

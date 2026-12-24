@@ -4,7 +4,7 @@
  * delivered is remembered in memory only: after an eviction the next reading is complete again.
  */
 
-import { computeChassisStats, describeAir, describeFog, describeGrid, describePowerHere, describeRadio, drainUnitBuffers, formatLoad, isInsideArea, kmToFogEdge, localSolarMinute, minutesToFinish, podsReady, projectAgentTelemetry, taskName, type AgentTelemetryView, type AgentUnit, type CatalogueData, type DomainEvent, type HexCell, type WorldState } from "@revirra/kernel";
+import { computeChassisStats, describeAir, describeFog, describeGrid, describeOffersHeard, describePowerHere, describeRadio, drainUnitBuffers, formatLoad, isInsideArea, kmToFogEdge, localSolarMinute, minutesToFinish, podsReady, projectAgentTelemetry, taskName, type AgentTelemetryView, type AgentUnit, type CatalogueData, type DomainEvent, type HexCell, type WorldState } from "@revirra/kernel";
 import type { McpTelemetryDelta } from "../mcp/types.ts";
 import { cellCentre } from "./earth-grid.ts";
 import { describeTracesHere, formatChassisHere, formatPlateRack, formatPlatesHere, formatStructuresHere, formatWrecksHere } from "./telemetry-presence.ts";
@@ -173,6 +173,7 @@ function groundSections(state: WorldState, unit: AgentUnit, cell: HexCell, view:
     { label: "GRID", ...describeGrid(state, unit, catalogue) },
     { label: "AIR", ...describeAir(state, unit, catalogue) },
     { label: "RADIO", ...describeRadio(state, unit, catalogue) },
+    { label: "OFFERS", ...describeOffersHeard(state, unit, catalogue) },
     { label: "HORIZON", ...describeSmoke(state, unit) },
     { label: "LOCAL_DEPOSITS", text: formatLoad(cell.resources) },
     { label: "LOCAL_POI", text: formatPoi(cell) },

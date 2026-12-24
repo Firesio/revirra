@@ -46,7 +46,7 @@ function cellsBeingDug({ world }: MapScene): ReadonlySet<string> {
 
 /** The cell a viewer has opened, by itself or with a robot on it, and the one under the pointer. */
 export function cellsLookedAt({ world, ground, selection }: MapScene, hovered: MapHit | null): ReadonlySet<string> {
-  const opened = selection.kind === "ground" ? groundAt(ground, selection.at)?.h3Index : selection.kind === "unit" ? world.units.find((u) => u.unitId === selection.unitId)?.h3Index : undefined;
+  const opened = selection.kind === "ground" || selection.kind === "structure" ? groundAt(ground, selection.at)?.h3Index : selection.kind === "unit" ? world.units.find((u) => u.unitId === selection.unitId)?.h3Index : undefined;
   const pointed = hovered && "h3Index" in hovered ? hovered.h3Index : undefined;
   return new Set([opened, pointed].flatMap((h3) => (h3 === undefined ? [] : [h3])));
 }

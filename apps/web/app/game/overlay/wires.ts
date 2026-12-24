@@ -1,11 +1,10 @@
 /** The wires of the grids from mast to mast with the current running along them, and the joined fields of filter towers. */
 
 import { project, type View } from "../camera.js";
-import type { MapScene } from "../scene.js";
+import { type MapScene, openedBuilding } from "../scene.js";
 import type { WireView } from "../types.js";
-import type { GroundMap } from "../world-state.js";
 import type { Point } from "./actions.js";
-import { BUILDING_PLACES, cellScale, MIDDLE } from "./cell-layout.js";
+import { BUILDING_PLACES, buildingsInOrder, cellScale, MIDDLE } from "./cell-layout.js";
 import { type Frame, glow } from "./marks.js";
 
 const PULSE_MS = 2600;
@@ -14,13 +13,13 @@ const DEAD = "148, 163, 184";
 const FIELD = "103, 232, 249";
 
 /** The top of the mast: where its picture stands, or the middle of the cell from further away. */
-function mastTop(view: View, ground: GroundMap, mast: WireView["from"], isClose: boolean): Point | null {
+function mastTop(view: View, scene: MapScene, mast: WireView["from"], isClose: boolean): Point | null {
   const p = project(view, mast);
   if (!p.visible) return null;
-  const cell = ground.get(mast.h3Index);
+  const cell = scene.ground.get(mast.h3Index);
   if (!isClose || !cell) return { x: p.x, y: p.y };
   const { widthPx, buildingPx, roomy } = cellScale(cell, p.pxPerKm);
-  const at = cell.structures.filter((s) => s.template !== "landing_pad").findIndex((s) => s.id === mast.structureId);
+  const at = buildingsInOrder(cell.structures, openedBuilding(scene)).findIndex((s) => s.id === mast.structureId);
   const place = (roomy ? BUILDING_PLACES[at] : undefined) ?? MIDDLE;
   return { x: p.x + place.x * widthPx, y: p.y + place.y * widthPx - buildingPx * 0.7 };
 }
@@ -59,9 +58,9 @@ function drawField({ ctx, timeMs, still }: Frame, a: Point, b: Point, isClose: b
   }
 }
 
-export function drawWires(frame: Frame, view: View, { world, ground }: MapScene, isClose: boolean): void {
-  for (const { kind, from, to, isLive } of world.wires) {
-    const a = mastTop(view, ground, from, isClose); const b = mastTop(view, ground, to, isClose);
+export function drawWires(frame: Frame, view: View, scene: MapScene, isClose: boolean): void {
+  for (const { kind, from, to, isLive } of scene.world.wires) {
+    const a = mastTop(view, scene, from, isClose); const b = mastTop(view, scene, to, isClose);
     if (!a || !b || !isInSight(frame, a, b)) continue;
     if (kind === "field") drawField(frame, a, b, isClose); else drawWire(frame, a, b, isLive, isClose);
   }

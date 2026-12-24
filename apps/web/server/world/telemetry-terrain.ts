@@ -1,7 +1,8 @@
 /** What a chassis knows about the ground: its own cell, charted cells and the uncharted edge. */
 
 import { cellCentre } from "./earth-grid.ts";
-import { describeCover, marksKnownTo, nameStructure, fogOver, wrapUntrustedRf, MAX_DRIVE_KM, bearingDegrees, formatCompassDirection, formatLoad, haversineKm, soilPhOf, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
+import { CATALOGUE } from "@revirra/catalogue";
+import { clearDayKwh, describeCover, marksKnownTo, nameStructure, fogOver, wrapUntrustedRf, MAX_DRIVE_KM, bearingDegrees, formatCompassDirection, formatLoad, haversineKm, soilPhOf, type AgentUnit, type HexCell, type WorldState } from "@revirra/kernel";
 
 const MAX_KNOWN_CELLS = 10;
 const MAX_BEARINGS = 4;
@@ -40,7 +41,15 @@ export function describeRelief({ reliefM }: HexCell): string {
   return `${String(Math.abs(reliefM))} m ${reliefM > 0 ? "over" : "under"} the land around`;
 }
 
-function formatCell(from: HexCell, c: HexCell, extra: readonly string[] = []): string {
+/** From here on a crest stands out from the land around it. */
+const STRONG_WIND_INDEX = 0.4;
+
+function describeStrongWind(state: WorldState, cell: HexCell): string {
+  const turbine = CATALOGUE.designs.wind_turbine?.channels.find((c) => c.type === "PowerProducer");
+  return turbine?.type === "PowerProducer" && !cell.isWater && cell.windIndex >= STRONG_WIND_INDEX ? `strong wind, about ${clearDayKwh(state, cell, turbine).toFixed(0)} kWh a day for a wind_turbine` : "";
+}
+
+function formatCell(state: WorldState, from: HexCell, c: HexCell, extra: readonly string[] = []): string {
   const vault = c.poi?.type === "bio_vault" ? (c.poi.intactCryoCore ? " (cryo-core intact)" : " (stripped)") : "";
   const facts = [
     `${c.biome} ${String(c.elevationM)} m, ${describeRelief(c)}`,
@@ -48,6 +57,7 @@ function formatCell(from: HexCell, c: HexCell, extra: readonly string[] = []): s
     c.poi ? `${c.poi.type}${vault}` : "",
     formatLoad(c.resources),
     describeCover(c),
+    describeStrongWind(state, c),
     ...extra,
   ].filter((t) => t.length > 0);
   return `- h3:${c.h3Index} ${describePosition(from, c)} · ${facts.join(" · ")}`;
@@ -74,7 +84,7 @@ export function describeKnownCells(state: WorldState, unit: AgentUnit, known: Re
   const listed = nearby.sort((a, b) => rank(a) - rank(b)).slice(0, MAX_KNOWN_CELLS);
   const rest = nearby.length - listed.length;
   return {
-    text: `\n${listed.map((c) => formatCell(cur, c)).join("\n")}${rest > 0 ? `\n- and ${String(rest)} more charted within ${String(MAX_DRIVE_KM)} km` : ""}`,
+    text: `\n${listed.map((c) => formatCell(state, cur, c)).join("\n")}${rest > 0 ? `\n- and ${String(rest)} more charted within ${String(MAX_DRIVE_KM)} km` : ""}`,
     key: JSON.stringify([cur.h3Index, listed.map((c) => [c.h3Index, Object.keys(c.resources), c.poi?.intactCryoCore])]),
   };
 }
@@ -124,7 +134,7 @@ export function describeSmoke(state: WorldState, unit: AgentUnit): KnownCells {
 export function formatScan(state: WorldState, unit: AgentUnit, scanned: readonly string[]): string {
   const cur = state.cells[unit.h3Index];
   if (!cur) return "";
-  return scanned.flatMap((h3) => state.cells[h3] ?? []).map((c) => formatCell(cur, c, [...(c.isWater ? [] : [`soil pH ${soilPhOf(c.revivalMetrics.soilHealth).toFixed(1)}`]), ...presenceOn(state, unit, c.h3Index)])).join("\n");
+  return scanned.flatMap((h3) => state.cells[h3] ?? []).map((c) => formatCell(state, cur, c, [...(c.isWater ? [] : [`soil pH ${soilPhOf(c.revivalMetrics.soilHealth).toFixed(1)}`]), ...presenceOn(state, unit, c.h3Index)])).join("\n");
 }
 
 export function formatUncharted(state: WorldState, unit: AgentUnit, known: ReadonlySet<string>): string {

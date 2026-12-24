@@ -5,7 +5,7 @@
  */
 
 import { DurableObject } from "cloudflare:workers";
-import type { DeployRequest, DevEvent, GroundRegion, NodeOverview, UnitDetail } from "@revirra/contract";
+import type { DeployRequest, DevEvent, GroundRegion, NodeOverview, StructureDetail, UnitDetail } from "@revirra/contract";
 import type { McpReply, NodeBriefing } from "../mcp/types.ts";
 import { jsonResponse } from "../util.ts";
 import { armNextAlarm, ensureAlarmWatchdog } from "./alarm-mux.ts";
@@ -16,6 +16,7 @@ import { TelemetryWaiters } from "./telemetry-waiters.ts";
 import { TerrainTiles } from "./terrain-tiles.ts";
 import { sponsorNodeId, type SignalPayload } from "./sponsor-actions.ts";
 import { projectGround } from "./web-ground.ts";
+import { detailStructure } from "./web-structure.ts";
 import { detailUnit } from "./web-units.ts";
 import { WorldDiffFeed, buildWorldSnapshot } from "./web-world.ts";
 import { advanceWorld, changePacing, raiseWorldEvent } from "./world-dev.ts";
@@ -207,6 +208,12 @@ export class WorldDO extends DurableObject<Env> {
     const { kernel } = await this.open();
     const unit = kernel.state.agents[unitId];
     return unit ? detailUnit(unit, kernel.viewer()) : null;
+  }
+
+  async structureDetail(structureId: string): Promise<StructureDetail | null> {
+    const { kernel } = await this.open();
+    const structure = kernel.state.structures[structureId];
+    return structure ? detailStructure(structure, kernel.viewer()) : null;
   }
 
   async devAdvance(count: number) {

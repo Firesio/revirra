@@ -8,8 +8,8 @@ import { isRegion } from "./world/earth-grid.ts";
 import { WORLD_SNAPSHOT_KEY, publicJson, publicMiss } from "./world/snapshots.ts";
 import { earthOf } from "./world/world-do.ts";
 
-/** `/cdn/ground/<region>.json` and `/cdn/units/<id>.json`, answered by the world itself. */
-const DETAIL_ROUTE = /^\/cdn\/(ground|units)\/([\w-]{1,40})\.json$/;
+/** `/cdn/ground/<region>.json`, `/cdn/units/<id>.json` and `/cdn/structures/<id>.json`, answered by the world itself. */
+const DETAIL_ROUTE = /^\/cdn\/(ground|units|structures)\/([\w-]{1,40})\.json$/;
 
 async function readWorldSnapshot(env: Env): Promise<Response> {
   let stored = await env.WORLD_BUCKET.get(WORLD_SNAPSHOT_KEY);
@@ -30,6 +30,6 @@ export async function readPublicSnapshot(url: URL, env: Env): Promise<Response> 
   const [, kind, id] = DETAIL_ROUTE.exec(url.pathname) ?? [];
   if (!kind || !id) return jsonResponse({ error: "not_found" }, 404);
   if (kind === "ground") return isRegion(id) ? publicJson(JSON.stringify(await earthOf(env).groundRegion(id))) : publicMiss();
-  const unit = await earthOf(env).unitDetail(id);
-  return unit ? publicJson(JSON.stringify(unit)) : publicMiss();
+  const detail = kind === "units" ? await earthOf(env).unitDetail(id) : await earthOf(env).structureDetail(id);
+  return detail ? publicJson(JSON.stringify(detail)) : publicMiss();
 }

@@ -6,6 +6,7 @@
 
 import type { Canvas2DSink } from "../canvas-port.js";
 import { cellKmAt, type LatLon } from "../geo.js";
+import type { StructureView } from "../types.js";
 import type { ScreenBox } from "./marks.js";
 
 /** From this width on a cell shows pictures instead of pins. */
@@ -40,6 +41,20 @@ export const WRECK_PLACE: Place = { x: 0.3, y: 0.28 };
 export const MIDDLE: Place = { x: 0, y: 0.08 };
 
 export const BUILDING_PLACES: readonly Place[] = [{ x: -0.38, y: 0 }, { x: 0.38, y: 0 }, { x: 0.3, y: 0.24 }, { x: -0.3, y: 0.24 }];
+
+/**
+ * The buildings of a cell in the order of their places; those past the last place are only counted. What a robot built
+ * goes before the shell it landed in, and the building somebody opened always has a place.
+ */
+export function buildingsInOrder(structures: readonly StructureView[], openedId: string | null): StructureView[] {
+  const standing = structures.filter((st) => st.template !== "landing_pad");
+  if (standing.length <= BUILDING_PLACES.length) return standing;
+  const inOrder = [...standing.filter((st) => st.template !== "pod_shell"), ...standing.filter((st) => st.template === "pod_shell")];
+  const at = inOrder.findIndex((st) => st.id === openedId); const last = BUILDING_PLACES.length - 1;
+  const opened = at > last ? inOrder.splice(at, 1) : [];
+  inOrder.splice(last, 0, ...opened);
+  return inOrder;
+}
 
 const ROBOT_PLACES: Readonly<Record<1 | 2 | 3, readonly Place[]>> = {
   1: [{ x: 0, y: 0.18 }],

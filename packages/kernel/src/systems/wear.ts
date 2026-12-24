@@ -12,6 +12,7 @@ import { addMaterial, clamp, emitEvent, getMaterialQty, hasActiveWeather, markDi
 import { formatLoad } from "../helpers/cargo-rack";
 import { cutCover, hoodedCover } from "../helpers/living-cover";
 import { fadeMarks } from "../helpers/place-marks";
+import { leakCarriedCharge } from "../helpers/electrolyte";
 import { crossedInterval } from "../helpers/world-interval";
 import type { CatalogueData, DomainEvent, H3Index, MaterialRecord, StructureInstance, WorldState } from "../types/index";
 
@@ -24,6 +25,7 @@ export function runWearSystem(state: WorldState, stepMin: number, catalogue: Cat
   if (!crossedInterval(state, stepMin, WEAR_INTERVAL_MIN)) return;
   for (const s of Object.values(state.structures)) wearStructure(state, s, catalogue, events);
   eatOpenGoods(state, catalogue, events);
+  leakCarriedCharge(state, WEAR_INTERVAL_MIN / 60, catalogue);
   burnCover(state, catalogue);
   wearHulls(state, catalogue);
   crumbleWrecks(state, catalogue);

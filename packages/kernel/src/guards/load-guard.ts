@@ -141,7 +141,7 @@ function checkRecharge(ctx: GuardContext, unit: AgentUnit): DiegeticFault | null
   if (missingChargeKwh(unit, ctx.catalogue) <= FULL_BATTERY_GAP_KWH) return refuse(`battery of ${unit.callsign} is full`);
   return unit.agentId !== ctx.agent.agentId || canChargeHere(ctx.state, unit, ctx.catalogue)
     ? null
-    : refuse("nothing to charge from here: a power structure on this cell, or a battery_bank with charge that is open to you, is needed. Sunlight on the skin refills the battery by itself, slowly");
+    : refuse("nothing to charge from here: a power structure on this cell, a battery_bank with charge that is open to you, or charged_electrolyte aboard is needed. Sunlight on the skin refills the battery by itself, slowly");
 }
 
 function checkEngage(ctx: GuardContext, cell: HexCell, cmd: EngageInput): DiegeticFault | null {

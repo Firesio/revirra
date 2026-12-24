@@ -6,6 +6,7 @@ import type {
 import { createHexAccumulator } from "../channels/index";
 import { fillReserves } from "../channels/air-filter-channel";
 import { fillBus } from "../helpers/cell-bus";
+import { fillTanks } from "../helpers/electrolyte";
 import { gridsOf } from "../helpers/power-grid";
 import { markDirtyStructure } from "../helpers/state-utils";
 import type {
@@ -44,10 +45,12 @@ export function runPowerAndStructureSystem(
   for (const [h3, pool] of Object.entries(hexPools)) {
     const cells = buses.get(h3) ?? [h3];
     if (cells[0] !== h3) continue;
-    settleHexPowerBus(state, cells, pool, dtHours, buses);
+    const spilledKwh = settleHexPowerBus(state, cells, pool, dtHours, buses, catalogue);
     for (const on of cells) {
       const cell = state.cells[on];
-      if (cell) cell.busTakesKw = Number(pool.demandKw.toFixed(2));
+      if (!cell) continue;
+      cell.busTakesKw = Number(pool.demandKw.toFixed(2));
+      cell.busSpillsKw = Number((spilledKwh / dtHours).toFixed(2));
     }
     emissions.push(...pool.emissions);
   }
@@ -105,30 +108,23 @@ function runChannelPass(
   }
 }
 
+/** Returns the charge nothing could take. */
 function settleHexPowerBus(
   state: WorldState,
   cells: readonly H3Index[],
   pool: HexChannelAccumulator,
   dtHours: number,
   buses: Buses,
-): void {
+  catalogue: CatalogueData,
+): number {
   const netKwh = (pool.generatedKw - pool.demandKw) * dtHours;
   if (netKwh >= 0) {
-    let surplus = netKwh;
-    for (const entry of pool.storageStructures) {
-      const room = Math.max(0, entry.spec.capacityKwh - entry.structure.storedKwh);
-      const cap = Math.min(room, entry.spec.chargeKw * dtHours, surplus);
-      if (cap > 0) {
-        entry.structure.storedKwh += cap;
-        surplus -= cap;
-        markDirtyStructure(state, entry.structure.structureId);
-      }
-    }
+    let surplus = fillBanks(state, pool, netKwh, dtHours);
     // Half to the capacitors of the towers while the bus fills, so neither they nor the chassis on it wait for the other.
     surplus -= surplus / 2 - fillReserves(state, pool.reserves, surplus / 2);
     surplus = fillReserves(state, pool.reserves, fillBus(state, cells, surplus));
-    if (pool.hasTier2Producer) shareWithNeighbors(state, cells, surplus, buses);
-    return;
+    surplus = fillTanks(state, cells, surplus, dtHours, catalogue);
+    return pool.hasTier2Producer ? shareWithNeighbors(state, cells, surplus, buses) : surplus;
   }
   let deficit = -netKwh;
   for (const entry of pool.storageStructures) {
@@ -139,12 +135,26 @@ function settleHexPowerBus(
       markDirtyStructure(state, entry.structure.structureId);
     }
   }
+  return 0;
 }
 
-/** A MK-II producer passes on what its own bus cannot hold: energy is never counted twice. */
-function shareWithNeighbors(state: WorldState, cells: readonly H3Index[], leftover: number, buses: Buses): void {
+/** Returns what the banks could not take. */
+function fillBanks(state: WorldState, pool: HexChannelAccumulator, kwh: number, dtHours: number): number {
+  let surplus = kwh;
+  for (const { spec, structure } of pool.storageStructures) {
+    const cap = Math.min(Math.max(0, spec.capacityKwh - structure.storedKwh), spec.chargeKw * dtHours, surplus);
+    if (cap <= 0) continue;
+    structure.storedKwh += cap;
+    surplus -= cap;
+    markDirtyStructure(state, structure.structureId);
+  }
+  return surplus;
+}
+
+/** A MK-II producer passes on what its own bus cannot hold: energy is never counted twice. Returns what the others had no room for either. */
+function shareWithNeighbors(state: WorldState, cells: readonly H3Index[], leftover: number, buses: Buses): number {
   const around = new Set(cells.flatMap((h3) => state.cells[h3]?.neighbors ?? []));
   const nbs = [...around].filter((h3) => !cells.includes(h3) && state.cells[h3]?.isWater === false);
-  if (leftover <= 0) return;
-  for (const h3 of nbs) fillBus(state, buses.get(h3) ?? [h3], leftover / nbs.length);
+  if (leftover <= 0 || nbs.length === 0) return leftover;
+  return nbs.reduce((left, h3) => left + fillBus(state, buses.get(h3) ?? [h3], leftover / nbs.length), 0);
 }

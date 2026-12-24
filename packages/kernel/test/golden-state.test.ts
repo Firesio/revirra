@@ -125,11 +125,11 @@ function run(seed: number): { hash: string; templates: number; history: string }
   return { hash: hash.digest("hex"), templates: templates.size, history: [...seen].sort().join(" ") };
 }
 
-/** Last moved by D-86 to D-88: calls that carry by the height of both antennas and relays that keep them, a cheaper relay, filter towers that thin fog and dust and catch residue, ground held by their fields and no longer by current, notices to guests and rivals; the scripted builder now also raises a filter_tower, and its node links up before it orders, as the server does. Before that by D-83 and D-84: masts that feed the cells around them and span 8 km, one charge for a whole grid, tools that run on the wire, ground held by current, and fog with a depth that thins out with height. Before that by D-73 to D-82: harder deposits, crowded collectors, four kinds of seed, cover that filters fog, banks that wait for each other, stronger pads, parked chassis that charge themselves, receipts on the radio, calls of flat chassis, the hood of a seed_bed, refusals that name the real reason, gifts of charge without a floor, and relays that need power and send on what they hear. */
+/** Last moved by D-90 to D-92: spare current that fills electrolyte, which leaks and is drawn on by a recharge, wind that is strong only on crests, and a locker in every depot that calls its offers out. Before that by D-86 to D-88: calls that carry by the height of both antennas and relays that keep them, a cheaper relay, filter towers that thin fog and dust and catch residue, ground held by their fields and no longer by current, notices to guests and rivals; the scripted builder now also raises a filter_tower, and its node links up before it orders, as the server does. Before that by D-83 and D-84: masts that feed the cells around them and span 8 km, one charge for a whole grid, tools that run on the wire, ground held by current, and fog with a depth that thins out with height. Before that by D-73 to D-82: harder deposits, crowded collectors, four kinds of seed, cover that filters fog, banks that wait for each other, stronger pads, parked chassis that charge themselves, receipts on the radio, calls of flat chassis, the hood of a seed_bed, refusals that name the real reason, gifts of charge without a floor, and relays that need power and send on what they hear. */
 const PINNED = [
-  [7, "d575513dc54c104f9249e4896a177ec39e07f7b8985f8fee1e9dc823c88a3a50"],
-  [42, "cd1043ff17321205661872f6fcff843ea883fba14ceb49a6857ec278b5b4b84b"],
-  [2427, "2dd2c8c16250f3030a317b960a2c2a29a257be0fd305c6b40d77b52e38e77f50"],
+  [7, "42d67522e18b76f1baa2bc790d3ed26e3f18cf189feb4da4a9faea81f65c1622"],
+  [42, "e56bff2c4e535ae51446c914f24516e53756e8580001bfbd36e2b25e00db65af"],
+  [2427, "5d94f9c41591d1d604ccd944b8917edb4d61d6ae767f96a9e50f354362743045"],
 ] as const;
 
 /** One run takes some 3 s, and longer beside other work: the usual 5 s cut it short now and then. */

@@ -10,6 +10,7 @@ import {
 import { formatLoad } from "../helpers/cargo-rack";
 import { computeChassisStats } from "../helpers/chassis-math";
 import { VENT_INDEX } from "../helpers/landmarks";
+import { describeOffer } from "../helpers/offers";
 import { describeTrace, tracesOn } from "../helpers/traces";
 import { describeProcess, nameStructure } from "../helpers/structure-report";
 import type {
@@ -153,8 +154,7 @@ function buildStructureReport(state: WorldState, s: StructureInstance, reader: A
       lines.push(`payment ${offer.offerId}: ${offer.offerQty} ${offer.offerItem} held for NODE:${offer.sellerNodeId}`);
       continue;
     }
-    const reserved = offer.targetNodeId ? ` (reserved for NODE:${offer.targetNodeId})` : "";
-    lines.push(`offer ${offer.offerId}: ${offer.offerQty} ${offer.offerItem} for ${offer.requestQty} ${offer.requestItem}${reserved}`);
+    lines.push(describeOffer(offer));
   }
   const traces = tracesOn(state, s).slice(-MAX_TRACES_SHOWN);
   if (traces.length > 0) lines.push(`traces of work: ${traces.map((t) => describeTrace(state, t)).join("; ")}`);

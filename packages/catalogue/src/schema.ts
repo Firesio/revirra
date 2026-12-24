@@ -8,7 +8,8 @@ import * as z from "zod/mini";
 
 const materialId = z.enum([
   "scrap_steel", "copper", "silicon_waste", "aggregate", "carbon_slag", "precision_parts", "neutralizer_chem",
-  "fresh_water", "seed_moss", "seed_reed", "seed_grass", "seed_shrub", "steel_plate", "copper_wire", "circuit_board", "battery_cell", "filter_media", "fertilizer_mix", "acid_residue",
+  "fresh_water", "seed_moss", "seed_reed", "seed_grass", "seed_shrub", "steel_plate", "copper_wire", "circuit_board", "battery_cell", "filter_media", "fertilizer_mix",
+  "spent_electrolyte", "charged_electrolyte", "acid_residue",
 ]);
 const loadoutId = z.enum(["EXTRACTOR", "HAULER", "BUILDER", "SURVEYOR"]);
 const retrofitId = z.enum(["aux_battery", "acid_plating", "solar_canopy", "high_gain_rf", "cargo_rack_ext"]);
@@ -40,7 +41,7 @@ const channel = z.discriminatedUnion("type", [
     type: z.literal("BiomassGrowth"), minSoilHealth: share, biomassGainPerHour: positive, waterKgPerHour: positive,
     powerKw: positive, stormHeatPowerKw: positive, offshootMinBiomass: share, offshootYieldPerHour: positive, hoodedCover: share,
   }),
-  z.strictObject({ type: z.literal("DepotStorage"), capacityKg: positive }),
+  z.strictObject({ type: z.literal("DepotStorage"), capacityKg: positive, offerKm: positive }),
   z.strictObject({ type: z.literal("ShelterRetrofitBay"), bays: count, stormProtectionFactor: share, unpoweredShare: share, idlePowerKw: amount }),
   z.strictObject({ type: z.literal("RfRelay"), rangeKm: positive, upkeepKw: amount, keepsHours: positive }),
   z.strictObject({ type: z.literal("SensorPrecursor"), scanRadiusHexes: count, precursorLeadHours: positive, upkeepKw: amount }),
@@ -62,6 +63,7 @@ const design = z.strictObject({
   buildStages: count,
   requiresGeothermal: z.optional(z.boolean()),
   comesWithPod: z.optional(z.literal(true)),
+  arrivesWith: z.optional(billOfMaterials),
   wearMult: z.optional(positive),
   channels: z.array(channel),
 });
@@ -91,7 +93,9 @@ export const catalogueSchema = z.strictObject({
   retrofits: filed(z.record(retrofitId, retrofit)),
   designs: filed(z.record(z.string(), design)),
   greenHexThresholds: z.strictObject({ soilHealth: share, biomass: share, airPurity: share, clusterMinSize: count, clusterMinBiomass: share }),
-  power: z.strictObject({ idleKw: positive, sealedKw: positive, restartKwh: positive, crowding: share, plugKw: positive, sosEveryMin: positive }),
+  power: z.strictObject({
+    idleKw: positive, sealedKw: positive, restartKwh: positive, crowding: share, plugKw: positive, sosEveryMin: positive,
+    electrolyte: z.strictObject({ kwhPerKg: positive, fillKw: positive, fillShare: share, leakPerDay: share }) }),
   ground: z.strictObject({ depthEffort: positive, springKgPerHour: positive, springFullKg: positive, filterPerKm: positive, mixedKindBonus: share, airPerHour: positive, filteredAir: share }),
   wear: z.strictObject({
     structurePctPerHour: positive, hullPctPerHour: positive, sealedHullFactor: share, stormFactor: positive, livingGroundFactor: share,

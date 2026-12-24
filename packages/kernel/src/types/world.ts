@@ -88,6 +88,8 @@ export interface HexCell {
   busBufferKwh: number;
   /** What the structures on its bus drew in the last cycle; read off, never stored. */
   busTakesKw?: number;
+  /** Current nothing on its bus could take in the last cycle; read off, never stored. */
+  busSpillsKw?: number;
   /** Laid anew in every cycle; read off, never stored. */
   filter?: CellFilter;
   occupiedByUnitId: AgentId | null;
@@ -149,6 +151,8 @@ export interface QueuedTask {
   targetStructureId?: StructureId;
   /** A recharge under way: what it has brought so far, and when current last came. */
   chargedKwh?: number;
+  /** The part of it that came out of electrolyte aboard. */
+  carriedKwh?: number;
   /** A dig under way: what it set out to load once it saw the deposit and the rack. */
   workKg?: number;
   lastChargeEpochMin?: number;

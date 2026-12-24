@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Camera, makeView } from "../camera.js";
 import { NO_NAMES, type Names, parseNames } from "../place-names.js";
-import type { UnitDetail, UnitView, WorldView } from "../types.js";
-import { fetchGround, fetchUnitDetail, fetchWorld, type StreamStatus, WorldStream } from "../world-client.js";
+import type { StructureDetail, UnitDetail, UnitView, WorldView } from "../types.js";
+import { fetchGround, fetchStructureDetail, fetchUnitDetail, fetchWorld, type StreamStatus, WorldStream } from "../world-client.js";
 import { applyDiff, EMPTY_WORLD, type GroundMap, mergeGround, regionsToLoad } from "../world-state.js";
 
 export type Phase = "loading" | "ready" | "unreachable";
@@ -102,20 +102,28 @@ export function useWorld() {
 
 const DETAIL_PAUSE_MS = 20_000;
 
-/** The story of the robot somebody opened. Read again when it did something new, but not more often than the cache changes. */
-export function useUnitDetail(unit: UnitView | undefined): UnitDetail | null {
-  const [detail, setDetail] = useState<UnitDetail | null>(null);
-  const readAt = useRef({ unitId: "", ms: 0 });
-  const unitId = unit?.unitId;
-  const news = unit ? `${unit.latestThought ?? ""}|${unit.latestRadio ?? ""}|${unit.taskProgress?.tool ?? ""}` : "";
+/** What is only read about the one thing somebody opened: again when there is news, but not more often than the cache changes. */
+function useDetail<T>(id: string | undefined, news: string, read: (id: string) => Promise<T | null>): T | null {
+  const [held, setHeld] = useState<{ readonly id: string; readonly detail: T } | null>(null);
+  const readAt = useRef({ id: "", ms: 0 });
   useEffect(() => {
-    if (!unitId) return undefined;
-    const wait = readAt.current.unitId === unitId ? Math.max(0, readAt.current.ms + DETAIL_PAUSE_MS - Date.now()) : 0;
+    if (!id) return undefined;
+    const wait = readAt.current.id === id ? Math.max(0, readAt.current.ms + DETAIL_PAUSE_MS - Date.now()) : 0;
     const timer = window.setTimeout(() => {
-      readAt.current = { unitId, ms: Date.now() };
-      void fetchUnitDetail(unitId).then((next) => { if (next) setDetail(next); });
+      readAt.current = { id, ms: Date.now() };
+      void read(id).then((detail) => { if (detail) setHeld({ id, detail }); });
     }, wait);
     return () => { window.clearTimeout(timer); };
-  }, [unitId, news]);
-  return detail?.unitId === unitId ? detail : null;
+  }, [id, news, read]);
+  return held !== null && held.id === id ? held.detail : null;
+}
+
+/** The story of the robot somebody opened. */
+export function useUnitDetail(unit: UnitView | undefined): UnitDetail | null {
+  return useDetail(unit?.unitId, unit ? `${unit.latestThought ?? ""}|${unit.latestRadio ?? ""}|${unit.taskProgress?.tool ?? ""}` : "", fetchUnitDetail);
+}
+
+/** The gauges of the building somebody opened. They move with every step of the world; a hidden page gets no steps and reads nothing. */
+export function useStructureDetail(structureId: string | undefined, subtick: number): StructureDetail | null {
+  return useDetail(structureId, String(subtick), fetchStructureDetail);
 }

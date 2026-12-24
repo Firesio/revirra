@@ -1,6 +1,6 @@
 /** Who and what stands on the same cell: chassis, structures with their offers, wrecks, plates. */
 
-import { MARK_LABEL, describeTrace, formatAmount, platesHeldBy, sanitizeUntrustedText, type AgentUnit, type CatalogueData, type InscribedPlate, type StructureInstance, type WorldState } from "@revirra/kernel";
+import { MARK_LABEL, describeOffer, describeTrace, formatAmount, openOffers, platesHeldBy, sanitizeUntrustedText, type AgentUnit, type CatalogueData, type InscribedPlate, type StructureInstance, type WorldState } from "@revirra/kernel";
 
 const MAX_LISTED = 8;
 
@@ -19,7 +19,7 @@ function formatStructure(s: StructureInstance): string {
   const facts = [`NODE:${s.ownerNodeId}`, s.status, `${s.integrityPct.toFixed(0)}%`];
   if (s.locked) facts.push("locked");
   if (s.gridTag) facts.push(`grid_tag ${sanitizeUntrustedText(s.gridTag, 32)}`);
-  const offers = (s.escrowOffers ?? []).filter((o) => !o.isPayment).slice(0, 4).map((o) => `offer ${o.offerId}: ${String(o.offerQty)} ${o.offerItem} for ${String(o.requestQty)} ${o.requestItem}`);
+  const offers = openOffers(s).slice(0, 4).map(describeOffer);
   return `${s.structureId} ${s.template} ${MARK_LABEL[s.tier]} (${[...facts, ...offers].join(", ")})`;
 }
 

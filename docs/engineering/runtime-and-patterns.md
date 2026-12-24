@@ -87,6 +87,7 @@ Coordinates on this wire are `{lat, lon}`; the browser carries no H3 library ([d
 | `GET /ws/spectator?since=<subtick>` | `WorldDO` | One socket. The first message brings the page from its snapshot to now, later ones carry changes |
 | `GET /cdn/ground/<region>.json` | `WorldDO` through the edge cache | Once per region with charted ground near the camera |
 | `GET /cdn/units/<id>.json` | `WorldDO` through the edge cache | While that unit's panel is open, at most every 20 s and only after news |
+| `GET /cdn/structures/<id>.json` | `WorldDO` through the edge cache | While that building's panel is open, at most every 20 s and only while the world moves |
 
 ```json
 { "type": "WORLD_DIFF", "epochMin": 603, "subtick": 201, "units": [], "unitIds": [], "ground": [], "highlights": [] }

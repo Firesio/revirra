@@ -146,7 +146,7 @@ export class MapEngine {
 
   private tap(at: ScreenPoint): void {
     const { selection } = this.scene;
-    const current = selection.kind === "unit" ? selection.unitId : selection.kind === "ground" ? this.lastPick : null;
+    const current = selection.kind === "unit" ? selection.unitId : selection.kind === "structure" ? selection.structureId : selection.kind === "ground" ? this.lastPick : null;
     const hit = pickHit(this.hits, at.x, at.y, current);
     this.lastPick = hit ? hitKey(hit) : null;
     this.events.onPick(hit, unproject(this.rig.view(), at.x, at.y));
@@ -169,8 +169,8 @@ export class MapEngine {
   /** Moving things on screen need a steady picture; otherwise a slow one will do. */
   private restMs(view: View): number {
     if (this.scene.reducedMotion) return CALM_FRAME_MS;
-    // Pins seen from afar stand still: only pictures, flights, a pinged marker and the air near the ground move.
-    const moving = (this.hits.length > 0 && showsPictures(view)) || this.scene.marker !== null;
+    // Pins seen from afar stand still: only pictures, flights, a pinged marker, the ground a building works on and the air near the ground move.
+    const moving = (this.hits.length > 0 && showsPictures(view)) || this.scene.marker !== null || this.scene.reaches.length > 0;
     const alive = moving || this.scene.world.units.some((u) => u.transit) || this.touchdowns.length > 0 || view.camera.distKm < 45 || hasExchange(this.scene);
     return alive ? FAST_FRAME_MS : CALM_FRAME_MS;
   }

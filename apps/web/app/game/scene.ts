@@ -3,13 +3,15 @@
 import { alongPath, clamp, distanceKm, type LatLon } from "./geo.js";
 import type { Names } from "./place-names.js";
 import { driftedFront } from "./fronts.js";
-import type { FrontView, UnitView, WorldView } from "./types.js";
+import type { FrontView, ReachView, UnitView, WorldView } from "./types.js";
 import type { GroundMap } from "./world-state.js";
 
 export type Selection =
   | { readonly kind: "none" }
   | { readonly kind: "unit"; readonly unitId: string }
-  | { readonly kind: "ground"; readonly at: LatLon };
+  | { readonly kind: "ground"; readonly at: LatLon }
+  /** `at` is the middle of the cell it stands in. */
+  | { readonly kind: "structure"; readonly structureId: string; readonly at: LatLon };
 
 export interface MapScene {
   readonly world: WorldView;
@@ -19,6 +21,8 @@ export interface MapScene {
   readonly names: Names;
   readonly ownedIds: readonly string[];
   readonly selection: Selection;
+  /** The ground the opened building works on. */
+  readonly reaches: readonly ReachView[];
   /** A place the viewer is choosing or has just pinged. */
   readonly marker: LatLon | null;
   /** A panel lies over the right side. */
@@ -31,6 +35,10 @@ export interface MapScene {
   readonly showCells: boolean;
   readonly reducedMotion: boolean;
   readonly textScale: number;
+}
+
+export function openedBuilding({ selection }: Pick<MapScene, "selection">): string | null {
+  return selection.kind === "structure" ? selection.structureId : null;
 }
 
 /** World minutes per real minute. */

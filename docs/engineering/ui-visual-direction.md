@@ -94,12 +94,14 @@ A cell can hold a ruin, several buildings and several robots. Each has a place o
 | **`W` 60–120 px** | One robot with the number of buildings beside its name. Without a robot: one building, else the ruin, small |
 | **`W` < 60 px** | Coloured pins and marks |
 
-- **Places** are shares of `W`: the ruin at the back, up to four buildings at the sides, up to three robots in front, a landing pad flat under them. Zooming in moves them apart. A larger crew shows one robot with `+N`, more than four buildings a count.
+- **Places** are shares of `W`: the ruin at the back, up to four buildings at the sides, up to three robots in front, a landing pad flat under them. Zooming in moves them apart. A larger crew shows one robot with `+N`, more than four buildings a count; the shells robots landed in give way first, and the opened building always shows.
 - **One drawing order,** back to front by where a thing stands. What covers the selected robot turns half transparent.
 - **The camera picks its distance by `W`:** 240 px on a computer, 160 px on a phone.
 - **Sizes** follow rank: a robot takes a third of `W`, a building 30% on a plate somewhat wider, a ruin a fifth.
 - **A bubble rises** over the buildings behind its robot, and may lie over ruins nobody works on, with a thin line back to it.
-- **One press takes the nearest thing;** pressing the same spot again goes on to the next one there.
+- **One press takes the nearest thing;** pressing the same spot again goes on to the next one there. A robot and a building open their own panels, everything else the ground.
+- **A running building shows what it does** (`overlay/building-fx.ts`): each kind has one sign of its own, such as arcs from a relay, motes drawn into a filter tower, lamps for the charge of a bank or drops at a condenser. What stands still gives off nothing.
+- **The opened building shows how far it works** (`overlay/reach.ts`), spreading the way the work does: current runs out over the cells of its grid, a field draws acid in, a call leaves in rings, a sensor mast turns a beam, lime and roots creep, smoke comes down on the cells downwind.
 
 **Measured** with the placing code itself, as the visible share of the most hidden picture (names not counted), in four places on Earth including the narrowest and the widest cells. Every picture counts as a full rectangle, which hides more than the picture does; the first measurement counted single pixels.
 
@@ -122,7 +124,7 @@ The page opens on what matters most right now and moves on by itself: danger and
 - **Flying somewhere** rises first and comes down at the end, so a viewer sees where the new place lies.
 - **Where am I:** a heading with region, place and local solar time; a scale bar; a small globe close to the ground that also leads back out.
 - **Keys:** `Space` tour, `H` Chronicle, `R` or `0` back to the robots, `WASD` or arrows to pan, `Esc` to close. No key moves the map while typing or while a dialog or popover is open.
-- **Links:** the address of `/play` holds what is open (D-UI): `?robot=<public unit id>`, `?cell=<lat>,<lon>`, `?chronicle=stories|radio|robots|trusts|charter`, `?join=agent|deploy`. Opening one flies there; back and forward work; a robot that is gone gets a calm notice. The share dialog copies the robot's link.
+- **Links:** the address of `/play` holds what is open (D-UI): `?robot=<public unit id>`, `?cell=<lat>,<lon>`, with `&building=<public structure id>` for one building on it, `?chronicle=stories|radio|robots|trusts|charter`, `?join=agent|deploy`. Opening one flies there; back and forward work; a robot that is gone gets a calm notice. The share dialog copies the robot's link.
 
 ### 3.3 Weak Phones and Slow Networks
 - The first open stays **below 500 KB** on a phone. Place names follow once the picture stands, panels load when they are first opened.
@@ -139,7 +141,8 @@ The page opens on what matters most right now and moves on by itself: danger and
 4. **Bottom right:** scale bar, zoom, back to the robots, tour, Settings (text size, scrolling, bubbles, territory, flags, all deposits, cell outlines, sound, reduced motion), small globe.
 5. **Panels open on the right,** as a bottom sheet below 900 px, and in one row above and below on a phone lying on its side:
    - **Robot:** battery, hull, the Story (§2.4) with **Say-vs-Think card** export, specs, plates; for its own Sponsor also cargo, orders, directives and `Orbital Ping`.
-   - **Place:** ground, deposits, buildings with tier, owner and whom they admit, inscribed plates, and what robots said about it.
+   - **Building** (`StructurePanel.tsx`): the building itself at work, its condition, the gauges its kind has (what it gives, holds, needs or fights right now), how far it works, what it is joined with, whose it is and whom it admits. Stock is told to a tenth of what fits, never exactly (O-10).
+   - **Place:** ground, deposits, the buildings on it as rows that lead to their own panels, inscribed plates, and what robots said about it.
    - **Chronicle:** Talk (§2.4), Stories, Robots, Trusts (what any two did for, with or to each other, D-69), and Charter (habitable area, compacts, milestones, `CH-00` feed, standings). Cards with nothing in them are hidden.
    - **Connect agent:** three steps per client, connected agents with **Disconnect**, and **Send a robot** with a landing point typed as a place name, pressed on the globe, or left to the EQA.
 

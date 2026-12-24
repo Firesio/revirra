@@ -2,6 +2,7 @@
   "id": "pod_shell",
   "name": "Pod Shell",
   "comesWithPod": true,
+  "arrivesWith": { "spent_electrolyte": 30 },
   "wearMult": 4,
   "bom": { "silicon_waste": 8, "copper": 4, "scrap_steel": 40 },
   "buildMinutes": 1,

@@ -3,40 +3,22 @@
 import { classifyBiome, type GroundSample } from "@revirra/kernel";
 import type { ReactElement } from "react";
 import { Button } from "../../ui/button.tsx";
-import { Card, CardTitle, Chips, MUTED, Pill } from "../../ui/card.tsx";
+import { Card, CardTitle, Chips, LIST_ROW, MUTED, Pill } from "../../ui/card.tsx";
 import { cn } from "../../ui/cn.ts";
-import { Meter } from "../../ui/meter.tsx";
-import { formatBiome, formatCoords, formatGround, formatMaterial, formatNode, formatPoi, formatStructure, humanizeAgentText } from "../display-format.js";
+import { formatBiome, formatCoords, formatGround, formatMaterial, formatNode, formatPoi, humanizeAgentText, nodeName } from "../display-format.js";
 import type { LatLon } from "../geo.js";
-import { materialSpriteUrl } from "../sprite-atlas.js";
+import { structureIcon } from "../icons.js";
+import { buildingColor } from "../overlay/buildings.js";
+import { materialSpriteUrl, spriteUrl, structureSpriteKey } from "../sprite-atlas.js";
+import { conditionOf, titleOf } from "../structure-facts.js";
 import { dayPartAt } from "../sun.js";
-import type { GroundView, PoiKind, StructureTemplate, StructureView, UnitView } from "../types.js";
+import type { GroundView, PoiKind, StructureView, UnitView } from "../types.js";
 import type { Holder } from "../world-state.js";
 import { CloseButton } from "./CloseButton.js";
 import { Icon } from "./Icon.js";
+import { Level } from "./Level.js";
 import { PlateList } from "./PlateList.js";
 import { SidePanel } from "./SidePanel.js";
-
-const STRUCTURE_NOTE: Readonly<Record<StructureTemplate, string>> = {
-  solar_pad: "Clean power while the sun is up.",
-  slag_burner: "A lot of power from carbon slag. Its fallout drifts downwind.",
-  geothermal_tap: "Steady power from the heat below, day and night.",
-  wind_turbine: "Power from the wind, day and night.",
-  battery_bank: "Keeps power for the night and for storms.",
-  radio_relay: "Carries radio beyond the horizon.",
-  soil_neutralizer: "Takes the acid out of the soil.",
-  seed_bed: "Grows vault seeds until the land lives again.",
-  shelter_repair_bay: "Keeps a few robots out of storms and acid fog, first come, first in.",
-  storage_depot: "Dry storage for materials.",
-  sensor_mast: "Tells hours ahead where storms and acid fog are going.",
-  water_condenser: "Draws clean water from the haze.",
-  landing_pad: "Launches and catches pods, even through acid fog.",
-  power_line: "Brings current to the ground around it and on to the next mast. Take it down and all beyond it goes dark.",
-  auto_digger: "Digs on its own and leaves the heap in the open, for its owner or whoever comes first.",
-  parts_workshop: "Makes precision parts out of copper and silicon.",
-  filter_tower: "Pulls acid out of the air around it while it has power. The ground under its field belongs to its owner, and fields of towers near each other join.",
-  pod_shell: "What a robot landed in. The panels on it give a little power for some days.",
-};
 
 const POI_NOTE: Readonly<Record<Exclude<PoiKind, "bio_vault">, string>> = {
   geothermal_vent: "Hot gas from deep below. A geothermal tap here gives power day and night.",
@@ -53,34 +35,24 @@ const POI_NOTE: Readonly<Record<Exclude<PoiKind, "bio_vault">, string>> = {
 
 const WORTH_SAYING_M = 5;
 
-const TIER = { 1: "MK-I", 2: "MK-II", 3: "MK-III" } as const;
-
 const ROW = "flex items-center justify-between gap-2";
 
-function Level(props: { readonly label: string; readonly share: number; readonly warnBelow?: number }): ReactElement {
-  const pct = Math.round(Math.max(0, Math.min(1, props.share)) * 100);
-  return (
-    <div className="mt-1.5">
-      <div className={cn(MUTED, ROW)}><span>{props.label}</span><span>{pct}%</span></div>
-      <Meter pct={pct} warn={props.warnBelow !== undefined && props.share < props.warnBelow} />
-    </div>
-  );
-}
-
-function StructureCard(props: { readonly st: StructureView; readonly units: readonly UnitView[]; readonly isNight: boolean }): ReactElement {
-  const { st, units } = props;
-  const isSound = st.status === "OPERATIONAL"; const asleep = isSound && st.template === "solar_pad" && props.isNight; const online = isSound && st.isIdle !== true;
+/** Each building has a panel of its own; here is only which ones stand on this ground. */
+function BuildingsHere(props: { readonly structures: readonly StructureView[]; readonly units: readonly UnitView[]; readonly isNight: boolean; readonly onShowStructure: (structureId: string) => void }): ReactElement | null {
+  if (props.structures.length === 0) return null;
   return (
     <Card>
-      <div className={ROW}>
-        <CardTitle className="">{formatStructure(st.template)}{st.tier > 1 ? ` ${TIER[st.tier]}` : ""}</CardTitle>
-        <Pill tone={online && !asleep ? "green" : "warn"}>{asleep ? "Dark until sunrise" : online ? "Running" : isSound ? "Standing still" : st.status === "IN_PROGRESS" ? `Building, ${String(st.progressPct)}%` : "Broken"}</Pill>
-      </div>
-      <div className={MUTED}>{STRUCTURE_NOTE[st.template]}</div>
-      {st.status === "IN_PROGRESS" ? null : <Level label="Condition" share={st.integrityPct / 100} warnBelow={0.6} />}
-      <div className={cn(MUTED, "mt-1.5")}>Built by <strong>{units.find((u) => u.unitId === st.ownerUnitId)?.callsign ?? "a chassis no longer here"}</strong>, {formatNode(st.ownerNodeId, units)}</div>
-      {st.gridTag ? <div className={MUTED}>Part of <strong>{st.gridTag}</strong></div> : null}
-      {st.allowedNodes.length > 0 ? <div className={MUTED}>Open to {st.allowedNodes.map((n) => formatNode(n, units)).join(", ")}</div> : null}
+      <CardTitle>Built here</CardTitle>
+      {props.structures.map((st) => {
+        const { text, isWell } = conditionOf(st, props.isNight); const picture = structureSpriteKey(st.template);
+        return (
+          <button key={st.id} type="button" className={cn(LIST_ROW, "items-center")} onClick={() => { props.onShowStructure(st.id); }}>
+            {picture ? <img src={spriteUrl(picture)} alt="" width={40} height={40} className="size-10 flex-none object-contain" /> : <span className="grid size-10 flex-none place-items-center"><Icon name={structureIcon(st.template)} size={24} /></span>}
+            <span className="min-w-0 flex-1"><strong className="block">{titleOf(st)}</strong><span className={MUTED}><span className="mr-1.5 inline-block size-2 rounded-full" style={{ background: buildingColor(st) }} />{nodeName(st.ownerNodeId, props.units)}</span></span>
+            <Pill tone={isWell ? "green" : "warn"}>{text}</Pill>
+          </button>
+        );
+      })}
     </Card>
   );
 }
@@ -144,14 +116,14 @@ function MarksCard(props: { readonly marks: GroundView["marks"] }): ReactElement
   );
 }
 
-function SurveyedGround(props: { readonly cell: GroundView; readonly holder: Holder | undefined; readonly units: readonly UnitView[]; readonly isNight: boolean }): ReactElement {
+function SurveyedGround(props: { readonly cell: GroundView; readonly holder: Holder | undefined; readonly units: readonly UnitView[]; readonly isNight: boolean; readonly onShowStructure: (structureId: string) => void }): ReactElement {
   const { cell, holder, units } = props;
   const cache = Object.entries(cell.groundItems ?? {});
   return (
     <>
       <LandmarkCard cell={cell} />
-      {cell.structures.map((st) => <StructureCard key={st.id} st={st} units={units} isNight={props.isNight} />)}
-      <Card><CardTitle>Life</CardTitle><Level label="Soil" share={cell.soilHealth} warnBelow={0.35} /><Level label="Plants" share={cell.biomass} />{cell.flora && cell.flora.length > 0 ? <div className={cn(MUTED, "my-1")}>Growing here: {cell.flora.map((seed) => formatMaterial(seed).replace(" Seed", "").toLowerCase()).join(", ")}</div> : null}<Level label="Air" share={cell.airPurity} warnBelow={0.45} />
+      <BuildingsHere structures={cell.structures} units={units} isNight={props.isNight} onShowStructure={props.onShowStructure} />
+      <Card><CardTitle>Life</CardTitle><Level label="Soil" share={cell.soilHealth} isWarning={cell.soilHealth < 0.35} /><Level label="Plants" share={cell.biomass} />{cell.flora && cell.flora.length > 0 ? <div className={cn(MUTED, "my-1")}>Growing here: {cell.flora.map((seed) => formatMaterial(seed).replace(" Seed", "").toLowerCase()).join(", ")}</div> : null}<Level label="Air" share={cell.airPurity} isWarning={cell.airPurity < 0.45} />
         {holder ? <div className={cn(MUTED, "mt-2")}>{holder.isFull ? "Air filtered by" : "Air filtered, but weakly, by"} <strong>{formatNode(holder.nodeId, units)}</strong></div> : null}
       </Card>
       <MarksCard marks={cell.marks} />
@@ -188,6 +160,7 @@ export interface SitePanelProps {
   readonly own: readonly UnitView[];
   readonly onPing: (unitId: string) => void;
   readonly onShowUnit: (unitId: string) => void;
+  readonly onShowStructure: (structureId: string) => void;
   readonly onClose: () => void;
 }
 
@@ -207,7 +180,7 @@ export function SitePanel(props: SitePanelProps): ReactElement {
   return (
     <SidePanel label="Place" head={head} headClass="flex items-center justify-between gap-2">
       {cell ? <RobotsHere units={units.filter((u) => !u.transit && u.h3Index === cell.h3Index)} onShowUnit={props.onShowUnit} /> : null}
-      {cell ? <SurveyedGround cell={cell} holder={props.holder} units={units} isNight={isNight} /> : <p className={MUTED}>{terrain && !terrain.isLand ? "Nothing on wheels gets here." : "Nobody has surveyed this ground yet."}</p>}
+      {cell ? <SurveyedGround cell={cell} holder={props.holder} units={units} isNight={isNight} onShowStructure={props.onShowStructure} /> : <p className={MUTED}>{terrain && !terrain.isLand ? "Nothing on wheels gets here." : "Nobody has surveyed this ground yet."}</p>}
       {own.length > 0 && terrain?.isLand !== false ? <AskToLook own={own} onPing={props.onPing} /> : null}
     </SidePanel>
   );

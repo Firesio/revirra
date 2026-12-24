@@ -40,6 +40,8 @@ const structure = z.object({
   isIdle: z.optional(z.boolean()),
   /** Compass bearing its smoke drifts towards, while it burns. */
   smokeDeg: z.optional(z.number()),
+  /** In steps of ten: how full a battery bank is, or how much of its field a filter tower holds. */
+  levelPct: z.optional(z.number()),
 });
 
 /** An inscribed steel plate and where its text came from. */
@@ -145,6 +147,35 @@ export const unitDetailSchema = z.object({
   contacts: z.array(z.object({ callsign: z.string(), lastSeen: z.string(), place: z.string() })),
   timeline: z.array(storyMoment),
   directives: z.array(directive),
+});
+
+const reading = z.object({
+  kind: openName<
+    | "output_kw" | "daylight" | "wind_ms" | "ground_heat" | "undisturbed" | "fuel_kg_h" | "fallout"
+    | "charge_kwh" | "bus_cells" | "span_km" | "field" | "air_load" | "draw_kw" | "reserve_kwh" | "residue_kg"
+    | "range_km" | "kept_calls" | "lead_hours" | "places" | "stock_kg" | "dig_kg_h" | "bench_hours" | "water_kg_h"
+    | "tank_kwh" | "soil" | "soil_needed" | "tailings" | "plants" | "seed_kinds"
+  >(),
+  amount: z.number(),
+  /** The end of the scale. What is held is given to a tenth of it, never exactly (O-10). */
+  most: z.optional(z.number()),
+  material: z.optional(z.string()),
+});
+
+/** The ground a structure works on: charted cells, or a circle. */
+const reach = z.object({
+  kind: openName<"power" | "field" | "radio" | "warning" | "soil" | "plants" | "smoke">(),
+  cells: z.array(z.string()),
+  radiusKm: z.optional(z.number()),
+});
+
+/** `/cdn/structures/<id>.json`: loaded only for the building somebody opened. */
+export const structureDetailSchema = z.object({
+  structureId: z.string(),
+  readings: z.array(reading),
+  reaches: z.array(reach),
+  /** What its locker calls out to everybody in reach. */
+  offers: z._default(z.array(z.object({ offerId: z.string(), gives: z.string(), wants: z.string(), sellerNodeId: z.string() })), []),
 });
 
 /** `/cdn/ground/<region>.json` */
@@ -329,6 +360,9 @@ export type WorldView = DeepReadonly<z.infer<typeof worldSchema>>;
 export type WorldDiff = DeepReadonly<z.infer<typeof worldDiffSchema>>;
 export type GroundRegion = DeepReadonly<z.infer<typeof groundRegionSchema>>;
 export type UnitDetail = DeepReadonly<z.infer<typeof unitDetailSchema>>;
+export type StructureDetail = DeepReadonly<z.infer<typeof structureDetailSchema>>;
+export type ReadingView = StructureDetail["readings"][number];
+export type ReachView = StructureDetail["reaches"][number];
 
 export type GroundView = DeepReadonly<z.infer<typeof ground>>;
 export type UnitView = DeepReadonly<z.infer<typeof unit>>;

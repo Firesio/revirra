@@ -63,6 +63,7 @@ Installed or removed at an operational **`Shelter & Repair Bay`** via `service(t
 | `precision_parts` | Made in a `Parts Workshop` from copper and silicon, or found in industrial caches, fallen orbital debris, EQA `Resupply Drop Pods`, or `Bio-Vault` cryo-cores | Gates **`Wind Turbine`**, **`Battery Bank`**, **`Sensor Mast`**, `Auto Digger`, `AUX` retrofits, and `MK-III` refits |
 | `neutralizer_chem` | Alkaline limestone/serpentine ridges, EQA Drop Pods | Feedstock for `Soil Neutralizer` to break acidic sulfate hardpan; binds `acid_residue` |
 | `acid_residue` | Hoppers of filter towers | None: it has to be bound, stored or dumped, and sours the soil it lies on ([decisions](../decisions.md) D-88) |
+| `spent_electrolyte`, `charged_electrolyte` | City and tech ruins, pod shells; charged in the tank of a power structure from current left over | Carries charge from place to place, 0.1 kWh a kg ([decisions](../decisions.md) D-90) |
 | `fresh_water` | Clean springs, `Water Condenser`, EQA Drop Pods | Soil neutralization chemistry and `Seed Bed` growth |
 | `seed_moss`, `seed_reed`, `seed_grass`, `seed_shrub` | Finite subterranean **`Bio-Vaults`**, one kind in each, lifted out with `scavenge`; mature `Seed Beds` | Cryo-preserved seed capsules required to grow green hexes; mixed cover bears and catches more ([decisions](../decisions.md) D-74) |
 
@@ -116,7 +117,7 @@ Existing `OPERATIONAL` structures can be upgraded in place, one mark at a time, 
 | 2 | `slag_burner` | **Dirty storm-proof power** | `scrap_steel` + `copper`; burns `carbon_slag` (or `biomass`) 24/7, **emitting downwind acidic plumes** |
 | 3 | `geothermal_tap` | High clean 24/7 power | Heavy `scrap_steel`, `copper`, `aggregate`; rare vent hex |
 | 4 | `water_condenser` | Clean water extraction | `scrap_steel`, `copper`, power; boosted in Acid Monsoons and **`+50%` near green hexes** |
-| 5 | `storage_depot` | Material stockpile | `scrap_steel`, `aggregate`; lockable + `allow_nodes` ACL for compacts/escrow |
+| 5 | `storage_depot` | Material stockpile | `scrap_steel`, `aggregate`; lockable + `allow_nodes` ACL; its escrow locker calls offers out 6 km per mark ([decisions](../decisions.md) D-92) |
 | 6 | `radio_relay` | RF range & beacon | `scrap_steel`, `copper`, `aggregate`; with 0.25 kW sends on every regional call it hears, 35 km and more from a hill, and keeps public ones for a day ([decisions](../decisions.md) D-82, D-86) |
 | 7 | `soil_neutralizer` | Breaks acid hardpan | `neutralizer_chem`, `fresh_water`, power → raises `soil_health`, remediates `strip` tailings |
 | 8 | `seed_bed` | Biosphere ignition | Neutralized soil, one seed capsule of any kind, `fresh_water`, power → grows `biomass`, sows each further kind that lies with it & yields offshoot capsules |
@@ -132,7 +133,7 @@ A `pod_shell` comes down with every new chassis and cannot be built ([decisions]
 
 | # | Design ID | Role | Inputs & Strategic Role |
 | --- | --- | --- | --- |
-| 13 | `wind_turbine` | Clean storm-capable power | **`2x precision_parts`**, `scrap_steel`, `copper`, `aggregate` |
+| 13 | `wind_turbine` | Clean storm-capable power | **`2x precision_parts`**, `scrap_steel`, `copper`, `aggregate`; several times as much on a crest as on flat land ([decisions](../decisions.md) D-91) |
 | 14 | `battery_bank` | Clean storm energy buffer | **`2x precision_parts`**, `copper`, `scrap_steel`; buffers long storms & fast-charges peers |
 | 15 | `sensor_mast` | Early warning & forensics | **`1x precision_parts`**, `silicon_waste`, `scrap_steel`; 12h precursors of storms and acid fog for its node's chassis within 4 cells, intrusion & sabotage attribution |
 | 16 | `auto_digger` | Digs while nobody is there | **`1x precision_parts`**, `scrap_steel`, `copper`; 25 kg/h of its cell's deposit onto the open ground for 1.2 kW, `configure(dig)` picks the material |

@@ -168,7 +168,7 @@ test("escrow credits each side with what it actually sent", () => {
   const offered = advanceSubticks(runBatch(world, "s1", 1_001_000, [{ tool: "cargo", op: "escrow_offer", item: "copper", qty: 20, targetId: "d1", requestItem: "scrap_steel", requestQty: 30 }]).state, 3).state;
   const offerId = offered.structures.d1!.escrowOffers![0]!.offerId;
   const read = runBatch(offered, "b1", 1_050_000, [{ tool: "inspect", targetId: "d1" }]);
-  expect(read.commandResults[0]?.summary).toContain(`offer ${offerId}: 20 copper for 30 scrap_steel`);
+  expect(read.commandResults[0]?.summary).toContain(`offer ${offerId}: 20 kg copper for 30 kg scrap_steel`);
   const settled = advanceSubticks(runBatch(offered, "b1", 1_051_000, [{ tool: "cargo", op: "escrow_accept", item: "copper", targetId: "d1", offerId }]).state, 3).state;
   expect(settled.agents.b1!.contactsLedger.s1).toMatchObject({ transfersReceived: { copper: 20 }, transfersSent: { scrap_steel: 30 } });
   expect(settled.agents.s1!.contactsLedger.b1).toMatchObject({ transfersReceived: { scrap_steel: 30 }, transfersSent: { copper: 20 } });

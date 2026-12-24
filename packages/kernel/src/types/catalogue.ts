@@ -54,6 +54,8 @@ export interface BiomassGrowthChannelSpec {
 export interface DepotStorageChannelSpec {
   readonly type: "DepotStorage";
   readonly capacityKg: number;
+  /** How far its locker calls out the offers in it between flat ground and flat ground, for each mark. */
+  readonly offerKm: number;
 }
 
 export interface ShelterRetrofitBayChannelSpec {
@@ -156,6 +158,8 @@ export interface StructureDesignSpec {
   readonly requiresGeothermal?: boolean;
   /** Nobody builds it: it is what the pod of a new chassis leaves behind. */
   readonly comesWithPod?: true;
+  /** What its tank holds when it comes down. */
+  readonly arrivesWith?: MaterialRecord;
   /** Wears this many times faster than a structure that was built to stay. */
   readonly wearMult?: number;
   readonly channels: readonly EffectChannelSpec[];
@@ -219,6 +223,18 @@ export interface PowerSpec {
   readonly plugKw: number;
   /** The beacon of a flat chassis runs on a cell of its own, and calls this often. */
   readonly sosEveryMin: number;
+  readonly electrolyte: ElectrolyteSpec;
+}
+
+/** Charge that can be carried: a liquid that keeps it, weighs the same full or spent, and is filled again wherever current is left over. */
+export interface ElectrolyteSpec {
+  readonly kwhPerKg: number;
+  /** How fast the tank of one power structure fills it. */
+  readonly fillKw: number;
+  /** Part of the current that stays in it; the rest is heat. */
+  readonly fillShare: number;
+  /** Part of its charge that is gone after a day, wherever it is kept. */
+  readonly leakPerDay: number;
 }
 
 /** What ground gives, how it tires, and what living cover does for it. */

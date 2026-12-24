@@ -1,6 +1,7 @@
 /** The power bus of a cell and of all cells on the same grid: what its producers deliver, what its banks hold and who may draw on them. */
 
 import { computeChassisStats } from "./chassis-math";
+import { carriedKwh } from "./electrolyte";
 import { cellsOnBus } from "./power-grid";
 import { canNodeAccessStructure, isNodeAuthorizedForStructure, markDirtyCell, markDirtyStructure } from "./state-utils";
 import type { AgentUnit, CatalogueData, H3Index, StructureInstance, WorldState } from "../types/index";
@@ -60,8 +61,9 @@ export function heldOnBusKwh(state: WorldState, unit: AgentUnit, catalogue: Cata
   return busHoldsKwh(state, cells) + storedIn(openBanks(state, unit, cells));
 }
 
+/** From the bus, or from what lies in the rack. */
 export function canChargeHere(state: WorldState, unit: AgentUnit, catalogue: CatalogueData): boolean {
-  return busOutputKw(state, unit.h3Index, catalogue) !== null || heldOnBusKwh(state, unit, catalogue) > 0.01;
+  return busOutputKw(state, unit.h3Index, catalogue) !== null || heldOnBusKwh(state, unit, catalogue) + carriedKwh(unit.inventory, catalogue) > 0.01;
 }
 
 /** By order: from the banks on the bus that are open to the chassis first, then from the charge the bus itself holds. */

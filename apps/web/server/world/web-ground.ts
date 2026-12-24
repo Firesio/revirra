@@ -10,6 +10,7 @@ import { busHoldsKwh, busOutputKw, cellsOnBus, plateCell, windAt, type HexCell, 
 import { nodeColors } from "./node-colors.ts";
 import { publicText } from "./public-text.ts";
 import { epochLabel, traceSentence } from "./viewer-text.ts";
+import { tenths } from "./web-structure.ts";
 
 const MAX_PUBLIC_PLATES = 12;
 const MAX_DEPOSIT_TAGS = 3;
@@ -48,6 +49,14 @@ function isIdle(state: WorldState, s: StructureInstance): boolean {
   return needsPower && !hasCurrent(state, s.h3Index);
 }
 
+/** What the building itself shows on the map: the lamps of a bank, the glow of a tower. */
+function levelOf(s: StructureInstance): Pick<StructureView, "levelPct"> {
+  if (s.status !== "OPERATIONAL") return {};
+  if (s.fieldStrength !== undefined) return { levelPct: Math.round(s.fieldStrength * 10) * 10 };
+  const bank = CATALOGUE.designs[s.template]?.channels.find((c) => c.type === "PowerStorage");
+  return bank?.type === "PowerStorage" ? { levelPct: tenths(s.storedKwh, bank.capacityKwh) * 100 } : {};
+}
+
 /** The ground remembers who finished what, and when. */
 function builtAt(state: WorldState, s: StructureInstance): Pick<StructureView, "builtAtMin"> {
   const trace = state.cells[s.h3Index]?.traces?.findLast((t) => t.act === `built ${s.template} ${s.structureId}`);
@@ -60,7 +69,7 @@ function projectStructure(state: WorldState, s: StructureInstance, colorOf: (nod
     id: s.structureId, template: z.parse(structureTemplateName, s.template), ownerUnitId: s.ownerAgentId, ownerNodeId: s.ownerNodeId, status: s.status, tier: s.tier,
     progressPct, integrityPct: Math.round(s.integrityPct), allowedNodes: [...s.allowedNodes], ...(s.locked ? { isLocked: true } : {}),
     color: colorOf(s.ownerNodeId), ...builtAt(state, s), ...(isIdle(state, s) ? { isIdle: true } : {}),
-    ...(s.gridTag ? { gridTag: publicText(s.gridTag) } : {}), ...smokeOf(state, s),
+    ...(s.gridTag ? { gridTag: publicText(s.gridTag) } : {}), ...smokeOf(state, s), ...levelOf(s),
   };
 }
 

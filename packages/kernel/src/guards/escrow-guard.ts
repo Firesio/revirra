@@ -39,8 +39,8 @@ export function resolveEscrowDepot(
   if (depot.h3Index !== agent.h3Index) {
     return reject("[CMD_REJECTED] target outside manipulator reach — co-location required", "COLOCATION_REQUIRED");
   }
-  if (depot.status !== "OPERATIONAL" || depot.tier < 2) {
-    return reject("[CMD_REJECTED] escrow locker requires operational MK-II depot refit");
+  if (depot.status !== "OPERATIONAL") {
+    return reject(`[CMD_REJECTED] the locker of ${depot.structureId} works only while the depot does: it is ${depot.status}`);
   }
   // A lock keeps strangers out of the store; it never keeps a seller from taking back what is theirs.
   if (op !== "escrow_cancel" && !canNodeAccessStructure(agent, depot)) {

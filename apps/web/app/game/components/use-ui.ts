@@ -14,7 +14,7 @@ export type Picking = "none" | "landing" | "ping";
 export const RETURN_TO_FORM = "/play?join=deploy";
 
 const INTRO_KEY = "revirra.introSeen";
-const CLOSED = { robot: null, cell: null } as const;
+const CLOSED = { robot: null, cell: null, building: null } as const;
 
 /** The card a robot's words and thoughts were drawn on, and whose they are. */
 export interface ShareCard {
@@ -31,20 +31,22 @@ function useIntro() {
   return { showIntro, openIntro: useCallback((): void => { setShowIntro(true); }, []), closeIntro };
 }
 
-function useSelection({ robot, cell }: LinkState): Selection {
+function useSelection({ robot, cell, building }: LinkState): Selection {
   const lat = cell?.lat; const lon = cell?.lon;
   return useMemo<Selection>(() => {
     if (robot) return { kind: "unit", unitId: robot };
-    return lat === undefined || lon === undefined ? { kind: "none" } : { kind: "ground", at: { lat, lon } };
-  }, [robot, lat, lon]);
+    if (lat === undefined || lon === undefined) return { kind: "none" };
+    return building ? { kind: "structure", structureId: building, at: { lat, lon } } : { kind: "ground", at: { lat, lon } };
+  }, [robot, lat, lon, building]);
 }
 
 /** The parts of the address the page changes. */
 function panelsOf(link: LinkState, go: GoTo) {
   const hasSelection = link.robot !== null || link.cell !== null;
   return {
-    selectUnit: (unitId: string): void => { go({ robot: unitId, cell: null, join: null }); },
-    selectGround: (at: LatLon): void => { go({ robot: null, cell: at }); },
+    selectUnit: (unitId: string): void => { go({ ...CLOSED, robot: unitId, join: null }); },
+    selectGround: (at: LatLon): void => { go({ ...CLOSED, cell: at }); },
+    selectStructure: (structureId: string, at: LatLon): void => { go({ ...CLOSED, cell: at, building: structureId }); },
     clearSelection: (): void => { go(CLOSED); },
     toggleChronicle: (): void => { go({ ...CLOSED, chronicle: hasSelection || !link.chronicle ? link.chronicle ?? "radio" : null }); },
     setChronicleTab: (chronicle: ChronicleTab | null): void => { go({ chronicle }); },

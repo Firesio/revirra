@@ -21,6 +21,7 @@ import { estimateTask } from "./estimates";
 import type { EffortEstimate } from "./navigation";
 import { fail, succeed } from "./results";
 import { workChargeKwh } from "../helpers/cell-bus";
+import { FORECAST_H } from "../helpers/charge-forecast";
 import { PEER_GIFT_KWH, PEER_TRANSFER_EFFICIENCY, movesOff } from "../helpers/unit-power";
 import { taskName } from "./task-partial";
 
@@ -92,6 +93,7 @@ function cautions(state: WorldState, agent: AgentUnit, input: Class2ToolInput, e
     ...(wiredKwh > 0 ? [`${wiredKwh.toFixed(2)} kWh of it can come over the wire here`] : []),
     ...(estimate.kwh - wiredKwh + queuedKwh > agent.chassis.batteryKwh ? [`WARNING: ${queuedKwh > 0 ? "with the queue before it " : ""}more than the ${agent.chassis.batteryKwh.toFixed(1)} kWh on board`] : []),
     ...(input.tool === "service" && input.action === "recharge" && input.targetId !== "self" ? [describeGift(agent, Math.min(input.kwh ?? PEER_GIFT_KWH, PEER_GIFT_KWH))] : []),
+    ...(input.tool === "service" && input.action === "recharge" && estimate.minutes >= FORECAST_H * 60 ? ["the battery is not full by then with what this bus gives"] : []),
     ...(landing && noonElevationDeg(state.clock.epochMin, landing.lat) < POLAR_SUN_DEG ? ["WARNING: the sun hardly rises there at this time of year, so the solar skin gives next to nothing"] : []),
     ...(outlook ? [`NOTE: as things stand now it could not start: ${outlook.message.replace(/^\[[A-Z_]+\] /, "")}`] : []),
   ];

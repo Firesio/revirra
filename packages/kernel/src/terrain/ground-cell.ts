@@ -90,8 +90,8 @@ function placePoi(ground: GroundSample, h3Index: string, dice: () => number): He
 
 /** What each landmark adds to the ground around it, in kilograms (vault samples are counted on the site). */
 const POI_DEPOSITS: Readonly<Partial<Record<HexPoi["type"], MaterialRecord>>> = {
-  urban_ruin: { scrap_steel: 420, copper: 60, silicon_waste: 40 },
-  tech_ruin: { silicon_waste: 260, copper: 110, scrap_steel: 160 },
+  urban_ruin: { scrap_steel: 420, copper: 60, silicon_waste: 40, spent_electrolyte: 40 },
+  tech_ruin: { silicon_waste: 260, copper: 110, scrap_steel: 160, spent_electrolyte: 120 },
   refinery_slag: { carbon_slag: 900, scrap_steel: 240 },
   clean_spring: { fresh_water: 900 },
   alkaline_ridge: { neutralizer_chem: 420, aggregate: 300 },
@@ -138,25 +138,31 @@ function layDeposits(ground: GroundSample, poi: HexPoi | null, plenty: string | 
   for (const material of BASE_MATERIALS) {
     addMaterial(base, material, Math.round((extra[material] ?? 0) * (0.7 + 0.6 * dice())));
   }
+  addMaterial(base, "spent_electrolyte", extra.spent_electrolyte ?? 0);
   for (const material of SALVAGE) {
     base[material] = Math.round((base[material] ?? 0) * (material === plenty ? PLENTY : TRACES[material]));
   }
   return Object.fromEntries(Object.entries(base).filter(([, qty]) => qty > 0));
 }
 
-/** So many metres over the land around would double the strongest wind. */
-const WIND_GAINS_ONE_PER_M = 200;
+/** What turns a turbine where nothing lifts it out of the drag of the ground; the open plains of the high latitudes have more. */
+const WIND_ON_THE_FLAT = 0.1;
+const WIND_BY_LATITUDE = 0.08;
+/** The force of the wind grows with its cube, so a crest gives several times what the land around it does. */
+const WIND_ON_A_CREST = 0.65;
+const CREST_M = 45;
+/** A hollow lies in the lee of everything. */
+const LEE = 0.05;
 
-/** Over the land around the wind blows free; a hollow lies in its lee. */
-function exposureToWind(reliefM: number): number {
-  return clamp(reliefM / WIND_GAINS_ONE_PER_M, -0.1, 0.25);
+function windOn({ lat }: GroundSite, reliefM: number): number {
+  const lift = reliefM < 0 ? -LEE * Math.min(1, -reliefM / CREST_M) : WIND_ON_A_CREST * Math.min(1, reliefM / CREST_M) ** 1.5;
+  return WIND_ON_THE_FLAT + WIND_BY_LATITUDE * Math.min(1, Math.abs(lat) / 55) + lift;
 }
 
 function climateIndices(ground: GroundSample, site: GroundSite, reliefM: number, dice: () => number) {
-  const windy = 0.42 + 0.22 * Math.min(1, Math.abs(site.lat) / 55) + Math.min(0.2, Math.max(0, ground.elevationM) / 9000) + exposureToWind(reliefM);
   return {
     sunlightIndex: Number(clamp(0.58 + 0.27 * ground.aridity + 0.06 * dice(), 0.4, 0.95).toFixed(3)),
-    windIndex: Number(clamp(windy + 0.12 * dice(), 0.2, 0.95).toFixed(3)),
+    windIndex: Number(clamp(windOn(site, reliefM) + 0.08 * dice(), 0.05, 0.95).toFixed(3)),
     geothermalIndex: Number(clamp(ground.geothermal * (0.35 + 0.65 * dice()), 0.01, 0.98).toFixed(3)),
     waterAvailability: Number(clamp(0.6 * (1 - ground.aridity) + 0.05 * dice(), 0, 0.7).toFixed(3)),
   };

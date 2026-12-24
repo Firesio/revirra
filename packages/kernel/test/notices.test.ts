@@ -30,15 +30,15 @@ test("a node hears when another lets it in, and when it is shut out again", () =
   expect(set(opened, [], 1_003_000).agents.b!.pendingEvents.at(-1)?.type).toBe("ACCESS_CLOSED");
 });
 
-test("an offer says who can read it, and a depot whether it has a locker at all", () => {
+test("a depot says how far its locker is heard, and an offer who can hear it", () => {
   const state = world();
   const depot = makeOperationalStructure(state, { structureId: "s", template: "storage_depot", ownerAgentId: "a", ownerNodeId: "node-a", h3Index: H3_CENTER });
   const plate = (at: number): string => runBatch(state, "a", at, [{ tool: "inspect", targetId: "s" }]).commandResults[0]?.summary ?? "";
-  expect(plate(1_001_000)).toContain("no escrow locker: that comes with MK-II");
+  expect(plate(1_001_000)).toContain("has an escrow locker, its offers are heard 6 km over flat ground");
   depot.tier = 2;
-  expect(plate(1_002_000)).toContain("has an escrow locker");
+  expect(plate(1_002_000)).toContain("heard 12 km over flat ground");
   state.agents.a!.inventory = { copper: 20 };
   const ordered = runBatch(state, "a", 1_003_000, [{ tool: "cargo", op: "escrow_offer", item: "copper", qty: 10, requestItem: "scrap_steel", requestQty: 40, targetId: "s" }]).state;
   const events = advanceSubticks(ordered, 10).state.agents.a!.pendingEvents.map((e) => e.summary).join("\n");
-  expect(events).toContain("It is read by whoever stands on this cell; no radio carries it");
+  expect(events).toContain("The locker calls it out for 12 km over flat ground");
 });
